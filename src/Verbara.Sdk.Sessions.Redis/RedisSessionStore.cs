@@ -39,7 +39,7 @@ public sealed class RedisSessionStore : SessionStoreBase
     /// written by a live save without this script), else the latest expiry. The <c>PERSIST</c> on a live field also
     /// repairs a key whose live writer was cut between its two commands. A lookup never runs it: a lookup only reads.
     /// </summary>
-    private const string LinkedIndexScript = """
+    internal const string LinkedIndexScript = """
         local t = redis.call('TIME')
         local now = t[1] * 1000 + math.floor(t[2] / 1000)
         local changed = 0
@@ -69,6 +69,44 @@ public sealed class RedisSessionStore : SessionStoreBase
         """;
 
     /// <summary>
+    /// <see cref="LinkedIndexScript"/> for an armed store (<see cref="RedisSessionStoreOptions.ActiveRecordTtl"/> set):
+    /// the same arguments plus ARGV[5] = that value in milliseconds. While a field is live it never clears the key's
+    /// expiry: it sets it to the later of now + ARGV[5] and the latest ended field's expiry, so a live field whose owner
+    /// stops refreshing it leaves with the key, and an ended field is never cut short.
+    /// </summary>
+    internal const string LinkedIndexScriptArmed = """
+        local t = redis.call('TIME')
+        local now = t[1] * 1000 + math.floor(t[2] / 1000)
+        local changed = 0
+        if ARGV[1] == 'save' then
+          local exp = now + tonumber(ARGV[4])
+          redis.call('HSET', KEYS[1], ARGV[2], string.format('%.0f', exp) .. '|' .. ARGV[3])
+          changed = 1
+        else
+          local v = redis.call('HGET', KEYS[1], ARGV[2])
+          if v and string.match(v, '^%d+|(.*)$') == ARGV[3] then
+            redis.call('HDEL', KEYS[1], ARGV[2])
+            changed = 1
+          end
+        end
+        local all = redis.call('HGETALL', KEYS[1])
+        local live = false
+        local maxexp = 0
+        for i = 1, #all, 2 do
+          local e = tonumber(string.match(all[i + 1], '^(%d+)|'))
+          if e == 0 then live = true
+          elseif e <= now then redis.call('HDEL', KEYS[1], all[i])
+          elseif e > maxexp then maxexp = e end
+        end
+        if live then
+          local at = now + tonumber(ARGV[5])
+          if maxexp > at then at = maxexp end
+          redis.call('PEXPIREAT', KEYS[1], string.format('%.0f', at))
+        elseif maxexp > 0 then redis.call('PEXPIREAT', KEYS[1], maxexp) end
+        return changed
+        """;
+
+    /// <summary>
     /// Touches the LinkedID index key of earlier versions only while it names the given session. KEYS[1] = that
     /// string key; ARGV[1] = <c>expire</c> or <c>delete</c>; ARGV[2] = the session id; ARGV[3] = the retention in
     /// milliseconds (expire only).
@@ -83,6 +121,11 @@ public sealed class RedisSessionStore : SessionStoreBase
 
     private readonly IConnectionMultiplexer _redis;
     private readonly RedisSessionStoreOptions _options;
+
+    /// <summary>
+    /// Test seam: awaited by the purge between removing the members whose key is gone and checking those keys again.
+    /// </summary>
+    internal Func<ValueTask>? PurgeRecheckHook { get; set; }
 
     /// <summary>
     /// Create a new store from a multiplexer and options value.
