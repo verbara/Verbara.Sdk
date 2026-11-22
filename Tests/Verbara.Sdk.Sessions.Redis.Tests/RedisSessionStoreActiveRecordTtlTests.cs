@@ -181,6 +181,85 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ADeadServersSession_ShouldAnswerNothing_WhileAServerSharingItsLinkedIdIsRefreshed()
+    {
+        var ttl = TimeSpan.FromMilliseconds(1000);
+        var store = CreateStore(ttl, retention: ttl);
+        var b = Live("b", serverId: "server-b");
+        await store.SaveAsync(Live("a", serverId: "server-a"), CancellationToken.None);
+        await store.SaveAsync(b, CancellationToken.None);
+
+        // Only server-b's process refreshes: server-a's process is gone.
+        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
+        await store.MaintainAsync([b], CancellationToken.None);
+        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        await store.MaintainAsync([b], CancellationToken.None);
+
+        (await store.GetAsync("a", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("server-a", "L1", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("L1", CancellationToken.None))!.SessionId.Should().Be("b", "a's field no longer counts");
+        (await store.GetByLinkedIdAsync("server-b", "L1", CancellationToken.None))!.SessionId.Should().Be("b");
+        (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 1000);
+        // Not removed on its own: the field outlives its record for as long as the key does.
+        (await Db.HashGetAsync(IndexKey("L1"), "server-a")).ToString().Should().Be("0|a");
+    }
+
+    [Fact]
+    public async Task ADeadServersIndexField_ShouldLeaveWithTheKey_WhenTheLastServerSharingItsLinkedIdEnds()
+    {
+        var ttl = TimeSpan.FromMilliseconds(1000);
+        var retention = TimeSpan.FromMilliseconds(2000);
+        var store = CreateStore(ttl, retention);
+        var b = Live("b", serverId: "server-b");
+        await store.SaveAsync(Live("a", serverId: "server-a"), CancellationToken.None);
+        await store.SaveAsync(b, CancellationToken.None);
+        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
+        await store.MaintainAsync([b], CancellationToken.None);
+        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(SessionKey("a"))).Should().BeFalse();
+
+        await store.SaveAsync(Ended("b", serverId: "server-b"), CancellationToken.None);
+
+        // The dead field still reads as live to the script, so the key keeps the later of the ttl and the retention.
+        (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 2000);
+        await Task.Delay(2600); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ALiveSessionNobodyRefreshes_ShouldAnswerNothing_BeforeItsIndexKeyLeaves_WhenRetentionIsLonger()
+    {
+        var store = CreateStore(TimeSpan.FromMilliseconds(1000), retention: TimeSpan.FromMilliseconds(3000));
+        await store.SaveAsync(Live("s1"), CancellationToken.None);
+
+        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
+
+        (await store.GetAsync("s1", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("L1", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("server-a", "L1", CancellationToken.None)).Should().BeNull();
+        (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 3000, "the index key carries max(ttl, retention)");
+        await Task.Delay(2000); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ANewSessionOnADeadServer_ShouldReplaceItsStaleIndexField_AndBeFound()
+    {
+        var ttl = TimeSpan.FromMilliseconds(1000);
+        var store = CreateStore(ttl, retention: TimeSpan.FromSeconds(5));
+        await store.SaveAsync(Live("a", serverId: "server-a"), CancellationToken.None);
+        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(SessionKey("a"))).Should().BeFalse();
+        (await Db.HashGetAsync(IndexKey("L1"), "server-a")).ToString().Should().Be("0|a", "the field outlives its record");
+
+        await store.SaveAsync(Live("a2", serverId: "server-a"), CancellationToken.None);
+
+        (await Db.HashGetAsync(IndexKey("L1"), "server-a")).ToString().Should().Be("0|a2");
+        (await store.GetByLinkedIdAsync("L1", CancellationToken.None))!.SessionId.Should().Be("a2");
+        (await store.GetByLinkedIdAsync("server-a", "L1", CancellationToken.None))!.SessionId.Should().Be("a2");
+    }
+
+    [Fact]
     public async Task MaintainAsync_ShouldSaveAHeldSessionAgain_WhenItsRecordExpired()
     {
         var ttl = TimeSpan.FromMilliseconds(1000);
