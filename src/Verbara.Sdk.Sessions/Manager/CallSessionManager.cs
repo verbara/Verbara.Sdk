@@ -815,11 +815,19 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
     /// <summary>
     /// The metadata key under which the SDK records how a session ended when it did <em>not</em>
-    /// observe the ending. The SDK writes one value under it, <see cref="EndingProvenanceReload"/>. A
+    /// observe the ending. The SDK writes two values under it: <see cref="EndingProvenanceReload"/>, and
+    /// <see cref="EndingProvenanceExpired"/> on a store's record that no process kept alive. A
     /// session that a version before 2.7.0 ended from its reconciliation sweep, read back from a store,
     /// may carry <c>"orphaned"</c> under the same key; the SDK no longer writes that value.
     /// </summary>
-    private const string EndingProvenanceKey = "cause";
+    internal const string EndingProvenanceKey = "cause";
+
+    /// <summary>
+    /// The value <see cref="EndingProvenanceKey"/> carries on a stored record that a session store ended
+    /// because the process that held its call stopped refreshing it (<see cref="CallSession.TryEndUntracked"/>).
+    /// Nothing observed the call's ending: the record only says no process vouched for it any more.
+    /// </summary>
+    internal const string EndingProvenanceExpired = "expired";
 
     /// <summary>
     /// The value <see cref="EndingProvenanceKey"/> carries when a completed state reload proved the

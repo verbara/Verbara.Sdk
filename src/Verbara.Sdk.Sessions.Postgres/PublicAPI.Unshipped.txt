@@ -1,2 +1,6 @@
 #nullable enable
 override Verbara.Sdk.Sessions.Postgres.PostgresSessionStore.GetByLinkedIdAsync(string! serverId, string! linkedId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.Sessions.CallSession?>
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.ActiveRecordTtl.get -> System.TimeSpan?
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.ActiveRecordTtl.set -> void
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.CompletedRetention.get -> System.TimeSpan?
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.CompletedRetention.set -> void

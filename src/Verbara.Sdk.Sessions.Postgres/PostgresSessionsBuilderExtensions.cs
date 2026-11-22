@@ -43,7 +43,13 @@ public static partial class PostgresSessionsBuilderExtensions
 
         // Validate identifier options at resolve time — they're embedded as SQL literals.
         builder.Services.AddOptions<PostgresSessionStoreOptions>()
-            .Validate(ValidateIdentifiers, "PostgresSessionStoreOptions.TableName and SchemaName must match ^[A-Za-z_][A-Za-z0-9_]*$.");
+            .Validate(ValidateIdentifiers, "PostgresSessionStoreOptions.TableName and SchemaName must match ^[A-Za-z_][A-Za-z0-9_]*$.")
+            .Validate(
+                static o => o.ActiveRecordTtl is null || o.ActiveRecordTtl.Value >= MinimumActiveRecordTtl,
+                "PostgresSessionStoreOptions.ActiveRecordTtl must be null or at least 30 seconds.")
+            .Validate(
+                static o => o.CompletedRetention is null || o.CompletedRetention.Value > TimeSpan.Zero,
+                "PostgresSessionStoreOptions.CompletedRetention must be null or greater than zero.");
 
         builder.Services.TryAddSingleton(sp =>
         {
@@ -85,7 +91,13 @@ public static partial class PostgresSessionsBuilderExtensions
         }
 
         builder.Services.AddOptions<PostgresSessionStoreOptions>()
-            .Validate(ValidateIdentifiers, "PostgresSessionStoreOptions.TableName and SchemaName must match ^[A-Za-z_][A-Za-z0-9_]*$.");
+            .Validate(ValidateIdentifiers, "PostgresSessionStoreOptions.TableName and SchemaName must match ^[A-Za-z_][A-Za-z0-9_]*$.")
+            .Validate(
+                static o => o.ActiveRecordTtl is null || o.ActiveRecordTtl.Value >= MinimumActiveRecordTtl,
+                "PostgresSessionStoreOptions.ActiveRecordTtl must be null or at least 30 seconds.")
+            .Validate(
+                static o => o.CompletedRetention is null || o.CompletedRetention.Value > TimeSpan.Zero,
+                "PostgresSessionStoreOptions.CompletedRetention must be null or greater than zero.");
 
         builder.Services.TryAddSingleton(dataSource);
         RegisterStore(builder.Services);
@@ -115,6 +127,9 @@ public static partial class PostgresSessionsBuilderExtensions
             configure?.Invoke(opts);
         });
     }
+
+    /// <summary>The shortest <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/> the store accepts.</summary>
+    internal static readonly TimeSpan MinimumActiveRecordTtl = TimeSpan.FromSeconds(30);
 
     private static bool ValidateIdentifiers(PostgresSessionStoreOptions opts) =>
         opts is not null

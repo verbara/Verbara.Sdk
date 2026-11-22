@@ -443,6 +443,30 @@ public sealed class CallSession
         return true;
     }
 
+    /// <summary>
+    /// Ends a session read back from a store whose holder stopped keeping it alive, from what the record itself says,
+    /// with the rule a completed state reload applies: a call that was <see cref="CallSessionState.Connected"/>,
+    /// <see cref="CallSessionState.OnHold"/> or <see cref="CallSessionState.Conference"/> ends
+    /// <see cref="CallSessionState.Completed"/>; any other live state, or one the table does not let complete, ends
+    /// <see cref="CallSessionState.Failed"/>. <see cref="HangupCause"/> is left as it is: no ending was observed. The
+    /// metadata <c>cause</c> becomes <c>expired</c>. Returns <see langword="false"/> and changes nothing for a session
+    /// that has already ended.
+    /// </summary>
+    internal bool TryEndUntracked()
+    {
+        if (State is CallSessionState.Completed or CallSessionState.Failed or CallSessionState.TimedOut)
+            return false;
+
+        var target = State is CallSessionState.Connected or CallSessionState.OnHold or CallSessionState.Conference
+            ? CallSessionState.Completed
+            : CallSessionState.Failed;
+        if (!TryTransition(target))
+            TryTransition(CallSessionState.Failed);
+
+        SetMetadata(Manager.CallSessionManager.EndingProvenanceKey, Manager.CallSessionManager.EndingProvenanceExpired);
+        return true;
+    }
+
     // Hold time tracking
     internal void StartHold() => _holdStartedAt = DateTimeOffset.UtcNow;
 
