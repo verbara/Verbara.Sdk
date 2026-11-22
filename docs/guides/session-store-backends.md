@@ -131,6 +131,21 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_linked_id ON asterisk_call_sessi
 CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessions (state) WHERE completed_at IS NULL;
 ```
 
+**Migration `002` (only with `ActiveRecordTtl` or `CompletedRetention`).** `002_add_session_owners.sql` ships next to
+the first one. It is idempotent and adds the `owner_id` column, the `<table>_owners` table and an index on
+`completed_at`. A store with both options unset reads and writes nothing it adds, so apply it only when you set one,
+before the processes that set it start:
+
+```sql
+ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+CREATE TABLE IF NOT EXISTS asterisk_call_sessions_owners (
+    owner_id TEXT        PRIMARY KEY,
+    alive_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_completed_at
+    ON asterisk_call_sessions (completed_at) WHERE completed_at IS NOT NULL;
+```
+
 **Write path:** UPSERT via `INSERT … ON CONFLICT (session_id) DO UPDATE …`. `SaveBatchAsync` wraps the loop in a transaction with rollback on throw.
 
 **Read path:** `GetActiveAsync` uses the `ix_asterisk_sessions_active` partial index (predicate `completed_at IS NULL`). `GetByLinkedIdAsync(linkedId)` reads `DISTINCT ON (server_id) … ORDER BY server_id, created_at DESC LIMIT 2` through `ix_asterisk_sessions_linked_id` and answers only when one row comes back (one server); `GetByLinkedIdAsync(serverId, linkedId)` adds `AND server_id = @server` and returns that server's newest row. No migration or new index is needed.
@@ -143,6 +158,75 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessi
 ```csharp
 .UsePostgres(myExistingDataSource, opts => opts.TableName = "asterisk_sessions")
 ```
+
+---
+
+## Records of a process that is gone (`ActiveRecordTtl`)
+
+By default a session store keeps an active session's record until the session manager saves it ended or deletes it.
+When the process that held the call dies or restarts, nothing does either: the record stays active, `GetActiveAsync`
+keeps listing it, and in Redis its `linkedid` index entry keeps that small hash without an expiry. `ActiveRecordTtl`
+(off by default) makes an active record last only while a live process vouches for it.
+
+<!-- skip-doc-snippet -->
+```csharp
+builder.Services.AddVerbaraSessionsBuilder()
+    .UseRedis(redis, opts => opts.ActiveRecordTtl = TimeSpan.FromMinutes(5));
+// or
+builder.Services.AddVerbaraSessionsBuilder()
+    .UsePostgres(dataSource, opts =>
+    {
+        opts.ActiveRecordTtl = TimeSpan.FromMinutes(5);
+        opts.CompletedRetention = TimeSpan.FromDays(7); // optional: delete ended rows older than this
+    });
+```
+
+**How it works.** Every sessions registration (`AddVerbaraSessions`, `AddVerbaraSessionsBuilder` and the
+multi-server ones) adds one internal hosted service. When the store's option is set, it arms the store before any
+hosted service starts and, every third of `ActiveRecordTtl`, hands the store the calls the session manager holds, from
+one server or many. A record that this refresh keeps alive stays active however quiet the call; a record nobody
+refreshes for `ActiveRecordTtl` stops being active:
+
+- **Redis.** A live record and its `linkedid` index key are written with an expiry (`SET … PX`, and `PEXPIRE` of the
+  index key in place of `PERSIST`), which the refresh renews with two `PEXPIRE` per held call. A record nobody renews
+  expires with its index entry; it leaves no ended record behind. On the first run and every third, the active set is
+  cleaned of members whose record expired, and live records written without an expiry (before the option was set) get
+  one. A held call whose record had expired anyway is written again, whole.
+- **Postgres.** Each process writes its rows under its own owner id and beats one owner row per refresh in
+  `<table>_owners` (one write per beat, however many calls). Any process's refresh ends the active rows whose owner
+  has not beaten for `ActiveRecordTtl` and that nobody saved for as long; a row saved meanwhile is left alone. An
+  ended row becomes `Completed` when its call was connected (or on hold, or in a conference) and `Failed` otherwise;
+  its `HangupCause` stays null and its metadata `cause` is `expired`. A process that was taken for dead (its owner row
+  stale) writes its held calls again on its next refresh. A call released without ending
+  (`DetachedCalls.Release`) stops being owned and expires like the others. Owner rows silent for twice the value are
+  deleted.
+
+**What a consumer reads.** A session whose metadata `cause` is `expired` was not seen ending: the store ended it
+because no process kept it alive, as `cause` = `reload` says a reconnect reload found its channels gone.
+
+**Requirements.**
+
+- The SDK's sessions host. A store built and used without it is never armed, and expires or ends nothing whatever
+  the option says.
+- The same value on every process that shares the store, in the same deploy. A process without it does not refresh
+  its records: a quiet call of that process can lose its record (Redis) or be ended (Postgres) until its next save.
+- At least 30 seconds (resolving the store fails below that). Five minutes is a reasonable value: after a crash or a
+  restart the previous process's records stay active for up to that long in Redis, and up to a third longer in
+  Postgres, beside the new process's own.
+- Postgres: the migration `002_add_session_owners.sql` (see the Postgres section above). Redis: nothing beyond the store's usual requirements;
+  ending and deleting use a second script, with the same commands.
+
+**`CompletedRetention` (Postgres only).** Postgres keeps ended rows until something deletes them. With
+`CompletedRetention` set (greater than zero; it works with or without `ActiveRecordTtl`), the same refresh deletes
+ended rows whose `completed_at` is older than it, 1,000 at a time. With only this option set, it runs every tenth of
+the retention, between one minute and one hour. It needs migration `002` for its index on `completed_at`.
+
+**Limits.** Reclaiming is bounded by the value, not immediate: the SDK does not claim a server's records when a new
+process attaches it, because that would end the records of an old process still running during an overlapping
+deploy. In Redis a refresh that races the same call's ending by microseconds can leave that ended record with
+`ActiveRecordTtl` instead of `CompletedRetention`; index hashes orphaned before the option was set, whose session is
+already gone and no longer listed, are never removed. A store of your own, or one that wraps
+an SDK store, is not maintained. On Redis Cluster this is argued from the code, not run.
 
 ---
 

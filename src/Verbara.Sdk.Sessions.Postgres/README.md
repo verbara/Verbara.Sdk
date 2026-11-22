@@ -54,6 +54,10 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active
     ON asterisk_call_sessions (state) WHERE completed_at IS NULL;
 ```
 
+A second migration, `002_add_session_owners.sql`, is needed only with `ActiveRecordTtl` or `CompletedRetention`
+(below). It is idempotent and adds an `owner_id` column, an `<table>_owners` table and an index on `completed_at`; a
+store with both options unset reads and writes nothing it adds.
+
 ## Notes
 
 - AOT-safe: uses source-generated JSON (`SessionJsonContext`) and parameterized SQL only.
@@ -67,3 +71,10 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active
   `GetByLinkedIdAsync(linkedId, ct)` answers only when every row under the id belongs to one server, and returns
   `null` when two or more servers have one. Rows are kept until deleted, so a `linkedid` two servers ever used stays
   ambiguous to the unscoped lookup for as long as both rows are kept: use the scoped one.
+- `ActiveRecordTtl` (off by default, at least 30 s; 5 minutes is a reasonable value): under the SDK's sessions host,
+  each process writes its rows under its own owner id and beats an owner row every third of the value; any process's
+  maintenance ends the active rows whose owner stopped beating and that nobody saved for that long — `Completed` when
+  the call was connected, else `Failed`, with no hangup cause and metadata `cause` = `expired`. Without the host the
+  option does nothing. Set the same value on every process that shares the table, in the same deploy.
+- `CompletedRetention` (off by default): the same maintenance deletes ended rows older than it. Without it, rows are
+  kept until deleted.
