@@ -198,7 +198,8 @@ refreshes for `ActiveRecordTtl` stops being active:
   ended row becomes `Completed` when its call was connected (or on hold, or in a conference) and `Failed` otherwise;
   its `HangupCause` stays null and its metadata `cause` is `expired`. A process that was taken for dead (its owner row
   stale) writes its held calls again on its next refresh. A call released without ending
-  (`DetachedCalls.Release`) stops being owned and expires like the others. Owner rows silent for twice the value are
+  (`DetachedCalls.Release`) stops being owned and expires like the others, unless the session manager holds the
+  same session id again by the next refresh. Owner rows silent for twice the value are
   deleted.
 
 **What a consumer reads.** A session whose metadata `cause` is `expired` was not seen ending: the store ended it

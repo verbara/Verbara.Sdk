@@ -401,7 +401,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         if (_options.ActiveRecordTtl is { } ttl)
         {
             await HeartbeatAsync(heldActive, ttl, ct).ConfigureAwait(false);
-            await ReleaseOwnedAsync(ct).ConfigureAwait(false);
+            await ReleaseOwnedAsync(heldActive, ct).ConfigureAwait(false);
             ended = await SweepAsync(ttl, ct).ConfigureAwait(false);
             await _dataSource.ExecuteAsync(_deleteDeadOwnersSql,
                 p => p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl }), ct).ConfigureAwait(false);
@@ -436,15 +436,21 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             await SaveBatchAsync(live, ct).ConfigureAwait(false);
     }
 
-    private async ValueTask ReleaseOwnedAsync(CancellationToken ct)
+    private async ValueTask ReleaseOwnedAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
     {
         if (_released.IsEmpty) return;
-        var ids = new List<string>();
-        while (_released.TryDequeue(out var id)) ids.Add(id);
+        var queued = new List<string>();
+        while (_released.TryDequeue(out var id)) queued.Add(id);
+
+        // A call the manager holds again under the same session id (a reconstruction after its server returned) is
+        // this store's once more: its row keeps the owner id its save wrote.
+        var held = heldActive.Select(static s => s.SessionId).ToHashSet(StringComparer.Ordinal);
+        var ids = queued.Where(id => !held.Contains(id)).ToArray();
+        if (ids.Length == 0) return;
         await _dataSource.ExecuteAsync(_releaseOwnedSql,
             p =>
             {
-                p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids.ToArray() });
+                p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids });
                 p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
             }, ct).ConfigureAwait(false);
     }
