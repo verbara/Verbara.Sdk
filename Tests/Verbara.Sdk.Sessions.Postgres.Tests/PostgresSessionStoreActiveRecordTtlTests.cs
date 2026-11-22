@@ -36,6 +36,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         }
 
         await ExecAsync($"TRUNCATE {Table}; TRUNCATE {Owners};");
+        await DropFailingWritesAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -87,6 +88,62 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     private Task<bool> IsActiveAsync(string sessionId) =>
         ScalarAsync<bool>($"SELECT completed_at IS NULL FROM {Table} WHERE session_id = '{sessionId}'");
+
+    /// <summary>The advisory lock a failing write waits on before it fails, so a test can act while it is in flight.</summary>
+    private const long WriteGate = 7_200_001;
+
+    private const string FailingWrite = "ttl_failing_write";
+
+    /// <summary>
+    /// Makes every update of a row that matches <paramref name="when"/> fail, as a database that refuses one write would:
+    /// the trigger first waits on <see cref="WriteGate"/> (at once when no test holds it), then raises.
+    /// </summary>
+    private Task FailWritesAsync(string when) => ExecAsync($"""
+        CREATE OR REPLACE FUNCTION {FailingWrite}() RETURNS trigger LANGUAGE plpgsql AS $f$
+        BEGIN
+          PERFORM pg_advisory_lock_shared({WriteGate});
+          PERFORM pg_advisory_unlock_shared({WriteGate});
+          PERFORM pg_sleep(0);
+          RAISE EXCEPTION 'test: this write fails';
+        END $f$;
+        CREATE TRIGGER {FailingWrite} BEFORE UPDATE ON {Table} FOR EACH ROW WHEN ({when}) EXECUTE FUNCTION {FailingWrite}();
+        """);
+
+    private Task DropFailingWritesAsync() => ExecAsync(
+        $"DROP TRIGGER IF EXISTS {FailingWrite} ON {Table}; DROP FUNCTION IF EXISTS {FailingWrite}();");
+
+    /// <summary>
+    /// Holds <see cref="WriteGate"/> on a connection of its own until <see cref="ReleaseWriteGateAsync"/>. The unlock is
+    /// explicit: a pooled connection keeps a session lock after it is disposed, until the pool reuses it.
+    /// </summary>
+    private async Task<NpgsqlConnection> HoldWriteGateAsync()
+    {
+        var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand($"SELECT pg_advisory_lock({WriteGate})", conn);
+        await cmd.ExecuteNonQueryAsync();
+        return conn;
+    }
+
+    private static async Task ReleaseWriteGateAsync(NpgsqlConnection gate)
+    {
+        await using (var cmd = new NpgsqlCommand($"SELECT pg_advisory_unlock({WriteGate})", gate))
+            await cmd.ExecuteNonQueryAsync();
+        await gate.DisposeAsync();
+    }
+
+    /// <summary>Returns once a failing write waits on <see cref="WriteGate"/>: the write is in flight.</summary>
+    private async Task WaitForAWriteOnTheGateAsync()
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            if (await ScalarAsync<long>(
+                    $"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = {WriteGate} AND NOT granted") > 0)
+                return;
+            await Task.Delay(10); // fence-allow: LOOP-DRIVER — polls pg_locks until the failing write waits on the gate; 500 rounds bound the loop
+        }
+
+        throw new TimeoutException("no write waited on the gate");
+    }
 
     [Fact]
     public async Task Store_ShouldWorkOnTheFirstMigrationAlone_WhenNoOptionIsSet()
@@ -237,6 +294,76 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'")).Should().Be(owner.OwnerId);
         (await ScalarAsync<bool>($"SELECT alive_at > now() - interval '5 seconds' FROM {Owners} WHERE owner_id = '{owner.OwnerId}'"))
             .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenTheFirstRecoveryWriteFailed()
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("another store's sweep ended it");
+        await FailWritesAsync("OLD.completed_at IS NOT NULL AND NEW.completed_at IS NULL");
+
+        var failed = async () => await owner.MaintainAsync([held], CancellationToken.None);
+
+        await failed.Should().ThrowAsync<PostgresException>();
+        await DropFailingWritesAsync();
+        // The failed run's beat was written: the owner row is fresh, so the next run is not told it was taken for dead.
+        (await ScalarAsync<bool>($"SELECT alive_at > now() - interval '5 seconds' FROM {Owners} WHERE owner_id = '{owner.OwnerId}'"))
+            .Should().BeTrue();
+        (await IsActiveAsync("s1")).Should().BeFalse();
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue("the recovery stays owed until its write succeeds");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'")).Should().Be(owner.OwnerId);
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldLetGoOfACallAgain_WhenTheFirstReleaseWriteFailed()
+    {
+        var owner = CreateStore(Ttl);
+        var first = InState("s1", CallSessionState.Connected);
+        var second = InState("s2", CallSessionState.Connected, "L2");
+        await owner.SaveAsync(first, CancellationToken.None);
+        await owner.SaveAsync(second, CancellationToken.None);
+        await owner.MaintainAsync([first, second], CancellationToken.None);
+        owner.OnReleasedByManager(first);
+        await FailWritesAsync("OLD.owner_id IS NOT NULL AND NEW.owner_id IS NULL");
+
+        Task failing;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            failing = owner.MaintainAsync([second], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            // Released while the failing write is in flight: it must survive both that write and the one that follows.
+            owner.OnReleasedByManager(second);
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        var failed = async () => await failing;
+        await failed.Should().ThrowAsync<PostgresException>();
+        await DropFailingWritesAsync();
+
+        await owner.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().BeNull("a release stays owed until its write succeeds");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's2'")).Should().BeNull();
+        await AgeRowAsync("s1");
+        await AgeRowAsync("s2");
+        await owner.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("its owner still beats, but no longer owns it");
+        (await IsActiveAsync("s2")).Should().BeFalse();
     }
 
     [Fact]
