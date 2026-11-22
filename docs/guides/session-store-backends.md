@@ -187,8 +187,8 @@ hosted service starts and, every third of `ActiveRecordTtl`, hands the store the
 one server or many. A record that this refresh keeps alive stays active however quiet the call; a record nobody
 refreshes for `ActiveRecordTtl` stops being active:
 
-- **Redis.** A live record and its `linkedid` index key are written with an expiry (`SET … PX`, and `PEXPIRE` of the
-  index key in place of `PERSIST`), which the refresh renews with two `PEXPIRE` per held call. A record nobody renews
+- **Redis.** A live record and its `linkedid` index key are written with an expiry (in the record's `SET`, and on the
+  index key in place of `PERSIST`), which the refresh renews with two `EXPIRE` or `PEXPIRE` per held call. A record nobody renews
   expires with its index entry; it leaves no ended record behind. On the first run and every third, the active set is
   cleaned of members whose record expired, and live records written without an expiry (before the option was set) get
   one. A held call whose record had expired anyway is written again, whole.
