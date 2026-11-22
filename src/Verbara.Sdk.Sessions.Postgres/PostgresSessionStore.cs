@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Verbara.Sdk.Data.Npgsql;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Serialization;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
@@ -17,7 +19,15 @@ namespace Verbara.Sdk.Sessions.Postgres;
 /// parameters are passed by value only — table/schema identifiers are validated at
 /// registration time and interpolated safely into SQL.
 /// </summary>
-public sealed class PostgresSessionStore : SessionStoreBase
+/// <remarks>
+/// With <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/> set and the store armed by the SDK's sessions host,
+/// every row this store writes carries this store's owner id, the host's maintenance beats an owner row in
+/// <c>{table}_owners</c>, and any store's maintenance ends the active rows whose owner stopped beating. With
+/// <see cref="PostgresSessionStoreOptions.CompletedRetention"/> set, the same maintenance deletes old ended rows. Both
+/// need the migration <c>002_add_session_owners.sql</c>; with both unset, or the store never armed, the store sends
+/// exactly the SQL it sent before those options existed.
+/// </remarks>
+public sealed partial class PostgresSessionStore : SessionStoreBase
 {
     private static readonly CallSessionState[] TerminalStates =
         [CallSessionState.Completed, CallSessionState.Failed, CallSessionState.TimedOut];
@@ -31,9 +41,27 @@ public sealed class PostgresSessionStore : SessionStoreBase
     private readonly string _getByLinkedIdSql;
     private readonly string _getByServerAndLinkedIdSql;
     private readonly string _deleteSql;
+    private readonly string _upsertOwnedSql;
+    private readonly string _heartbeatSql;
+    private readonly string _releaseOwnedSql;
+    private readonly string _sweepSelectSql;
+    private readonly string _sweepEndSql;
+    private readonly string _deleteDeadOwnersSql;
+
+    /// <summary>How many rows one sweep pass reads.</summary>
+    private const int SweepPageSize = 500;
 
     /// <summary>This store's owner id: the one name its rows and its owner row carry while it is armed.</summary>
     internal string OwnerId { get; } = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+
+    /// <summary>Set once by <see cref="ArmMaintenance"/>, when an option of the maintenance is set.</summary>
+    private volatile bool _armed;
+
+    /// <summary>Whether this store's owner row was written once: a missing or stale row is news only after that.</summary>
+    private bool _beaten;
+
+    /// <summary>The ids of calls the manager let go of without their ending, whose rows this store stops owning.</summary>
+    private readonly ConcurrentQueue<string> _released = new();
 
     /// <summary>Test seam: awaited by the sweep between reading the expired rows and ending them.</summary>
     internal Func<ValueTask>? SweepEndHook { get; set; }
@@ -93,6 +121,70 @@ public sealed class PostgresSessionStore : SessionStoreBase
             CultureInfo.InvariantCulture,
             "DELETE FROM {0} WHERE session_id = @id",
             _qualifiedTable);
+
+        // The maintenance's SQL. None of it is sent unless the store is armed with an option set; the strings above are
+        // the ones every other store sends, unchanged.
+        var ownersTable = $"\"{_options.SchemaName}\".\"{_options.TableName}_owners\"";
+
+        _upsertOwnedSql = string.Format(
+            CultureInfo.InvariantCulture,
+            """
+            INSERT INTO {0} (session_id, linked_id, server_id, state, direction, created_at, updated_at, completed_at, snapshot, owner_id)
+            VALUES (@session_id, @linked_id, @server_id, @state, @direction, @created_at, @updated_at, @completed_at, @snapshot, @owner_id)
+            ON CONFLICT (session_id) DO UPDATE SET
+                linked_id    = EXCLUDED.linked_id,
+                server_id    = EXCLUDED.server_id,
+                state        = EXCLUDED.state,
+                direction    = EXCLUDED.direction,
+                updated_at   = EXCLUDED.updated_at,
+                completed_at = EXCLUDED.completed_at,
+                snapshot     = EXCLUDED.snapshot,
+                owner_id     = EXCLUDED.owner_id
+            """,
+            _qualifiedTable);
+
+        // One statement: the owner row is written, and the value it had before says whether this store was taken for
+        // dead (a data-modifying CTE runs whether or not it is read; both parts see the same snapshot).
+        _heartbeatSql = string.Format(
+            CultureInfo.InvariantCulture,
+            """
+            WITH prev AS (SELECT alive_at FROM {0} WHERE owner_id = @me),
+            beat AS (
+                INSERT INTO {0} (owner_id, alive_at) VALUES (@me, now())
+                ON CONFLICT (owner_id) DO UPDATE SET alive_at = EXCLUDED.alive_at
+                RETURNING 1)
+            SELECT COALESCE((SELECT alive_at >= now() - @ttl FROM prev), false) AS fresh
+            """,
+            ownersTable);
+
+        _releaseOwnedSql = string.Format(
+            CultureInfo.InvariantCulture,
+            "UPDATE {0} SET owner_id = NULL WHERE session_id = ANY(@ids) AND owner_id = @me AND completed_at IS NULL",
+            _qualifiedTable);
+
+        _sweepSelectSql = string.Format(
+            CultureInfo.InvariantCulture,
+            """
+            SELECT s.session_id, s.snapshot, s.updated_at FROM {0} s
+            WHERE s.completed_at IS NULL AND s.updated_at < now() - @ttl
+              AND NOT EXISTS (SELECT 1 FROM {1} o WHERE o.owner_id = s.owner_id AND o.alive_at >= now() - @ttl)
+            LIMIT @limit
+            """,
+            _qualifiedTable,
+            ownersTable);
+
+        _sweepEndSql = string.Format(
+            CultureInfo.InvariantCulture,
+            """
+            UPDATE {0} SET state = @state, completed_at = @completed_at, updated_at = now(), snapshot = @snapshot
+            WHERE session_id = @id AND completed_at IS NULL AND updated_at = @seen
+            """,
+            _qualifiedTable);
+
+        _deleteDeadOwnersSql = string.Format(
+            CultureInfo.InvariantCulture,
+            "DELETE FROM {0} WHERE alive_at < now() - 2 * @ttl",
+            ownersTable);
     }
 
     /// <summary>Create a new store from an <see cref="NpgsqlDataSource"/> and bound <see cref="IOptions{TOptions}"/>.</summary>
@@ -111,6 +203,20 @@ public sealed class PostgresSessionStore : SessionStoreBase
         string.IsNullOrEmpty(json)
             ? null
             : JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
+
+    /// <summary>The live rows' owner while the store is armed with an expiry, else <see langword="null"/>.</summary>
+    private string? ArmedOwner => _armed && _options.ActiveRecordTtl is not null ? OwnerId : null;
+
+    /// <summary>The upsert for this save: the one of every store, or, armed, the same with this store's owner id.</summary>
+    private string UpsertSql(string? owner) => owner is null ? _upsertSql : _upsertOwnedSql;
+
+    private static void BindSaveParameters(
+        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner)
+    {
+        BindSaveParameters(p, session, snapshot, json);
+        if (owner is not null)
+            p.Add(new NpgsqlParameter("owner_id", NpgsqlDbType.Text) { Value = owner });
+    }
 
     private static void BindSaveParameters(
         NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json)
@@ -135,8 +241,9 @@ public sealed class PostgresSessionStore : SessionStoreBase
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = CallSessionSnapshot.FromSession(session);
         var json = Serialize(snapshot);
-        await _dataSource.ExecuteAsync(_upsertSql,
-            p => BindSaveParameters(p, session, snapshot, json), ct).ConfigureAwait(false);
+        var owner = ArmedOwner;
+        await _dataSource.ExecuteAsync(UpsertSql(owner),
+            p => BindSaveParameters(p, session, snapshot, json, owner), ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -209,6 +316,8 @@ public sealed class PostgresSessionStore : SessionStoreBase
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(sessions);
         if (sessions.Count == 0) return;
+        var owner = ArmedOwner;
+        var upsert = UpsertSql(owner);
         await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
@@ -218,8 +327,8 @@ public sealed class PostgresSessionStore : SessionStoreBase
                 ct.ThrowIfCancellationRequested();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
-                await conn.ExecuteAsync(_upsertSql,
-                    p => BindSaveParameters(p, session, snapshot, json), tx, ct).ConfigureAwait(false);
+                await conn.ExecuteAsync(upsert,
+                    p => BindSaveParameters(p, session, snapshot, json, owner), tx, ct).ConfigureAwait(false);
             }
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -229,4 +338,161 @@ public sealed class PostgresSessionStore : SessionStoreBase
             throw;
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A third of <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/>; with only
+    /// <see cref="PostgresSessionStoreOptions.CompletedRetention"/> set, a tenth of it, between one minute and one hour;
+    /// <see langword="null"/> with both unset.
+    /// </remarks>
+    internal override TimeSpan? MaintenanceInterval
+    {
+        get
+        {
+            return _options.ActiveRecordTtl / 3;
+        }
+    }
+
+    /// <inheritdoc />
+    internal override void ArmMaintenance()
+    {
+        if (_options.ActiveRecordTtl is not null)
+            _armed = true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Queues the call's id, when it has not ended, for the next run to stop owning its row. No I/O.</remarks>
+    internal override void OnReleasedByManager(CallSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (ArmedOwner is not null && !IsTerminal(session.State))
+            _released.Enqueue(session.SessionId);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// With <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/>: beats this store's owner row (and, when another
+    /// store took this one for dead, saves the held live sessions again), lets go of the rows of calls released without
+    /// their ending, ends the active rows whose owner stopped beating, and deletes owner rows silent for twice the
+    /// expiry. With <see cref="PostgresSessionStoreOptions.CompletedRetention"/>: deletes ended rows older than it.
+    /// </remarks>
+    internal override async ValueTask MaintainAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(heldActive);
+        if (!_armed) return;
+
+        var ended = 0L;
+        if (_options.ActiveRecordTtl is { } ttl)
+        {
+            await HeartbeatAsync(heldActive, ttl, ct).ConfigureAwait(false);
+            await ReleaseOwnedAsync(ct).ConfigureAwait(false);
+            ended = await SweepAsync(ttl, ct).ConfigureAwait(false);
+            await _dataSource.ExecuteAsync(_deleteDeadOwnersSql,
+                p => p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl }), ct).ConfigureAwait(false);
+        }
+
+        var deleted = 0L;
+
+        if (ended > 0 || deleted > 0)
+            LogMaintained(MaintenanceLogger, ended, deleted);
+    }
+
+    private async ValueTask HeartbeatAsync(IReadOnlyList<CallSession> heldActive, TimeSpan ttl, CancellationToken ct)
+    {
+        var fresh = await _dataSource.QuerySingleAsync(_heartbeatSql,
+            p =>
+            {
+                p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
+                p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
+            },
+            static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
+
+        var wasBeaten = _beaten;
+        _beaten = true;
+        if (!wasBeaten || fresh) return;
+
+        // This store's owner row was missing or older than the expiry: another store may have ended its rows. The
+        // calls it still holds are written again, whole, under its owner id.
+        var live = heldActive.Where(static s => !IsTerminal(s.State)).ToList();
+        if (live.Count > 0)
+            await SaveBatchAsync(live, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask ReleaseOwnedAsync(CancellationToken ct)
+    {
+        if (_released.IsEmpty) return;
+        var ids = new List<string>();
+        while (_released.TryDequeue(out var id)) ids.Add(id);
+        await _dataSource.ExecuteAsync(_releaseOwnedSql,
+            p =>
+            {
+                p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids.ToArray() });
+                p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
+            }, ct).ConfigureAwait(false);
+    }
+
+    private sealed class ExpiredRow
+    {
+        public required string SessionId { get; init; }
+        public string? Snapshot { get; init; }
+        public required DateTime UpdatedAt { get; init; }
+
+        public static ExpiredRow Map(NpgsqlDataReader r) => new()
+        {
+            SessionId = r.GetString("session_id"),
+            Snapshot = r.GetStringOrNull("snapshot"),
+            UpdatedAt = r.GetDateTime("updated_at"),
+        };
+    }
+
+    /// <summary>
+    /// Ends, pass after pass, the active rows nobody saved for the expiry and no beating owner holds; a row saved since
+    /// it was read is left alone. Stops at the first pass that ends no row.
+    /// </summary>
+    private async ValueTask<long> SweepAsync(TimeSpan ttl, CancellationToken ct)
+    {
+        var total = 0L;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var rows = await _dataSource.QueryListAsync(_sweepSelectSql,
+                p =>
+                {
+                    p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
+                    p.Add(new NpgsqlParameter("limit", NpgsqlDbType.Integer) { Value = SweepPageSize });
+                },
+                ExpiredRow.Map, ct).ConfigureAwait(false);
+            if (rows.Count == 0) return total;
+
+            if (SweepEndHook is { } hook)
+                await hook().ConfigureAwait(false);
+
+            var endedThisPass = 0;
+            foreach (var row in rows)
+            {
+                if (Deserialize(row.Snapshot) is not { } stored) continue;
+                var session = stored.ToSession();
+                session.TryEndUntracked();
+                var snapshot = CallSessionSnapshot.FromSession(session);
+                var json = Serialize(snapshot);
+                var completedAt = snapshot.CompletedAt ?? DateTimeOffset.UtcNow;
+                endedThisPass += await _dataSource.ExecuteAsync(_sweepEndSql,
+                    p =>
+                    {
+                        p.Add(new NpgsqlParameter("state", NpgsqlDbType.Smallint) { Value = (short)snapshot.State });
+                        p.Add(new NpgsqlParameter("completed_at", NpgsqlDbType.TimestampTz) { Value = completedAt });
+                        p.Add(new NpgsqlParameter("snapshot", NpgsqlDbType.Jsonb) { Value = json });
+                        p.Add(new NpgsqlParameter("id", NpgsqlDbType.Text) { Value = row.SessionId });
+                        p.Add(new NpgsqlParameter("seen", NpgsqlDbType.TimestampTz) { Value = row.UpdatedAt });
+                    }, ct).ConfigureAwait(false);
+            }
+
+            total += endedThisPass;
+            if (endedThisPass == 0) return total;
+        }
+    }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information,
+        Message = "Session store maintenance: {Ended} active rows no live process owned were ended as expired, and {Deleted} ended rows past their retention were deleted.")]
+    private static partial void LogMaintained(ILogger logger, long ended, long deleted);
 }
