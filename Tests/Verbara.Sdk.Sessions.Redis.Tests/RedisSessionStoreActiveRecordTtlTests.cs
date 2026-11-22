@@ -71,10 +71,9 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
     {
         var info = (string)(await Server.ExecuteAsync("INFO", "commandstats"))!;
         var calls = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var line in info.Split('\n'))
+        foreach (var text in info.Split('\n').Select(static l => l.Trim())
+                     .Where(static l => l.StartsWith("cmdstat_", StringComparison.Ordinal)))
         {
-            var text = line.Trim();
-            if (!text.StartsWith("cmdstat_", StringComparison.Ordinal)) continue;
             var colon = text.IndexOf(':', StringComparison.Ordinal);
             var name = text[8..colon];
             var field = text[(colon + 1)..].Split(',')[0];

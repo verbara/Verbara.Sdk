@@ -761,9 +761,8 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         var expiries = new List<Task<bool>>();
         batch = db.CreateBatch();
         var deadlined = 0L;
-        foreach (var value in values)
+        foreach (var snapshot in values.Select(Deserialize).OfType<CallSessionSnapshot>().Where(static s => !IsTerminal(s.State)))
         {
-            if (Deserialize(value) is not { } snapshot || IsTerminal(snapshot.State)) continue;
             expiries.Add(batch.KeyExpireAsync(SessionKey(snapshot.SessionId), ttl));
             expiries.Add(batch.KeyExpireAsync(LinkedIndexKey(snapshot.LinkedId), indexTtl));
             deadlined++;

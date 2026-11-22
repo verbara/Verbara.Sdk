@@ -486,10 +486,11 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 await hook().ConfigureAwait(false);
 
             var endedThisPass = 0;
-            foreach (var row in rows)
+            foreach (var (row, stored) in rows
+                         .Select(static r => (Row: r, Stored: Deserialize(r.Snapshot)))
+                         .Where(static x => x.Stored is not null))
             {
-                if (Deserialize(row.Snapshot) is not { } stored) continue;
-                var session = stored.ToSession();
+                var session = stored!.ToSession();
                 session.TryEndUntracked();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
