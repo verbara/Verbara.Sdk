@@ -206,9 +206,13 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await store.SaveAsync(Live("dead", linkedId: "L-dead"), CancellationToken.None);
         await store.SaveAsync(Live("alive", linkedId: "L-alive"), CancellationToken.None);
         await Db.KeyDeleteAsync(SessionKey("dead"));
+        bool? aliveListedDuringThePurge = null;
+        // Read between the removal and the recheck: a live member must never leave, not only come back.
+        store.PurgeRecheckHook = async () => aliveListedDuringThePurge = await Db.SetContainsAsync(ActiveSet, "alive");
 
         await store.MaintainAsync([], CancellationToken.None);
 
+        aliveListedDuringThePurge.Should().BeTrue();
         (await Db.SetContainsAsync(ActiveSet, "dead")).Should().BeFalse();
         (await Db.SetContainsAsync(ActiveSet, "alive")).Should().BeTrue();
         (await Db.KeyExistsAsync(SessionKey("alive"))).Should().BeTrue();
