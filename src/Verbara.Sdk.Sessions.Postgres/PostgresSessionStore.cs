@@ -32,6 +32,12 @@ public sealed class PostgresSessionStore : SessionStoreBase
     private readonly string _getByServerAndLinkedIdSql;
     private readonly string _deleteSql;
 
+    /// <summary>This store's owner id: the one name its rows and its owner row carry while it is armed.</summary>
+    internal string OwnerId { get; } = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+
+    /// <summary>Test seam: awaited by the sweep between reading the expired rows and ending them.</summary>
+    internal Func<ValueTask>? SweepEndHook { get; set; }
+
     /// <summary>
     /// Create a new store from a data source and options value.
     /// Internal to avoid DI ambiguity if a consumer registers <see cref="PostgresSessionStoreOptions"/>
