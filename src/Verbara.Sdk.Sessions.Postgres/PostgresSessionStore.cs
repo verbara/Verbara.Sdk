@@ -47,9 +47,13 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private readonly string _sweepSelectSql;
     private readonly string _sweepEndSql;
     private readonly string _deleteDeadOwnersSql;
+    private readonly string _deleteRetainedSql;
 
     /// <summary>How many rows one sweep pass reads.</summary>
     private const int SweepPageSize = 500;
+
+    /// <summary>How many ended rows one retention pass deletes.</summary>
+    private const int RetentionPageSize = 1000;
 
     /// <summary>This store's owner id: the one name its rows and its owner row carry while it is armed.</summary>
     internal string OwnerId { get; } = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
@@ -185,6 +189,14 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             CultureInfo.InvariantCulture,
             "DELETE FROM {0} WHERE alive_at < now() - 2 * @ttl",
             ownersTable);
+
+        _deleteRetainedSql = string.Format(
+            CultureInfo.InvariantCulture,
+            """
+            DELETE FROM {0} WHERE session_id IN (
+                SELECT session_id FROM {0} WHERE completed_at < now() - @retention LIMIT @limit)
+            """,
+            _qualifiedTable);
     }
 
     /// <summary>Create a new store from an <see cref="NpgsqlDataSource"/> and bound <see cref="IOptions{TOptions}"/>.</summary>
@@ -349,14 +361,18 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     {
         get
         {
-            return _options.ActiveRecordTtl / 3;
+            if (_options.ActiveRecordTtl is { } ttl) return ttl / 3;
+            if (_options.CompletedRetention is not { } retention) return null;
+            var interval = retention / 10;
+            if (interval < TimeSpan.FromMinutes(1)) return TimeSpan.FromMinutes(1);
+            return interval > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : interval;
         }
     }
 
     /// <inheritdoc />
     internal override void ArmMaintenance()
     {
-        if (_options.ActiveRecordTtl is not null)
+        if (_options.ActiveRecordTtl is not null || _options.CompletedRetention is not null)
             _armed = true;
     }
 
@@ -392,6 +408,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         }
 
         var deleted = 0L;
+        if (_options.CompletedRetention is { } retention)
+            deleted = await DeleteRetainedAsync(retention, ct).ConfigureAwait(false);
 
         if (ended > 0 || deleted > 0)
             LogMaintained(MaintenanceLogger, ended, deleted);
@@ -489,6 +507,23 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
             total += endedThisPass;
             if (endedThisPass == 0) return total;
+        }
+    }
+
+    private async ValueTask<long> DeleteRetainedAsync(TimeSpan retention, CancellationToken ct)
+    {
+        var total = 0L;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var deleted = await _dataSource.ExecuteAsync(_deleteRetainedSql,
+                p =>
+                {
+                    p.Add(new NpgsqlParameter("retention", NpgsqlDbType.Interval) { Value = retention });
+                    p.Add(new NpgsqlParameter("limit", NpgsqlDbType.Integer) { Value = RetentionPageSize });
+                }, ct).ConfigureAwait(false);
+            total += deleted;
+            if (deleted < RetentionPageSize) return total;
         }
     }
 
