@@ -30,8 +30,10 @@ public sealed class RedisSessionStoreOptions
     /// before Redis expires them; <see langword="null"/> (the default) gives live records no expiry, as before this
     /// option existed. With it set, the SDK's sessions host refreshes the records of the calls this process holds every
     /// third of this value, so a record outlives its call only when the process that held it is gone: then the record
-    /// and its index entry leave on their own within this value, and an active-set member whose record is gone is
-    /// removed on the host's next cleanup. At least 30 seconds; 5 minutes is a reasonable value.
+    /// leaves on its own within this value and no lookup returns it, an active-set member whose record is gone is
+    /// removed on the host's next cleanup, and its index entry leaves with the index key, no later than the longer of
+    /// this value and <see cref="CompletedRetention"/> after the last save, refresh or ending under that linked id. At
+    /// least 30 seconds; 5 minutes is a reasonable value.
     /// <para>
     /// Takes effect only under the SDK's sessions host (<c>AddVerbaraSessions</c> and the other sessions
     /// registrations), which arms the store when it starts; a store built and used without that host gives no live

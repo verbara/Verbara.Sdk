@@ -35,8 +35,9 @@ services.AddVerbaraSessionsBuilder()
   session once and finds it on the next call. The test suite runs against a single node; no Cluster run backs this.
 - An index entry whose session key is gone is ignored. An ended entry leaves with its retention. A live entry
   whose session key was removed outside `DeleteAsync`, or by a process that died between the two steps of a delete:
-  with `ActiveRecordTtl` set (below), it leaves with the index key's expiry once no process refreshes it; without the
-  option, it stays, and keeps that `linkedid`'s small hash without an expiry.
+  with `ActiveRecordTtl` set (below), it leaves with the index key's expiry once no process under that `linkedid`
+  saves, refreshes or ends a call there (the longer of `ActiveRecordTtl` and `CompletedRetention` after the last of
+  them); without the option, it stays, and keeps that `linkedid`'s small hash without an expiry.
 - `ActiveRecordTtl` (off by default, at least 30 s; 5 minutes is a reasonable value): under the SDK's sessions host, a
   live session's key and its index key are written with an expiry that the host refreshes every third of the value
   for the calls this process holds, so the record of a call whose process died or restarted expires on its own, and

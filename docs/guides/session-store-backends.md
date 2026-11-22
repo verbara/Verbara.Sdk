@@ -189,17 +189,19 @@ refreshes for `ActiveRecordTtl` stops being active:
 
 - **Redis.** A live record and its `linkedid` index key are written with an expiry (in the record's `SET`, and on the
   index key in place of `PERSIST`), which the refresh renews with two `EXPIRE` or `PEXPIRE` per held call. A record nobody renews
-  expires with its index entry; it leaves no ended record behind. On the first run and every third, the active set is
-  cleaned of members whose record expired, and live records written without an expiry (before the option was set) get
-  one. A held call whose record had expired anyway is written again, whole.
+  expires `ActiveRecordTtl` after its last save or refresh, and from then on neither lookup returns it; it leaves no
+  ended record behind. On the first run and every third, the active set is cleaned of members whose record expired,
+  and live records written without an expiry (before the option was set) get one. A held call whose record had expired
+  anyway is written again, whole.
 - **Postgres.** Each process writes its rows under its own owner id and beats one owner row per refresh in
   `<table>_owners` (one write per beat, however many calls). Any process's refresh ends the active rows whose owner
   has not beaten for `ActiveRecordTtl` and that nobody saved for as long; a row saved meanwhile is left alone. An
   ended row becomes `Completed` when its call was connected (or on hold, or in a conference) and `Failed` otherwise;
   its `HangupCause` stays null and its metadata `cause` is `expired`. A process that was taken for dead (its owner row
-  stale) writes its held calls again on its next refresh. A call released without ending
-  (`DetachedCalls.Release`) stops being owned and expires like the others, unless the session manager holds the
-  same session id again by the next refresh. Owner rows silent for twice the value are
+  stale) writes its held calls again on its next refresh, and on every refresh after it until that write succeeds. A
+  call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
+  session manager holds the same session id again by the next refresh; a release whose write fails is retried on the
+  next refresh. Owner rows silent for twice the value are
   deleted.
 
 **What a consumer reads.** A session whose metadata `cause` is `expired` was not seen ending: the store ended it
@@ -210,7 +212,9 @@ because no process kept it alive, as `cause` = `reload` says a reconnect reload 
 - The SDK's sessions host. A store built and used without it is never armed, and expires or ends nothing whatever
   the option says.
 - The same value on every process that shares the store, in the same deploy. A process without it does not refresh
-  its records: a quiet call of that process can lose its record (Redis) or be ended (Postgres) until its next save.
+  its records: a quiet call of that process can lose its record (Redis) or be ended (Postgres) until its next save. In
+  Redis, a process without it that ends a call whose `linkedid` hash still holds a dead process's live field clears
+  that key's expiry, so the key then never expires.
 - At least 30 seconds (resolving the store fails below that). Five minutes is a reasonable value: after a crash or a
   restart the previous process's records stay active for up to that long in Redis, and up to a third longer in
   Postgres, beside the new process's own.
@@ -221,6 +225,16 @@ because no process kept it alive, as `cause` = `reload` says a reconnect reload 
 `CompletedRetention` set (greater than zero; it works with or without `ActiveRecordTtl`), the same refresh deletes
 ended rows whose `completed_at` is older than it, 1,000 at a time. With only this option set, it runs every tenth of
 the retention, between one minute and one hour. It needs migration `002` for its index on `completed_at`.
+
+**What an operator sees in Redis.** A dead process's field in a `linkedid` index hash (`idx:linked-by-server:*`) is
+not removed on its own: the hash's expiry is on the whole key, and any process holding a call under that `linkedid`
+renews it. The key leaves no later than the longer of `ActiveRecordTtl` and `CompletedRetention` after the last save,
+refresh or ending by any process under that `linkedid`, and never lacks an expiry while a live field is in it. So these
+keys and fields can outnumber live sessions: with a five-minute `ActiveRecordTtl` and the default ten-minute
+`CompletedRetention`, an index key outlives a dead record by five minutes, or for as long as another server keeps a call
+under that `linkedid`. This is bounded, not a leak. Both lookups skip a field whose record is gone (each one costs the
+lookup one extra `GET`), a new call of that server overwrites it, and the cleanup's log line counts active-set members
+only, so it does not report these fields.
 
 **Limits.** Reclaiming is bounded by the value, not immediate: the SDK does not claim a server's records when a new
 process attaches it, because that would end the records of an old process still running during an overlapping
