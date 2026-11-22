@@ -67,6 +67,18 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <summary>The ids of calls the manager let go of without their ending, whose rows this store stops owning.</summary>
     private readonly ConcurrentQueue<string> _released = new();
 
+    /// <summary>
+    /// Released ids taken off <see cref="_released"/> whose write has not succeeded yet: kept for the next run until it
+    /// does. Touched only by <see cref="MaintainAsync"/>, whose runs never overlap.
+    /// </summary>
+    private readonly HashSet<string> _releasePending = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Set when a beat found this store taken for dead, cleared once its held calls were written again: a failed
+    /// write is retried on the next run, whose beat no longer says so. Touched only by <see cref="MaintainAsync"/>.
+    /// </summary>
+    private bool _recoveryPending;
+
     /// <summary>Test seam: awaited by the sweep between reading the expired rows and ending them.</summary>
     internal Func<ValueTask>? SweepEndHook { get; set; }
 
@@ -427,32 +439,37 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
         var wasBeaten = _beaten;
         _beaten = true;
-        if (!wasBeaten || fresh) return;
+        if (wasBeaten && !fresh) _recoveryPending = true;
+        if (!_recoveryPending) return;
 
         // This store's owner row was missing or older than the expiry: another store may have ended its rows. The
-        // calls it still holds are written again, whole, under its owner id.
+        // calls it still holds are written again, whole, under its owner id. The beat above already made the owner
+        // row fresh, so the recovery stays owed until this write succeeds.
         var live = heldActive.Where(static s => !IsTerminal(s.State)).ToList();
         if (live.Count > 0)
             await SaveBatchAsync(live, ct).ConfigureAwait(false);
+        _recoveryPending = false;
     }
 
     private async ValueTask ReleaseOwnedAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
     {
-        if (_released.IsEmpty) return;
-        var queued = new List<string>();
-        while (_released.TryDequeue(out var id)) queued.Add(id);
+        // Ids released while this run's write is in flight stay queued for the next run; the ones taken here stay
+        // pending until the write that lets go of them succeeds.
+        while (_released.TryDequeue(out var id)) _releasePending.Add(id);
+        if (_releasePending.Count == 0) return;
 
         // A call the manager holds again under the same session id (a reconstruction after its server returned) is
         // this store's once more: its row keeps the owner id its save wrote.
-        var held = heldActive.Select(static s => s.SessionId).ToHashSet(StringComparer.Ordinal);
-        var ids = queued.Where(id => !held.Contains(id)).ToArray();
-        if (ids.Length == 0) return;
+        _releasePending.ExceptWith(heldActive.Select(static s => s.SessionId));
+        if (_releasePending.Count == 0) return;
+        var ids = _releasePending.ToArray();
         await _dataSource.ExecuteAsync(_releaseOwnedSql,
             p =>
             {
                 p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids });
                 p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
             }, ct).ConfigureAwait(false);
+        _releasePending.ExceptWith(ids);
     }
 
     private sealed class ExpiredRow
