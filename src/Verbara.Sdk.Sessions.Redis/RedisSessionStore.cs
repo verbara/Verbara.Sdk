@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Serialization;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
@@ -24,8 +25,14 @@ namespace Verbara.Sdk.Sessions.Redis;
 /// <c>{prefix}idx:linked:{linkedId}</c> (a string), is still read so that sessions those versions wrote are found,
 /// and is never written again; it is only given its retention or removed when it names a session this store
 /// ends or deletes.
+/// <para>
+/// With <see cref="RedisSessionStoreOptions.ActiveRecordTtl"/> set and the store armed by the SDK's sessions host, a live
+/// session's key and its LinkedID index key are written with an expiry, which the host's maintenance refreshes for the
+/// calls this process holds; the record of a call whose process is gone leaves on its own. Unset or never armed, the
+/// store sends exactly the commands it sent before the option existed.
+/// </para>
 /// </remarks>
-public sealed class RedisSessionStore : SessionStoreBase
+public sealed partial class RedisSessionStore : SessionStoreBase
 {
     private static readonly CallSessionState[] TerminalStates =
         [CallSessionState.Completed, CallSessionState.Failed, CallSessionState.TimedOut];
@@ -106,6 +113,12 @@ public sealed class RedisSessionStore : SessionStoreBase
         return changed
         """;
 
+    /// <summary>How many sessions one refresh pipeline carries.</summary>
+    private const int RefreshPipelineSize = 1000;
+
+    /// <summary>How many active-set members one purge page reads.</summary>
+    private const int PurgePageSize = 500;
+
     /// <summary>
     /// Touches the LinkedID index key of earlier versions only while it names the given session. KEYS[1] = that
     /// string key; ARGV[1] = <c>expire</c> or <c>delete</c>; ARGV[2] = the session id; ARGV[3] = the retention in
@@ -121,6 +134,12 @@ public sealed class RedisSessionStore : SessionStoreBase
 
     private readonly IConnectionMultiplexer _redis;
     private readonly RedisSessionStoreOptions _options;
+
+    /// <summary>Set once by <see cref="ArmMaintenance"/>, when the option is set: from then on live records expire.</summary>
+    private volatile bool _armed;
+
+    /// <summary>How many maintenance runs went out: the purge runs on the first and then on every third.</summary>
+    private long _maintenanceRuns;
 
     /// <summary>
     /// Test seam: awaited by the purge between removing the members whose key is gone and checking those keys again.
@@ -164,13 +183,31 @@ public sealed class RedisSessionStore : SessionStoreBase
     private long RetentionMilliseconds() =>
         Math.Max(1L, (long)_options.CompletedRetention.TotalMilliseconds);
 
-    private static Task<RedisResult> SaveIndexEntryAsync(
-        IDatabaseAsync db, RedisKey key, string? serverId, string sessionId, long retentionMs) =>
-        db.ScriptEvaluateAsync(
-            LinkedIndexScript, [key], ["save", ServerField(serverId), sessionId, retentionMs]);
+    /// <summary>The live records' expiry, or <see langword="null"/> while the store is not armed.</summary>
+    private TimeSpan? ArmedTtl => _armed ? _options.ActiveRecordTtl : null;
 
-    private static Task<RedisResult> DeleteIndexEntryAsync(IDatabaseAsync db, RedisKey key, string? serverId, string sessionId) =>
-        db.ScriptEvaluateAsync(LinkedIndexScript, [key], ["delete", ServerField(serverId), sessionId]);
+    /// <summary>
+    /// The LinkedID index key's expiry while a live field is in it: the live expiry, or the retention when that is
+    /// longer, so refreshing a live field never cuts short another server's ended field.
+    /// </summary>
+    private TimeSpan IndexTtl(TimeSpan ttl) =>
+        ttl > _options.CompletedRetention ? ttl : _options.CompletedRetention;
+
+    private Task<RedisResult> SaveIndexEntryAsync(
+        IDatabaseAsync db, RedisKey key, string? serverId, string sessionId, long retentionMs) =>
+        ArmedTtl is { } ttl
+            ? db.ScriptEvaluateAsync(
+                LinkedIndexScriptArmed, [key],
+                ["save", ServerField(serverId), sessionId, retentionMs, (long)ttl.TotalMilliseconds])
+            : db.ScriptEvaluateAsync(
+                LinkedIndexScript, [key], ["save", ServerField(serverId), sessionId, retentionMs]);
+
+    private Task<RedisResult> DeleteIndexEntryAsync(IDatabaseAsync db, RedisKey key, string? serverId, string sessionId) =>
+        ArmedTtl is { } ttl
+            ? db.ScriptEvaluateAsync(
+                LinkedIndexScriptArmed, [key],
+                ["delete", ServerField(serverId), sessionId, 0, (long)ttl.TotalMilliseconds])
+            : db.ScriptEvaluateAsync(LinkedIndexScript, [key], ["delete", ServerField(serverId), sessionId]);
 
     /// <summary>
     /// Queues the plain writes of one session (its key, its set membership and, for a live session, its server's
@@ -191,12 +228,23 @@ public sealed class RedisSessionStore : SessionStoreBase
             return true;
         }
 
+        var indexKey = LinkedIndexKey(snapshot.LinkedId);
+        if (ArmedTtl is { } ttl)
+        {
+            // Armed: the same four commands, the key and the index key with an expiry the host's refresh renews.
+            // Field first, then the expiry, for the reason below.
+            tasks.Add(batch.StringSetAsync(sessionKey, json, ttl));
+            tasks.Add(batch.SetAddAsync(ActiveSetKey(), snapshot.SessionId));
+            tasks.Add(batch.HashSetAsync(indexKey, ServerField(snapshot.ServerId), "0|" + snapshot.SessionId));
+            tasks.Add(batch.KeyExpireAsync(indexKey, IndexTtl(ttl)));
+            return false;
+        }
+
         tasks.Add(batch.StringSetAsync(sessionKey, json));
         tasks.Add(batch.SetAddAsync(ActiveSetKey(), snapshot.SessionId));
 
         // The field first, then the key's expiry is cleared. The reverse order lets another server's ending script
         // run in between, see no live field yet, and leave an expiry on a key that then holds a live field.
-        var indexKey = LinkedIndexKey(snapshot.LinkedId);
         tasks.Add(batch.HashSetAsync(indexKey, ServerField(snapshot.ServerId), "0|" + snapshot.SessionId));
         tasks.Add(batch.KeyPersistAsync(indexKey));
         return false;
@@ -540,4 +588,194 @@ public sealed class RedisSessionStore : SessionStoreBase
             await TrimCompletedAsync(db, ct).ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>A third of <see cref="RedisSessionStoreOptions.ActiveRecordTtl"/>; <see langword="null"/> when it is unset.</remarks>
+    internal override TimeSpan? MaintenanceInterval => _options.ActiveRecordTtl / 3;
+
+    /// <inheritdoc />
+    internal override void ArmMaintenance()
+    {
+        if (_options.ActiveRecordTtl is not null)
+            _armed = true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Renews the expiry of every live held session's key and index key, and saves again, whole, a held session whose
+    /// key or index key was already gone. On the first run and then every third, it also cleans the active set: a
+    /// member whose key is gone leaves it (unless a save brings the key back meanwhile), and a live record written
+    /// without an expiry, before the option was set, gets one.
+    /// </remarks>
+    internal override async ValueTask MaintainAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(heldActive);
+        if (ArmedTtl is not { } ttl) return;
+        var db = GetDatabase();
+
+        await RefreshAsync(db, heldActive, ttl, ct).ConfigureAwait(false);
+
+        if (Interlocked.Increment(ref _maintenanceRuns) % 3 == 1)
+            await PurgeAsync(db, ttl, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask RefreshAsync(IDatabase db, IReadOnlyList<CallSession> heldActive, TimeSpan ttl, CancellationToken ct)
+    {
+        var indexTtl = IndexTtl(ttl);
+        List<CallSession>? lost = null;
+        var live = new List<CallSession>(Math.Min(heldActive.Count, RefreshPipelineSize));
+        for (var start = 0; start < heldActive.Count; start += RefreshPipelineSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            live.Clear();
+            var end = Math.Min(start + RefreshPipelineSize, heldActive.Count);
+            for (var i = start; i < end; i++)
+            {
+                if (!IsTerminal(heldActive[i].State)) live.Add(heldActive[i]);
+            }
+
+            if (live.Count == 0) continue;
+
+            var batch = db.CreateBatch();
+            var renewals = new Task<bool>[live.Count * 2];
+            for (var i = 0; i < live.Count; i++)
+            {
+                renewals[2 * i] = batch.KeyExpireAsync(SessionKey(live[i].SessionId), ttl);
+                renewals[(2 * i) + 1] = batch.KeyExpireAsync(LinkedIndexKey(live[i].LinkedId), indexTtl);
+            }
+
+            batch.Execute();
+            var renewed = await Task.WhenAll(renewals).WaitAsync(ct).ConfigureAwait(false);
+            for (var i = 0; i < live.Count; i++)
+            {
+                // A false means the key had already expired (or was never written): the record is written again, whole.
+                if (!renewed[2 * i] || !renewed[(2 * i) + 1]) (lost ??= []).Add(live[i]);
+            }
+        }
+
+        if (lost is not null)
+            await SaveBatchAsync(lost, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask PurgeAsync(IDatabase db, TimeSpan ttl, CancellationToken ct)
+    {
+        var members = new List<RedisValue>();
+        await foreach (var member in db.SetScanAsync(ActiveSetKey(), pageSize: PurgePageSize).WithCancellation(ct).ConfigureAwait(false))
+        {
+            members.Add(member);
+        }
+
+        var removed = 0L;
+        var deadlined = 0L;
+        for (var start = 0; start < members.Count; start += PurgePageSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var page = members.GetRange(start, Math.Min(PurgePageSize, members.Count - start));
+            var (pageRemoved, pageDeadlined) = await PurgePageAsync(db, page, ttl, ct).ConfigureAwait(false);
+            removed += pageRemoved;
+            deadlined += pageDeadlined;
+        }
+
+        if (removed > 0 || deadlined > 0)
+            LogPurged(MaintenanceLogger, removed, deadlined);
+    }
+
+    private async ValueTask<(long Removed, long Deadlined)> PurgePageAsync(
+        IDatabase db, List<RedisValue> page, TimeSpan ttl, CancellationToken ct)
+    {
+        var batch = db.CreateBatch();
+        var ttls = new Task<RedisResult>[page.Count];
+        for (var i = 0; i < page.Count; i++)
+        {
+            ttls[i] = batch.ExecuteAsync("PTTL", SessionKey(page[i].ToString()));
+        }
+
+        batch.Execute();
+        var results = await Task.WhenAll(ttls).WaitAsync(ct).ConfigureAwait(false);
+
+        var gone = new List<RedisValue>();
+        var undated = new List<RedisValue>();
+        for (var i = 0; i < page.Count; i++)
+        {
+            var remaining = (long)results[i];
+            if (remaining == -2) gone.Add(page[i]);
+            else if (remaining == -1) undated.Add(page[i]);
+        }
+
+        var removed = gone.Count == 0 ? 0L : await RemoveGoneMembersAsync(db, gone, ct).ConfigureAwait(false);
+        var deadlined = undated.Count == 0 ? 0L : await GiveDeadlinesAsync(db, undated, ttl, ct).ConfigureAwait(false);
+        return (removed, deadlined);
+    }
+
+    /// <summary>
+    /// Removes the members whose key is gone, then checks those keys again and puts back a member whose key a save wrote
+    /// in between: a save writes the key before its set membership only on one node, so the recheck keeps a live
+    /// session listed.
+    /// </summary>
+    private async ValueTask<long> RemoveGoneMembersAsync(IDatabase db, List<RedisValue> gone, CancellationToken ct)
+    {
+        await db.SetRemoveAsync(ActiveSetKey(), [.. gone]).WaitAsync(ct).ConfigureAwait(false);
+
+        if (PurgeRecheckHook is { } hook)
+            await hook().ConfigureAwait(false);
+
+        var batch = db.CreateBatch();
+        var exists = new Task<bool>[gone.Count];
+        for (var i = 0; i < gone.Count; i++)
+        {
+            exists[i] = batch.KeyExistsAsync(SessionKey(gone[i].ToString()));
+        }
+
+        batch.Execute();
+        var back = await Task.WhenAll(exists).WaitAsync(ct).ConfigureAwait(false);
+        var returned = new List<RedisValue>();
+        for (var i = 0; i < gone.Count; i++)
+        {
+            if (back[i]) returned.Add(gone[i]);
+        }
+
+        if (returned.Count > 0)
+            await db.SetAddAsync(ActiveSetKey(), [.. returned]).WaitAsync(ct).ConfigureAwait(false);
+
+        return gone.Count - returned.Count;
+    }
+
+    /// <summary>
+    /// Gives a live record written without an expiry (before the option was set) and its index key the live expiry: a
+    /// process that still holds the call renews it, and one that is gone leaves it to expire. An ended record is left
+    /// as it is.
+    /// </summary>
+    private async ValueTask<long> GiveDeadlinesAsync(IDatabase db, List<RedisValue> undated, TimeSpan ttl, CancellationToken ct)
+    {
+        var batch = db.CreateBatch();
+        var reads = new Task<RedisValue>[undated.Count];
+        for (var i = 0; i < undated.Count; i++)
+        {
+            reads[i] = batch.StringGetAsync(SessionKey(undated[i].ToString()));
+        }
+
+        batch.Execute();
+        var values = await Task.WhenAll(reads).WaitAsync(ct).ConfigureAwait(false);
+
+        var indexTtl = IndexTtl(ttl);
+        var expiries = new List<Task<bool>>();
+        batch = db.CreateBatch();
+        var deadlined = 0L;
+        foreach (var value in values)
+        {
+            if (Deserialize(value) is not { } snapshot || IsTerminal(snapshot.State)) continue;
+            expiries.Add(batch.KeyExpireAsync(SessionKey(snapshot.SessionId), ttl));
+            expiries.Add(batch.KeyExpireAsync(LinkedIndexKey(snapshot.LinkedId), indexTtl));
+            deadlined++;
+        }
+
+        if (expiries.Count == 0) return 0;
+        batch.Execute();
+        await Task.WhenAll(expiries).WaitAsync(ct).ConfigureAwait(false);
+        return deadlined;
+    }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information,
+        Message = "Session store cleanup: {Removed} active-set entries whose session had expired were removed, and {Deadlined} live records written without an expiry were given one.")]
+    private static partial void LogPurged(ILogger logger, long removed, long deadlined);
 }
