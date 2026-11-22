@@ -30,6 +30,10 @@ public class SessionsBackendsBenchmark
     private RedisSessionStore _redisStore = null!;
     private PostgresSessionStore _postgresStore = null!;
 
+    // Armed with ActiveRecordTtl, as the sessions host arms them: own key prefix, own table with both migrations.
+    private RedisSessionStore _redisArmedStore = null!;
+    private PostgresSessionStore _postgresArmedStore = null!;
+
     private CallSession _probeSession = null!;
     private string _probeSessionId = null!;
     private string _probeLinkedId = null!;
@@ -52,6 +56,13 @@ public class SessionsBackendsBenchmark
             CompletedRetention = TimeSpan.FromMinutes(5),
         });
         _redisStore = new RedisSessionStore(_redisConn, redisOptions);
+        _redisArmedStore = new RedisSessionStore(_redisConn, Options.Create(new RedisSessionStoreOptions
+        {
+            KeyPrefix = "bench-armed:",
+            CompletedRetention = TimeSpan.FromMinutes(5),
+            ActiveRecordTtl = TimeSpan.FromMinutes(5),
+        }));
+        _redisArmedStore.ArmMaintenance();
 
         // --- Postgres container ---
         _postgresContainer = new ContainerBuilder("postgres:18-alpine")
@@ -80,6 +91,9 @@ public class SessionsBackendsBenchmark
             );
             CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_linked_id ON asterisk_call_sessions (linked_id);
             CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active ON asterisk_call_sessions (state) WHERE completed_at IS NULL;
+            CREATE TABLE IF NOT EXISTS armed_call_sessions (LIKE asterisk_call_sessions INCLUDING ALL);
+            ALTER TABLE armed_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+            CREATE TABLE IF NOT EXISTS armed_call_sessions_owners (owner_id TEXT PRIMARY KEY, alive_at TIMESTAMPTZ NOT NULL);
             """;
         await using (var conn = await _postgresDs.OpenConnectionAsync())
         {
@@ -93,6 +107,13 @@ public class SessionsBackendsBenchmark
             SchemaName = "public",
         });
         _postgresStore = new PostgresSessionStore(_postgresDs, pgOptions);
+        _postgresArmedStore = new PostgresSessionStore(_postgresDs, Options.Create(new PostgresSessionStoreOptions
+        {
+            TableName = "armed_call_sessions",
+            SchemaName = "public",
+            ActiveRecordTtl = TimeSpan.FromMinutes(5),
+        }));
+        _postgresArmedStore.ArmMaintenance();
 
         // --- Seed probe + active sets ---
         _probeSessionId = "probe-000";
@@ -100,6 +121,8 @@ public class SessionsBackendsBenchmark
         _probeSession = BuildSession(_probeSessionId, _probeLinkedId);
         await _redisStore.SaveAsync(_probeSession, default);
         await _postgresStore.SaveAsync(_probeSession, default);
+        await _redisArmedStore.SaveAsync(_probeSession, default);
+        await _postgresArmedStore.SaveAsync(_probeSession, default);
 
         _batch = Enumerable.Range(0, 100).Select(i => BuildSession($"batch-{i:000}", $"batch-linked-{i:000}")).ToList();
 
@@ -150,6 +173,14 @@ public class SessionsBackendsBenchmark
     [BenchmarkCategory("SaveBatch_100", "Redis")]
     public async ValueTask RedisSaveBatch() => await _redisStore.SaveBatchAsync(_batch, default);
 
+    [Benchmark]
+    [BenchmarkCategory("Save", "Redis", "Armed")]
+    public async ValueTask RedisSaveArmed() => await _redisArmedStore.SaveAsync(_probeSession, default);
+
+    [Benchmark]
+    [BenchmarkCategory("SaveBatch_100", "Redis", "Armed")]
+    public async ValueTask RedisSaveBatchArmed() => await _redisArmedStore.SaveBatchAsync(_batch, default);
+
     // ---------------- Postgres ----------------
 
     [Benchmark]
@@ -171,4 +202,12 @@ public class SessionsBackendsBenchmark
     [Benchmark]
     [BenchmarkCategory("SaveBatch_100", "Postgres")]
     public async ValueTask PostgresSaveBatch() => await _postgresStore.SaveBatchAsync(_batch, default);
+
+    [Benchmark]
+    [BenchmarkCategory("Save", "Postgres", "Armed")]
+    public async ValueTask PostgresSaveArmed() => await _postgresArmedStore.SaveAsync(_probeSession, default);
+
+    [Benchmark]
+    [BenchmarkCategory("SaveBatch_100", "Postgres", "Armed")]
+    public async ValueTask PostgresSaveBatchArmed() => await _postgresArmedStore.SaveBatchAsync(_batch, default);
 }
