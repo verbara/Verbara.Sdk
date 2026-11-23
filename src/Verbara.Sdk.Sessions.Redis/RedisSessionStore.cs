@@ -741,9 +741,9 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     }
 
     /// <summary>
-    /// Gives a live record written without an expiry (before the option was set) and its index key the live expiry: a
-    /// process that still holds the call renews it, and one that is gone leaves it to expire. An ended record is left
-    /// as it is.
+    /// Gives a live record written without an expiry (before the option was set) the live expiry, and its index key the
+    /// longer of that and the retention: a process that still holds the call renews them, and one that is gone leaves
+    /// them to expire. An ended record is left as it is.
     /// </summary>
     private async ValueTask<long> GiveDeadlinesAsync(IDatabase db, List<RedisValue> undated, TimeSpan ttl, CancellationToken ct)
     {

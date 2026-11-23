@@ -55,8 +55,8 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active
 ```
 
 A second migration, `002_add_session_owners.sql`, is needed only with `ActiveRecordTtl` or `CompletedRetention`
-(below). It is idempotent and adds an `owner_id` column, an `<table>_owners` table and an index on `completed_at`; a
-store with both options unset reads and writes nothing it adds.
+(below). It is idempotent and adds `owner_id` and `owner_seq` columns, an `<table>_owners` table and an index on
+`completed_at`; a store with both options unset reads and writes nothing it adds.
 
 ## Notes
 

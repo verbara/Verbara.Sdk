@@ -132,12 +132,12 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessi
 ```
 
 **Migration `002` (only with `ActiveRecordTtl` or `CompletedRetention`).** `002_add_session_owners.sql` ships next to
-the first one. It is idempotent and adds the `owner_id` column, the `<table>_owners` table and an index on
-`completed_at`. A store with both options unset reads and writes nothing it adds, so apply it only when you set one,
-before the processes that set it start:
+the first one. It is idempotent and adds the `owner_id` and `owner_seq` columns, the `<table>_owners` table and an
+index on `completed_at`. A store with both options unset reads and writes nothing it adds, so apply it only when you set one, before the processes that set it start:
 
 ```sql
 ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_seq BIGINT NULL;
 CREATE TABLE IF NOT EXISTS asterisk_call_sessions_owners (
     owner_id TEXT        PRIMARY KEY,
     alive_at TIMESTAMPTZ NOT NULL
@@ -200,9 +200,9 @@ refreshes for `ActiveRecordTtl` stops being active:
   its `HangupCause` stays null and its metadata `cause` is `expired`. A process that was taken for dead (its owner row
   stale) writes its held calls again on its next refresh, and on every refresh after it until that write succeeds. A
   call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
-  session manager holds the same session id again when a later refresh reads its calls; a release during a refresh is
-  applied by the next one, and a release whose write fails is retried on the next refresh. Owner rows silent for twice
-  the value are deleted.
+  session manager holds the same session id again when a later refresh reads its calls, or saved it after the release
+  (each row records the number of its owner's last save); a release during a refresh is applied by the next one, and a
+  release whose write fails is retried on the next refresh. Owner rows silent for twice the value are deleted.
 
 **What a consumer reads.** A session whose metadata `cause` is `expired` was not seen ending: the store ended it
 because no process kept it alive, as `cause` = `reload` says a reconnect reload found its channels gone.
