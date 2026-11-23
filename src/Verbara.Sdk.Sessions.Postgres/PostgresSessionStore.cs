@@ -95,6 +95,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     internal Func<ValueTask>? SweepEndHook { get; set; }
 
     /// <summary>
+    /// Test seam: awaited by a run after its beat (and any recovery write that beat asked for), before it takes its
+    /// released ids.
+    /// </summary>
+    internal Func<ValueTask>? ReleaseWriteHook { get; set; }
+
+    /// <summary>
     /// Create a new store from a data source and options value.
     /// Internal to avoid DI ambiguity if a consumer registers <see cref="PostgresSessionStoreOptions"/>
     /// as a singleton directly. Use the <see cref="IOptions{TOptions}"/> ctor from DI; tests reach
@@ -467,6 +473,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         if (_options.ActiveRecordTtl is { } ttl)
         {
             await HeartbeatAsync(heldActive, ttl, ct).ConfigureAwait(false);
+            if (ReleaseWriteHook is { } hook)
+                await hook().ConfigureAwait(false);
             await ReleaseOwnedAsync(heldActive, heldMark, ct).ConfigureAwait(false);
             ended = await SweepAsync(ttl, ct).ConfigureAwait(false);
             await _dataSource.ExecuteAsync(_deleteDeadOwnersSql,
