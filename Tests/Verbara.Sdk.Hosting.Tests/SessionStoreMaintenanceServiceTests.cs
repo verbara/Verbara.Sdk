@@ -74,6 +74,30 @@ public sealed class SessionStoreMaintenanceServiceTests
             ValueTask.FromResult<CallSession?>(null);
     }
 
+    /// <summary>A store that changes what the manager holds, then reads it through the host's reader.</summary>
+    private sealed class ReadingStore : SessionStoreBase
+    {
+        private readonly Channel<IReadOnlyList<CallSession>> _reads = Channel.CreateUnbounded<IReadOnlyList<CallSession>>();
+
+        public Action? BeforeRead { get; set; }
+
+        public ChannelReader<IReadOnlyList<CallSession>> Reads => _reads.Reader;
+
+        internal override TimeSpan? MaintenanceInterval => Interval;
+
+        internal override ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
+        {
+            BeforeRead?.Invoke();
+            _reads.Writer.TryWrite(readHeld());
+            return ValueTask.CompletedTask;
+        }
+
+        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
+
+        public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
+            ValueTask.FromResult<CallSession?>(null);
+    }
+
     private sealed class WarningCounter : ILoggerProvider, ILogger
     {
         private int _warnings;
@@ -187,6 +211,23 @@ public sealed class SessionStoreMaintenanceServiceTests
         store.ArmCount.Should().Be(1);
         first.Select(s => s.SessionId).Should().Equal("a", "b");
         second.Select(s => s.SessionId).Should().Equal("c");
+    }
+
+    [Fact]
+    public async Task EachRun_ShouldReadTheHeldSessions_WhenTheStoreAsksForThem()
+    {
+        var store = new ReadingStore();
+        var time = new FakeTimeProvider();
+        var held = Held("a");
+        store.BeforeRead = () => held = Held("released-a-before-the-read");
+        using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => held), time, NullLoggerFactory.Instance);
+
+        await sut.StartingAsync(CancellationToken.None);
+        var read = await store.Reads.ReadAsync().AsTask().WaitAsync(Bound);
+        await sut.StopAsync(CancellationToken.None);
+
+        read.Select(s => s.SessionId).Should().Equal(
+            ["released-a-before-the-read"], "the host hands the store a reader, not a list taken before the run");
     }
 
     [Fact]

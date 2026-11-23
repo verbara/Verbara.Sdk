@@ -471,6 +471,29 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldLetGoOfACall_WhenItIsReleasedWhileTheHeldSessionsAreRead()
+    {
+        var owner = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(call, CancellationToken.None);
+        await owner.MaintainAsync([call], CancellationToken.None);
+
+        // The release lands while the run reads what the manager holds, and that read still sees the call.
+        await owner.MaintainAsync(() =>
+        {
+            owner.OnReleasedByManager(call);
+            return [call];
+        }, CancellationToken.None);
+        await owner.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().BeNull("a read that started before the release cannot say the call is held again");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("its owner still beats, but no longer owns it");
+    }
+
+    [Fact]
     public async Task TwoStores_ShouldEndOnlyTheRowsOfTheOneThatStopped()
     {
         var stopped = CreateStore(Ttl);
