@@ -66,15 +66,18 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
     /// <summary>
     /// The ids of calls the manager let go of without their ending, whose rows this store stops owning, each with the
-    /// value <see cref="_releaseCount"/> took for it.
+    /// value <see cref="_sequence"/> took for it.
     /// </summary>
     private readonly ConcurrentQueue<(string Id, long Seq)> _released = new();
 
     /// <summary>
-    /// Counts the releases. The manager stops holding a call before it tells the store, so a release counted at or
-    /// below the value a run read before reading the held sessions was already out of that read.
+    /// One number line for this store's armed saves and its releases. Every armed save writes its value to the row's
+    /// <c>owner_seq</c>, and a release clears the owner only of a row whose <c>owner_seq</c> is below the release's own
+    /// value, so a save made after the release keeps the row its own. The manager stops holding a call before it tells
+    /// the store, so a release numbered at or below the value a run read before reading the held sessions was already
+    /// out of that read.
     /// </summary>
-    private long _releaseCount;
+    private long _sequence;
 
     /// <summary>
     /// Released ids taken off <see cref="_released"/>, with the newest count of each, whose write has not succeeded yet:
@@ -151,11 +154,13 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         // the ones every other store sends, unchanged.
         var ownersTable = $"\"{_options.SchemaName}\".\"{_options.TableName}_owners\"";
 
+        // The row's sequence never goes down under one owner: a save that lands after a later-numbered one of the same
+        // store keeps the higher number. A save by another owner writes its own (the numbers are per store).
         _upsertOwnedSql = string.Format(
             CultureInfo.InvariantCulture,
             """
-            INSERT INTO {0} (session_id, linked_id, server_id, state, direction, created_at, updated_at, completed_at, snapshot, owner_id)
-            VALUES (@session_id, @linked_id, @server_id, @state, @direction, @created_at, @updated_at, @completed_at, @snapshot, @owner_id)
+            INSERT INTO {0} AS cur (session_id, linked_id, server_id, state, direction, created_at, updated_at, completed_at, snapshot, owner_id, owner_seq)
+            VALUES (@session_id, @linked_id, @server_id, @state, @direction, @created_at, @updated_at, @completed_at, @snapshot, @owner_id, @owner_seq)
             ON CONFLICT (session_id) DO UPDATE SET
                 linked_id    = EXCLUDED.linked_id,
                 server_id    = EXCLUDED.server_id,
@@ -164,7 +169,10 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 updated_at   = EXCLUDED.updated_at,
                 completed_at = EXCLUDED.completed_at,
                 snapshot     = EXCLUDED.snapshot,
-                owner_id     = EXCLUDED.owner_id
+                owner_id     = EXCLUDED.owner_id,
+                owner_seq    = CASE WHEN cur.owner_id = EXCLUDED.owner_id
+                                    THEN GREATEST(cur.owner_seq, EXCLUDED.owner_seq)
+                                    ELSE EXCLUDED.owner_seq END
             """,
             _qualifiedTable);
 
@@ -182,9 +190,16 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             """,
             ownersTable);
 
+        // Each id with its release's number: a row this store saved after the release (a higher owner_seq) stays its
+        // own. A row with no owner_seq shows no such save, so the release applies to it.
         _releaseOwnedSql = string.Format(
             CultureInfo.InvariantCulture,
-            "UPDATE {0} SET owner_id = NULL WHERE session_id = ANY(@ids) AND owner_id = @me AND completed_at IS NULL",
+            """
+            UPDATE {0} AS s SET owner_id = NULL
+            FROM unnest(@ids, @seqs) AS r(session_id, seq)
+            WHERE s.session_id = r.session_id AND s.owner_id = @me AND s.completed_at IS NULL
+              AND (s.owner_seq IS NULL OR s.owner_seq < r.seq)
+            """,
             _qualifiedTable);
 
         _sweepSelectSql = string.Format(
@@ -246,12 +261,16 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <summary>The upsert for this save: the one of every store, or, armed, the same with this store's owner id.</summary>
     private string UpsertSql(string? owner) => owner is null ? _upsertSql : _upsertOwnedSql;
 
+    /// <summary>The next value of <see cref="_sequence"/> for an armed save, or 0 for an unarmed one (not sent).</summary>
+    private long NextSaveSequence(string? owner) => owner is null ? 0 : Interlocked.Increment(ref _sequence);
+
     private static void BindSaveParameters(
-        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner)
+        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner, long seq)
     {
         BindSaveParameters(p, session, snapshot, json);
-        if (owner is not null)
-            p.Add(new NpgsqlParameter("owner_id", NpgsqlDbType.Text) { Value = owner });
+        if (owner is null) return;
+        p.Add(new NpgsqlParameter("owner_id", NpgsqlDbType.Text) { Value = owner });
+        p.Add(new NpgsqlParameter("owner_seq", NpgsqlDbType.Bigint) { Value = seq });
     }
 
     private static void BindSaveParameters(
@@ -278,8 +297,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var snapshot = CallSessionSnapshot.FromSession(session);
         var json = Serialize(snapshot);
         var owner = ArmedOwner;
+        var seq = NextSaveSequence(owner);
         await _dataSource.ExecuteAsync(UpsertSql(owner),
-            p => BindSaveParameters(p, session, snapshot, json, owner), ct).ConfigureAwait(false);
+            p => BindSaveParameters(p, session, snapshot, json, owner, seq), ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -363,8 +383,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 ct.ThrowIfCancellationRequested();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
+                var seq = NextSaveSequence(owner);
                 await conn.ExecuteAsync(upsert,
-                    p => BindSaveParameters(p, session, snapshot, json, owner), tx, ct).ConfigureAwait(false);
+                    p => BindSaveParameters(p, session, snapshot, json, owner, seq), tx, ct).ConfigureAwait(false);
             }
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -406,7 +427,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     {
         ArgumentNullException.ThrowIfNull(session);
         if (ArmedOwner is not null && !IsTerminal(session.State))
-            _released.Enqueue((session.SessionId, Interlocked.Increment(ref _releaseCount)));
+            _released.Enqueue((session.SessionId, Interlocked.Increment(ref _sequence)));
     }
 
     /// <inheritdoc />
@@ -428,15 +449,17 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// their ending, ends the active rows whose owner stopped beating, and deletes owner rows silent for twice the
     /// expiry. With <see cref="PostgresSessionStoreOptions.CompletedRetention"/>: deletes ended rows older than it.
     /// <para>
-    /// The release count is read before the held sessions are: a call released after that may still be in the read,
-    /// so the read judges only the releases counted before it, and a later one waits for the next run's read.
+    /// The sequence is read before the held sessions are: a call released after that may still be in the read, so the
+    /// read judges only the releases numbered before it, and a later one waits for the next run's read. A save that
+    /// the read did not see (made after it) is protected by the row instead: the release's write skips a row whose
+    /// <c>owner_seq</c> is at or above the release's number.
     /// </para>
     /// </remarks>
     internal override async ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(readHeld);
         if (!_armed) return;
-        var heldMark = Interlocked.Read(ref _releaseCount);
+        var heldMark = Interlocked.Read(ref _sequence);
         var heldActive = readHeld();
         ArgumentNullException.ThrowIfNull(heldActive, nameof(readHeld));
 
@@ -495,7 +518,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         if (_releasePending.Count == 0) return;
 
         // A call the manager holds again under the same session id (a reconstruction after its server returned) is
-        // this store's once more: its row keeps the owner id its save wrote. Only a release counted before the held
+        // this store's once more: its row keeps the owner id its save wrote. Only a release numbered before the held
         // sessions were read can be judged by that read; a later one may be the call the read still saw, and waits.
         foreach (var heldAgain in heldActive
                      .Select(static s => s.SessionId)
@@ -504,12 +527,16 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             _releasePending.Remove(heldAgain);
         }
 
-        var ids = _releasePending.Where(p => p.Value <= heldMark).Select(static p => p.Key).ToArray();
-        if (ids.Length == 0) return;
+        // The read did not see a save made after it: the write itself leaves a row saved after its release (see the SQL).
+        var due = _releasePending.Where(p => p.Value <= heldMark).ToArray();
+        if (due.Length == 0) return;
+        var ids = due.Select(static p => p.Key).ToArray();
+        var seqs = due.Select(static p => p.Value).ToArray();
         await _dataSource.ExecuteAsync(_releaseOwnedSql,
             p =>
             {
                 p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids });
+                p.Add(new NpgsqlParameter("seqs", NpgsqlDbType.Array | NpgsqlDbType.Bigint) { Value = seqs });
                 p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
             }, ct).ConfigureAwait(false);
         foreach (var id in ids) _releasePending.Remove(id);
