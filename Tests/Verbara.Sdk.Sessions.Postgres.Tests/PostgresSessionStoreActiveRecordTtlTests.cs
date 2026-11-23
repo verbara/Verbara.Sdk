@@ -38,6 +38,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await ExecAsync($"TRUNCATE {Table}; TRUNCATE {Owners};");
         await DropFailingWritesAsync();
         await DropGatedBeatsAsync();
+        await DropGatedSavesAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -131,6 +132,29 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     private Task DropGatedBeatsAsync() => ExecAsync(
         $"DROP TRIGGER IF EXISTS {GatedBeat} ON {Owners}; DROP FUNCTION IF EXISTS {GatedBeat}();");
+
+    private const string GatedSave = "ttl_gated_save";
+
+    /// <summary>The metadata key whose value "1" makes a save of this test's table wait on the gate.</summary>
+    private const string GateKey = "test-gate";
+
+    /// <summary>
+    /// Makes every save whose snapshot carries <see cref="GateKey"/> = "1" wait on <see cref="WriteGate"/> before it
+    /// writes, then go through: a test holding the gate holds that save numbered but not landed.
+    /// </summary>
+    private Task GateMarkedSavesAsync() => ExecAsync($"""
+        CREATE OR REPLACE FUNCTION {GatedSave}() RETURNS trigger LANGUAGE plpgsql AS $f$
+        BEGIN
+          PERFORM pg_advisory_lock_shared({WriteGate});
+          PERFORM pg_advisory_unlock_shared({WriteGate});
+          RETURN NEW;
+        END $f$;
+        CREATE TRIGGER {GatedSave} BEFORE INSERT ON {Table} FOR EACH ROW
+          WHEN (NEW.snapshot -> 'metadata' ->> '{GateKey}' = '1') EXECUTE FUNCTION {GatedSave}();
+        """);
+
+    private Task DropGatedSavesAsync() => ExecAsync(
+        $"DROP TRIGGER IF EXISTS {GatedSave} ON {Table}; DROP FUNCTION IF EXISTS {GatedSave}();");
 
     /// <summary>Returns once a statement on another connection waits on a row lock of this test's table.</summary>
     private async Task WaitForAStatementOnARowLockAsync(string startsWith)
@@ -528,6 +552,190 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         (await IsActiveAsync("s1")).Should().BeTrue("the process that holds the call again still beats");
     }
 
+    [Fact]
+    public async Task MaintainAsync_ShouldLetGoOfACall_WhenItIsReleasedWhileItsRecoveryIsInFlight()
+    {
+        var owner = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(call, CancellationToken.None);
+        await owner.MaintainAsync([call], CancellationToken.None);
+        // Taken for dead: the next run's beat finds its owner row stale and writes the held calls again.
+        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        await GateBeatsAsync();
+
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            // The run reads the held calls, the call among them, and its beat is held in flight.
+            run = owner.MaintainAsync(() => [call], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            // Released before the recovery writes the stale read again.
+            owner.OnReleasedByManager(call);
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedBeatsAsync();
+        await owner.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().BeNull("a recovery that writes a read older than the release does not out-number the release");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("its owner still beats, but no longer owns it");
+    }
+
+    /// <summary>
+    /// The same question when the save is the store's own recovery write (Q) of a stale read: a run of a store taken
+    /// for dead reads the held calls (H), writes them again after its beat (Q), then writes its releases (U), so H, Q
+    /// and U keep that order and the manager's release notice (R) takes one of 4 places. Each runs for the old
+    /// incarnation (released, never held again) and the new one (R is followed at once by the reconstruction and its
+    /// save under the same session id). Steps between H and Q run while the beat is held, steps between Q and U in
+    /// <see cref="PostgresSessionStore.ReleaseWriteHook"/>. Then the same settle as the order matrix.
+    /// </summary>
+    [Theory]
+    [InlineData("old", "R H Q U", "cleared")]
+    [InlineData("old", "H R Q U", "cleared")]
+    [InlineData("old", "H Q R U", "cleared")]
+    [InlineData("old", "H Q U R", "cleared")]
+    [InlineData("new", "R H Q U", "kept")]
+    [InlineData("new", "H R Q U", "kept")]
+    [InlineData("new", "H Q R U", "kept")]
+    [InlineData("new", "H Q U R", "kept")]
+    public async Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite(
+        string incarnation, string order, string expected)
+    {
+        var owner = CreateStore(Ttl);
+        var oldCall = InState("s1", CallSessionState.Connected);
+        var newCall = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(oldCall, CancellationToken.None);
+        await owner.MaintainAsync([oldCall], CancellationToken.None);
+        var reconstructs = incarnation == "new";
+        var released = false;
+
+        IReadOnlyList<CallSession> Held() => released ? (reconstructs ? [newCall] : []) : [oldCall];
+
+        async Task ReleaseAsync()
+        {
+            released = true;
+            owner.OnReleasedByManager(oldCall);
+            if (reconstructs) await owner.SaveAsync(newCall, CancellationToken.None);
+        }
+
+        var steps = order.Split(' ');
+        var read = Array.IndexOf(steps, "H");
+        var recovery = Array.IndexOf(steps, "Q");
+        var write = Array.IndexOf(steps, "U");
+        foreach (var _ in steps[..read]) await ReleaseAsync();
+
+        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        owner.ReleaseWriteHook = async () =>
+        {
+            foreach (var _ in steps[(recovery + 1)..write]) await ReleaseAsync();
+        };
+        await GateBeatsAsync();
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            run = owner.MaintainAsync(() => Held(), CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            foreach (var _ in steps[(read + 1)..recovery]) await ReleaseAsync();
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedBeatsAsync();
+        owner.ReleaseWriteHook = null;
+        foreach (var _ in steps[(write + 1)..]) await ReleaseAsync();
+        await owner.MaintainAsync(Held(), CancellationToken.None);
+
+        var ownerId = await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        var active = await IsActiveAsync("s1");
+
+        if (expected == "kept")
+        {
+            ownerId.Should().Be(owner.OwnerId, $"recovery {incarnation} {order}: the process holds the call again");
+            active.Should().BeTrue($"recovery {incarnation} {order}: the process that holds the call still beats");
+        }
+        else
+        {
+            ownerId.Should().BeNull($"recovery {incarnation} {order}: the process no longer holds the call");
+            active.Should().BeFalse($"recovery {incarnation} {order}: nobody owns the row once it is older than the ttl");
+        }
+    }
+
+    /// <summary>
+    /// A save numbered before the release notice that lands only after the run's release write: for the old
+    /// incarnation a late save of the call, followed by the manager's second notice once it has landed; for the new
+    /// one the reconstruction made between the manager's removal of the old call and its notice, which the run's read
+    /// holds. The save waits on a gate between its number and its write.
+    /// </summary>
+    [Theory]
+    [InlineData("old", "cleared")]
+    [InlineData("new", "kept")]
+    public async Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_WhenASaveNumberedBeforeTheReleaseLandsAfterItsWrite(
+        string incarnation, string expected)
+    {
+        var owner = CreateStore(Ttl);
+        var oldCall = InState("s1", CallSessionState.Connected);
+        var newCall = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(oldCall, CancellationToken.None);
+        await owner.MaintainAsync([oldCall], CancellationToken.None);
+        var reconstructs = incarnation == "new";
+        var saving = reconstructs ? newCall : oldCall;
+        await GateMarkedSavesAsync();
+
+        Task save;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            // The save takes its number when it is called; the gate holds its write.
+            saving.SetMetadata(GateKey, "1");
+            save = owner.SaveAsync(saving, CancellationToken.None).AsTask();
+            saving.SetMetadata(GateKey, "0");
+            await WaitForAWriteOnTheGateAsync();
+            owner.OnReleasedByManager(oldCall);
+            // A run reads what the manager holds and writes its releases while the save is still held.
+            await owner.MaintainAsync(reconstructs ? [newCall] : [], CancellationToken.None);
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await save;
+        await DropGatedSavesAsync();
+        // The manager checks again after a save of a call it released meanwhile, and tells the store once more.
+        if (!reconstructs) owner.OnReleasedByManager(oldCall);
+        await owner.MaintainAsync(reconstructs ? [newCall] : [], CancellationToken.None);
+
+        var ownerId = await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        var active = await IsActiveAsync("s1");
+
+        if (expected == "kept")
+        {
+            ownerId.Should().Be(owner.OwnerId, $"split {incarnation}: the process holds the call again");
+            active.Should().BeTrue($"split {incarnation}: the process that holds the call still beats");
+        }
+        else
+        {
+            ownerId.Should().BeNull($"split {incarnation}: the process no longer holds the call");
+            active.Should().BeFalse($"split {incarnation}: nobody owns the row once it is older than the ttl");
+        }
+    }
+
     /// <summary>
     /// Every order of the four steps that decide whether a released call's row keeps its owner: the manager's release
     /// notice (R), a run's read of the held calls (H), an armed save of the call (S) and that run's release write (U).
@@ -643,21 +851,34 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
             : items.SelectMany((x, i) => Permutations(items.Where((_, j) => j != i).ToArray())
                 .Select(p => new[] { x }.Concat(p).ToArray()));
 
-        var every = Permutations(["R", "S", "H", "U"])
-            .Where(static p => Array.IndexOf(p, "H") < Array.IndexOf(p, "U"))
-            .Select(static p => string.Join(' ', p))
-            .ToList();
-        var listed = typeof(PostgresSessionStoreActiveRecordTtlTests)
-            .GetMethod(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadSaveAndWrite))!
+        static List<(string, string)> Listed(string method) => typeof(PostgresSessionStoreActiveRecordTtlTests)
+            .GetMethod(method)!
             .GetCustomAttributes(typeof(InlineDataAttribute), false)
             .Cast<InlineDataAttribute>()
             .Select(static a => a.GetData(null!).Single())
             .Select(static row => ((string)row[0], (string)row[1]))
             .ToList();
 
+        var every = Permutations(["R", "S", "H", "U"])
+            .Where(static p => Array.IndexOf(p, "H") < Array.IndexOf(p, "U"))
+            .Select(static p => string.Join(' ', p))
+            .ToList();
+        var listed = Listed(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadSaveAndWrite));
+
         every.Should().HaveCount(12);
         listed.Should().HaveCount(24).And.OnlyHaveUniqueItems();
         listed.Should().BeEquivalentTo(every.SelectMany(static o => new[] { ("old", o), ("new", o) }));
+
+        // The recovery matrix: H, Q and U keep their order inside one run, so R takes one of 4 places.
+        var everyRecovery = Permutations(["R", "H", "Q", "U"])
+            .Where(static p => Array.IndexOf(p, "H") < Array.IndexOf(p, "Q") && Array.IndexOf(p, "Q") < Array.IndexOf(p, "U"))
+            .Select(static p => string.Join(' ', p))
+            .ToList();
+        var listedRecovery = Listed(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite));
+
+        everyRecovery.Should().HaveCount(4);
+        listedRecovery.Should().HaveCount(8).And.OnlyHaveUniqueItems();
+        listedRecovery.Should().BeEquivalentTo(everyRecovery.SelectMany(static o => new[] { ("old", o), ("new", o) }));
     }
 
     [Fact]
@@ -712,6 +933,44 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
             .Should().BeNull("a row with no sequence shows no save newer than the release");
+    }
+
+    [Fact]
+    public async Task SaveBatchAsync_ShouldNumberEachRow_SoALaterReleaseLetsGoOfIt()
+    {
+        var owner = CreateStore(Ttl);
+        var first = InState("s1", CallSessionState.Connected);
+        var second = InState("s2", CallSessionState.Connected, "L2");
+
+        await owner.SaveBatchAsync([first, second], CancellationToken.None);
+        var firstSeq = await ScalarAsync<long>($"SELECT owner_seq FROM {Table} WHERE session_id = 's1'");
+        var secondSeq = await ScalarAsync<long>($"SELECT owner_seq FROM {Table} WHERE session_id = 's2'");
+        owner.OnReleasedByManager(first);
+        await owner.MaintainAsync([second], CancellationToken.None);
+
+        firstSeq.Should().BePositive("every armed save of a batch writes the store's next number");
+        secondSeq.Should().BePositive("every armed save of a batch writes the store's next number");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().BeNull("a release told after the batch is newer than the batch's save");
+        (await ScalarAsync<long>($"SELECT owner_seq FROM {Table} WHERE session_id = 's1'"))
+            .Should().Be(firstSeq, "a release clears the owner, not the number");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's2'")).Should().Be(owner.OwnerId);
+    }
+
+    [Fact]
+    public async Task SaveBatchAsync_ShouldKeepTheRowItsOwn_WhenItSavesACallAfterItsRelease()
+    {
+        var owner = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(call, CancellationToken.None);
+        owner.OnReleasedByManager(call);
+
+        // A direct save through the store after the manager let go of the call, not one the manager made.
+        await owner.SaveBatchAsync([call], CancellationToken.None);
+        await owner.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().Be(owner.OwnerId, "a save numbered after the release keeps the row its saver's, whoever called it");
     }
 
     [Fact]
