@@ -338,6 +338,27 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldGiveTheIndexKeyTheRetention_ToAnActiveRecordWrittenWithoutOne_WhenRetentionIsLonger()
+    {
+        await CreateStore(ttl: null, retention: TimeSpan.FromSeconds(3)).SaveAsync(Live("old"), CancellationToken.None);
+        (await PttlAsync(SessionKey("old"))).Should().Be(-1);
+        (await PttlAsync(IndexKey("L1"))).Should().Be(-1);
+        var store = CreateStore(TimeSpan.FromMilliseconds(1000), retention: TimeSpan.FromSeconds(3));
+
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await PttlAsync(SessionKey("old"))).Should().BeInRange(1, 1000, "the record gets the live expiry");
+        (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1001, 3000, "the index key gets the longer of the two");
+        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(SessionKey("old"))).Should().BeFalse();
+        (await store.GetAsync("old", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("L1", CancellationToken.None)).Should().BeNull();
+        (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeTrue("the index key outlives the record up to the retention");
+        await Task.Delay(2000); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SaveAsync_ShouldKeepAnotherServersEndedEntry_WhenTheLiveOwnerStopsRefreshing()
     {
         var store = CreateStore(TimeSpan.FromMilliseconds(1000), retention: TimeSpan.FromSeconds(5));
