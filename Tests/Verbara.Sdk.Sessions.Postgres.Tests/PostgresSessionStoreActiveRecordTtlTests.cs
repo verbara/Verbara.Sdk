@@ -37,6 +37,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         await ExecAsync($"TRUNCATE {Table}; TRUNCATE {Owners};");
         await DropFailingWritesAsync();
+        await DropGatedBeatsAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -111,6 +112,39 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     private Task DropFailingWritesAsync() => ExecAsync(
         $"DROP TRIGGER IF EXISTS {FailingWrite} ON {Table}; DROP FUNCTION IF EXISTS {FailingWrite}();");
+
+    private const string GatedBeat = "ttl_gated_beat";
+
+    /// <summary>
+    /// Makes every write of an owner row wait on <see cref="WriteGate"/> (at once when no test holds it), then go
+    /// through: a test holding the gate holds a run's beat in flight.
+    /// </summary>
+    private Task GateBeatsAsync() => ExecAsync($"""
+        CREATE OR REPLACE FUNCTION {GatedBeat}() RETURNS trigger LANGUAGE plpgsql AS $f$
+        BEGIN
+          PERFORM pg_advisory_lock_shared({WriteGate});
+          PERFORM pg_advisory_unlock_shared({WriteGate});
+          RETURN NEW;
+        END $f$;
+        CREATE TRIGGER {GatedBeat} BEFORE INSERT OR UPDATE ON {Owners} FOR EACH ROW EXECUTE FUNCTION {GatedBeat}();
+        """);
+
+    private Task DropGatedBeatsAsync() => ExecAsync(
+        $"DROP TRIGGER IF EXISTS {GatedBeat} ON {Owners}; DROP FUNCTION IF EXISTS {GatedBeat}();");
+
+    /// <summary>Returns once a statement on another connection waits on a row lock of this test's table.</summary>
+    private async Task WaitForAStatementOnARowLockAsync(string startsWith)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            if (await ScalarAsync<long>(
+                    $"SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query LIKE '{startsWith}%'") > 0)
+                return;
+            await Task.Delay(10); // fence-allow: LOOP-DRIVER — polls pg_stat_activity until the statement waits on the row lock; 500 rounds bound the loop
+        }
+
+        throw new TimeoutException("no statement waited on a row lock");
+    }
 
     /// <summary>
     /// Holds <see cref="WriteGate"/> on a connection of its own until <see cref="ReleaseWriteGateAsync"/>. The unlock is
@@ -401,6 +435,42 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldLetGoOfACall_WhenItIsReleasedWhileTheBeatIsInFlight()
+    {
+        var owner = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(call, CancellationToken.None);
+        await owner.MaintainAsync([call], CancellationToken.None);
+        await GateBeatsAsync();
+
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            // The run was handed the held sessions before its beat: the call is in that list.
+            run = owner.MaintainAsync([call], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            // Released while that run's beat is in flight: the list the run holds is older than the release.
+            owner.OnReleasedByManager(call);
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedBeatsAsync();
+
+        await owner.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().BeNull("a release newer than the held list a run was handed is not undone by that list");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("its owner still beats, but no longer owns it");
+    }
+
+    [Fact]
     public async Task TwoStores_ShouldEndOnlyTheRowsOfTheOneThatStopped()
     {
         var stopped = CreateStore(Ttl);
@@ -444,6 +514,31 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         (await store.GetAsync("old-ended", CancellationToken.None)).Should().BeNull();
         (await store.GetAsync("recent-ended", CancellationToken.None)).Should().NotBeNull();
         (await store.GetAsync("old-active", CancellationToken.None)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("completed_at = NULL, state = 4", "a row restored to active while the delete waited on it is not deleted")]
+    [InlineData("completed_at = now()", "a row ended again just now while the delete waited on it is not deleted")]
+    public async Task MaintainAsync_ShouldKeepARow_WhenItIsWrittenAgainWhileTheRetentionDeleteWaitsOnIt(
+        string write, string because)
+    {
+        var store = CreateStore(ttl: null, retention: TimeSpan.FromHours(1));
+        await store.SaveAsync(InState("old-ended", CallSessionState.Completed), CancellationToken.None);
+        await ExecAsync($"UPDATE {Table} SET completed_at = now() - interval '2 hours' WHERE session_id = 'old-ended'");
+
+        // Another connection writes the old ended row again and holds its row lock, uncommitted.
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand($"UPDATE {Table} SET {write} WHERE session_id = 'old-ended'", conn, tx))
+            (await cmd.ExecuteNonQueryAsync()).Should().Be(1);
+
+        // The retention's delete selected the row's committed, ended version and now waits on that lock.
+        var retention = store.MaintainAsync([], CancellationToken.None).AsTask();
+        await WaitForAStatementOnARowLockAsync($"DELETE FROM \"public\".\"{Table}\"");
+        await tx.CommitAsync();
+        await retention;
+
+        (await ScalarAsync<long>($"SELECT count(*) FROM {Table} WHERE session_id = 'old-ended'")).Should().Be(1, because);
     }
 
     [Fact]
