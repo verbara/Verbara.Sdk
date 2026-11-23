@@ -30,7 +30,8 @@ public class SessionsBackendsBenchmark
     private RedisSessionStore _redisStore = null!;
     private PostgresSessionStore _postgresStore = null!;
 
-    // Armed with ActiveRecordTtl, as the sessions host arms them: own key prefix, own table with both migrations.
+    // Armed with ActiveRecordTtl, as the sessions host arms them: own key prefix, own table with both migrations
+    // (002's two columns, owners table and partial index on completed_at, as the migration file writes them).
     private RedisSessionStore _redisArmedStore = null!;
     private PostgresSessionStore _postgresArmedStore = null!;
 
@@ -93,7 +94,9 @@ public class SessionsBackendsBenchmark
             CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active ON asterisk_call_sessions (state) WHERE completed_at IS NULL;
             CREATE TABLE IF NOT EXISTS armed_call_sessions (LIKE asterisk_call_sessions INCLUDING ALL);
             ALTER TABLE armed_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+            ALTER TABLE armed_call_sessions ADD COLUMN IF NOT EXISTS owner_seq BIGINT NULL;
             CREATE TABLE IF NOT EXISTS armed_call_sessions_owners (owner_id TEXT PRIMARY KEY, alive_at TIMESTAMPTZ NOT NULL);
+            CREATE INDEX IF NOT EXISTS ix_armed_sessions_completed_at ON armed_call_sessions (completed_at) WHERE completed_at IS NOT NULL;
             """;
         await using (var conn = await _postgresDs.OpenConnectionAsync())
         {
