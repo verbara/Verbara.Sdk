@@ -71,11 +71,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private readonly ConcurrentQueue<(string Id, long Seq)> _released = new();
 
     /// <summary>
-    /// One number line for this store's armed saves and its releases. Every armed save writes its value to the row's
-    /// <c>owner_seq</c>, and a release clears the owner only of a row whose <c>owner_seq</c> is below the release's own
-    /// value, so a save made after the release keeps the row its own. The manager stops holding a call before it tells
-    /// the store, so a release numbered at or below the value a run read before reading the held sessions was already
-    /// out of that read.
+    /// One number line for this store's armed saves and its releases. Every armed save writes a value to the row's
+    /// <c>owner_seq</c>, which keeps the highest value of its owner's saves, and a release clears the owner only of a
+    /// row whose <c>owner_seq</c> is below the release's own value, so a save numbered after the release keeps the row
+    /// its own. The manager stops holding a call before it tells the store, so a release numbered at or below the value
+    /// a run read before reading the held sessions was already out of that read. A run's recovery write of that read is
+    /// numbered at that same value, never above a release told after the read.
     /// </summary>
     private long _sequence;
 
@@ -373,7 +374,15 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     }
 
     /// <inheritdoc />
-    public override async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct)
+    public override ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct) =>
+        SaveBatchAsync(sessions, numberedAt: null, ct);
+
+    /// <summary>
+    /// The batch save. Armed, each row takes the next value of <see cref="_sequence"/>, or, with
+    /// <paramref name="numberedAt"/>, that value (the recovery write of a run's read, numbered at the mark taken before
+    /// that read).
+    /// </summary>
+    private async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, long? numberedAt, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(sessions);
@@ -389,7 +398,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 ct.ThrowIfCancellationRequested();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
-                var seq = NextSaveSequence(owner);
+                var seq = numberedAt ?? NextSaveSequence(owner);
                 await conn.ExecuteAsync(upsert,
                     p => BindSaveParameters(p, session, snapshot, json, owner, seq), tx, ct).ConfigureAwait(false);
             }
@@ -457,8 +466,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <para>
     /// The sequence is read before the held sessions are: a call released after that may still be in the read, so the
     /// read judges only the releases numbered before it, and a later one waits for the next run's read. A save that
-    /// the read did not see (made after it) is protected by the row instead: the release's write skips a row whose
-    /// <c>owner_seq</c> is at or above the release's number.
+    /// the read did not see (numbered after it) is protected by the row instead: the release's write skips a row whose
+    /// <c>owner_seq</c> is at or above the release's number. The recovery write of a store taken for dead writes the
+    /// read again numbered at the value read before it, so it never out-numbers a release told after the read.
     /// </para>
     /// </remarks>
     internal override async ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
@@ -472,7 +482,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var ended = 0L;
         if (_options.ActiveRecordTtl is { } ttl)
         {
-            await HeartbeatAsync(heldActive, ttl, ct).ConfigureAwait(false);
+            await HeartbeatAsync(heldActive, heldMark, ttl, ct).ConfigureAwait(false);
             if (ReleaseWriteHook is { } hook)
                 await hook().ConfigureAwait(false);
             await ReleaseOwnedAsync(heldActive, heldMark, ct).ConfigureAwait(false);
@@ -489,7 +499,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             LogMaintained(MaintenanceLogger, ended, deleted);
     }
 
-    private async ValueTask HeartbeatAsync(IReadOnlyList<CallSession> heldActive, TimeSpan ttl, CancellationToken ct)
+    private async ValueTask HeartbeatAsync(
+        IReadOnlyList<CallSession> heldActive, long heldMark, TimeSpan ttl, CancellationToken ct)
     {
         var fresh = await _dataSource.QuerySingleAsync(_heartbeatSql,
             p =>
@@ -507,9 +518,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         // This store's owner row was missing or older than the expiry: another store may have ended its rows. The
         // calls it still holds are written again, whole, under its owner id. The beat above already made the owner
         // row fresh, so the recovery stays owed until this write succeeds.
+        // The rows are numbered at the mark taken before the read, not when they are written: a call released after
+        // the read is in it, and a number taken now would be above that release and keep the row (GREATEST keeps any
+        // higher number a save of this store already wrote). A release at or below the mark is of a call out of the read.
         var live = heldActive.Where(static s => !IsTerminal(s.State)).ToList();
         if (live.Count > 0)
-            await SaveBatchAsync(live, ct).ConfigureAwait(false);
+            await SaveBatchAsync(live, numberedAt: heldMark, ct).ConfigureAwait(false);
         _recoveryPending = false;
     }
 
@@ -536,6 +550,11 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         }
 
         // The read did not see a save made after it: the write itself leaves a row saved after its release (see the SQL).
+        // A release that changes no row is done, not retried: the row is not this store's, has ended, or carries a number
+        // at or above the release's, which only a save numbered after the release writes, and the same number would
+        // change nothing on a retry. Such a save is the manager's (of the call held again, or a late save of the old
+        // call, which the manager follows with a newer notice) or a direct save through the store's public API, which
+        // makes the row this store's again as asked.
         var due = _releasePending.Where(p => p.Value <= heldMark).ToArray();
         if (due.Length == 0) return;
         var ids = due.Select(static p => p.Key).ToArray();
