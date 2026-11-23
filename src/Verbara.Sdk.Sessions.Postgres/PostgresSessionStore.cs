@@ -269,12 +269,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private string? ArmedOwner => _armed && _options.ActiveRecordTtl is not null ? OwnerId : null;
 
     /// <summary>The upsert for this save: the one of every store, or, armed, the same with this store's owner id.</summary>
-    private string UpsertSql(string? owner) => owner is null ? _upsertSql : _upsertOwnedSql;
+    internal string UpsertSql(string? owner) => owner is null ? _upsertSql : _upsertOwnedSql;
 
     /// <summary>The next value of <see cref="_sequence"/> for an armed save, or 0 for an unarmed one (not sent).</summary>
     private long NextSaveSequence(string? owner) => owner is null ? 0 : Interlocked.Increment(ref _sequence);
 
-    private static void BindSaveParameters(
+    internal static void BindSaveParameters(
         NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner, long seq)
     {
         BindSaveParameters(p, session, snapshot, json);
