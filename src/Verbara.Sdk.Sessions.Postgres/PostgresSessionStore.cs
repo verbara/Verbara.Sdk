@@ -211,11 +211,14 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             "DELETE FROM {0} WHERE alive_at < now() - 2 * @ttl",
             ownersTable);
 
+        // The cutoff is checked again on the row deleted: a row written again while this statement waits on its lock
+        // (restored to active, or ended again just now) is re-read at its new version, the subquery's pick is not.
         _deleteRetainedSql = string.Format(
             CultureInfo.InvariantCulture,
             """
             DELETE FROM {0} WHERE session_id IN (
                 SELECT session_id FROM {0} WHERE completed_at < now() - @retention LIMIT @limit)
+              AND completed_at < now() - @retention
             """,
             _qualifiedTable);
     }
