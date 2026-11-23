@@ -64,18 +64,27 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <summary>Whether this store's owner row was written once: a missing or stale row is news only after that.</summary>
     private bool _beaten;
 
-    /// <summary>The ids of calls the manager let go of without their ending, whose rows this store stops owning.</summary>
-    private readonly ConcurrentQueue<string> _released = new();
+    /// <summary>
+    /// The ids of calls the manager let go of without their ending, whose rows this store stops owning, each with the
+    /// value <see cref="_releaseCount"/> took for it.
+    /// </summary>
+    private readonly ConcurrentQueue<(string Id, long Seq)> _released = new();
 
     /// <summary>
-    /// Released ids taken off <see cref="_released"/> whose write has not succeeded yet: kept for the next run until it
-    /// does. Touched only by <see cref="MaintainAsync"/>, whose runs never overlap.
+    /// Counts the releases. The manager stops holding a call before it tells the store, so a release counted at or
+    /// below the value a run read before reading the held sessions was already out of that read.
     /// </summary>
-    private readonly HashSet<string> _releasePending = new(StringComparer.Ordinal);
+    private long _releaseCount;
+
+    /// <summary>
+    /// Released ids taken off <see cref="_released"/>, with the newest count of each, whose write has not succeeded yet:
+    /// kept for the next run until it does. Touched only by a maintenance run; runs never overlap.
+    /// </summary>
+    private readonly Dictionary<string, long> _releasePending = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Set when a beat found this store taken for dead, cleared once its held calls were written again: a failed
-    /// write is retried on the next run, whose beat no longer says so. Touched only by <see cref="MaintainAsync"/>.
+    /// write is retried on the next run, whose beat no longer says so. Touched only by a maintenance run.
     /// </summary>
     private bool _recoveryPending;
 
@@ -394,7 +403,19 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     {
         ArgumentNullException.ThrowIfNull(session);
         if (ArmedOwner is not null && !IsTerminal(session.State))
-            _released.Enqueue(session.SessionId);
+            _released.Enqueue((session.SessionId, Interlocked.Increment(ref _releaseCount)));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The same run as the reader overload, with <paramref name="heldActive"/> taken as read when this is called: it
+    /// judges the releases told before the call, so a caller that read it earlier, while calls were being released,
+    /// passes a reader instead.
+    /// </remarks>
+    internal override ValueTask MaintainAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(heldActive);
+        return MaintainAsync(() => heldActive, ct);
     }
 
     /// <inheritdoc />
@@ -403,17 +424,24 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// store took this one for dead, saves the held live sessions again), lets go of the rows of calls released without
     /// their ending, ends the active rows whose owner stopped beating, and deletes owner rows silent for twice the
     /// expiry. With <see cref="PostgresSessionStoreOptions.CompletedRetention"/>: deletes ended rows older than it.
+    /// <para>
+    /// The release count is read before the held sessions are: a call released after that may still be in the read,
+    /// so the read judges only the releases counted before it, and a later one waits for the next run's read.
+    /// </para>
     /// </remarks>
-    internal override async ValueTask MaintainAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
+    internal override async ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(heldActive);
+        ArgumentNullException.ThrowIfNull(readHeld);
         if (!_armed) return;
+        var heldMark = Interlocked.Read(ref _releaseCount);
+        var heldActive = readHeld();
+        ArgumentNullException.ThrowIfNull(heldActive, nameof(readHeld));
 
         var ended = 0L;
         if (_options.ActiveRecordTtl is { } ttl)
         {
             await HeartbeatAsync(heldActive, ttl, ct).ConfigureAwait(false);
-            await ReleaseOwnedAsync(heldActive, ct).ConfigureAwait(false);
+            await ReleaseOwnedAsync(heldActive, heldMark, ct).ConfigureAwait(false);
             ended = await SweepAsync(ttl, ct).ConfigureAwait(false);
             await _dataSource.ExecuteAsync(_deleteDeadOwnersSql,
                 p => p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl }), ct).ConfigureAwait(false);
@@ -451,25 +479,37 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         _recoveryPending = false;
     }
 
-    private async ValueTask ReleaseOwnedAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct)
+    private async ValueTask ReleaseOwnedAsync(IReadOnlyList<CallSession> heldActive, long heldMark, CancellationToken ct)
     {
         // Ids released while this run's write is in flight stay queued for the next run; the ones taken here stay
         // pending until the write that lets go of them succeeds.
-        while (_released.TryDequeue(out var id)) _releasePending.Add(id);
+        while (_released.TryDequeue(out var released))
+        {
+            if (!_releasePending.TryGetValue(released.Id, out var seq) || seq < released.Seq)
+                _releasePending[released.Id] = released.Seq;
+        }
+
         if (_releasePending.Count == 0) return;
 
         // A call the manager holds again under the same session id (a reconstruction after its server returned) is
-        // this store's once more: its row keeps the owner id its save wrote.
-        _releasePending.ExceptWith(heldActive.Select(static s => s.SessionId));
-        if (_releasePending.Count == 0) return;
-        var ids = _releasePending.ToArray();
+        // this store's once more: its row keeps the owner id its save wrote. Only a release counted before the held
+        // sessions were read can be judged by that read; a later one may be the call the read still saw, and waits.
+        foreach (var heldAgain in heldActive
+                     .Select(static s => s.SessionId)
+                     .Where(id => _releasePending.TryGetValue(id, out var seq) && seq <= heldMark))
+        {
+            _releasePending.Remove(heldAgain);
+        }
+
+        var ids = _releasePending.Where(p => p.Value <= heldMark).Select(static p => p.Key).ToArray();
+        if (ids.Length == 0) return;
         await _dataSource.ExecuteAsync(_releaseOwnedSql,
             p =>
             {
                 p.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = ids });
                 p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
             }, ct).ConfigureAwait(false);
-        _releasePending.ExceptWith(ids);
+        foreach (var id in ids) _releasePending.Remove(id);
     }
 
     private sealed class ExpiredRow
