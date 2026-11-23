@@ -25,7 +25,10 @@ namespace Verbara.Sdk.Sessions.Postgres;
 /// <c>{table}_owners</c>, and any store's maintenance ends the active rows whose owner stopped beating. With
 /// <see cref="PostgresSessionStoreOptions.CompletedRetention"/> set, the same maintenance deletes old ended rows. Both
 /// need the migration <c>002_add_session_owners.sql</c>; with both unset, or the store never armed, the store sends
-/// exactly the SQL it sent before those options existed.
+/// exactly the SQL it sent before those options existed. Armed, a call the session manager released without its ending
+/// stops being owned unless the manager holds its session id again; a call you save through this store yourself
+/// after the manager released it is owned again by this store, and stays active until it ends or this process stops
+/// beating.
 /// </remarks>
 public sealed partial class PostgresSessionStore : SessionStoreBase
 {

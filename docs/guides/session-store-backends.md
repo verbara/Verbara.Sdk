@@ -197,12 +197,12 @@ refreshes for `ActiveRecordTtl` stops being active:
   `<table>_owners` (one write per beat, however many calls). Any process's refresh ends the active rows whose owner
   has not beaten for `ActiveRecordTtl` and that nobody saved for as long; a row saved meanwhile is left alone. An
   ended row becomes `Completed` when its call was connected (or on hold, or in a conference) and `Failed` otherwise;
-  its `HangupCause` stays null and its metadata `cause` is `expired`. A process that was taken for dead (its owner row
-  stale) writes its held calls again on its next refresh, and on every refresh after it until that write succeeds. A
-  call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
-  session manager holds the same session id again when a later refresh reads its calls, or saved it after the release
-  (each row records the number of its owner's last save); a release during a refresh is applied by the next one, and a
-  release whose write fails is retried on the next refresh. Owner rows silent for twice the value are deleted.
+  its `HangupCause` stays null and its metadata `cause` is `expired`. A process taken for dead (its owner row stale)
+  writes its held calls again on each refresh until that write succeeds. A call released without ending
+  (`DetachedCalls.Release`) stops being owned and expires like the others, unless the session manager holds the same
+  session id again when a later refresh reads its calls, or saved it again after the release (a row keeps its owner's
+  highest save number); a release during a refresh is applied by the next one, a failed release write is retried, and
+  a released call you save through the store is owned again. Owner rows silent for twice the value are deleted.
 
 **What a consumer reads.** A session whose metadata `cause` is `expired` was not seen ending: the store ended it
 because no process kept it alive, as `cause` = `reload` says a reconnect reload found its channels gone.
