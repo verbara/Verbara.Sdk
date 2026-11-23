@@ -166,11 +166,14 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
         // The row's sequence never goes down under one owner: a save that lands after a later-numbered one of the same
         // store keeps the higher number. A save by another owner writes its own (the numbers are per store).
+        // Positional placeholders, bound in this order by BindSaveParameters: Npgsql sends positional SQL as written,
+        // while it rewrites named SQL into a new string on every execution (plus a substring per placeholder and a name
+        // lookup), a per-save allocation that grows with the statement's length. The unarmed upsert keeps its names.
         _upsertOwnedSql = string.Format(
             CultureInfo.InvariantCulture,
             """
             INSERT INTO {0} AS cur (session_id, linked_id, server_id, state, direction, created_at, updated_at, completed_at, snapshot, owner_id, owner_seq)
-            VALUES (@session_id, @linked_id, @server_id, @state, @direction, @created_at, @updated_at, @completed_at, @snapshot, @owner_id, @owner_seq)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (session_id) DO UPDATE SET
                 linked_id    = EXCLUDED.linked_id,
                 server_id    = EXCLUDED.server_id,
@@ -274,29 +277,28 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <summary>The next value of <see cref="_sequence"/> for an armed save, or 0 for an unarmed one (not sent).</summary>
     private long NextSaveSequence(string? owner) => owner is null ? 0 : Interlocked.Increment(ref _sequence);
 
+    /// <summary>
+    /// Binds a save. Unarmed (<paramref name="owner"/> <see langword="null"/>), by name for <see cref="_upsertSql"/>;
+    /// armed, by position ($1 to $11, the order below) for <see cref="_upsertOwnedSql"/>.
+    /// </summary>
     internal static void BindSaveParameters(
         NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner, long seq)
     {
-        BindSaveParameters(p, session, snapshot, json);
-        if (owner is null) return;
-        p.Add(new NpgsqlParameter("owner_id", NpgsqlDbType.Text) { Value = owner });
-        p.Add(new NpgsqlParameter("owner_seq", NpgsqlDbType.Bigint) { Value = seq });
-    }
-
-    private static void BindSaveParameters(
-        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json)
-    {
+        var named = owner is null;
         var now = DateTimeOffset.UtcNow;
         DateTimeOffset? completedAt = IsTerminal(snapshot.State) ? snapshot.CompletedAt ?? now : null;
-        p.Add(new NpgsqlParameter("session_id", session.SessionId));
-        p.Add(new NpgsqlParameter("linked_id", (object?)snapshot.LinkedId ?? DBNull.Value));
-        p.Add(new NpgsqlParameter("server_id", (object?)snapshot.ServerId ?? DBNull.Value));
-        p.Add(new NpgsqlParameter("state", (short)snapshot.State));
-        p.Add(new NpgsqlParameter("direction", (short)snapshot.Direction));
-        p.Add(new NpgsqlParameter("created_at", snapshot.CreatedAt));
-        p.Add(new NpgsqlParameter("updated_at", now));
-        p.Add(new NpgsqlParameter("completed_at", (object?)completedAt ?? DBNull.Value));
-        p.Add(new NpgsqlParameter("snapshot", NpgsqlDbType.Jsonb) { Value = json });
+        p.Add(new NpgsqlParameter(named ? "session_id" : null, session.SessionId));
+        p.Add(new NpgsqlParameter(named ? "linked_id" : null, (object?)snapshot.LinkedId ?? DBNull.Value));
+        p.Add(new NpgsqlParameter(named ? "server_id" : null, (object?)snapshot.ServerId ?? DBNull.Value));
+        p.Add(new NpgsqlParameter(named ? "state" : null, (short)snapshot.State));
+        p.Add(new NpgsqlParameter(named ? "direction" : null, (short)snapshot.Direction));
+        p.Add(new NpgsqlParameter(named ? "created_at" : null, snapshot.CreatedAt));
+        p.Add(new NpgsqlParameter(named ? "updated_at" : null, now));
+        p.Add(new NpgsqlParameter(named ? "completed_at" : null, (object?)completedAt ?? DBNull.Value));
+        p.Add(new NpgsqlParameter(named ? "snapshot" : null, NpgsqlDbType.Jsonb) { Value = json });
+        if (named) return;
+        p.Add(new NpgsqlParameter(null, NpgsqlDbType.Text) { Value = owner });
+        p.Add(new NpgsqlParameter<long> { NpgsqlDbType = NpgsqlDbType.Bigint, TypedValue = seq });
     }
 
     /// <inheritdoc />
