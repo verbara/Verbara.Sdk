@@ -64,9 +64,6 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <summary>Set once by <see cref="ArmMaintenance"/>, when an option of the maintenance is set.</summary>
     private volatile bool _armed;
 
-    /// <summary>Whether this store's owner row was written once: a missing or stale row is news only after that.</summary>
-    private bool _beaten;
-
     /// <summary>
     /// The ids of calls the manager let go of without their ending, whose rows this store stops owning, each with the
     /// value <see cref="_sequence"/> took for it.
@@ -90,8 +87,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private readonly Dictionary<string, long> _releasePending = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Set when a beat found this store taken for dead, cleared once its held calls were written again: a failed
-    /// write is retried on the next run, whose beat no longer says so. Touched only by a maintenance run.
+    /// Set when a beat found this store's owner row missing or stale (its first beat included: its saves carried its
+    /// owner id before it beat), cleared once its held calls were written again: a failed write is retried on the next
+    /// run, whose beat no longer says so. Touched only by a maintenance run.
     /// </summary>
     private bool _recoveryPending;
 
@@ -464,8 +462,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
     /// <inheritdoc />
     /// <remarks>
-    /// With <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/>: beats this store's owner row (and, when another
-    /// store took this one for dead, saves the held live sessions again), lets go of the rows of calls released without
+    /// With <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/>: beats this store's owner row (and, when it found
+    /// that row missing or stale, its first beat included, saves the held live sessions again), lets go of the rows of calls released without
     /// their ending, ends the active rows whose owner stopped beating, and deletes owner rows silent for twice the
     /// expiry. With <see cref="PostgresSessionStoreOptions.CompletedRetention"/>: deletes ended rows older than it.
     /// <para>
@@ -515,14 +513,13 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             },
             static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
 
-        var wasBeaten = _beaten;
-        _beaten = true;
-        if (wasBeaten && !fresh) _recoveryPending = true;
+        if (!fresh) _recoveryPending = true;
         if (!_recoveryPending) return;
 
-        // This store's owner row was missing or older than the expiry: another store may have ended its rows. The
-        // calls it still holds are written again, whole, under its owner id. The beat above already made the owner
-        // row fresh, so the recovery stays owed until this write succeeds.
+        // This store's owner row was missing or older than the expiry: another store may have ended its rows. That
+        // includes the first beat: the host arms the store before its first run, so a save can carry the owner id while
+        // no owner row says it is alive. The calls it still holds are written again, whole, under its owner id. The beat
+        // above already made the owner row fresh, so the recovery stays owed until this write succeeds.
         // The rows are numbered at the mark taken before the read, not when they are written: a call released after
         // the read is in it, and a number taken now would be above that release and keep the row (GREATEST keeps any
         // higher number a save of this store already wrote). A release at or below the mark is of a call out of the read.
