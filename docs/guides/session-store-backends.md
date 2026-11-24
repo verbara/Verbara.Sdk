@@ -197,8 +197,8 @@ refreshes for `ActiveRecordTtl` stops being active:
   `<table>_owners` (one write per beat, however many calls). Any process's refresh ends the active rows whose owner
   has not beaten for `ActiveRecordTtl` and that nobody saved for as long; a row saved meanwhile is left alone. An
   ended row becomes `Completed` when its call was connected (or on hold, or in a conference) and `Failed` otherwise;
-  its `HangupCause` stays null and its metadata `cause` is `expired`. A process taken for dead (its owner row stale)
-  writes its held calls again on each refresh until that write succeeds. A call released without ending
+  its `HangupCause` stays null and its metadata `cause` is `expired`. A refresh that finds its owner row missing or
+  stale, its first one too, writes its held calls again until that write succeeds. A call released without ending
   (`DetachedCalls.Release`) stops being owned and expires like the others, unless the session manager holds the same
   session id again when a later refresh reads its calls, or saved it again after the release (a row keeps its owner's
   highest save number); a release during a refresh is applied by the next one, a failed release write is retried, and
