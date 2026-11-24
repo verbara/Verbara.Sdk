@@ -39,6 +39,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await DropFailingWritesAsync();
         await DropGatedBeatsAsync();
         await DropGatedSavesAsync();
+        await DropFailingBeatsAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -132,6 +133,20 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     private Task DropGatedBeatsAsync() => ExecAsync(
         $"DROP TRIGGER IF EXISTS {GatedBeat} ON {Owners}; DROP FUNCTION IF EXISTS {GatedBeat}();");
+
+    private const string FailingBeat = "ttl_failing_beat";
+
+    /// <summary>Makes every write of an owner row fail, as a database that refuses a store's beats would.</summary>
+    private Task FailBeatsAsync() => ExecAsync($"""
+        CREATE OR REPLACE FUNCTION {FailingBeat}() RETURNS trigger LANGUAGE plpgsql AS $f$
+        BEGIN
+          RAISE EXCEPTION 'test: this beat fails';
+        END $f$;
+        CREATE TRIGGER {FailingBeat} BEFORE INSERT OR UPDATE ON {Owners} FOR EACH ROW EXECUTE FUNCTION {FailingBeat}();
+        """);
+
+    private Task DropFailingBeatsAsync() => ExecAsync(
+        $"DROP TRIGGER IF EXISTS {FailingBeat} ON {Owners}; DROP FUNCTION IF EXISTS {FailingBeat}();");
 
     private const string GatedSave = "ttl_gated_save";
 
@@ -383,6 +398,84 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenAnotherStoreEndedThemBeforeItsFirstBeat()
+    {
+        // The host arms the store before its first run goes out, so a save can carry the owner id before any beat.
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await AgeRowAsync("s1");
+        var other = CreateStore(Ttl);
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("its owner row was never written, so another store's sweep ended it");
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue("the owner's first beat found no owner row and wrote its calls again");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'")).Should().Be(owner.OwnerId);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeRowAsync("s1");
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeTrue("a quiet call of a process that beats stays active past the ttl");
+    }
+
+    /// <summary>
+    /// The other ways a process's first successful beat can come after another store ended its call: its first run's
+    /// beat failed (the owner row was never written), or that beat went through and the recovery write failed.
+    /// </summary>
+    [Theory]
+    [InlineData("beat-failed")]
+    [InlineData("recovery-write-failed")]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenAnotherStoreEndedThemBeforeItsFirstSuccessfulRun(
+        string life)
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        if (life == "beat-failed")
+        {
+            await FailBeatsAsync();
+            var failedBeat = async () => await owner.MaintainAsync([held], CancellationToken.None);
+            await failedBeat.Should().ThrowAsync<PostgresException>();
+            await DropFailingBeatsAsync();
+        }
+
+        await AgeRowAsync("s1");
+        var other = CreateStore(Ttl);
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse($"{life}: its owner row was never written, so another store ended it");
+        if (life == "recovery-write-failed")
+        {
+            await FailWritesAsync("OLD.completed_at IS NOT NULL AND NEW.completed_at IS NULL");
+            var failedRecovery = async () => await owner.MaintainAsync([held], CancellationToken.None);
+            await failedRecovery.Should().ThrowAsync<PostgresException>("the first beat asks for the recovery write");
+            await DropFailingWritesAsync();
+            (await IsActiveAsync("s1")).Should().BeFalse();
+        }
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue($"{life}: the first successful run writes the held calls again");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'")).Should().Be(owner.OwnerId);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeRowAsync("s1");
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeTrue($"{life}: a quiet call of a process that beats stays active past the ttl");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldWriteNoSession_WhenItsFirstBeatHoldsNoLiveCall()
+    {
+        var owner = CreateStore(Ttl);
+
+        await owner.MaintainAsync([InState("s1", CallSessionState.Completed)], CancellationToken.None);
+
+        (await ScalarAsync<long>($"SELECT count(*) FROM {Table}"))
+            .Should().Be(0, "the first beat writes the held live calls again, and an ended call is not one");
+        (await ScalarAsync<long>($"SELECT count(*) FROM {Owners} WHERE owner_id = '{owner.OwnerId}'")).Should().Be(1);
+    }
+
+    [Fact]
     public async Task MaintainAsync_ShouldLetGoOfACallAgain_WhenTheFirstReleaseWriteFailed()
     {
         var owner = CreateStore(Ttl);
@@ -606,14 +699,35 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     [InlineData("new", "H R Q U", "kept")]
     [InlineData("new", "H Q R U", "kept")]
     [InlineData("new", "H Q U R", "kept")]
-    public async Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite(
-        string incarnation, string order, string expected)
+    public Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite(
+        string incarnation, string order, string expected) =>
+        RecoveryMatrixAsync(incarnation, order, expected, beatFirst: true);
+
+    /// <summary>
+    /// The recovery matrix for a store whose run is its first: it saved the call but never beat, so the run's beat finds
+    /// no owner row and writes its read again (Q) as a store taken for dead does.
+    /// </summary>
+    [Theory]
+    [InlineData("old", "R H Q U", "cleared")]
+    [InlineData("old", "H R Q U", "cleared")]
+    [InlineData("old", "H Q R U", "cleared")]
+    [InlineData("old", "H Q U R", "cleared")]
+    [InlineData("new", "R H Q U", "kept")]
+    [InlineData("new", "H R Q U", "kept")]
+    [InlineData("new", "H Q R U", "kept")]
+    [InlineData("new", "H Q U R", "kept")]
+    public Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite_WhenTheStoreNeverBeat(
+        string incarnation, string order, string expected) =>
+        RecoveryMatrixAsync(incarnation, order, expected, beatFirst: false);
+
+    private async Task RecoveryMatrixAsync(string incarnation, string order, string expected, bool beatFirst)
     {
         var owner = CreateStore(Ttl);
         var oldCall = InState("s1", CallSessionState.Connected);
         var newCall = InState("s1", CallSessionState.Connected);
         await owner.SaveAsync(oldCall, CancellationToken.None);
-        await owner.MaintainAsync([oldCall], CancellationToken.None);
+        if (beatFirst) await owner.MaintainAsync([oldCall], CancellationToken.None);
+        var label = beatFirst ? "recovery" : "recovery, never beat,";
         var reconstructs = incarnation == "new";
         var released = false;
 
@@ -632,7 +746,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var write = Array.IndexOf(steps, "U");
         foreach (var _ in steps[..read]) await ReleaseAsync();
 
-        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        if (beatFirst) await AgeOwnerAsync(owner.OwnerId, "1 hour");
         owner.ReleaseWriteHook = async () =>
         {
             foreach (var _ in steps[(recovery + 1)..write]) await ReleaseAsync();
@@ -664,13 +778,13 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         if (expected == "kept")
         {
-            ownerId.Should().Be(owner.OwnerId, $"recovery {incarnation} {order}: the process holds the call again");
-            active.Should().BeTrue($"recovery {incarnation} {order}: the process that holds the call still beats");
+            ownerId.Should().Be(owner.OwnerId, $"{label} {incarnation} {order}: the process holds the call again");
+            active.Should().BeTrue($"{label} {incarnation} {order}: the process that holds the call still beats");
         }
         else
         {
-            ownerId.Should().BeNull($"recovery {incarnation} {order}: the process no longer holds the call");
-            active.Should().BeFalse($"recovery {incarnation} {order}: nobody owns the row once it is older than the ttl");
+            ownerId.Should().BeNull($"{label} {incarnation} {order}: the process no longer holds the call");
+            active.Should().BeFalse($"{label} {incarnation} {order}: nobody owns the row once it is older than the ttl");
         }
     }
 
@@ -879,6 +993,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         everyRecovery.Should().HaveCount(4);
         listedRecovery.Should().HaveCount(8).And.OnlyHaveUniqueItems();
         listedRecovery.Should().BeEquivalentTo(everyRecovery.SelectMany(static o => new[] { ("old", o), ("new", o) }));
+        Listed(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite_WhenTheStoreNeverBeat))
+            .Should().BeEquivalentTo(listedRecovery, "the store that never beat runs the same recovery matrix");
     }
 
     [Fact]
