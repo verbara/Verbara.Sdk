@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#NNN)
+### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
 
 `QueueManager.Clear` called while a queue listing was being read let the rows read before the clear put the emptied
 queues back, with their members and waiting callers. It now behaves as `RemoveQueue` already did: those rows are
