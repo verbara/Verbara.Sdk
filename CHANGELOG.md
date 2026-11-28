@@ -23,6 +23,13 @@ replacement for each.
 Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
 renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
 
+### Changed: Dependabot proposes Microsoft.Extensions updates one package at a time (#NNN)
+
+The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
+it can never write, because shipped packages declare that band through a floor property, and spent 25 to 38 minutes on
+it. The group is removed: those packages are proposed one at a time, and the remaining `System.*` and
+`Microsoft.CodeAnalysis.*` group is renamed `runtime-band`. No package changes.
+
 ### Fixed: disposing the session reconciliation service cancels the sweep in flight (#681)
 
 `SessionReconciliationService.Dispose()` released its cancellation source without cancelling it, so a sweep that was
