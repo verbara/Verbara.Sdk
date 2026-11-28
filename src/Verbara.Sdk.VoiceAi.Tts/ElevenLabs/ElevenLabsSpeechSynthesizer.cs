@@ -65,11 +65,11 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
     {
         // Deterministic cancellation contract (test-determinism fence): observe the token
         // at iterator entry so a pre-cancelled token throws before any provider request is
-        // issued, independent of scheduling/mock latency. Mirrors the STT fence (ADR-0038).
+        // issued, independent of scheduling/mock latency. Mirrors the STT fence.
         ct.ThrowIfCancellationRequested();
 
         // Nothing is asked of the provider for text that carries no speech, so the zero audio that
-        // follows is not a provider failure and must not be reported as one (ADR-0050 E5).
+        // follows is not a provider failure and must not be reported as one.
         if (string.IsNullOrWhiteSpace(text)) yield break;
 
         var uri = BuildUri();
@@ -91,7 +91,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7 — one type whether the vendor validates here or in band. This vendor was
+            // Wrapped, not left raw: one type whether the vendor validates here or in band. This vendor was
             // measured validating in band (a `1008` failure frame), but that is the vendor's choice
             // and not this client's contract. An upgrade never answered arrives here too.
             throw SpeechProviderFailureException.FromHandshake(ProviderName, ws.HttpStatusCode, ex);
@@ -101,7 +101,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
 
         // Once the empty-text chunk is out, the vendor owes the audio and `isFinal`. This bounds how
         // long it may stay silent before the synthesis is reported as failed: a vendor that never
-        // answered held the caller, and the pipeline above it, past the hangup (ADR-0050 E2c). It runs
+        // answered held the caller, and the pipeline above it, past the hangup. It runs
         // on this client's clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, ct);
 
@@ -121,7 +121,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
             catch (Exception ex)
             {
                 // Completing the writer *with* the exception is what carries a provider failure out
-                // of this background task and into the caller's MoveNextAsync (ADR-0050 E1).
+                // of this background task and into the caller's MoveNextAsync.
                 channel.Writer.TryComplete(ex);
             }
         }, ct);
@@ -143,7 +143,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
         // Ensure both tasks complete (propagate exceptions).
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the synthesis rule. Unreachable when the loop threw (the reader raises that
+        // The synthesis rule for an empty result. Unreachable when the loop threw (the reader raises that
         // first), and not reached under cancellation either — though not thanks to the reader, which
         // can report the clean end the receive loop wrote in reaction to the cancel: the token check
         // after the read loop above raises OperationCanceledException first.
@@ -157,7 +157,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
 
     /// <remarks>
     /// Swallows the two exceptions a dead session raises here. The receive loop owns this session's
-    /// failure and now raises it (<c>ADR-0050</c> E1), so a send that loses the race against a socket
+    /// failure and now raises it, so a send that loses the race against a socket
     /// the provider already closed must not fault this task as well: the caller would see whichever
     /// of the two arrived first, and the second would be an unobserved task exception.
     /// </remarks>
@@ -231,7 +231,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -244,14 +244,13 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
             // The vendor went silent after the end of input and never ended the session: the audio
-            // is incomplete (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // is incomplete. Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
-            // Cancellation is the caller's own instruction and never a provider failure
-            // (ADR-0050 E6).
+            // Cancellation is the caller's own instruction and never a provider failure.
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which turned a socket that died
+                // Door 3, a socket that dies mid-stream. This was `break`, which turned a socket that died
                 // mid-session into a normal completion — so a truncated synthesis was
                 // indistinguishable from a complete one.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
@@ -259,7 +258,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
 
             if (result.MessageType == WebSocketMessageType.Close)
             {
-                // Door 2 (ADR-0050 E2b). The close code was read nowhere in this SDK, and this
+                // Door 2, the vendor's close code. The close code was read nowhere in this SDK, and this
                 // vendor was measured rejecting a credential with close 1008 — the same 1008 it
                 // also puts in the failure frame below, so either door alone catches it.
                 var closeFailure = SpeechProviderFailureException.FromCloseStatus(
@@ -300,7 +299,7 @@ public sealed class ElevenLabsSpeechSynthesizer : SpeechSynthesizer
     /// carries none. Throws when the frame is the vendor's failure frame.
     /// </summary>
     /// <remarks>
-    /// Door 1 on this surface (<c>ADR-0049</c> D1, remedied under <c>ADR-0050</c> E1). An invalid
+    /// Door 1 on this surface, an in-band failure frame. An invalid
     /// credential arrives here as <c>{"message":…,"error":"invalid_api_key","code":1008}</c> — a frame
     /// with no <c>audio</c> member, which this method used to drop, leaving the caller an empty stream
     /// and no exception. A frame carrying an <c>error</c> member is now a failure; a frame that merely

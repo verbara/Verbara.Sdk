@@ -13,9 +13,9 @@ name: Perf Regression
 #   `merge_group` is worse, not better (ADR-0042, Option C): the queue is
 #   serial, so a 25-min job is paid per landing with nothing to hide behind.
 #
-# TRIGGERS ARE DELIBERATELY `schedule` + `workflow_dispatch` AND NOTHING ELSE
-# (openspec `enforce-unguarded-public-claims` §2.6; ADR-0042 D2-D3, ADR-0038,
-# verbara-meta/ADR-0003). No `pull_request`, no `merge_group` => this workflow's
+# TRIGGERS ARE DELIBERATELY `schedule` + `workflow_dispatch` AND NOTHING ELSE,
+# so that a slow, noisy gate can never become a required check on the
+# protected branch. No `pull_request`, no `merge_group` => this workflow's
 # check-run name never appears on a PR or on a queue entry, so it can never be a
 # required context and no branch-protection reconciliation is needed. Adding
 # either trigger here is not a tweak: it changes the required-check set, which is

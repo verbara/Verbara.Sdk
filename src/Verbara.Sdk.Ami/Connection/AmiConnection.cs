@@ -1761,7 +1761,7 @@ public sealed class AmiConnection : IAmiConnection
     /// <remarks>
     /// With the transport closed the reader loop ends exactly as it does when the peer closes the socket,
     /// and its <c>finally</c> alone chooses the ending: a reconnect when AutoReconnect is on, Disconnected
-    /// otherwise (ADR-0021, owner ruling 2026-09-26). The heartbeat must not call
+    /// otherwise, the same as for any other lost transport. The heartbeat must not call
     /// <see cref="DisconnectAsync"/>: that sets Disconnecting, which keeps the reader's <c>finally</c> from
     /// starting the reconnect, and its cleanup awaits this very task, so it never returned and never
     /// released the socket.

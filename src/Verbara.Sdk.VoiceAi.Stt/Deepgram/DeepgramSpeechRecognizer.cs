@@ -85,7 +85,7 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7 — one type whether the vendor validates at the upgrade or in band, and
+            // Wrapped, not left raw: one type whether the vendor validates at the upgrade or in band, and
             // whether the upgrade was refused or never answered.
             throw SpeechProviderFailureException.FromHandshake(ProviderName, ws.HttpStatusCode, ex);
         }
@@ -94,8 +94,8 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
 
         // Once the terminator is out, the vendor owes the final results and the close; this bounds
         // how long it may stay silent before the session is reported as failed. Without it a vendor
-        // that never answered held the caller, and the pipeline above it, past the hangup (ADR-0050
-        // E2c). It runs on this client's clock, so a test moves it rather than waits it out.
+        // that never answered held the caller, and the pipeline above it, past the hangup.
+        // It runs on this client's clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, ct);
 
         // Fire-and-forget: send audio frames to the server.
@@ -116,7 +116,7 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
             catch (Exception ex)
             {
                 // Completing the writer *with* the exception is what carries a provider failure out
-                // of this background task and into the caller's MoveNextAsync (ADR-0050 E1).
+                // of this background task and into the caller's MoveNextAsync.
                 channel.Writer.TryComplete(ex);
             }
         }, ct);
@@ -134,10 +134,10 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
         // Ensure both tasks complete (propagate exceptions via AggregateException).
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the recognition rule, which is deliberately not the synthesis one: zero
+        // The recognition rule for an empty result, which is deliberately not the synthesis one: zero
         // transcripts is a healthy outcome (turn detection flushes on any trigger, so noise with no
         // speech is a session that correctly produced nothing). A session in which the vendor never
-        // sent a single message — not even Metadata — is the silent nothing D2 exists to name.
+        // sent a single message — not even Metadata — is the silent nothing that must be reported as a failure.
         if (!sawVendorFrame)
         {
             throw new SpeechProviderEmptyResultException(
@@ -181,7 +181,7 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
 
     /// <summary>
     /// Reads the session to its end. Returns whether the vendor sent any message at all — the
-    /// evidence <c>ADR-0050</c> E5's recognition rule turns on, which is <em>not</em> whether any
+    /// evidence the recognition rule for an empty result turns on, which is <em>not</em> whether any
     /// transcript was produced.
     /// </summary>
     /// <exception cref="SpeechProviderFailureException">The session failed.</exception>
@@ -210,7 +210,7 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -222,20 +222,19 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
             {
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
-            // The vendor went silent after the terminator and never closed: the result is incomplete
-            // (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // The vendor went silent after the terminator and never closed: the result is incomplete.
+            // Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
-            // Cancellation is the caller's own instruction and never a provider failure
-            // (ADR-0050 E6).
+            // Cancellation is the caller's own instruction and never a provider failure.
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which ended a killed session as though
+                // Door 3, a socket that dies mid-stream. This was `break`, which ended a killed session as though
                 // the vendor had finished transcribing.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
             }
 
-            // Door 2 (ADR-0050 E2b). The close code was discarded here as it was at all eight
+            // Door 2, the vendor's close code. The close code was discarded here as it was at all eight
             // clients.
             //
             // With the half-close gone from the send loop, a *normal* close is the vendor deciding
@@ -287,7 +286,7 @@ public sealed class DeepgramSpeechRecognizer : SpeechRecognizer
             // A JSON null root is outside the member fence: it carries no message to dispatch.
             if (msg is null) continue;
 
-            // Door 1 (ADR-0050 E1) — and the one branch of this change on this surface with no
+            // Door 1, an in-band failure frame — and the one branch of this change on this surface with no
             // measurement behind it: this vendor rejects a credential at the handshake, so no live run
             // has produced an in-band failure frame here and the member names are documented rather
             // than observed. Kept because the cost is one branch and the alternative is leaving the

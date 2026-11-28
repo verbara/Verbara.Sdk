@@ -194,7 +194,7 @@ public class OpenAiRealtimeBridge : ISessionHandler, IAsyncDisposable
 
         // One try, one terminal block. The connect and the session.update send used to sit outside
         // it, so a cancel landing in that window escaped as a fault and skipped the close, the
-        // counters, the duration and the end-of-session log entirely — see ADR-0053. The fix is to
+        // counters, the duration and the end-of-session log entirely. The fix is to
         // widen this region rather than to add a second terminal block: with a single `finally`
         // there is exactly one site per instrument, so the telemetry cannot double-count however
         // the code is later rearranged.

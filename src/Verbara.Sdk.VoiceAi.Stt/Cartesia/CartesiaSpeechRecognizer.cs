@@ -94,7 +94,7 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7. Measured on this surface: an invalid credential is rejected here with 401
+            // Wrapped, not left raw. Measured on this surface: an invalid credential is rejected here with 401
             // and a wrong path with 404, neither of which the caller could previously read off the
             // bare WebSocketException.
             throw SpeechProviderFailureException.FromHandshake(ProviderName, ws.HttpStatusCode, ex);
@@ -112,7 +112,7 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
         using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         // Bounds the vendor's silence once `done` is out: a vendor that never answers it no longer
-        // holds the caller, and the pipeline above it, past the hangup (ADR-0050 E2c). It runs on this
+        // holds the caller, and the pipeline above it, past the hangup. It runs on this
         // client's clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, sessionCts.Token);
 
@@ -134,7 +134,7 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
             catch (Exception ex)
             {
                 // Completing the writer *with* the exception is what carries a provider failure out
-                // of this background task and into the caller's MoveNextAsync (ADR-0050 E1).
+                // of this background task and into the caller's MoveNextAsync.
                 channel.Writer.TryComplete(ex);
             }
             finally
@@ -156,10 +156,10 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
         // Ensure both tasks complete (propagate exceptions via AggregateException).
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the recognition rule, which is deliberately not the synthesis one: zero
+        // The recognition rule for an empty result, which is deliberately not the synthesis one: zero
         // transcripts is a healthy outcome (turn detection flushes on any trigger, so noise with no
         // speech is a session that correctly produced nothing). A session in which the vendor never
-        // sent a single message is the silent nothing D2 exists to name — and on this surface that is
+        // sent a single message is the silent nothing that must be reported as a failure — and on this surface that is
         // not hypothetical: it is what every session did while the query string was missing.
         if (!sawVendorFrame)
         {
@@ -230,7 +230,7 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -243,19 +243,18 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
             // The vendor went silent after the end of input and never ended the session: the result
-            // is incomplete (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // is incomplete. Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
-            // Cancellation is the caller's own instruction and never a provider failure
-            // (ADR-0050 E6).
+            // Cancellation is the caller's own instruction and never a provider failure.
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which ended a killed session as though
+                // Door 3, a socket that dies mid-stream. This was `break`, which ended a killed session as though
                 // the vendor had finished transcribing.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
             }
 
-            // Door 2 (ADR-0050 E2b), and this is the surface that proves the door matters: while the
+            // Door 2, the vendor's close code, and this is the surface that proves the door matters: while the
             // query string was missing, *every* session ended here with close `1008 Missing
             // sample_rate` — twelve runs, twelve rejections — and this line discarded all twelve,
             // which is why the client reported no error while no session had ever transcribed.
@@ -312,7 +311,7 @@ public sealed class CartesiaSpeechRecognizer : SpeechRecognizer
             // ignored, as an unknown kind is, without inventing a provider contract.
             var messageType = msg.Type ?? string.Empty;
 
-            // Door 1 (ADR-0049 D1, remedied under ADR-0050 E1). Measured in band alongside that close
+            // Door 1, an in-band failure frame. Measured in band alongside that close
             // code: `{"type":"error","code":400,"message":"Missing sample_rate: …"}` — a frame the
             // transcript test below dropped, so the vendor named the defect and the client said
             // nothing.
