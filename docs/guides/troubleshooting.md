@@ -357,6 +357,14 @@ The changes form a chain: each one's `Previous` is the `Current` of the one befo
 
 **Keep handlers short.** `ConnectionLost` handlers and the connection's `StateChanged` and `Reconnected` handlers run one at a time on a thread-pool thread, in the order the changes, the loss and the reconnect happened. They never hold the connection's reader, heartbeat or reconnect, but the reload after the reconnect waits for every one of them, so a slow handler delays it. A handler that throws is logged (`[AMI] State-change handler error` for `StateChanged`) and the handlers after it still run; a handler that never returns stops every later notification, the reload of every later reconnect included. A handler still running 30 s after its notification began is logged once at Warning, `[AMI] A StateChanged handler has not returned after 30 s; later notifications wait for it` (`Lost` for a `ConnectionLost` handler, `Reconnected` for a `Reconnected` one); the notification is not skipped, and the later ones still wait for it.
 
+### A connection of your own: when its observers may end
+
+**Symptoms:** over an `IAmiConnection` you implemented, a `VerbaraServer` stops hearing events after a reconnect, and hears them again only after the next one.
+
+**Cause.** The SDK's `AmiConnection` keeps every `Subscribe(IObserver<ManagerEvent>)` observer across sessions and never ends one: a loss and its reconnect neither remove it nor call `OnCompleted` or `OnError` on it, so the server subscribes once for its lifetime. A connection of your own may instead end its observers when a session ends. The server handles that, but only in one order: on `Reconnected` it subscribes again when the observer it holds has already been completed or failed, and keeps an observer still open at that moment, taking it to be still streaming. A connection that raises `Reconnected` and only then completes or fails the old observer leaves the server on a dead subscription until its next reconnect.
+
+**What to do.** End the old session's observers before you raise `Reconnected` for the new session, or keep them across sessions as `AmiConnection` does. `ConnectionLost` is raised when your connection ends an observer, so ending it early also tells the server of the loss in time.
+
 ---
 
 ## AOT / Trimming Issues
