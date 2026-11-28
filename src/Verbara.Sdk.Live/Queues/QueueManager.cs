@@ -383,7 +383,7 @@ public sealed class QueueManager
         ArgumentNullException.ThrowIfNull(window);
         lock (window.Gate)
         {
-            // A row read before RemoveQueue took this queue out of the table would bring it back: it says nothing now.
+            // A row read before RemoveQueue or Clear took this queue out of the table would bring it back: it says nothing now.
             if (window.QueueRemovedLocked(queueName))
                 return;
             window.ListQueue(queueName);
@@ -1292,6 +1292,8 @@ public sealed class QueueManager
     /// later join lands in it. No <see cref="CallerLeft"/> is raised and <c>live.queue.calls.left</c> does not advance;
     /// the instance the table held for each caller reads <see cref="AsteriskQueueEntry.LeaveNotObserved"/> as
     /// <see langword="true"/>. A reload does not call it: it reconciles the table against Asterisk's snapshot instead.
+    /// A queue listing being read when the table is emptied does not bring back the queues it emptied: its rows for them,
+    /// read before the clear, are not applied, as for <see cref="RemoveQueue(string)"/>.
     /// A server on the SDK's own AMI connection then holds no listing of any queue, so the next queue event that names a
     /// queue makes it ask Asterisk for that queue's listing and admit it again, with its members and waiting callers.
     /// </remarks>
@@ -1305,6 +1307,10 @@ public sealed class QueueManager
                 {
                     if (!_queues.TryRemove(new KeyValuePair<string, AsteriskQueue>(name, queue)))
                         continue;
+                    // Recorded in every open snapshot window under the gate their rows are applied under, as RemoveQueue
+                    // records it: a row read before this clear and applied after it leaves the queue out of the table.
+                    foreach (var window in _windows)
+                        window.OnQueueRemovedLocked(queue.Name);
                     queue.RemovedFromTable = true;
                     foreach (var (key, entry) in queue.Entries)
                     {
@@ -1544,7 +1550,7 @@ internal sealed class QueueSnapshotWindow : IDisposable
     private readonly HashSet<(string Queue, string Key)> _listedMembers = new(QueueKeyComparer.Instance);
     private readonly HashSet<(string Queue, string Key)> _liveMembers = new(QueueKeyComparer.Instance);
 
-    // Queues RemoveQueue took out of the table while this window was open, keyed as the manager keys queues.
+    // Queues RemoveQueue or Clear took out of the table while this window was open, keyed as the manager keys queues.
     private readonly HashSet<string> _removedQueues = new(StringComparer.OrdinalIgnoreCase);
 
     internal QueueSnapshotWindow(QueueManager owner, long orderPoint)
@@ -1583,14 +1589,14 @@ internal sealed class QueueSnapshotWindow : IDisposable
         }
     }
 
-    /// <summary>Records a queue <c>RemoveQueue</c> took out of the table; the caller holds <see cref="Gate"/>.</summary>
+    /// <summary>Records a queue <c>RemoveQueue</c> or <c>Clear</c> took out of the table; the caller holds <see cref="Gate"/>.</summary>
     internal void OnQueueRemovedLocked(string queueName)
     {
         if (!_closed)
             _removedQueues.Add(queueName);
     }
 
-    /// <summary>Whether <c>RemoveQueue</c> removed this queue while the window was open; the caller holds <see cref="Gate"/>.</summary>
+    /// <summary>Whether <c>RemoveQueue</c> or <c>Clear</c> removed this queue while the window was open; the caller holds <see cref="Gate"/>.</summary>
     internal bool QueueRemovedLocked(string queueName) => _removedQueues.Contains(queueName);
 
     internal bool LeftAfterRequestLocked(string? uniqueId, string channel) =>
