@@ -49,15 +49,25 @@ updates:
       - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      # Group Microsoft.Extensions.*/runtime bumps into a single PR — minor +
-      # patch only, so a major stays an individual review event (ADR-0039 D2,
-      # per GitHub's "optimizing PR creation for version updates" guidance).
-      microsoft-extensions:
+      # Microsoft.Extensions.* is deliberately NOT grouped. Its packages already
+      # move together: Directory.Packages.props sets all of them from the single
+      # MicrosoftExtensionsVersion property, so one update rewrites that property
+      # and moves the whole set in one PR. Shipped packages also declare the
+      # band's floor (major.minor.0) instead of that version. Dependabot sees that
+      # floor in every src/ project, cannot write it (it is derived, not a
+      # literal), and inside a group it retries the whole group after each failed
+      # write: the group grew from about 5 minutes to 25-38 minutes per run and
+      # pushed the daily job past its 55-minute limit. Handled one package at a
+      # time, the same packages cost about 3 minutes in total.
+      #
+      # The rest of the runtime band (Roslyn and System.* packages) is still
+      # grouped into a single PR, minor and patch only, so a major stays an
+      # individual review event.
+      runtime-band:
         update-types:
           - "minor"
           - "patch"
         patterns:
-          - "Microsoft.Extensions.*"
           - "Microsoft.CodeAnalysis.*"
           - "System.*"
       # Group all xunit/test-stack bumps together.
