@@ -8,6 +8,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
+| `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
 
 ## Before you start: move every package at once
 
@@ -40,8 +41,9 @@ objects. What each removed name is now:
 | `Verbara.Sdk.Live.MeetMeUserState` | `Verbara.Sdk.Live.ConferenceUserState` (`Joined`, `Left`, same values) |
 
 The namespace `Verbara.Sdk.Live.MeetMe` is gone with them. Nothing changes at run time for code that already uses the
-conference names: the events, their order, the `[CONFERENCE]` log lines and the `live.meetme.subscriber_faults`
-counter, which keeps its published name, are what 2.11.0 produced.
+conference names: the events, their order and the `[CONFERENCE]` log lines are what 2.11.0 produced. The conference
+subscriber-fault counter is the one run-time name that changes, and has
+[its own section](#the-conference-subscriber-fault-counter-is-renamed).
 
 The differences 2.11.0 listed between the two sets of names still hold, and are now the only behaviour there is:
 `ConferenceUserState` has no `Talking` (read `ConferenceUser.Talking`), `ConferenceRoom.Users` is a read-only view,
@@ -143,3 +145,22 @@ puts every span in one empty bucket.
 
 **What to do.** Filter and group on `server.id` to tell pooled servers apart. If you read `live.server` for the
 Asterisk version, read `VerbaraServer.AsteriskVersion` instead, or record it on your own resource attributes.
+
+## Meter instruments
+
+### The conference subscriber-fault counter is renamed
+
+**What changed.** The counter of `ConferenceManager` subscriber failures on the `Verbara.Sdk.Live` meter is
+`live.conferences.subscriber_faults`. In 2.11.x it was `live.meetme.subscriber_faults`. The rename is made in one
+step: 2.12.0 never publishes the 2.11.x name, so no failure is counted twice. What the counter counts, its unit
+(`faults`) and its description are unchanged, and the meter keeps the same number of instruments. Its siblings are
+named the same way: `live.channels.subscriber_faults`, `live.queues.subscriber_faults`, `live.agents.subscriber_faults`
+and `live.bridges.subscriber_faults`.
+
+**Who is affected.** A dashboard, query or alert that reads `live.meetme.subscriber_faults`. Nothing reports a
+compiler error and no public symbol changes: against 2.12.0 that series simply stops, so a query on it reads 0 and an
+alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.Live` meter ending in
+`.subscriber_faults` reads the same total as before.
+
+**What to do.** Read `live.conferences.subscriber_faults` instead. A dashboard that spans the upgrade can read both
+names, since each release publishes only one of them.

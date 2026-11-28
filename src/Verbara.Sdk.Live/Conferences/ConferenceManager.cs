@@ -83,7 +83,7 @@ public sealed class ConferenceManager
 
     /// <summary>
     /// Delivers one conference event to each of <paramref name="handlers"/> in subscription order, each in its own
-    /// guard, as <c>ChannelManager</c> does: a subscriber that throws is counted on <c>live.meetme.subscriber_faults</c>
+    /// guard, as <c>ChannelManager</c> does: a subscriber that throws is counted on <c>live.conferences.subscriber_faults</c>
     /// and logged once at Warning with the event, the room and the participant's channel, and the later subscribers
     /// still receive the event. Nothing a subscriber throws leaves this method, so it reaches neither the outbox nor the
     /// call that made the change, and a reload's reconciliation goes on. A logger that throws while reporting is ignored:

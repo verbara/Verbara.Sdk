@@ -59,7 +59,7 @@ A channel's `Context`, `Extension` and `Priority` follow each `Newexten` the con
 recommends excludes it to save most of that class's volume, so behind it a channel keeps the location it was created with.
 A `ChannelManager` subscriber that throws is logged at Warning and counted on `live.channels.subscriber_faults`; the other
 subscribers still receive the event. From 2.11.0 a `QueueManager`, `ConferenceManager`, `AgentManager` or `BridgeManager`
-subscriber that throws is handled the same way, counted on `live.queues.subscriber_faults`, `live.meetme.subscriber_faults`,
+subscriber that throws is handled the same way, counted on `live.queues.subscriber_faults`, `live.conferences.subscriber_faults`,
 `live.agents.subscriber_faults` or `live.bridges.subscriber_faults`, and nothing is thrown from the call that made the
 change; a throwing `AgentStateChanged` subscriber no longer skips the `AgentConnected` that follows it. A subscriber of
 `VerbaraServer.UnreconciledLossDelivered` (from 2.11.0) that throws is logged at Warning and counted on
