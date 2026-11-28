@@ -7,6 +7,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 |---|---|---|
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
+| `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
 
@@ -128,6 +129,69 @@ public sealed class CountingConferences(ILogger logger)
 
 For the server's own table, use the extension on `server.Conferences`: the server creates that manager, and a
 subclass of it was never what the server held.
+
+## Deprecated in 2.12.0
+
+Each symbol below still works in 2.12.0 and reports a warning with its id. The warning ends "Removed in Verbara.Sdk
+2.13.0." and links here.
+
+### VSDK0010
+
+**What changed.** `MeetmeActivity` is marked `[Obsolete]` with `VSDK0010` for `ConfBridgeActivity`, a new activity in
+the same namespace (`Verbara.Sdk.Activities.Activities`). `MeetmeActivity` always ran ConfBridge, not app_meetme; the
+new activity is named for the application it runs, as `QueueActivity` and `ChanSpyActivity` are. `MeetmeActivity`
+behaves exactly as in 2.11.x until 2.13.0 removes it.
+
+`ConfBridgeActivity` takes ConfBridge's own arguments, `ConfBridge(conference[,bridge_profile[,user_profile[,menu]]])`:
+
+| Property | ConfBridge argument | When unset (`null` or empty) |
+|---|---|---|
+| `RoomNumber` (required) | the conference | — |
+| `BridgeProfile` | the bridge profile | a dynamic profile built with `CONFBRIDGE()` on the channel, or else `default_bridge` |
+| `UserProfile` | the user profile | `default_user` |
+| `Menu` | the menu | `default_menu` |
+
+Trailing unset slots are not sent and an inner unset slot is sent empty: a user profile alone sends `100,,muted_user`.
+A name that does not exist in `confbridge.conf` is not replaced by the default: the join fails.
+
+**What `MeetmeActivity.Options` really did.** `Options` was sent as ConfBridge's second argument
+(`ConfBridge(100,<Options>)`), and ConfBridge reads that argument as a bridge profile name. It has no option-letters
+argument. So an `Options` that named an existing bridge profile selected that profile, and MeetMe-style letters (`q`,
+`M`, `dM`, …) failed the join: Asterisk logged `Conference bridge profile q does not exist`, set
+`CONFBRIDGE_RESULT=FAILED`, and the channel never entered the room. That warning in the Asterisk log was the only
+trace. 2.12.0 leaves `MeetmeActivity` as it was, so this still happens until you migrate.
+
+**Who is affected.** Code that names `MeetmeActivity`. It compiles with warning `VSDK0010`, which fails a build that
+treats warnings as errors until the code moves to `ConfBridgeActivity` or suppresses the id. A dashboard grouped by
+the `activity.type` tag of `activities.status.subscriber_faults` reads `ConfBridgeActivity` instead of
+`MeetmeActivity` for code that migrates, because the tag is the activity's type name.
+
+**What to do.** Replace `MeetmeActivity` with `ConfBridgeActivity`. An `Options` value that named a bridge profile
+becomes `BridgeProfile`. For MeetMe letters, put the behaviour they asked for in a user or bridge profile of
+`confbridge.conf` (or set it with the `CONFBRIDGE()` dialplan function) and name the profile; for example
+`startmuted=yes` in a user profile replaces `m`, and `quiet=yes` replaces `q`. Before (2.12.0: warns `VSDK0010`;
+does not compile against 2.13.0):
+
+<!-- skip-doc-snippet -->
+```csharp
+using Verbara.Sdk.Activities.Activities;
+
+var conference = new MeetmeActivity(channel) { RoomNumber = "100", Options = "m" };
+await conference.StartAsync();
+```
+
+After, with a user profile `muted_user` holding `startmuted=yes` in `confbridge.conf`:
+
+```csharp
+using Verbara.Sdk;
+using Verbara.Sdk.Activities.Activities;
+
+static async Task JoinMutedAsync(IAgiChannel channel)
+{
+    var conference = new ConfBridgeActivity(channel) { RoomNumber = "100", UserProfile = "muted_user" };
+    await conference.StartAsync();
+}
+```
 
 ## Span tags
 
