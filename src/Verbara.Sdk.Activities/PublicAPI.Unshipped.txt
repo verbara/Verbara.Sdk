@@ -1,1 +1,11 @@
 #nullable enable
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.BridgeProfile.get -> string?
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.BridgeProfile.init -> void
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.ConfBridgeActivity(Verbara.Sdk.IAgiChannel! channel) -> void
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.Menu.get -> string?
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.Menu.init -> void
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.RoomNumber.get -> string!
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.RoomNumber.init -> void
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.UserProfile.get -> string?
+Verbara.Sdk.Activities.Activities.ConfBridgeActivity.UserProfile.init -> void
