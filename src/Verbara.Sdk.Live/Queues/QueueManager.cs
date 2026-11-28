@@ -638,15 +638,21 @@ public sealed class QueueManager
 
     /// <summary>Deliver the report half only, after its own fence; never replay table transitions or counters.</summary>
     /// <remarks>
-    /// The decision is taken under the window gate, where every reported leave is recorded, and the notification is
-    /// posted there too: a leave recorded after it is posted after it, so it reaches handlers after this join.
+    /// The decision is taken under the window gate, where every reported leave and every queue removal is recorded, and
+    /// the notification is posted there too: a leave recorded after it is posted after it, so it reaches handlers after
+    /// this join. Nothing is posted for a caller whose leave or hangup was reported, or whose queue
+    /// <see cref="RemoveQueue(string)"/> or <see cref="Clear"/> took out, since the admission: neither removal raises a
+    /// leave, so a join posted then would never be closed.
     /// </remarks>
     internal void NotifySnapshotEntry(QueueSnapshotWindow window, string queueName, AsteriskQueueEntry reported)
     {
         lock (window.Gate)
         {
-            if (!window.LeftAfterRequestLocked(reported.UniqueId, reported.Channel))
+            if (!window.LeftAfterRequestLocked(reported.UniqueId, reported.Channel)
+                && !window.QueueRemovedLocked(queueName))
+            {
                 PostCallerJoined(queueName, reported);
+            }
         }
         RaisePending();
     }
