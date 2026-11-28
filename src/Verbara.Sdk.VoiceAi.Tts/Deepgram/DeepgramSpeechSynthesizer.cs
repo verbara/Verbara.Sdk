@@ -77,11 +77,11 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
     {
         // Deterministic cancellation contract (test-determinism fence): observe the token
         // at iterator entry so a pre-cancelled token throws before any provider request is
-        // issued, independent of scheduling/mock latency. Mirrors the STT fence (ADR-0038).
+        // issued, independent of scheduling/mock latency. Mirrors the STT fence.
         ct.ThrowIfCancellationRequested();
 
         // Nothing is asked of the provider for text that carries no speech, so the zero audio that
-        // follows is not a provider failure and must not be reported as one (ADR-0050 E5).
+        // follows is not a provider failure and must not be reported as one.
         if (string.IsNullOrWhiteSpace(text)) yield break;
 
         var uri = BuildUri(outputFormat);
@@ -104,7 +104,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7 — the caller catches one type whether the vendor rejects a credential at
+            // Wrapped, not left raw: the caller catches one type whether the vendor rejects a credential at
             // the upgrade or in band, which is the vendor's choice and not this client's contract.
             throw SpeechProviderFailureException.FromHandshake(ProviderName, ws.HttpStatusCode, ex);
         }
@@ -117,7 +117,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
 
         // Once `Flush` is out, the vendor owes the audio and `Flushed`. This bounds how long it may stay
         // silent before the synthesis is reported as failed: a vendor that never answered held the
-        // caller, and the pipeline above it, past the hangup (ADR-0050 E2c). It runs on this client's
+        // caller, and the pipeline above it, past the hangup. It runs on this client's
         // clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, sessionCts.Token);
 
@@ -138,7 +138,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
             catch (Exception ex)
             {
                 // Completing the writer *with* the exception is what carries a provider failure out
-                // of this background task and into the caller's MoveNextAsync (ADR-0050 E1).
+                // of this background task and into the caller's MoveNextAsync.
                 channel.Writer.TryComplete(ex);
             }
             finally
@@ -164,7 +164,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
         // Propagate any exceptions from send/receive tasks.
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the synthesis rule. Unreachable when the loop threw (the reader raises that
+        // The synthesis rule for an empty result. Unreachable when the loop threw (the reader raises that
         // first), and not reached under cancellation either — though not thanks to the reader, which
         // can report the clean end the receive loop wrote in reaction to the cancel: the token check
         // after the read loop above raises OperationCanceledException first.
@@ -183,7 +183,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
         CancellationToken ct)
     {
         // Speak and Flush are fire-and-forget request frames, and the receive loop owns this session's
-        // failure now that it raises one (ADR-0050 E1). A send that loses the race against a socket
+        // failure now that it raises one. A send that loses the race against a socket
         // the provider already closed must not fault this task as well: Task.WhenAll is not reached
         // on the failure path, so that second exception would go unobserved.
         try
@@ -247,7 +247,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -260,21 +260,20 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
             // The vendor went silent after the end of input and never ended the session: the audio
-            // is incomplete (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // is incomplete. Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
-            // Cancellation is the caller's own instruction and never a provider failure
-            // (ADR-0050 E6).
+            // Cancellation is the caller's own instruction and never a provider failure.
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which turned a socket that died
+                // Door 3, a socket that dies mid-stream. This was `break`, which turned a socket that died
                 // mid-session into a normal completion.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
             }
 
             if (result.MessageType == WebSocketMessageType.Close)
             {
-                // Door 2 (ADR-0050 E2b), and the one that carries the measured evidence on this
+                // Door 2, the vendor's close code, and the one that carries the measured evidence on this
                 // surface: this client's only in-band failure shape is unmeasured, so the close code
                 // is what a rejected session is actually recognised by here.
                 var closeFailure = SpeechProviderFailureException.FromCloseStatus(
@@ -346,7 +345,7 @@ public sealed class DeepgramSpeechSynthesizer : SpeechSynthesizer
                 return true;
 
             case "Error":
-                // Door 1 (ADR-0050 E1) — and the one branch of this change with no measurement behind
+                // Door 1, an in-band failure frame — and the one branch of this change with no measurement behind
                 // it: no live run against this endpoint produced a failure frame, so the member names
                 // are the vendor's documented ones and not observed ones. Kept because the cost is a
                 // switch arm and the alternative is leaving the door open on a guess that this vendor

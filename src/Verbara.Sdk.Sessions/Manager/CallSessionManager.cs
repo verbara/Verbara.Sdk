@@ -101,10 +101,13 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// start, which stamps <see cref="CallQueuedEvent"/>, and the connect, which stamps
     /// <see cref="CallConnectedEvent"/>; the queue wait-time histogram records the difference, so a
     /// test fixes a visit's length exactly. The start is the instant the manager handles the join or,
-    /// for a caller a reload's queue snapshot reports waiting, that instant minus the wait Asterisk
-    /// reports for it: a duration Asterisk measured, subtracted from this clock, so no two clocks are
-    /// compared. It is also the clock of an agent's wrap-up: a wrap-up opens and closes on its instants,
-    /// stamps <see cref="CallWrapUpEvent"/> with it, and runs one one-shot timer from it per open wrap-up,
+    /// for a caller a reload's queue snapshot reports waiting, the instant the snapshot was read minus
+    /// the wait Asterisk reports for it. That read instant comes from the Live server's clock, not this
+    /// one (this clock stands in only for an entry that carries no read instant), and the start it gives
+    /// is compared with the start of a visit this manager already holds, read from this clock: a test
+    /// that substitutes this clock alone compares readings of two clocks there. It is also the clock of
+    /// an agent's wrap-up: a wrap-up opens and closes on its instants, stamps
+    /// <see cref="CallWrapUpEvent"/> with it, and runs one one-shot timer from it per open wrap-up,
     /// created and disposed by this manager (release itself schedules nothing). It also stamps the call's
     /// creation (<see cref="CallSession.CreatedAt"/>), the instant the call last became transferring, and
     /// each connection's announcement, whose one read also sets <see cref="CallSession.ConnectedAt"/>, so
@@ -174,8 +177,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// SDK has let go of, and hand a durable store a call the SDK no longer tracks. The check runs
     /// again once the save is done, because with several servers attached a walk on another thread
     /// can release the session between the first check and the store's write: if it did, the default
-    /// store is told again, after the write, so the write cannot outlast the release
-    /// (<c>ADR-0063</c>, D5).
+    /// store is told again, after the write, so the write cannot outlast the release.
     /// </para>
     /// </summary>
     private async Task PersistAsync(CallSession session)
@@ -352,7 +354,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// whose entry carried no completion time and was dropped with the call kept; one registered
     /// already ended. A count of the queue would report those released while the process keeps them
     /// — a bound that looks as if it works while the memory stays held, which is what these gauges
-    /// exist to show (<c>ADR-0063</c>).
+    /// exist to show.
     /// </para>
     /// <para>
     /// One pass over the held sessions, which takes no lock and copies nothing (unlike
@@ -452,8 +454,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <c>Status</c> snapshot reported — a first load or a post-reconnect reload. A consumer reads
     /// it as positive evidence that the call was already in progress when the SDK learned of it, so
     /// <see cref="CallSession.CreatedAt"/> is when the session record was opened rather than when
-    /// the call began, and any state on it was reported rather than watched (<c>ADR-0062</c>,
-    /// design D5).
+    /// the call began, and any state on it was reported rather than watched.
     /// </summary>
     private const string OriginReload = "reload";
 
@@ -874,8 +875,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <c>NotDefined</c> — cause zero. Reading that default here would invent a cause, and
     /// <c>NotDefined</c> is not neutral downstream: a classifier that treats anything other than
     /// <c>NormalClearing</c> as abnormal reads every reconnect-lost call as an abnormal hangup and
-    /// acts on it. So a reload-produced ending carries no cause at all and is marked instead
-    /// (<c>ADR-0062</c>, design D3).
+    /// acts on it. So a reload-produced ending carries no cause at all and is marked instead.
     /// </para>
     /// </summary>
     private void OnChannelRemoved(AsteriskChannel channel, string serverId, ServerIndex index, ServerSubscriptions source)
@@ -2018,8 +2018,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// the walk stops there. Every other entry is taken off — one naming a session no longer held, one
     /// with no completion time, one past retention — so no entry can hold the head, and with it every
     /// call queued after it, for the life of the process. That was the wedge: the walk used to take an
-    /// entry off only once it could evaluate it, and stopped at the first it could not (<c>ADR-0063</c>,
-    /// D1).
+    /// entry off only once it could evaluate it, and stopped at the first it could not.
     /// </para>
     /// </summary>
     internal void EvictStaleCompleted()
@@ -2051,7 +2050,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <para>
     /// The store is told last, once the session is out of <c>_sessions</c>, so no save that checks
     /// afterwards can find it held. The default in-memory store keeps this same object and lets go of
-    /// it; a durable store keeps its own retention and does nothing (<c>ADR-0063</c>, D5).
+    /// it; a durable store keeps its own retention and does nothing.
     /// </para>
     /// </summary>
     private void Release(CallSession session)

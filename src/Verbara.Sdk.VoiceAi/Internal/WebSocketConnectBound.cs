@@ -80,7 +80,8 @@ internal static class WebSocketConnectBound
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             // The bound fired, not the caller: the far end took the connection and never finished the
-            // upgrade. Read from the caller's own token, never from the exception's (ADR-0053).
+            // upgrade. Read from the caller's own token, never from the exception's: who ended
+            // the connect decides how it is classified, not which token the exception carries.
             var seconds = limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
             throw new WebSocketException(
                 WebSocketError.Faulted,

@@ -45,7 +45,7 @@ public static class SpeechSynthesisMetrics
     /// audio chunk. Tagged <c>voiceai.provider</c>.
     /// </summary>
     /// <remarks>
-    /// Additive by design (<c>ADR-0050</c> E9). The eight WebSocket clients in this SDK now throw
+    /// Additive by design. The eight WebSocket clients in this SDK now throw
     /// <c>SpeechProviderEmptyResultException</c> on exactly this outcome, so for them the case lands in
     /// <see cref="SynthesesFailed"/> and never here. What remains is the residual those clients cannot
     /// reach: an implementation of the public <c>SpeechSynthesizer</c> base — an HTTP-backed one in this
