@@ -226,6 +226,31 @@ public sealed class ConcurrentDepartureEndingTests(ITestOutputHelper output)
     }
 }
 
+/// <summary>
+/// A known residual of the session engine, recorded as a test that fails on purpose. Its <c>Spike</c> category keeps it
+/// out of every CI lane; it is run by name.
+/// </summary>
+/// <remarks>
+/// <para>
+/// What it measures. W is in call L. Channel X joins L, and a subscriber that runs before the session engine holds X's
+/// <c>ChannelAdded</c>. X then hangs up. The live outbox makes X's <c>ChannelRemoved</c> wait for the held arrival only
+/// up to its bounded turn wait (one second), then raises it, so the engine handles X's removal before X's arrival.
+/// W hangs up and L ends. Then the held arrival is released.
+/// </para>
+/// <para>
+/// Why it fails. It is not a flake: the gates force this order on every run, and it fails every time. The engine joins
+/// a <c>ChannelAdded</c> under the call lock only, after the channel lock that ordered the notification was released.
+/// Nothing refuses an arrival whose channel already left the table, and nothing replays the removal. So the late
+/// arrival opens a second session for L with X as its participant (<c>LateParticipant</c>, <c>Replacement</c>,
+/// <c>Starts</c> = 2). A complete reconcile against an empty snapshot does not end that session either
+/// (<c>LeakedAfterComplete</c>). Every assertion reads <c>true</c> or 2 where the desired value is <c>false</c> or 1.
+/// </para>
+/// <para>
+/// The assertions state the desired behaviour, not today's. Asserting the leak would make CI require the defect. The
+/// remedy is a change to how the session engine handles a late arrival, and it is not made here. The trait comes off
+/// in the change that makes that fix, and this test then becomes its regression test.
+/// </para>
+/// </remarks>
 [Trait("Category", "Spike")]
 public sealed class DelayedArrivalEndingResidualTests(ITestOutputHelper output)
 {
@@ -264,7 +289,7 @@ public sealed class DelayedArrivalEndingResidualTests(ITestOutputHelper output)
             output.WriteLine("after explicit empty complete snapshot: " + rig.Describe(original));
         });
         new { LateParticipant = lateParticipant, Replacement = replacement, LeakedAfterComplete = leakedAfterComplete, Starts = rig.Starts() }
-            .Should().BeEquivalentTo(new { LateParticipant = false, Replacement = false, LeakedAfterComplete = false, Starts = 1 }, "desirable residual safety; this change does not promise to fix the base residual");
+            .Should().BeEquivalentTo(new { LateParticipant = false, Replacement = false, LeakedAfterComplete = false, Starts = 1 }, "the desired behaviour, which the session engine does not provide yet (see the class remarks)");
     }
 }
 
