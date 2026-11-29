@@ -246,6 +246,45 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _unparseable.Count.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("renamed-key")]
+    [InlineData("recased-key")]
+    public async Task StreamAsync_ShouldCountSkipAndDeliverNextResult_WhenRequiredGreetingDelimiterIsMissing(string mutation)
+    {
+        _server.RecognitionStartedJson = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            SpeechmaticsFakeServer.BuildRecognitionStartedJson(), mutation, "/language_pack_info/word_delimiter");
+        _server.ResultMessages.Clear();
+        _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
+
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
+        _unparseable.Count.Should().Be(1, "a greeting missing its required nested delimiter is counted and skipped");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StreamAsync_ShouldStartAndKeepOtherMessagesReadable_WhenGreetingPackIsAbsentOrDelimiterIsNull(bool omitPack)
+    {
+        var greeting = JsonNode.Parse(SpeechmaticsFakeServer.BuildRecognitionStartedJson())!;
+        if (omitPack) greeting.AsObject().Remove("language_pack_info");
+        else greeting["language_pack_info"]!["word_delimiter"] = null;
+        _server.RecognitionStartedJson = greeting.ToJsonString();
+        _server.ResultMessages.Clear();
+        // These lifecycle and advisory envelopes have no language pack, just like transcript frames.
+        _server.ResultMessages.Add("""{"message":"Info","type":"recognition_quality","reason":"info"}""");
+        _server.ResultMessages.Add("""{"message":"Warning","type":"duration_limit_exceeded","reason":"warning"}""");
+        _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildPartialTranscriptJson("partial", 0.8f));
+        _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
+
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        results.Select(result => result.Transcript).Should().Equal("partial", "survived");
+        _unparseable.Count.Should().Be(0, "an optional pack and nullable delimiter preserve their fallback");
+    }
+
     private SpeechmaticsSpeechRecognizer BuildRecognizer() => new(Options.Create(new SpeechmaticsOptions
     {
         ApiKey = "test-key",

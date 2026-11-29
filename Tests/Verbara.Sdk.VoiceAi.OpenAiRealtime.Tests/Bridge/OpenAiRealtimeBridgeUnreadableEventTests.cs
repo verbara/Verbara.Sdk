@@ -6,6 +6,7 @@ using Verbara.Sdk.VoiceAi.AudioSocket;
 using Verbara.Sdk.VoiceAi.OpenAiRealtime.FunctionCalling;
 using Verbara.Sdk.VoiceAi.OpenAiRealtime.Tests.Internal;
 using Verbara.Sdk.VoiceAi.Pipeline;
+using Verbara.Sdk.VoiceAi.Tests.Shared;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,70 @@ public sealed class OpenAiRealtimeBridgeUnreadableEventTests
 
     /// <summary>The 960 bytes of <see cref="AssistantAudioDeltaEvent"/> downsampled to the caller's 8 kHz.</summary>
     private const int ReadableDeltaBytesAt8kHz = 320;
+
+    public static IEnumerable<object[]> RequiredEventMembers()
+    {
+        (string Payload, string Pointer, bool IsError)[] members =
+        [
+            ("""{"type":"response.output_audio.delta","delta":"AAAA"}""", "/delta", false),
+            ("""{"type":"response.output_audio_transcript.delta","delta":"fragment"}""", "/delta", false),
+            ("""{"type":"response.output_audio_transcript.done","transcript":"lost"}""", "/transcript", false),
+            ("""{"type":"response.function_call_arguments.done","call_id":"c1","name":"f","arguments":"{}"}""", "/call_id", false),
+            ("""{"type":"response.function_call_arguments.done","call_id":"c1","name":"f","arguments":"{}"}""", "/name", false),
+            ("""{"type":"response.function_call_arguments.done","call_id":"c1","name":"f","arguments":"{}"}""", "/arguments", false),
+            ("""{"type":"error","error":{"message":"boom"}}""", "/error", true),
+            ("""{"type":"error","error":{"message":"boom"}}""", "/error/message", true),
+        ];
+        foreach (var member in members)
+        foreach (var mutation in new[] { "absent", "renamed-key", "recased-key" })
+            yield return [member.Payload, member.Pointer, mutation, member.IsError];
+    }
+
+    [Theory]
+    [MemberData(nameof(RequiredEventMembers))]
+    public async Task HandleSessionAsync_ShouldRejectMissingRequiredMembersAndKeepServing_WhenTheWireKeyChanges(
+        string payload, string memberPointer, string mutation, bool isError)
+    {
+        var frame = ProviderWireMutationMatrix.Apply(payload, mutation, memberPointer);
+        var handler = new CountingFunctionHandler();
+
+        var seen = await ServeAsync(Frames(frame), handlers: [handler]);
+
+        using (new AssertionScope())
+        {
+            if (isError)
+            {
+                AssertServedPastAnUnreadableError(seen, frame);
+                seen.Log.Count(entry => entry.Level == LogLevel.Warning).Should().Be(0);
+            }
+            else
+            {
+                AssertServedPastOneCountedSkip(seen);
+                seen.Log.Where(entry => entry.Level == LogLevel.Warning).Should().ContainSingle()
+                    .Which.Exception.Should().BeOfType<JsonException>();
+            }
+            handler.Calls.Should().Be(0, "a missing required function member cannot invoke a handler");
+            seen.Events.OfType<RealtimeFunctionCalledEvent>().Should().BeEmpty();
+            seen.VendorReceived.Should().ContainSingle("only session.update is sent; no malformed call is answered");
+        }
+    }
+
+    [Fact]
+    public async Task HandleSessionAsync_ShouldPublishUnknownErrorAndKeepServing_WhenErrorObjectIsExplicitNull()
+    {
+        var seen = await ServeAsync(Frames("""{"type":"error","error":null}"""));
+
+        using (new AssertionScope())
+        {
+            seen.Events.OfType<RealtimeErrorEvent>().Should().ContainSingle().Which.Message.Should().Be("unknown error");
+            seen.Unparseable.Should().Be(0);
+            seen.Failed.Should().Be(0);
+            seen.FaultText.Should().Be("none");
+            seen.EndedWhileServed.Should().BeFalse();
+            seen.FinalTranscripts.Should().Equal(FinalTranscript);
+            seen.AudioReachedCaller.Should().BeTrue();
+        }
+    }
 
     // ── (a) the audio delta's member has the wrong type ────────────────────────
 

@@ -370,7 +370,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
                     continue;
                 }
 
-                // A null root (or omitted pack/delimiter) leaves the session's delimiter fallback intact.
+                // A null root, absent pack or null delimiter leaves the session's delimiter fallback intact.
                 if (started?.LanguagePackInfo?.WordDelimiter is { } declared) wordDelimiter = declared;
                 continue;
             }

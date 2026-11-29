@@ -190,6 +190,37 @@ public class WhisperSpeechRecognizerTests
         results.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("renamed-key")]
+    [InlineData("recased-key")]
+    public async Task StreamAsync_ShouldRejectMissingText_WhenWhisperChangesTheRequiredKey(string mutation)
+    {
+        var frame = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            ProviderRecordings.Locate().ReadText(RecordedResponse), mutation, "/text");
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(frame));
+
+        var act = async () => await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        await act.Should().ThrowAsync<JsonException>();
+    }
+
+    [Fact]
+    public async Task StreamAsync_ShouldAcceptUnknownSibling_WhenWhisperPreservesRequiredText()
+    {
+        var frame = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            ProviderRecordings.Locate().ReadText(RecordedResponse), "unknown-sibling", "/text");
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(frame));
+
+        var results = await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        results.Should().ContainSingle().Which.Transcript.Should().Be(RecordedTranscript());
+    }
+
     private static async IAsyncEnumerable<ReadOnlyMemory<byte>> SingleFrame()
     {
         yield return new byte[320];
