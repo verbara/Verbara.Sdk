@@ -446,6 +446,50 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _unparseable.Deepgram.Should().Be(0, "root and element nulls are explicitly ignored outside the member fence");
     }
 
+    [Theory]
+    [InlineData("alternatives", "absent")]
+    [InlineData("alternatives", "renamed-key")]
+    [InlineData("alternatives", "recased-key")]
+    [InlineData("transcript", "absent")]
+    [InlineData("transcript", "renamed-key")]
+    [InlineData("transcript", "recased-key")]
+    public async Task StreamAsync_ShouldCountSkipAndDeliverNextResult_WhenRequiredNestedKeyIsMissing(
+        string member, string mutation)
+    {
+        var pointer = member == "alternatives" ? "/channel/alternatives" : "/channel/alternatives/0/transcript";
+        var frame = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            DeepgramFakeServer.ReadFrame(DeepgramFakeServer.FinalResultsFrame), mutation, pointer);
+        _server.ResultMessages.Clear();
+        _server.ResultMessages.Add(frame);
+        _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("survived", 0.95f, isFinal: true));
+
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
+        _unparseable.Deepgram.Should().Be(1, "missing nested contract members cost a counted frame");
+    }
+
+    [Fact]
+    public async Task StreamAsync_ShouldPreserveOtherMessagesAndDefaultConfidence_WhenNestedFencesArePresent()
+    {
+        var frame = System.Text.Json.Nodes.JsonNode.Parse(
+            DeepgramFakeServer.BuildResultJson("survived", 0.95f, isFinal: true))!;
+        frame["channel"]!["alternatives"]![0]!.AsObject().Remove("confidence");
+        _server.ResultMessages.Clear();
+        // Hand-authored lifecycle envelopes have no channel object; the nested fence is conditional.
+        _server.ResultMessages.Add("""{"type":"Metadata"}""");
+        _server.ResultMessages.Add("""{"type":"UtteranceEnd"}""");
+        _server.ResultMessages.Add("""{"type":"SpeechStarted"}""");
+        _server.ResultMessages.Add(frame.ToJsonString());
+
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var result = results.Should().ContainSingle().Subject;
+        result.Transcript.Should().Be("survived");
+        result.Confidence.Should().Be(0);
+        _unparseable.Deepgram.Should().Be(0);
+    }
+
     private DeepgramSpeechRecognizer BuildRecognizer() => new(Options.Create(new DeepgramOptions
     {
         ApiKey = "test-key",

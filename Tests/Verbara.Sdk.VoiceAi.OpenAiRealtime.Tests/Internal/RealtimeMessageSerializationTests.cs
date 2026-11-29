@@ -1,7 +1,8 @@
 using System.Text.Json;
-using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal;
+using Verbara.Sdk.VoiceAi.Tests.Shared;
 using FluentAssertions;
 using Xunit;
 
@@ -9,30 +10,109 @@ namespace Verbara.Sdk.VoiceAi.OpenAiRealtime.Tests.Internal;
 
 public sealed class RealtimeMessageSerializationTests
 {
-    // Test-only lookup keeps the tests-first commit buildable before the helper exists. There is
-    // no local options copy or fallback: every contract assertion reads the shipped For<T> field.
-    private static JsonTypeInfo<T> StrictInfo<T>()
+    private static JsonTypeInfo<T> StrictInfo<T>() => RealtimeJsonReadOptions.For<T>.TypeInfo;
+
+    // No checked-in Realtime reply recording exists. These complete payloads are hand-authored
+    // from the pinned event schemas; each row changes one member and retains required siblings.
+    // The DTOs have no collections or dictionaries: their null-element/value rows exercise
+    // wrong-shape rejection, not element nullability (which the serializer does not enforce).
+    public static IEnumerable<object[]> RealtimeWireMutations()
     {
-        // Literal closed type names let the trim/AOT analyzers follow this test seam too;
-        // MakeGenericType would require runtime code generation. Product code uses direct fields.
-        var cache = typeof(T) == typeof(ServerEventBase)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.ServerEventBase, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : typeof(T) == typeof(ResponseAudioDeltaEvent)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.ResponseAudioDeltaEvent, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : typeof(T) == typeof(ResponseAudioTranscriptDeltaEvent)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.ResponseAudioTranscriptDeltaEvent, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : typeof(T) == typeof(ResponseAudioTranscriptDoneEvent)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.ResponseAudioTranscriptDoneEvent, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : typeof(T) == typeof(FunctionCallArgumentsDoneEvent)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.FunctionCallArgumentsDoneEvent, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : typeof(T) == typeof(ServerErrorEvent)
-            ? Type.GetType("Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.RealtimeJsonReadOptions+For`1[[Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal.ServerErrorEvent, Verbara.Sdk.VoiceAi.OpenAiRealtime]], Verbara.Sdk.VoiceAi.OpenAiRealtime")
-            : throw new InvalidOperationException("Unsupported DTO type in the strict-read test seam.");
-        cache.Should().NotBeNull("the shipped read fence must exist");
-        var field = cache!.GetField("TypeInfo", BindingFlags.Static | BindingFlags.NonPublic);
-        field.Should().NotBeNull();
-        return (JsonTypeInfo<T>)field!.GetValue(null)!;
+        (string Dto, string Payload, string MemberPath, string Policy, string Value)[] members =
+        [
+            (nameof(ServerEventBase), """{"type":"session.created"}""", "/type", "unfenced", "session.created"),
+            (nameof(ResponseAudioDeltaEvent), """{"type":"response.output_audio.delta","delta":"AAAA"}""", "/delta", "required", "AAAA"),
+            (nameof(ResponseAudioTranscriptDeltaEvent), """{"type":"response.output_audio_transcript.delta","delta":"part"}""", "/delta", "required", "part"),
+            (nameof(ResponseAudioTranscriptDoneEvent), """{"type":"response.output_audio_transcript.done","transcript":"words"}""", "/transcript", "required", "words"),
+            (nameof(FunctionCallArgumentsDoneEvent), """{"type":"response.function_call_arguments.done","call_id":"call-1","name":"lookup","arguments":"{}"}""", "/call_id", "required", "call-1"),
+            (nameof(FunctionCallArgumentsDoneEvent), """{"type":"response.function_call_arguments.done","call_id":"call-1","name":"lookup","arguments":"{}"}""", "/name", "required", "lookup"),
+            (nameof(FunctionCallArgumentsDoneEvent), """{"type":"response.function_call_arguments.done","call_id":"call-1","name":"lookup","arguments":"{}"}""", "/arguments", "required", "{}"),
+            (nameof(ServerErrorEvent), """{"type":"error","error":{"message":"vendor failure"}}""", "/error", "required-nullable", "vendor failure"),
+            (nameof(ServerErrorEvent), """{"type":"error","error":{"message":"vendor failure"}}""", "/error/message", "required-nullable", "vendor failure"),
+            (nameof(ServerError), """{"message":"vendor failure"}""", "/message", "required-nullable", "vendor failure"),
+        ];
+
+        foreach (var member in members)
+        foreach (var row in ProviderWireMutationMatrix.Rows())
+        {
+            var mutation = (string)row[0];
+            // This outcome table is a declaration of presence/nullability policy, not the result
+            // of deserializing the mutant. Unknown additions remain tolerated on every event.
+            var expected = mutation switch
+            {
+                "unknown-sibling" => "preserve",
+                "root-null" => "root-null",
+                "explicit-null" when member.Policy == "required-nullable" => "null-member",
+                "absent" or "renamed-key" or "recased-key" or "empty-object"
+                    when member.Policy == "unfenced" => "default-documented",
+                _ => "reject",
+            };
+            yield return [member.Dto, member.Payload, member.MemberPath, mutation, expected, member.Value];
+        }
     }
+
+    [Theory]
+    [MemberData(nameof(RealtimeWireMutations))]
+    public void Deserialize_ShouldHonorPresenceAndValuePolicy_WhenRealtimeWireMemberIsMutated(
+        string dto, string payload, string memberPath, string mutation, string expected, string originalValue)
+    {
+        var mutated = ProviderWireMutationMatrix.Apply(payload, mutation, memberPath);
+        if (expected == "reject")
+        {
+            var act = () => ReadRealtimeMatrixReply(dto, mutated);
+            act.Should().Throw<JsonException>();
+            return;
+        }
+
+        var reply = ReadRealtimeMatrixReply(dto, mutated);
+        if (expected == "root-null")
+        {
+            reply.Should().BeNull("root null remains a documented serializer limitation");
+            return;
+        }
+
+        reply.Should().NotBeNull();
+        var value = RealtimeMatrixMemberValue(reply!, memberPath);
+        switch (expected)
+        {
+            case "preserve":
+                value.Should().Be(originalValue, "unknown siblings cannot change the declared event member");
+                break;
+            case "null-member":
+                value.Should().BeNull("required presence preserves the member's nullable value policy");
+                break;
+            default:
+                expected.Should().Be("default-documented");
+                value.Should().BeEmpty("the unfenced union discriminator retains its documented empty default");
+                break;
+        }
+    }
+
+    private static object? ReadRealtimeMatrixReply(string dto, string json) => dto switch
+    {
+        nameof(ServerEventBase) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ServerEventBase>.TypeInfo),
+        nameof(ResponseAudioDeltaEvent) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ResponseAudioDeltaEvent>.TypeInfo),
+        nameof(ResponseAudioTranscriptDeltaEvent) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ResponseAudioTranscriptDeltaEvent>.TypeInfo),
+        nameof(ResponseAudioTranscriptDoneEvent) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ResponseAudioTranscriptDoneEvent>.TypeInfo),
+        nameof(FunctionCallArgumentsDoneEvent) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<FunctionCallArgumentsDoneEvent>.TypeInfo),
+        nameof(ServerErrorEvent) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ServerErrorEvent>.TypeInfo),
+        nameof(ServerError) => JsonSerializer.Deserialize(json, RealtimeJsonReadOptions.For<ServerError>.TypeInfo),
+        _ => throw new ArgumentOutOfRangeException(nameof(dto)),
+    };
+
+    private static string? RealtimeMatrixMemberValue(object reply, string memberPath) => reply switch
+    {
+        ServerEventBase value => value.Type,
+        ResponseAudioDeltaEvent value => value.Delta,
+        ResponseAudioTranscriptDeltaEvent value => value.Delta,
+        ResponseAudioTranscriptDoneEvent value => value.Transcript,
+        FunctionCallArgumentsDoneEvent value when memberPath == "/call_id" => value.CallId,
+        FunctionCallArgumentsDoneEvent value when memberPath == "/name" => value.Name,
+        FunctionCallArgumentsDoneEvent value => value.Arguments,
+        ServerErrorEvent value => value.Error?.Message,
+        ServerError value => value.Message,
+        _ => throw new ArgumentOutOfRangeException(nameof(reply)),
+    };
 
     [Theory]
     [InlineData("ServerEventBase", "type")]
@@ -49,8 +129,18 @@ public sealed class RealtimeMessageSerializationTests
     [InlineData("ServerErrorEvent", "type")]
     public void Deserialize_ShouldRejectExplicitNull_WhenMemberIsFenced(string dto, string member)
     {
-        // Hand-authored payloads. Absent siblings retain defaults; only this member is mutated.
-        var json = "{\"" + member + "\":null}";
+        // Hand-authored complete payloads: only the selected member violates its contract.
+        var payload = dto switch
+        {
+            "ResponseAudioDeltaEvent" or "ResponseAudioTranscriptDeltaEvent" => """{"type":"event","delta":"AAAA"}""",
+            "ResponseAudioTranscriptDoneEvent" => """{"type":"event","transcript":"words"}""",
+            "FunctionCallArgumentsDoneEvent" => """{"type":"event","call_id":"c1","name":"f","arguments":"{}"}""",
+            "ServerErrorEvent" => """{"type":"error","error":{"message":"boom"}}""",
+            _ => """{"type":"event"}""",
+        };
+        var node = JsonNode.Parse(payload)!.AsObject();
+        node[member] = null;
+        var json = node.ToJsonString();
         JsonTypeInfo info = dto switch
         {
             "ServerEventBase" => StrictInfo<ServerEventBase>(),
@@ -83,7 +173,7 @@ public sealed class RealtimeMessageSerializationTests
 
         var snake = JsonSerializer.Deserialize(
             """{"type":"response.function_call_arguments.done","call_id":"c1","name":"f","arguments":"{}"}""", info);
-        var camel = JsonSerializer.Deserialize(
+        var camel = () => JsonSerializer.Deserialize(
             """{"type":"response.function_call_arguments.done","callId":"c1","name":"f","arguments":"{}"}""", info);
 
         info.Options.PropertyNamingPolicy.Should().BeSameAs(JsonNamingPolicy.SnakeCaseLower);
@@ -93,8 +183,7 @@ public sealed class RealtimeMessageSerializationTests
         snake!.CallId.Should().Be("c1");
         snake.Name.Should().Be("f");
         snake.Arguments.Should().Be("{}");
-        camel.Should().NotBeNull();
-        camel!.CallId.Should().BeEmpty("camelCase is an absent wire member, which retains its default");
+        camel.Should().Throw<JsonException>("camelCase leaves the required snake_case key absent");
     }
 
     [Fact]
@@ -329,9 +418,9 @@ public sealed class RealtimeMessageSerializationTests
     }
 
     [Fact]
-    public void ServerErrorEvent_ShouldHandleNullError()
+    public void Deserialize_ShouldPreserveNullableError_WhenErrorIsExplicitNull()
     {
-        const string json = """{"type":"error"}""";
+        const string json = """{"type":"error","error":null}""";
 
         var evt = JsonSerializer.Deserialize(json, RealtimeJsonContext.Default.ServerErrorEvent);
 

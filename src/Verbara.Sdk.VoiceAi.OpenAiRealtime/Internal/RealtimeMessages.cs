@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Verbara.Sdk.VoiceAi.OpenAiRealtime.Internal;
 
 // ─── Outbound (client → OpenAI) ───────────────────────────────────────────────
@@ -50,44 +52,103 @@ internal sealed class FunctionCallErrorOutput
 
 internal sealed class ServerEventBase
 {
+    /// <summary>
+    /// The first-pass union discriminator retains its default when absent; no presence fence is
+    /// applied to the shared dispatch decode.
+    /// </summary>
     public string Type { get; set; } = "";
 }
 
 internal sealed class ResponseAudioDeltaEvent
 {
+    /// <summary>Already matched by first-pass dispatch; requiring this second-pass discriminator adds no detection.</summary>
     public string Type { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseAudioDelta schema at openai-openapi commit
+    /// 5532232eae061f5d8096fa347f98beae8b043082, required list lines 67575–67583.
+    /// </summary>
+    [JsonRequired]
     public string Delta { get; set; } = "";
 }
 
 internal sealed class ResponseAudioTranscriptDeltaEvent
 {
+    /// <summary>Already matched by first-pass dispatch; requiring this second-pass discriminator adds no detection.</summary>
     public string Type { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseAudioTranscriptDelta schema at openai-openapi
+    /// commit 5532232eae061f5d8096fa347f98beae8b043082, required list lines 67670–67678.
+    /// </summary>
+    [JsonRequired]
     public string Delta { get; set; } = "";
 }
 
 internal sealed class ResponseAudioTranscriptDoneEvent
 {
+    /// <summary>Already matched by first-pass dispatch; requiring this second-pass discriminator adds no detection.</summary>
     public string Type { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseAudioTranscriptDone schema at openai-openapi
+    /// commit 5532232eae061f5d8096fa347f98beae8b043082, required list lines 67720–67728.
+    /// </summary>
+    [JsonRequired]
     public string Transcript { get; set; } = "";
 }
 
 internal sealed class FunctionCallArgumentsDoneEvent
 {
+    /// <summary>Already matched by first-pass dispatch; requiring this second-pass discriminator adds no detection.</summary>
     public string Type { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseFunctionCallArgumentsDone schema at
+    /// openai-openapi commit 5532232eae061f5d8096fa347f98beae8b043082, required list lines 68117–68126.
+    /// </summary>
+    [JsonRequired]
     public string CallId { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseFunctionCallArgumentsDone schema at
+    /// openai-openapi commit 5532232eae061f5d8096fa347f98beae8b043082, required list lines 68117–68126.
+    /// </summary>
+    [JsonRequired]
     public string Name { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventResponseFunctionCallArgumentsDone schema at
+    /// openai-openapi commit 5532232eae061f5d8096fa347f98beae8b043082, required list lines 68117–68126.
+    /// </summary>
+    [JsonRequired]
     public string Arguments { get; set; } = "";
 }
 
 internal sealed class ServerErrorEvent
 {
+    /// <summary>
+    /// Already matched by first-pass dispatch. A failed error-body decode reports the raw frame;
+    /// requiring this second-pass discriminator adds no detection.
+    /// </summary>
     public string Type { get; set; } = "";
+
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventError schema at openai-openapi commit
+    /// 5532232eae061f5d8096fa347f98beae8b043082, required list lines 66993–66997. Missing presence
+    /// reports the raw failure frame; explicit null retains the bridge's unknown-error fallback.
+    /// </summary>
+    [JsonRequired]
     public ServerError? Error { get; set; }
 }
 
 internal sealed class ServerError
 {
-    // Deliberately tolerant even though the vendor contract requires a string: an explicit null
-    // message must still surface the failure, with the bridge's "unknown error" fallback.
+    /// <summary>
+    /// Required by OpenAI's RealtimeServerEventError.error schema at openai-openapi commit
+    /// 5532232eae061f5d8096fa347f98beae8b043082, required list lines 66964–66967. Presence and value
+    /// nullability are separate: explicit null retains the bridge's unknown-error fallback.
+    /// </summary>
+    [JsonRequired]
     public string? Message { get; set; } = "";
 }

@@ -13,4 +13,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\ProviderWireMutationMatrix.cs" Link="Shared\ProviderWireMutationMatrix.cs" />
+  </ItemGroup>
 </Project>

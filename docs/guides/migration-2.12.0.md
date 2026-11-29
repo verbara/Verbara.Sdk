@@ -11,6 +11,8 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
+| `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
+| `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 
 ## Before you start: move every package at once
 
@@ -193,6 +195,78 @@ static async Task JoinMutedAsync(IAgiChannel channel)
     await conference.StartAsync();
 }
 ```
+
+## Provider replies
+
+### An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`
+
+**What changed.** When `WhisperSpeechRecognizer`, `AzureWhisperSpeechRecognizer` or `GoogleSpeechRecognizer` cannot read
+the reply body it received, `StreamAsync` throws `SpeechProviderFailureException` from the `await foreach`. In 2.11.x it
+threw `JsonException`, whose message named an internal type and not the provider, and left out the body. The new
+exception has `Provider` set to the recognizer's `ProviderName`, `Signal` set to `ErrorFrame` and `Code` set to `null`.
+Its message carries the body verbatim, and `InnerException` is the `JsonException`. This covers the 2.11.0 case
+(`{"text":null}`), the new required-field case below, and a body that is not JSON at all. A self-hosted
+Whisper-compatible server that answers HTTP 200 `{"error":"failed to read WAV file"}` therefore reaches the caller, and
+a `PipelineErrorEvent` subscriber, with that text in the message.
+
+**Who is affected.** Code that enumerates `StreamAsync` on one of these three recognizers itself and catches
+`JsonException`, as the 2.11.0 guide showed. Nothing reports a compiler error: against 2.12.0 that `catch` no longer
+runs, and the exception escapes it. Through `VoiceAiPipeline` nothing changes: the pipeline still counts the
+transcription as failed, publishes a `PipelineErrorEvent` and goes back to listening.
+
+**What to do.** Catch `SpeechProviderFailureException`, the type every provider of this SDK raises for a failure,
+instead of `JsonException`:
+
+```csharp
+using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi;
+
+static async Task<string?> TranscribeAsync(
+    SpeechRecognizer recognizer, IAsyncEnumerable<ReadOnlyMemory<byte>> audio, AudioFormat format, CancellationToken ct)
+{
+    try
+    {
+        await foreach (var result in recognizer.StreamAsync(audio, format, ct))
+            return result.Transcript;
+
+        return null;
+    }
+    catch (SpeechProviderFailureException)
+    {
+        // The message names the provider and carries what it replied: a failed transcription, not silence.
+        return null;
+    }
+}
+```
+
+### A reply missing a field its contract requires is rejected
+
+**What changed.** For the fields below, the vendor's published contract says the field is always sent. Up to 2.11.x a
+reply that omitted the key, renamed it or changed its case was read as if the field were empty: an empty transcript,
+no audio, a function call with an empty name. From 2.12.0 that reply is rejected:
+
+| Surface | Required key | What you see when it is missing |
+|---|---|---|
+| Whisper, Azure Whisper | `text` | `StreamAsync` throws `SpeechProviderFailureException` (see the previous section) instead of completing with no result. |
+| Deepgram (Stt) | `channel.alternatives`, and `transcript` in each alternative | When `channel` is an object, the message is counted as unreadable and skipped; later results still arrive. |
+| Speechmatics (Stt) | `language_pack_info.word_delimiter` | When the greeting carries a language pack, the greeting is counted and skipped; the session goes on with its default delimiter. |
+| OpenAI Realtime audio delta | `delta` | The event is skipped, logged at Warning and counted on `openai_realtime.frames.unparseable`; the call goes on, without that audio chunk. |
+| OpenAI Realtime transcript delta and final transcript | `delta`, `transcript` | The same skip; the call goes on, without that transcript event. |
+| OpenAI Realtime function call | `call_id`, `name`, `arguments` | The same skip; no `IRealtimeFunctionHandler` runs and no function output is sent for that call. |
+| OpenAI Realtime error | `error`, and `message` in it | A `RealtimeErrorEvent` is published whose message is the raw event, and no skip is counted. |
+
+On the streaming providers the skip is counted on the provider's unreadable-message counter and does not end the
+session. An explicit `null` is not a missing key: a `null` Realtime `error` or `error.message` still publishes
+`unknown error`, and a `null` Speechmatics delimiter still selects the default. A key the SDK does not know is still
+accepted.
+
+**Who is affected.** Code that drives one of these surfaces against a server, proxy or saved reply that leaves out or
+renames one of these keys. Against the vendors themselves nothing changes, because their contracts already send them.
+Nothing reports a compiler error.
+
+**What to do.** Make test doubles, saved replies and proxies keep these keys with their exact spelling. To notice a
+skipped Realtime event, watch `openai_realtime.frames.unparseable`. A function call the vendor sent without its
+`call_id`, `name` or `arguments` gets no function output from the bridge.
 
 ## Span tags
 

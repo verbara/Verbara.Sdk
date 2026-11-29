@@ -170,7 +170,7 @@ public class AzureWhisperSpeechRecognizerTests
 
         var act = async () => await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<JsonException>();
+        ShouldBeUnreadableReply((await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which);
     }
 
     [Fact]
@@ -182,6 +182,64 @@ public class AzureWhisperSpeechRecognizerTests
         var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
         results.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("renamed-key")]
+    [InlineData("recased-key")]
+    public async Task StreamAsync_ShouldRejectMissingText_WhenAzureWhisperChangesTheRequiredKey(string mutation)
+    {
+        var frame = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            ProviderRecordings.Locate().ReadText(RecordedResponse), mutation, "/text");
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(frame));
+
+        var act = async () => await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        ShouldBeUnreadableReply((await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which);
+    }
+
+    [Fact]
+    public async Task StreamAsync_ShouldAcceptUnknownSibling_WhenAzureWhisperPreservesRequiredText()
+    {
+        var frame = Verbara.Sdk.VoiceAi.Tests.Shared.ProviderWireMutationMatrix.Apply(
+            ProviderRecordings.Locate().ReadText(RecordedResponse), "unknown-sibling", "/text");
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(frame));
+
+        var results = await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        results.Should().ContainSingle().Which.Transcript.Should().Be(RecordedTranscript());
+    }
+
+    [Theory]
+    [InlineData("{\"error\":\"failed to read WAV file\"}")]
+    [InlineData("<html><body>502 Bad Gateway</body></html>")]
+    public async Task StreamAsync_ShouldReportTheReplyBody_WhenAzureWhisperAnswersStatus200WithAnUnreadableBody(string body)
+    {
+        // A AzureWhisper-compatible server that answers its own failure with HTTP 200: the caller must
+        // receive the provider failure with the body the server sent, not a decoder message naming
+        // an internal type.
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Text(body, "application/json"));
+
+        var act = async () => await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        ShouldBeUnreadableReply(failure);
+        failure.Message.Should().Contain(body);
+    }
+
+    private static void ShouldBeUnreadableReply(SpeechProviderFailureException failure)
+    {
+        failure.Provider.Should().Be("AzureWhisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.ErrorFrame);
+        failure.Code.Should().BeNull();
+        failure.InnerException.Should().BeAssignableTo<JsonException>();
     }
 
     private static async IAsyncEnumerable<ReadOnlyMemory<byte>> SingleFrame()

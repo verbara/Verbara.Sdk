@@ -52,12 +52,27 @@ public sealed class WhisperSpeechRecognizer : SpeechRecognizer
         resp.EnsureSuccessStatusCode();
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        var result = JsonSerializer.Deserialize(json,
-            SttJsonReadOptions.For<WhisperTranscriptionResponse>.TypeInfo);
+        var result = DecodeReply(ProviderName, json);
 
         // A null response root is outside the member fence and represents no recognition result.
         if (!string.IsNullOrEmpty(result?.Text))
             yield return new SpeechRecognitionResult(result.Text, 1.0f, true, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Decodes the reply body both Whisper recognizers share. A body this client cannot read is the
+    /// failed recognition, reported with the body verbatim; only the decode is guarded.
+    /// </summary>
+    internal static WhisperTranscriptionResponse? DecodeReply(string provider, string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(json, SttJsonReadOptions.For<WhisperTranscriptionResponse>.TypeInfo);
+        }
+        catch (JsonException ex)
+        {
+            throw SttHttpReply.Unreadable(provider, json, ex);
+        }
     }
 
     private static async Task<byte[]> DrainFramesAsync(
