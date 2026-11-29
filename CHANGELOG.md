@@ -23,7 +23,7 @@ replacement for each.
 Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
 renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
 
-### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#NNN)
+### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#688)
 
 `MeetmeActivity` always ran ConfBridge, not app_meetme. `ConfBridgeActivity`, in the same namespace, is named for the
 application it runs and takes its arguments: `RoomNumber`, then the optional `BridgeProfile`, `UserProfile` and
