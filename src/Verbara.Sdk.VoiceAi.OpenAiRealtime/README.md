@@ -74,7 +74,11 @@ This cleanup does not replace the vendor's close code or the receive failure tha
 An event whose JSON the bridge cannot decode does not end the conversation. An `error` event whose JSON cannot be
 decoded is published as a `RealtimeErrorEvent` carrying the raw frame, as a decoded one is published with its message;
 any other such event is skipped, logged at Warning and counted on `openai_realtime.frames.unparseable` (tagged
-`voiceai.provider`), and the call goes on. An audio delta whose `delta` is null or not valid base64 is skipped, logged
+`voiceai.provider`), and the call goes on. An event that leaves out a field the vendor's contract requires — `delta` on
+an audio or transcript delta, `transcript` on a final transcript, `call_id`, `name` or `arguments` on a function call —
+cannot be decoded either: it is skipped and counted the same way, and for a function call no handler runs and no
+function output is sent. An `error` event without `error`, or whose `error` has no `message`, is published with the
+raw frame. An audio delta whose `delta` is null or not valid base64 is skipped, logged
 at Warning and counted on `openai_realtime.frames.unparseable` like any other event the bridge cannot read; one whose
 `delta` is empty, or too short to make one sample at the caller's rate, carries no audio and is skipped without a count;
 the call goes on either way. An `Events` subscriber that throws stops nothing else either (from 2.11.0): every other

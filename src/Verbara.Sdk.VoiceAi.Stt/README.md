@@ -16,6 +16,15 @@ Speech-to-text providers for [Verbara.Sdk.VoiceAi](https://www.nuget.org/package
 
 All providers report metrics via the `Verbara.Sdk.VoiceAi.Stt` `Meter` (latency histogram, request counters, error counters tagged by provider name). Health checks (`SttHealthCheck`) auto-registered when the recognizer is added through DI.
 
+## Failures
+
+Every recognizer reports a provider failure by throwing `SpeechProviderFailureException` from the `await foreach` over
+`StreamAsync`; its `Signal` says how the failure arrived. On the batch providers (Whisper, Azure Whisper, Google) a reply
+body the recognizer cannot read is a failure too, reported with the body verbatim in the message. That includes a body
+that is not JSON, a self-hosted server that answers HTTP 200 with its own error object, and a Whisper reply without its
+required `text` field. A streaming provider does not end the session for one message it cannot read, such as a
+Deepgram result without `alternatives` or `transcript`: it counts the message and skips it.
+
 ## Install
 
 ```sh
