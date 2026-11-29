@@ -9,7 +9,9 @@ name: .NET 11 Canary
 #   runtime  SDK 11 builds net10.0 with warnings left as warnings (the build lane owns them), then the
 #            unit tests run on runtime 11: it is the only runtime installed, and DOTNET_ROLL_FORWARD=Major
 #            lets a net10.0 test host start on it. Red here is a behaviour change of runtime 11.
-#   aot      Every project retargeted to net11.0, tools/AotCanary published with ILC 11 and run.
+#   aot      Every project retargeted to net11.0 and the Microsoft.Extensions.* band raised to 11.0.0 (a
+#            dependency's net11.0 group requires it, so a 10.0.x pin fails restore with NU1109), then
+#            tools/AotCanary published with ILC 11 and run. Both rewrites stay in this job's checkout.
 #
 # NOT A REQUIRED CHECK, AND IT MUST STAY THAT WAY. It is outside the `main` ruleset and the merge queue:
 # no `merge_group` trigger, and `pull_request` only for a PR that edits the canary itself, so its own
@@ -150,6 +152,8 @@ jobs:
           python3 scripts/ci/dotnet11-canary.py pin-sdk | tee -a "$GITHUB_OUTPUT"
       - name: Retarget every project to net11.0
         run: python3 scripts/ci/dotnet11-canary.py retarget net11.0
+      - name: Raise the Microsoft.Extensions.* band to the net11.0 one
+        run: python3 scripts/ci/dotnet11-canary.py extensions-band net11.0
       - name: Publish tools/AotCanary with ILC and run it
         run: |
           set -o pipefail

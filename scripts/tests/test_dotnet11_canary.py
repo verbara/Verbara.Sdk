@@ -190,6 +190,60 @@ class CanaryScriptTests(unittest.TestCase):
     def test_Retarget_ShouldExitTwo_WhenTheMonikerIsMalformed(self):
         self.assertEqual(self._run("retarget", "11.0").returncode, 2)
 
+    # ── extensions-band ──────────────────────────────────────────────────────────────────────────────
+    _PROPS = ("<Project>\n  <PropertyGroup>\n    <MicrosoftExtensionsVersion>10.0.15</MicrosoftExtensionsVersion>\n"
+              "    <MicrosoftExtensionsFloorVersion>$([System.Version]::Parse('$(MicrosoftExtensionsVersion)')"
+              ".ToString(2)).0</MicrosoftExtensionsFloorVersion>\n  </PropertyGroup>\n</Project>\n")
+
+    def test_ExtensionsBand_ShouldRaiseTheBandToTheFirstReleaseOfTheMajor_WhenItIsOnAnOlderMajor(self):
+        self._write("Directory.Packages.props", self._PROPS)
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Microsoft.Extensions.* band 10.0.15 -> 11.0.0 for net11.0", result.stdout)
+        self.assertEqual(self._read("Directory.Packages.props"),
+                         self._PROPS.replace(">10.0.15<", ">11.0.0<"))
+
+    def test_ExtensionsBand_ShouldLeaveTheBand_WhenItIsAlreadyOnTheMajor(self):
+        props = self._PROPS.replace(">10.0.15<", ">11.0.2<")
+        self._write("Directory.Packages.props", props)
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("already at major 11", result.stdout)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandPropertyIsMissing(self):
+        self._write("Directory.Packages.props", "<Project><PropertyGroup /></Project>\n")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("expected exactly one <MicrosoftExtensionsVersion>", result.stderr)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandIsNotALiteralVersion(self):
+        # A computed band cannot be rewritten safely; failing beats restoring on whatever it evaluates to.
+        props = self._PROPS.replace(">10.0.15<", ">$(SomeOtherVersion)<")
+        self._write("Directory.Packages.props", props)
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 1)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandIsDeclaredTwice(self):
+        props = self._PROPS.replace("</PropertyGroup>",
+                                    "<MicrosoftExtensionsVersion>10.0.14</MicrosoftExtensionsVersion></PropertyGroup>")
+        self._write("Directory.Packages.props", props)
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 1)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldExitTwo_WhenTheMonikerIsMalformedOrThePropsFileIsMissing(self):
+        self.assertEqual(self._run("extensions-band", "11.0").returncode, 2)
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 2)
+
+    def test_ExtensionsBand_ShouldMatchTheRepositorysDirectoryPackagesProps(self):
+        # The rewrite is only as good as its pattern: it must find the real file's band exactly once.
+        shutil.copy(os.path.join(_REPO, "Directory.Packages.props"),
+                    os.path.join(self.root, "Directory.Packages.props"))
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("<MicrosoftExtensionsVersion>11.0.0</MicrosoftExtensionsVersion>",
+                      self._read("Directory.Packages.props"))
+
     # ── aot ──────────────────────────────────────────────────────────────────────────────────────────
     def _binary(self):
         return os.path.join(self.root, "tools", "AotCanary", "bin", "Release", "net11.0", "linux-x64",
@@ -294,6 +348,8 @@ class CanaryWorkflowContractTests(unittest.TestCase):
             self.assertLess(pin, first_dotnet, job.split(":", 1)[0])
         aot = body[body.index("  aot:"):]
         self.assertLess(aot.index("retarget net11.0"), aot.index("aot net11.0"))
+        # Restore runs inside the publish; on a 10.0.x band it fails with NU1109 before ILC starts.
+        self.assertLess(aot.index("extensions-band net11.0"), aot.index("aot net11.0"))
 
     def test_Workflow_ShouldFetchLfs_WhereTheModelIsLoaded(self):
         # The unit tests and the AOT smoke run both load the ONNX turn-detection model (an LFS object).

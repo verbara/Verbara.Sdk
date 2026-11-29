@@ -14,6 +14,15 @@ canary that found nothing:
                    *.csproj, *.props and *.targets files with TFM. Fails when it replaced nothing,
                    when one is left, or when a file uses `<TargetFrameworks>` (plural), which this
                    rewrite does not handle and would otherwise leave on .NET 10 unnoticed.
+  extensions-band TFM
+                   Raise the Microsoft.Extensions.* band in Directory.Packages.props
+                   (`<MicrosoftExtensionsVersion>`) to the first stable release of TFM's major, e.g.
+                   11.0.0 for net11.0. A dependency's netN.0 group declares Microsoft.Extensions.* >= N.0.0
+                   (OpenTelemetry 1.21.0 does for net11.0), and with transitive pinning a band left on
+                   10.0.x is a package downgrade (NU1109) once the projects target net11.0: restore fails
+                   and nothing is published. The rewrite lives in the canary's checkout only, like
+                   `retarget`; the packages' declared dependencies do not change. Fails when the property
+                   is missing or appears more than once; leaves a band already at that major or above.
   aot TFM          Publish tools/AotCanary for linux-x64 with ILC and judge the output the way
                    tools/verify-aot.sh does (ILC must have run; no "will always throw"), plus every
                    trim/AOT analysis warning (ILxxxx) fails. Other warnings are counted, not judged:
@@ -37,6 +46,9 @@ _SINGULAR = re.compile(r"<TargetFramework>net10\.0</TargetFramework>")
 _ANY_NET10 = re.compile(r"<TargetFrameworks?>[^<]*\bnet10\.0\b[^<]*</TargetFrameworks?>")
 _PLURAL = re.compile(r"<TargetFrameworks>")
 _TFM = re.compile(r"^net[0-9]+\.[0-9]+$")
+_BAND = re.compile(r"<MicrosoftExtensionsVersion>\s*([0-9]+)\.([0-9]+)\.([0-9]+)([^<]*)</MicrosoftExtensionsVersion>")
+_BAND_ANY = re.compile(r"<MicrosoftExtensionsVersion>")
+_PACKAGES_PROPS = "Directory.Packages.props"
 _IL_WARNING = re.compile(r"\bwarning (IL[0-9]{4})\b")
 _ANY_WARNING = re.compile(r"\bwarning ([A-Z]+[0-9]+)\b")
 
@@ -129,6 +141,31 @@ def retarget(tfm):
     return 0
 
 
+def extensions_band(tfm):
+    if not _TFM.match(tfm):
+        return fail(f"'{tfm}' is not a target framework moniker like net11.0", 2)
+    major = int(tfm[3:].split(".", 1)[0])
+    target = f"{major}.0.0"
+    props = os.path.join(_REPO, _PACKAGES_PROPS)
+    try:
+        with open(props, encoding="utf-8-sig") as handle:
+            text = handle.read()
+    except OSError:
+        return fail(f"{_PACKAGES_PROPS} not found", 2)
+    found = _BAND.findall(text)
+    if len(_BAND_ANY.findall(text)) != 1 or len(found) != 1:
+        return fail(f"expected exactly one <MicrosoftExtensionsVersion>major.minor.patch</MicrosoftExtensionsVersion>"
+                    f" in {_PACKAGES_PROPS}")
+    current = ".".join(found[0][:3]) + found[0][3]
+    if int(found[0][0]) >= major:
+        print(f"Microsoft.Extensions.* band {current} already at major {major} or above; left as is")
+        return 0
+    with open(props, "w", encoding="utf-8") as handle:
+        handle.write(_BAND.sub(f"<MicrosoftExtensionsVersion>{target}</MicrosoftExtensionsVersion>", text))
+    print(f"Microsoft.Extensions.* band {current} -> {target} for {tfm}")
+    return 0
+
+
 def aot(tfm):
     if not _TFM.match(tfm):
         return fail(f"'{tfm}' is not a target framework moniker like net11.0", 2)
@@ -168,9 +205,11 @@ def main(argv):
         return pin_sdk()
     if argv[:1] == ["retarget"] and len(argv) == 2:
         return retarget(argv[1])
+    if argv[:1] == ["extensions-band"] and len(argv) == 2:
+        return extensions_band(argv[1])
     if argv[:1] == ["aot"] and len(argv) == 2:
         return aot(argv[1])
-    return fail("usage: dotnet11-canary.py pin-sdk | retarget <tfm> | aot <tfm>", 2)
+    return fail("usage: dotnet11-canary.py pin-sdk | retarget <tfm> | extensions-band <tfm> | aot <tfm>", 2)
 
 
 if __name__ == "__main__":
