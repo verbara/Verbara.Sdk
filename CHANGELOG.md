@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#NNN)
+### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#697)
 
 `PostgresSessionStoreOptions` gains `ActiveRecordTtl` (at least 30 seconds) and `CompletedRetention` (greater than
 zero), both unset by default. Until now an active Postgres row whose process died stayed active for ever, and ended rows
