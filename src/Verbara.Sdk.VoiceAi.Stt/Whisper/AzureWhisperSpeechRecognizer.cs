@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Verbara.Sdk.Audio;
 using Verbara.Sdk.VoiceAi.Stt.Internal;
 using Microsoft.Extensions.Options;
@@ -53,8 +52,7 @@ public sealed class AzureWhisperSpeechRecognizer : SpeechRecognizer
         resp.EnsureSuccessStatusCode();
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        var result = JsonSerializer.Deserialize(json,
-            SttJsonReadOptions.For<WhisperTranscriptionResponse>.TypeInfo);
+        var result = WhisperSpeechRecognizer.DecodeReply(ProviderName, json);
 
         // A null response root is outside the member fence and represents no recognition result.
         if (!string.IsNullOrEmpty(result?.Text))

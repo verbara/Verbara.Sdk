@@ -18,11 +18,11 @@ public sealed class SttSendContextGuardTests
 {
     private const string SttPackageRoot = "src/Verbara.Sdk.VoiceAi.Stt/";
 
-    // Floors at the package as this guard landed: Google's request plus Speechmatics'
-    // StartRecognition and EndOfStream; and eight fenced reads (Whisper, AzureWhisper, Google,
-    // Speechmatics twice, AssemblyAI, Cartesia, Deepgram).
+    // Floors at the package: Google's request plus Speechmatics' StartRecognition and
+    // EndOfStream; and seven fenced reads (the Whisper reply decode both Whisper recognizers
+    // share, Google, Speechmatics twice, AssemblyAI, Cartesia, Deepgram).
     private const int MinimumSerializeCalls = 3;
-    private const int MinimumStrictReads = 8;
+    private const int MinimumStrictReads = 7;
 
     [Fact]
     public void Guard_ShouldFindNoSendOnTheStrictOptions_InTheSttPackage()

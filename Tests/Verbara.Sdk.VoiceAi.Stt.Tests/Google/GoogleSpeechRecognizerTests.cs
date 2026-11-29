@@ -264,6 +264,25 @@ public class GoogleSpeechRecognizerTests
         results.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("{\"results\":{\"alternatives\":\"not-an-array\"}}")]
+    [InlineData("<html><body>502 Bad Gateway</body></html>")]
+    public async Task StreamAsync_ShouldReportTheReplyBody_WhenGoogleAnswersStatus200WithAnUnreadableBody(string body)
+    {
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(RecognizeRequest(), HttpProviderResponse.Text(body, "application/json"));
+
+        var act = async () => await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Google");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.ErrorFrame);
+        failure.Code.Should().BeNull();
+        failure.InnerException.Should().BeAssignableTo<JsonException>();
+        failure.Message.Should().Contain(body);
+    }
+
     private static async IAsyncEnumerable<ReadOnlyMemory<byte>> SingleFrame()
     {
         yield return new byte[320];

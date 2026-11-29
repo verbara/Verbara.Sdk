@@ -170,7 +170,7 @@ public class AzureWhisperSpeechRecognizerTests
 
         var act = async () => await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<JsonException>();
+        await ShouldReportUnreadableReply(act);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class AzureWhisperSpeechRecognizerTests
         var act = async () => await RecognizerFor(server)
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<JsonException>();
+        await ShouldReportUnreadableReply(act);
     }
 
     [Fact]
@@ -213,6 +213,34 @@ public class AzureWhisperSpeechRecognizerTests
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(RecordedTranscript());
+    }
+
+    [Theory]
+    [InlineData("{\"error\":\"failed to read WAV file\"}")]
+    [InlineData("<html><body>502 Bad Gateway</body></html>")]
+    public async Task StreamAsync_ShouldReportTheReplyBody_WhenAzureWhisperAnswersStatus200WithAnUnreadableBody(string body)
+    {
+        // A AzureWhisper-compatible server that answers its own failure with HTTP 200: the caller must
+        // receive the provider failure with the body the server sent, not a decoder message naming
+        // an internal type.
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Text(body, "application/json"));
+
+        var act = async () => await RecognizerFor(server)
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = await ShouldReportUnreadableReply(act);
+        failure.Message.Should().Contain(body);
+    }
+
+    private static async Task<SpeechProviderFailureException> ShouldReportUnreadableReply(Func<Task> act)
+    {
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("AzureWhisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.ErrorFrame);
+        failure.Code.Should().BeNull();
+        failure.InnerException.Should().BeAssignableTo<JsonException>();
+        return failure;
     }
 
     private static async IAsyncEnumerable<ReadOnlyMemory<byte>> SingleFrame()

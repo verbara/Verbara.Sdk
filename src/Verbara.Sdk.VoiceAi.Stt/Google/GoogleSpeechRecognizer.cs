@@ -89,8 +89,7 @@ public sealed class GoogleSpeechRecognizer : SpeechRecognizer
         resp.EnsureSuccessStatusCode();
 
         var responseJson = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        var result = JsonSerializer.Deserialize(responseJson,
-            SttJsonReadOptions.For<GoogleSpeechResponse>.TypeInfo);
+        var result = DecodeReply(ProviderName, responseJson);
 
         var alt = result?.Results?.FirstOrDefault()?.Alternatives?.FirstOrDefault();
         if (alt is not null)
@@ -99,6 +98,22 @@ public sealed class GoogleSpeechRecognizer : SpeechRecognizer
             // model absent text separately from empty text.
             var transcript = alt.Transcript ?? string.Empty;
             yield return new SpeechRecognitionResult(transcript, alt.Confidence, true, TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>
+    /// Decodes the reply body. A body this client cannot read is the failed recognition, reported
+    /// with the body verbatim; only the decode is guarded.
+    /// </summary>
+    private static GoogleSpeechResponse? DecodeReply(string provider, string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(json, SttJsonReadOptions.For<GoogleSpeechResponse>.TypeInfo);
+        }
+        catch (JsonException ex)
+        {
+            throw SttHttpReply.Unreadable(provider, json, ex);
         }
     }
 
