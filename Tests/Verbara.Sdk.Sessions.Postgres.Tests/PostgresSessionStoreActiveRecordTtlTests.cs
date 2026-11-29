@@ -92,6 +92,12 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     private Task<bool> IsActiveAsync(string sessionId) =>
         ScalarAsync<bool>($"SELECT completed_at IS NULL FROM {Table} WHERE session_id = '{sessionId}'");
 
+    /// <summary>The metadata key the matrices give each incarnation of a call, so a test can tell whose snapshot a row holds.</summary>
+    private const string IncarnationKey = "incarnation";
+
+    private Task<string?> StoredIncarnationAsync(string sessionId) =>
+        ScalarAsync<string>($"SELECT snapshot -> 'metadata' ->> '{IncarnationKey}' FROM {Table} WHERE session_id = '{sessionId}'");
+
     /// <summary>The advisory lock a failing write waits on before it fails, so a test can act while it is in flight.</summary>
     private const long WriteGate = 7_200_001;
 
@@ -729,6 +735,62 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         (await IsActiveAsync("s1")).Should().BeFalse("its owner still beats, but no longer owns it");
     }
 
+    [Fact]
+    public async Task MaintainAsync_ShouldNotReopenACall_WhenItEndsWhileItsRecoveryWriteIsInFlight()
+    {
+        var owner = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(call, CancellationToken.None);
+        await owner.MaintainAsync([call], CancellationToken.None);
+        // Taken for dead: the next run's beat finds its owner row stale and writes the held calls again.
+        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        await GateMarkedSavesAsync();
+
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            // The recovery takes the live call's snapshot, and its statement is held on the gate before it writes.
+            call.SetMetadata(GateKey, "1");
+            run = owner.MaintainAsync([call], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            call.SetMetadata(GateKey, "0");
+            // Meanwhile the call ends, and the manager's save of its ending commits.
+            call.Transition(CallSessionState.Completed);
+            await owner.SaveAsync(call, CancellationToken.None);
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedSavesAsync();
+
+        (await IsActiveAsync("s1")).Should().BeFalse(
+            "a recovery whose snapshot was taken before the call ended does not reopen the call's ending");
+        (await ScalarAsync<short>($"SELECT state FROM {Table} WHERE session_id = 's1'"))
+            .Should().Be((short)CallSessionState.Completed);
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldNotReopenACall_WhenAnotherStoreSavedItsEnding()
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        // The call's ending, written by another process's store while this one was taken for dead.
+        await CreateStore(Ttl).SaveAsync(InState("s1", CallSessionState.Completed), CancellationToken.None);
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeFalse("a recovery writes again a row a sweep ended, never a call's ending");
+        (await ScalarAsync<short>($"SELECT state FROM {Table} WHERE session_id = 's1'"))
+            .Should().Be((short)CallSessionState.Completed);
+    }
+
     /// <summary>
     /// The same question when the save is the store's own recovery write (Q) of a stale read: a run of a store taken
     /// for dead reads the held calls (H), writes them again after its beat (Q), then writes its releases (U), so H, Q
@@ -772,6 +834,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var owner = CreateStore(Ttl);
         var oldCall = InState("s1", CallSessionState.Connected);
         var newCall = InState("s1", CallSessionState.Connected);
+        oldCall.SetMetadata(IncarnationKey, "old");
+        newCall.SetMetadata(IncarnationKey, "new");
         await owner.SaveAsync(oldCall, CancellationToken.None);
         if (beatFirst) await owner.MaintainAsync([oldCall], CancellationToken.None);
         var label = beatFirst ? "recovery" : "recovery, never beat,";
@@ -819,6 +883,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await owner.MaintainAsync(Held(), CancellationToken.None);
 
         var ownerId = await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'");
+        var stored = await StoredIncarnationAsync("s1");
         await AgeRowAsync("s1");
         await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
         var active = await IsActiveAsync("s1");
@@ -826,6 +891,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         if (expected == "kept")
         {
             ownerId.Should().Be(owner.OwnerId, $"{label} {incarnation} {order}: the process holds the call again");
+            stored.Should().Be("new", $"{label} {incarnation} {order}: the row holds the call the process holds, not the one it released");
             active.Should().BeTrue($"{label} {incarnation} {order}: the process that holds the call still beats");
         }
         else
@@ -938,6 +1004,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var owner = CreateStore(Ttl);
         var oldCall = InState("s1", CallSessionState.Connected);
         var newCall = InState("s1", CallSessionState.Connected);
+        oldCall.SetMetadata(IncarnationKey, "old");
+        newCall.SetMetadata(IncarnationKey, "new");
         await owner.SaveAsync(oldCall, CancellationToken.None);
         await owner.MaintainAsync([oldCall], CancellationToken.None);
         var reconstructs = incarnation == "new";
@@ -988,6 +1056,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await owner.MaintainAsync(Held(), CancellationToken.None);
 
         var ownerId = await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'");
+        var stored = await StoredIncarnationAsync("s1");
         await AgeRowAsync("s1");
         await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
         var active = await IsActiveAsync("s1");
@@ -995,6 +1064,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         if (expected == "kept")
         {
             ownerId.Should().Be(owner.OwnerId, $"{incarnation} {order}: the process holds the call again");
+            stored.Should().Be("new", $"{incarnation} {order}: the row holds the call the process holds, not the one it released");
             active.Should().BeTrue($"{incarnation} {order}: the process that holds the call still beats");
         }
         else
