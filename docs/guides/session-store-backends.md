@@ -241,8 +241,10 @@ it because no process kept it alive, as `cause` = `reload` says a reconnect relo
   that key's expiry, so the key then never expires.
 - Redis: from 30 seconds to 24 hours (resolving the store through `UseRedis` fails outside that range). Postgres: at
   least 30 seconds (resolving the store through `UsePostgres` fails below that). Five minutes is a reasonable value:
-  after a crash or a restart the previous process's records stay active for up to that long in Redis, and up to a
-  third longer in Postgres, beside the new process's own.
+  after a crash or a restart the previous process's records stay active for up to that long in Redis. In Postgres
+  they are ended by the first refresh of a surviving process that runs after that long; refreshes start a third of
+  the value after the previous one finished, so it is about a third longer, plus however long the surviving process's
+  previous refresh took (a first run over a large backlog of ended rows can take minutes).
 - Redis: nothing beyond the store's usual requirements; ending and deleting use a second script, with the same
   commands. Postgres: the migration `002_add_session_owners.sql` (see the Postgres section above).
 
