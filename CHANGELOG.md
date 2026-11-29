@@ -26,11 +26,28 @@ replacement for each.
   that derives from it fails to load. Wrap the manager or add extension methods instead. `ConferenceRoom` and
   `ConferenceUser` are unchanged.
 - **The `live.server` span tag.** Live activities carry `server.id` only. A dashboard or trace query that filters on
-  `live.server` matches nothing until it filters on `server.id`. The meters `live.server.subscriber_faults` and
-  `live.meetme.subscriber_faults` keep their names.
+  `live.server` matches nothing until it filters on `server.id`. The meter `live.server.subscriber_faults` keeps its
+  name.
 
 Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
 renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
+
+### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#688)
+
+`MeetmeActivity` always ran ConfBridge, not app_meetme. `ConfBridgeActivity`, in the same namespace, is named for the
+application it runs and takes its arguments: `RoomNumber`, then the optional `BridgeProfile`, `UserProfile` and
+`Menu`. An unset slot is sent empty, or not at all when nothing after it is set. `MeetmeActivity` is marked
+`[Obsolete]` with `VSDK0010` and is removed in 2.13.0; until then it behaves as in 2.11.x. Its `Options` property was
+sent as ConfBridge's second argument, which ConfBridge reads as a bridge profile name: MeetMe-style letters such as
+`q` or `M` failed the join, measured on Asterisk 20, 22 and 24. The
+[2.12.0 migration guide](docs/guides/migration-2.12.0.md#vsdk0010) has the mapping.
+
+### Changed — BREAKING: the conference subscriber-fault counter is named `live.conferences.subscriber_faults` (#688)
+
+The Live counter of conference subscribers that throw was published in 2.11.0 as `live.meetme.subscriber_faults`. It
+is renamed in one step, with no release that emits both names, so a sum over every `.subscriber_faults` instrument
+counts each fault once. An alert or dashboard on the old name reads 0 until it moves to the new one; nothing fails to
+compile. The number of instruments is unchanged.
 
 ### Changed: Dependabot proposes Microsoft.Extensions updates one package at a time (#686)
 

@@ -61,10 +61,13 @@ internal static class DeprecationIdRegister
 
     public const string MigrationGuide2_11 = "docs/guides/migration-2.11.0.md";
 
+    public const string MigrationGuide2_12 = "docs/guides/migration-2.12.0.md";
+
     private const string Ami = "Verbara.Sdk.Ami";
     private const string Ari = "Verbara.Sdk.Ari";
     private const string Sessions = "Verbara.Sdk.Sessions";
     private const string Live = "Verbara.Sdk.Live";
+    private const string Activities = "Verbara.Sdk.Activities";
 
     public static IReadOnlyList<DeprecationIdRow> Rows { get; } =
     [
@@ -94,6 +97,7 @@ internal static class DeprecationIdRegister
                 new(Live, "VerbaraServer.MeetMe"),
             ]),
         new("VSDK0009", DeprecationIdState.Marked, "2.12.0", MigrationGuide2_11, [new(Sessions, "CallFailedEvent")], []),
+        new("VSDK0010", DeprecationIdState.Marked, "2.13.0", MigrationGuide2_12, [new(Activities, "MeetmeActivity")], []),
     ];
 
     public static DeprecationIdRow Row(string id) => Rows.Single(r => r.Id == id);
@@ -126,7 +130,7 @@ internal static class DeprecationIdRegister
             new(Ami, "MeetMeEventBase"),
             new(Ami, "MeetmeCompatibility"),
             new("Verbara.Sdk.Agi", "MeetmeCommand"),
-            new("Verbara.Sdk.Activities", "MeetmeActivity.UseConfBridge"),
+            new(Activities, "MeetmeActivity.UseConfBridge"),
         ];
     }
 }

@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Reflection;
 using Verbara.Sdk;
 using Verbara.Sdk.Activities.Activities;
 using Verbara.Sdk.Activities.Models;
@@ -130,6 +131,31 @@ public class ActivityTests
         activity.QueueStatus.Should().Be("TIMEOUT");
     }
 
+    // These tests name MeetmeActivity on purpose: they hold its mark and its behaviour until 2.13.0 removes it.
+#pragma warning disable VSDK0010
+    [Fact]
+    public void MeetmeActivity_ShouldBeAWarningUnderVsdk0010NamingConfBridgeActivityAndItsRemoval_WhenRead()
+    {
+        var mark = typeof(MeetmeActivity).GetCustomAttribute<ObsoleteAttribute>(inherit: false);
+
+        mark.Should().NotBeNull("the activity runs ConfBridge, and ConfBridgeActivity is named for it");
+        mark!.DiagnosticId.Should().Be("VSDK0010");
+        mark.IsError.Should().BeFalse("a consumer that names it keeps compiling until 2.13.0 removes it");
+        mark.Message.Should().Contain("ConfBridgeActivity").And.EndWith("Removed in Verbara.Sdk 2.13.0.");
+        mark.UrlFormat.Should().Be("https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.12.0.md#vsdk0010");
+    }
+
+    [Fact]
+    public async Task MeetmeActivity_ShouldStillSendOptionsAsConfBridgesSecondArgument_WhenOptionsIsSet()
+    {
+        var activity = new MeetmeActivity(_channel) { RoomNumber = "100", Options = "q" };
+
+        await activity.StartAsync();
+
+        // Unchanged until removal: ConfBridge reads "q" as a bridge profile name, not as an option letter.
+        await _channel.Received(1).ExecAsync("ConfBridge", "100,q", Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task MeetmeActivity_ShouldUseConfBridgeByDefault()
     {
@@ -148,6 +174,7 @@ public class ActivityTests
         typeof(MeetmeActivity).GetProperties().Select(static p => p.Name).Should().NotContain("UseConfBridge",
             "the activity always runs ConfBridge; MeetMe is reached through IAgiChannel.ExecAsync(\"MeetMe\", ...)");
     }
+#pragma warning restore VSDK0010
 
     [Fact]
     public async Task VoicemailActivity_ShouldCallVoiceMail()

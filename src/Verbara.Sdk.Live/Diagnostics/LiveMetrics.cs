@@ -73,11 +73,11 @@ public static class LiveMetrics
 
     /// <summary>
     /// Conference subscriber failures: a handler of a <c>ConferenceManager</c> event that threw, one per failure. Each
-    /// is also logged at Warning; the later subscribers and the table's work go on. The instrument keeps its published
-    /// name.
+    /// is also logged at Warning; the later subscribers and the table's work go on. Up to 2.11.x the instrument was named
+    /// <c>live.meetme.subscriber_faults</c>.
     /// </summary>
     internal static readonly Counter<long> ConferenceSubscriberFaults =
-        Meter.CreateCounter<long>("live.meetme.subscriber_faults", "faults",
+        Meter.CreateCounter<long>("live.conferences.subscriber_faults", "faults",
             "Conference subscriber failures (a conference event handler threw); delivery goes on");
 
     /// <summary>
