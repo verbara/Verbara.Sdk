@@ -522,9 +522,12 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <para>
     /// A reconciliation covers the loss when its <c>live channel-reconcile</c> span carries
     /// <c>live.reconcile.covered = true</c>: one that was refused, ran out of its wait for the event pump, overlapped
-    /// another channel read or ran inside an event handler leaves this reading <see langword="true"/>. Read it after
-    /// the call to know whether to try again. <see cref="UnreconciledLossDelivered"/> is raised once for each loss,
-    /// when this first reads true for it. One non-blocking read, no lock.
+    /// another channel read or ran inside an event handler leaves the loss uncovered, and this reading
+    /// <see langword="true"/> after the call — except while a load of this server is running, for example when the read
+    /// it overlapped is that load's own: then it reads <see langword="false"/> until the load ends, and
+    /// <see langword="true"/> after it unless the load covered the loss. Read it after the call, and again once no load
+    /// runs, to know whether to try again. <see cref="UnreconciledLossDelivered"/> is raised once for each loss, when
+    /// this first reads true for it. One non-blocking read, no lock.
     /// </para>
     /// </remarks>
     public bool HasUnreconciledLoss => ReadLossState() == LossState.Delivered && !IsLoadInFlight;
@@ -539,7 +542,8 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <para>
     /// Drops delivered through together give one notice, and a later drop delivered through gives another. One notice
     /// per loss: when the reconciliation a handler starts does not cover (it was refused, overlapped another channel
-    /// read, or ran out of its wait), the reading stays true and no second notice comes for the same loss, nor when a
+    /// read, or ran out of its wait), the reading stays true — or, while a load of this server runs, reads true again
+    /// once that load ends without covering — and no second notice comes for the same loss, nor when a
     /// later load of this server (<see cref="RequestInitialStateAsync"/>, a reload) ends without covering it, so read
     /// <see cref="HasUnreconciledLoss"/> after the reconciliation and try again yourself. A notice may find the reading
     /// <see langword="false"/> by the time a handler reads it, when a load of this server started or another read covered
