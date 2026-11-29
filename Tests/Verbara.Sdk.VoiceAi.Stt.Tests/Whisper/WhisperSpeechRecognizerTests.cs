@@ -176,7 +176,7 @@ public class WhisperSpeechRecognizerTests
 
         var act = async () => await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await ShouldReportUnreadableReply(act);
+        ShouldBeUnreadableReply((await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which);
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class WhisperSpeechRecognizerTests
         var act = async () => await RecognizerFor(server)
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await ShouldReportUnreadableReply(act);
+        ShouldBeUnreadableReply((await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which);
     }
 
     [Fact]
@@ -235,18 +235,17 @@ public class WhisperSpeechRecognizerTests
         var act = async () => await RecognizerFor(server)
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        var failure = await ShouldReportUnreadableReply(act);
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        ShouldBeUnreadableReply(failure);
         failure.Message.Should().Contain(body);
     }
 
-    private static async Task<SpeechProviderFailureException> ShouldReportUnreadableReply(Func<Task> act)
+    private static void ShouldBeUnreadableReply(SpeechProviderFailureException failure)
     {
-        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
         failure.Provider.Should().Be("Whisper");
         failure.Signal.Should().Be(SpeechProviderFailureSignal.ErrorFrame);
         failure.Code.Should().BeNull();
         failure.InnerException.Should().BeAssignableTo<JsonException>();
-        return failure;
     }
 
     private static async IAsyncEnumerable<ReadOnlyMemory<byte>> SingleFrame()
