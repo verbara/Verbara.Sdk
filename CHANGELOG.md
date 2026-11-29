@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#NNN)
+
+Twelve reply fields that the providers' published contracts require are now checked on arrival. An absent, renamed or
+recased key used to take an empty default, so the SDK reported an empty transcript, an empty audio chunk, an empty tool
+call or an empty error message as if the provider had sent it.
+
+- **Whisper and Azure Whisper**, `text`: `StreamAsync` throws `SpeechProviderFailureException` (see the next entry).
+- **Deepgram**, a `Results` frame whose channel lacks `alternatives` or whose alternative lacks `transcript`: the frame is
+  counted as unparseable and skipped; the session continues.
+- **Speechmatics**, a `RecognitionStarted` greeting whose language pack lacks `word_delimiter`: counted and skipped; the
+  session still starts with a space as the delimiter. A missing pack or an explicit `null` behaves as before.
+- **OpenAI Realtime**, audio and transcript deltas and the transcript `done` event without their payload: counted on
+  `openai_realtime.frames.unparseable`, logged at Warning and skipped. A `response.function_call_arguments.done` without
+  `call_id`, `name` or `arguments` runs no handler and sends nothing back; until now it ran the handler with empty
+  values. An `error` event without `error` or `error.message` publishes a `RealtimeErrorEvent` carrying the raw frame.
+
+Fields a provider adds, values that were already nullable and other messages on the same connection are unchanged. No
+public API changes. Watch the unparseable counters: a rising count means a provider changed its message format.
+
+### Changed — BREAKING: an unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException` (#NNN)
+
+When one of these three recognizers cannot read its reply body (a missing `text`, the `{"text":null}` reply 2.11.0
+already rejected, a wrong shape, or a body that is not JSON), `StreamAsync` throws `SpeechProviderFailureException` with
+`Signal = ErrorFrame`, the provider name and the reply body in the message, and the original `JsonException` as
+`InnerException`. In 2.11.x it threw a bare `JsonException` that named an internal type and dropped the body, which the
+documented `StreamAsync` contract did not list. A caller that catches `JsonException` must catch
+`SpeechProviderFailureException` instead; nothing reports a compiler error. `VoiceAiPipeline` behaves as before. The
+[2.12.0 migration guide](docs/guides/migration-2.12.0.md#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception)
+has both changes.
+
 ### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#697)
 
 `PostgresSessionStoreOptions` gains `ActiveRecordTtl` (at least 30 seconds) and `CompletedRetention` (greater than
