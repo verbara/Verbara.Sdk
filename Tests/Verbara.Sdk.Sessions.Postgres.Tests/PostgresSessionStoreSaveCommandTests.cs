@@ -108,4 +108,22 @@ public sealed class PostgresSessionStoreSaveCommandTests : IDisposable
         cmd.Parameters[10].NpgsqlDbType.Should().Be(NpgsqlDbType.Bigint);
         cmd.Parameters[10].Should().BeOfType<NpgsqlParameter<long>>().Which.TypedValue.Should().Be(42L);
     }
+
+    [Fact]
+    public void BindSaveParameters_ShouldAddTheExpiryAsTheTwelfthPositionalParameter_WhenTheSaveIsARecovery()
+    {
+        var (session, snapshot) = Session();
+        using var armed = new NpgsqlCommand();
+        using var recovery = new NpgsqlCommand();
+
+        PostgresSessionStore.BindSaveParameters(armed.Parameters, session, snapshot, "{}", owner: "owner-1", seq: 42);
+        PostgresSessionStore.BindSaveParameters(
+            recovery.Parameters, session, snapshot, "{}", owner: "owner-1", seq: 42, recoveryTtl: TimeSpan.FromSeconds(30));
+
+        armed.Parameters.Should().HaveCount(11, "the armed save keeps its eleven parameters");
+        recovery.Parameters.Should().HaveCount(12);
+        recovery.Parameters[11].ParameterName.Should().BeEmpty();
+        recovery.Parameters[11].NpgsqlDbType.Should().Be(NpgsqlDbType.Interval);
+        recovery.Parameters[11].Value.Should().Be(TimeSpan.FromSeconds(30));
+    }
 }

@@ -195,19 +195,33 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             """,
             _qualifiedTable);
 
-        // The recovery write of a store taken for dead: the same upsert, bound the same way, numbered at the mark taken
-        // before the read whose snapshots it writes. It writes over a row only while that row is active or was ended by
-        // a sweep (metadata cause = expired), so a call's real ending saved meanwhile stays, and never over a row this
-        // store saved after that mark, whose snapshot is newer than the read's.
+        // The recovery write of a store taken for dead: the same upsert, bound the same way plus the expiry ($12),
+        // numbered at the mark taken before the read whose snapshots it writes. It restores what this store's own saves
+        // established and never makes a new claim over a row another live store owns. It writes over a row only while
+        // that row is active or was ended by a sweep (metadata cause = expired), so a call's real ending saved meanwhile
+        // stays, and only when the row has no owner, or is this store's and was not saved by it after that mark (whose
+        // snapshot is newer than the read's), or is another store's that a sweep could take from it: that store has no
+        // owner row younger than the expiry and the row, while active, was saved more than the expiry ago (a store armed
+        // but not beaten yet saves under its owner id before its owner row exists).
         _recoverOwnedSql = _upsertOwnedSql + string.Format(
             CultureInfo.InvariantCulture,
             """
 
             WHERE (cur.completed_at IS NULL OR cur.snapshot -> 'metadata' ->> '{0}' = '{1}')
-              AND (cur.owner_id IS DISTINCT FROM EXCLUDED.owner_id OR cur.owner_seq IS NULL OR cur.owner_seq <= EXCLUDED.owner_seq)
+              AND (
+                    cur.owner_id IS NULL
+                 OR (cur.owner_id = EXCLUDED.owner_id
+                     AND (cur.owner_seq IS NULL OR cur.owner_seq <= EXCLUDED.owner_seq))
+                 OR (cur.owner_id <> EXCLUDED.owner_id
+                     AND (cur.completed_at IS NOT NULL OR cur.updated_at < now() - $12)
+                     AND NOT EXISTS (SELECT 1 FROM {2} o
+                                     WHERE o.owner_id = cur.owner_id
+                                       AND o.alive_at >= now() - $12))
+                  )
             """,
             Manager.CallSessionManager.EndingProvenanceKey,
-            Manager.CallSessionManager.EndingProvenanceExpired);
+            Manager.CallSessionManager.EndingProvenanceExpired,
+            ownersTable);
 
         // One statement: the owner row is written, and the value it had before says whether this store may have been
         // taken for dead (a data-modifying CTE runs whether or not it is read; both parts see the same snapshot). The
@@ -305,10 +319,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
     /// <summary>
     /// Binds a save. Unarmed (<paramref name="owner"/> <see langword="null"/>), by name for <see cref="_upsertSql"/>;
-    /// armed, by position ($1 to $11, the order below) for <see cref="_upsertOwnedSql"/>.
+    /// armed, by position ($1 to $11, the order below) for <see cref="_upsertOwnedSql"/>, and for
+    /// <see cref="_recoverOwnedSql"/> also <paramref name="recoveryTtl"/> as $12.
     /// </summary>
     internal static void BindSaveParameters(
-        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner, long seq)
+        NpgsqlParameterCollection p, CallSession session, CallSessionSnapshot snapshot, string json, string? owner, long seq,
+        TimeSpan? recoveryTtl = null)
     {
         var named = owner is null;
         var now = DateTimeOffset.UtcNow;
@@ -325,6 +341,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         if (named) return;
         p.Add(new NpgsqlParameter(null, NpgsqlDbType.Text) { Value = owner });
         p.Add(new NpgsqlParameter<long> { NpgsqlDbType = NpgsqlDbType.Bigint, TypedValue = seq });
+        if (recoveryTtl is { } ttl)
+            p.Add(new NpgsqlParameter(null, NpgsqlDbType.Interval) { Value = ttl });
     }
 
     /// <inheritdoc />
@@ -419,7 +437,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         ArgumentNullException.ThrowIfNull(sessions);
         if (sessions.Count == 0) return;
         var owner = ArmedOwner;
-        var upsert = numberedAt is not null && owner is not null ? _recoverOwnedSql : UpsertSql(owner);
+        var recovers = numberedAt is not null && owner is not null;
+        var upsert = recovers ? _recoverOwnedSql : UpsertSql(owner);
+        var recoveryTtl = recovers ? _options.ActiveRecordTtl : null;
         await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
@@ -431,7 +451,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 var json = Serialize(snapshot);
                 var seq = numberedAt ?? NextSaveSequence(owner);
                 await conn.ExecuteAsync(upsert,
-                    p => BindSaveParameters(p, session, snapshot, json, owner, seq), tx, ct).ConfigureAwait(false);
+                    p => BindSaveParameters(p, session, snapshot, json, owner, seq, recoveryTtl), tx, ct).ConfigureAwait(false);
             }
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -573,7 +593,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         // The rows are numbered at the mark taken before the read, not when they are written: a call released after
         // the read is in it, and a number taken now would be above that release and keep the row (GREATEST keeps any
         // higher number a save of this store already wrote). A release at or below the mark is of a call out of the read.
-        // The write leaves a row whose call ended meanwhile, or that this store saved after the mark (see the SQL).
+        // The write leaves a row whose call ended meanwhile, that this store saved after the mark, or that another store
+        // still owns (see the SQL): a row yielded to another store is not claimed again later.
         var live = heldActive.Where(static s => !IsTerminal(s.State)).ToList();
         if (live.Count > 0)
             await SaveBatchAsync(live, numberedAt: heldMark, ct).ConfigureAwait(false);
