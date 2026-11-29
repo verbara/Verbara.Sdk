@@ -966,6 +966,187 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A store that saved and beat for <c>s1</c> (its call carries incarnation "a") and is then taken for dead: its
+    /// owner row is an hour old, so its next run writes the calls it holds again.
+    /// </summary>
+    private async Task<(PostgresSessionStore Store, CallSession Held)> StoreTakenForDeadAsync()
+    {
+        var store = CreateStore(Ttl);
+        var held = Incarnation("a");
+        await store.SaveAsync(held, CancellationToken.None);
+        await store.MaintainAsync([held], CancellationToken.None);
+        await AgeOwnerAsync(store.OwnerId, "1 hour");
+        return (store, held);
+    }
+
+    /// <summary>A live call <c>s1</c> carrying <paramref name="incarnation"/>, so a test can tell whose snapshot a row holds.</summary>
+    private static CallSession Incarnation(string incarnation)
+    {
+        var call = InState("s1", CallSessionState.Connected);
+        call.SetMetadata(IncarnationKey, incarnation);
+        return call;
+    }
+
+    private Task<string?> OwnerIdAsync(string sessionId) =>
+        ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = '{sessionId}'");
+
+    /// <summary>
+    /// The failover order: store A is taken for dead, store B (which beats) rebuilds the call under the same session id
+    /// and saves it, then A comes back with the call still held and runs. A quiet call's row is older than the ttl
+    /// while B beats; only B's owner row says it is B's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MaintainAsync_ShouldNotOverwriteARow_WhenAnotherLiveStoreSavedItBeforeTheRecoverysRead(bool quiet)
+    {
+        var (first, held) = await StoreTakenForDeadAsync();
+        var second = CreateStore(Ttl);
+        await second.MaintainAsync([], CancellationToken.None);
+        await second.SaveAsync(Incarnation("b"), CancellationToken.None);
+        if (quiet) await AgeRowAsync("s1");
+
+        await first.MaintainAsync([held], CancellationToken.None);
+
+        (await OwnerIdAsync("s1")).Should().Be(second.OwnerId, $"quiet={quiet}: the row is the live store's that saved it");
+        (await StoredIncarnationAsync("s1")).Should().Be("b", $"quiet={quiet}: a recovery never writes over a live store's row");
+        (await IsActiveAsync("s1")).Should().BeTrue();
+    }
+
+    /// <summary>The audit's order: B's save commits after A's run read the calls it holds and before A's statement runs.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MaintainAsync_ShouldNotOverwriteARow_WhenAnotherLiveStoreSavedItAfterTheRecoverysRead(bool quiet)
+    {
+        var (first, held) = await StoreTakenForDeadAsync();
+        var second = CreateStore(Ttl);
+        await second.MaintainAsync([], CancellationToken.None);
+        await GateMarkedSavesAsync();
+
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            held.SetMetadata(GateKey, "1");
+            run = first.MaintainAsync([held], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            held.SetMetadata(GateKey, "0");
+            await second.SaveAsync(Incarnation("b"), CancellationToken.None);
+            if (quiet) await AgeRowAsync("s1");
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedSavesAsync();
+
+        (await OwnerIdAsync("s1")).Should().Be(second.OwnerId, $"quiet={quiet}: the row is the live store's that saved it");
+        (await StoredIncarnationAsync("s1")).Should().Be("b", $"quiet={quiet}: a recovery never writes over a live store's row");
+        (await IsActiveAsync("s1")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldNotOverwriteARow_WhenAnotherStoreSavedItBeforeItsFirstBeat()
+    {
+        var (first, held) = await StoreTakenForDeadAsync();
+        // Armed by its host, not beaten yet: its save carries its owner id while no owner row says it is alive.
+        var second = CreateStore(Ttl);
+        await second.SaveAsync(Incarnation("b"), CancellationToken.None);
+
+        await first.MaintainAsync([held], CancellationToken.None);
+
+        (await OwnerIdAsync("s1")).Should().Be(second.OwnerId, "a row saved less than a ttl ago is not taken from its store");
+        (await StoredIncarnationAsync("s1")).Should().Be("b");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldNotEndALiveStoresRow_AfterAStoreTakenForDeadRecoveredAndStopped()
+    {
+        var (first, held) = await StoreTakenForDeadAsync();
+        var second = CreateStore(Ttl);
+        await second.MaintainAsync([], CancellationToken.None);
+        var rebuilt = Incarnation("b");
+        await second.SaveAsync(rebuilt, CancellationToken.None);
+        await AgeRowAsync("s1");
+        await first.MaintainAsync([held], CancellationToken.None);
+
+        // The first store stops for good; the second keeps beating with its quiet call.
+        await AgeOwnerAsync(first.OwnerId, "1 hour");
+        await AgeRowAsync("s1");
+        await second.MaintainAsync([rebuilt], CancellationToken.None);
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue("the store that holds the call still beats, so no sweep ends its row");
+        (await OwnerIdAsync("s1")).Should().Be(second.OwnerId);
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldLeaveARowEndedAsExpired_ToTheLiveStoreThatOwnsIt()
+    {
+        var (first, heldFirst) = await StoreTakenForDeadAsync();
+        var second = CreateStore(Ttl);
+        await second.MaintainAsync([], CancellationToken.None);
+        var heldSecond = Incarnation("b");
+        await second.SaveAsync(heldSecond, CancellationToken.None);
+        // The second store is late too: a sweep ends its row and keeps its owner id on it.
+        await AgeOwnerAsync(second.OwnerId, "1 hour");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("another store's sweep ended it");
+
+        // The second store beats again; before its own recovery writes, the first store's run goes.
+        bool? activeAfterFirst = null;
+        string? ownerAfterFirst = null;
+        second.BeatAnsweredHook = async () =>
+        {
+            second.BeatAnsweredHook = null;
+            await first.MaintainAsync([heldFirst], CancellationToken.None);
+            activeAfterFirst = await IsActiveAsync("s1");
+            ownerAfterFirst = await OwnerIdAsync("s1");
+        };
+        await second.MaintainAsync([heldSecond], CancellationToken.None);
+
+        activeAfterFirst.Should().BeFalse("a row ended as expired under a store that beats is left to that store's recovery");
+        ownerAfterFirst.Should().Be(second.OwnerId);
+        (await IsActiveAsync("s1")).Should().BeTrue("the store that owns the row writes it again");
+        (await OwnerIdAsync("s1")).Should().Be(second.OwnerId);
+        (await StoredIncarnationAsync("s1")).Should().Be("b");
+    }
+
+    /// <summary>
+    /// The other store stopped: its owner row is missing (it never beat) or older than the ttl, and its row was saved
+    /// more than a ttl ago, or a sweep ended it. A recovery takes such a row, as a sweep would.
+    /// </summary>
+    [Theory]
+    [InlineData("owner-missing")]
+    [InlineData("owner-stale")]
+    [InlineData("ended-under-dead-owner")]
+    public async Task MaintainAsync_ShouldTakeARow_WhenItsOtherOwnerStoppedBeating(string life)
+    {
+        var (first, held) = await StoreTakenForDeadAsync();
+        var second = CreateStore(Ttl);
+        if (life != "owner-missing") await second.MaintainAsync([], CancellationToken.None);
+        await second.SaveAsync(Incarnation("b"), CancellationToken.None);
+        await AgeRowAsync("s1");
+        if (life == "owner-stale") await AgeOwnerAsync(second.OwnerId, "45 seconds");
+        if (life == "ended-under-dead-owner")
+        {
+            await AgeOwnerAsync(second.OwnerId, "1 hour");
+            await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+            (await IsActiveAsync("s1")).Should().BeFalse($"{life}: another store's sweep ended it");
+        }
+
+        await first.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue($"{life}: the store that holds the call writes it again");
+        (await OwnerIdAsync("s1")).Should().Be(first.OwnerId, $"{life}");
+        (await StoredIncarnationAsync("s1")).Should().Be("a", $"{life}");
+    }
+
+    /// <summary>
     /// The same question when the save is the store's own recovery write (Q) of a stale read: a run of a store taken
     /// for dead reads the held calls (H), writes them again after its beat (Q), then writes its releases (U), so H, Q
     /// and U keep that order and the manager's release notice (R) takes one of 4 places. Each runs for the old
