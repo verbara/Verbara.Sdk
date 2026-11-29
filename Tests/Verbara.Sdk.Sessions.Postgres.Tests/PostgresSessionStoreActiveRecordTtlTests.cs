@@ -376,6 +376,42 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenItsOwnerRowIsStillThereButOlderThanTheTtl()
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        // Older than the expiry, younger than twice it: the owner row is kept, and it no longer vouches for the rows.
+        await AgeOwnerAsync(owner.OwnerId, "45 seconds");
+        await AgeRowAsync("s1");
+        await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse("another store's sweep ended it");
+        (await ScalarAsync<long>($"SELECT count(*) FROM {Owners} WHERE owner_id = '{owner.OwnerId}'")).Should().Be(1);
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue("a beat that finds its owner row older than the ttl was taken for dead");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldNotLetGoOfARow_WhenAnotherStoreOwnsItNow()
+    {
+        var first = CreateStore(Ttl);
+        var second = CreateStore(Ttl);
+        var call = InState("s1", CallSessionState.Connected);
+        await first.SaveAsync(call, CancellationToken.None);
+        // The call moved: another process's store saved it, so the row is that store's.
+        await second.SaveAsync(call, CancellationToken.None);
+        first.OnReleasedByManager(call);
+
+        await first.MaintainAsync([], CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'"))
+            .Should().Be(second.OwnerId, "a store lets go only of a row it owns");
+    }
+
+    [Fact]
     public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenTheFirstRecoveryWriteFailed()
     {
         var owner = CreateStore(Ttl);
@@ -829,7 +865,26 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         string incarnation, string order, string expected) =>
         RecoveryMatrixAsync(incarnation, order, expected, beatFirst: false);
 
-    private async Task RecoveryMatrixAsync(string incarnation, string order, string expected, bool beatFirst)
+    /// <summary>
+    /// The never-beat recovery matrix with the row ended before the run: once the steps before the read (H) have run,
+    /// the row is aged and another store's sweep ends it, so the first beat's recovery writes again a row a sweep ended,
+    /// while the release lands in each of its 4 places.
+    /// </summary>
+    [Theory]
+    [InlineData("old", "R H Q U", "cleared")]
+    [InlineData("old", "H R Q U", "cleared")]
+    [InlineData("old", "H Q R U", "cleared")]
+    [InlineData("old", "H Q U R", "cleared")]
+    [InlineData("new", "R H Q U", "kept")]
+    [InlineData("new", "H R Q U", "kept")]
+    [InlineData("new", "H Q R U", "kept")]
+    [InlineData("new", "H Q U R", "kept")]
+    public Task MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite_WhenTheStoreNeverBeatAndItsRowWasEnded(
+        string incarnation, string order, string expected) =>
+        RecoveryMatrixAsync(incarnation, order, expected, beatFirst: false, sweptFirst: true);
+
+    private async Task RecoveryMatrixAsync(
+        string incarnation, string order, string expected, bool beatFirst, bool sweptFirst = false)
     {
         var owner = CreateStore(Ttl);
         var oldCall = InState("s1", CallSessionState.Connected);
@@ -838,7 +893,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         newCall.SetMetadata(IncarnationKey, "new");
         await owner.SaveAsync(oldCall, CancellationToken.None);
         if (beatFirst) await owner.MaintainAsync([oldCall], CancellationToken.None);
-        var label = beatFirst ? "recovery" : "recovery, never beat,";
+        var label = beatFirst ? "recovery" : sweptFirst ? "recovery, never beat, swept first," : "recovery, never beat,";
         var reconstructs = incarnation == "new";
         var released = false;
 
@@ -856,6 +911,12 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var recovery = Array.IndexOf(steps, "Q");
         var write = Array.IndexOf(steps, "U");
         foreach (var _ in steps[..read]) await ReleaseAsync();
+        if (sweptFirst)
+        {
+            await AgeRowAsync("s1");
+            await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+            (await IsActiveAsync("s1")).Should().BeFalse($"{label} {incarnation} {order}: another store's sweep ended the row");
+        }
 
         if (beatFirst) await AgeOwnerAsync(owner.OwnerId, "1 hour");
         owner.ReleaseWriteHook = async () =>
@@ -884,6 +945,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         var ownerId = await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'");
         var stored = await StoredIncarnationAsync("s1");
+        var activeBeforeSettle = await IsActiveAsync("s1");
         await AgeRowAsync("s1");
         await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
         var active = await IsActiveAsync("s1");
@@ -896,7 +958,9 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         }
         else
         {
-            ownerId.Should().BeNull($"{label} {incarnation} {order}: the process no longer holds the call");
+            // A row the sweep ended and nothing wrote again keeps the owner it had: only an active row is let go of.
+            if (!sweptFirst || activeBeforeSettle)
+                ownerId.Should().BeNull($"{label} {incarnation} {order}: the process no longer holds the call");
             active.Should().BeFalse($"{label} {incarnation} {order}: nobody owns the row once it is older than the ttl");
         }
     }
@@ -1112,6 +1176,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         listedRecovery.Should().BeEquivalentTo(everyRecovery.SelectMany(static o => new[] { ("old", o), ("new", o) }));
         Listed(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite_WhenTheStoreNeverBeat))
             .Should().BeEquivalentTo(listedRecovery, "the store that never beat runs the same recovery matrix");
+        Listed(nameof(MaintainAsync_ShouldOwnTheRowOnlyWhileTheCallIsHeld_InEveryOrderOfReleaseReadRecoveryAndWrite_WhenTheStoreNeverBeatAndItsRowWasEnded))
+            .Should().BeEquivalentTo(listedRecovery, "the store that never beat and whose row was ended runs the same recovery matrix");
     }
 
     [Fact]
