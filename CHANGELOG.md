@@ -33,7 +33,7 @@ sent as ConfBridge's second argument, which ConfBridge reads as a bridge profile
 `q` or `M` failed the join, measured on Asterisk 20, 22 and 24. The
 [2.12.0 migration guide](docs/guides/migration-2.12.0.md#vsdk0010) has the mapping.
 
-### Changed — BREAKING: the conference subscriber-fault counter is named `live.conferences.subscriber_faults` (#NNN)
+### Changed — BREAKING: the conference subscriber-fault counter is named `live.conferences.subscriber_faults` (#688)
 
 The Live counter of conference subscribers that throw was published in 2.11.0 as `live.meetme.subscriber_faults`. It
 is renamed in one step, with no release that emits both names, so a sum over every `.subscriber_faults` instrument
