@@ -88,8 +88,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
     /// <summary>
     /// Set when a beat found this store's owner row missing or stale (its first beat included: its saves carried its
-    /// owner id before it beat), cleared once its held calls were written again: a failed write is retried on the next
-    /// run, whose beat no longer says so. Touched only by a maintenance run.
+    /// owner id before it beat), or failed to answer (the server may have committed it and used up that reading),
+    /// cleared once its held calls were written again: a failed write is retried on the next run, whose beat no longer
+    /// says so. Touched only by a maintenance run.
     /// </summary>
     private bool _recoveryPending;
 
@@ -511,15 +512,28 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private async ValueTask HeartbeatAsync(
         IReadOnlyList<CallSession> heldActive, long heldMark, TimeSpan ttl, CancellationToken ct)
     {
-        var fresh = await _dataSource.QuerySingleAsync(_heartbeatSql,
-            p =>
-            {
-                p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
-                p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
-            },
-            static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
-        if (BeatAnsweredHook is { } answered)
-            await answered().ConfigureAwait(false);
+        bool fresh;
+        try
+        {
+            fresh = await _dataSource.QuerySingleAsync(_heartbeatSql,
+                p =>
+                {
+                    p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
+                    p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
+                },
+                static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
+            if (BeatAnsweredHook is { } answered)
+                await answered().ConfigureAwait(false);
+        }
+        catch
+        {
+            // A beat that did not answer may still have been committed (the connection broke after the commit, or the
+            // client gave up while the statement completed): its owner row is fresh now, so the next beat reads fresh
+            // even if this one found it stale. The recovery is owed as if it had: an extra one only writes the held
+            // calls again, numbered at the mark.
+            _recoveryPending = true;
+            throw;
+        }
 
         if (!fresh) _recoveryPending = true;
         if (!_recoveryPending) return;
