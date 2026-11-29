@@ -105,17 +105,21 @@ public sealed class AsteriskContainer : IAsyncDisposable
                 ?? $"{asteriskVersion}.0_1.3.0";
             var baseImage = AsteriskBaseImages.Resolve(asteriskVersion);
 
-            var image = new ImageFromDockerfileBuilder()
-                .WithDockerfile("Dockerfile.asterisk")
-                .WithDockerfileDirectory(DockerPaths.DockerDir)
-                .WithBuildArgument("ASTERISK_VERSION", asteriskVersion)
-                .WithBuildArgument("CODEC_OPUS_VERSION", codecOpusVersion)
-                .WithBuildArgument("ASTERISK_BASE_IMAGE", baseImage)
-                .Build();
+            // A fresh builder per attempt, so a second build gets an image name of its own (see ReapedLayerRetry).
+            _cachedImage = await ReapedLayerRetry.BuildAsync<IImage>(async token =>
+            {
+                var image = new ImageFromDockerfileBuilder()
+                    .WithDockerfile("Dockerfile.asterisk")
+                    .WithDockerfileDirectory(DockerPaths.DockerDir)
+                    .WithBuildArgument("ASTERISK_VERSION", asteriskVersion)
+                    .WithBuildArgument("CODEC_OPUS_VERSION", codecOpusVersion)
+                    .WithBuildArgument("ASTERISK_BASE_IMAGE", baseImage)
+                    .Build();
 
-            await image.CreateAsync(ct).ConfigureAwait(false);
-            _cachedImage = image;
-            return image;
+                await image.CreateAsync(token).ConfigureAwait(false);
+                return image;
+            }, ct).ConfigureAwait(false);
+            return _cachedImage;
         }
         finally
         {
