@@ -19,4 +19,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\ProviderWireMutationMatrix.cs" Link="Shared\ProviderWireMutationMatrix.cs" />
+  </ItemGroup>
 </Project>
