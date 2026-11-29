@@ -114,6 +114,17 @@ internal static class ProviderDtoCoverageScanner
         }
     }
 
+    private static IEnumerable<string> TypeNamesOf(SyntaxNode node) => node switch
+    {
+        TypeOfExpressionSyntax expression => Names(expression.Type),
+        GenericNameSyntax generic => generic.TypeArgumentList.Arguments.SelectMany(Names),
+        VariableDeclarationSyntax variable => Names(variable.Type),
+        ParameterSyntax { Type: { } parameterType } => Names(parameterType),
+        ObjectCreationExpressionSyntax creation => Names(creation.Type),
+        CastExpressionSyntax cast => Names(cast.Type),
+        _ => [],
+    };
+
     private static HashSet<string> MatrixTypes(SyntaxNode root)
     {
         var covered = new HashSet<string>(StringComparer.Ordinal);
@@ -132,20 +143,7 @@ internal static class ProviderDtoCoverageScanner
                         && LastName(member.Expression) == "ProviderWireMutationMatrix"
                         && member.Name.Identifier.ValueText is "Rows" or "Apply"))) continue;
 
-                foreach (var node in visited.SelectMany(method => method.DescendantNodes()))
-                {
-                    IEnumerable<string> names = node switch
-                    {
-                        TypeOfExpressionSyntax expression => Names(expression.Type),
-                        GenericNameSyntax generic => generic.TypeArgumentList.Arguments.SelectMany(Names),
-                        VariableDeclarationSyntax variable => Names(variable.Type),
-                        ParameterSyntax { Type: { } parameterType } => Names(parameterType),
-                        ObjectCreationExpressionSyntax creation => Names(creation.Type),
-                        CastExpressionSyntax cast => Names(cast.Type),
-                        _ => [],
-                    };
-                    covered.UnionWith(names);
-                }
+                covered.UnionWith(visited.SelectMany(method => method.DescendantNodes()).SelectMany(TypeNamesOf));
 
                 void Follow(MethodDeclarationSyntax method)
                 {
