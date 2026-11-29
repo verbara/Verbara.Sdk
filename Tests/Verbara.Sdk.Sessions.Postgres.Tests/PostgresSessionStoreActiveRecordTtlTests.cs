@@ -792,6 +792,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
             await WaitForAWriteOnTheGateAsync();
             call.SetMetadata(GateKey, "0");
             // Meanwhile the call ends, and the manager's save of its ending commits.
+            call.HangupCause = HangupCause.NormalClearing;
             call.Transition(CallSessionState.Completed);
             await owner.SaveAsync(call, CancellationToken.None);
         }
@@ -807,6 +808,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
             "a recovery whose snapshot was taken before the call ended does not reopen the call's ending");
         (await ScalarAsync<short>($"SELECT state FROM {Table} WHERE session_id = 's1'"))
             .Should().Be((short)CallSessionState.Completed);
+        (await owner.GetAsync("s1", CancellationToken.None))!.HangupCause.Should().Be(HangupCause.NormalClearing);
     }
 
     [Fact]
