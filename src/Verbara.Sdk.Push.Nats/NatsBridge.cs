@@ -95,6 +95,21 @@ public sealed partial class NatsBridge : BackgroundService
     {
     }
 
+    /// <summary>
+    /// The default factories over <paramref name="socketFactory"/> in place of the NATS client's own TCP connect, so a
+    /// test can hold a connect where the TCP connect has completed and the client has not yet taken the socket.
+    /// </summary>
+    internal NatsBridge(
+        IPushEventBus bus,
+        IOptions<NatsBridgeOptions> options,
+        INatsPayloadSerializer serializer,
+        INatsPayloadDeserializer deserializer,
+        ILoggerFactory loggerFactory,
+        INatsSocketConnectionFactory socketFactory)
+        : this(bus, options, serializer, deserializer, loggerFactory, DefaultFactories(loggerFactory, socketFactory))
+    {
+    }
+
     // Takes both factories from one DefaultFactories call. Each call has its own shared
     // connection, so a publisher and subscriber taken from two calls open two connections,
     // and the subscriber's one (ownsConnection: false) is never closed.
@@ -401,7 +416,7 @@ public sealed partial class NatsBridge : BackgroundService
 
     private static (Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsPublisher>> publisher,
         Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsSubscriber>> subscriber) DefaultFactories(
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory, INatsSocketConnectionFactory? socketFactory = null)
     {
         // Share one NatsConnection across publisher + subscriber to halve the
         // connection count per bridge. Sharing holds only within one call, so a bridge
@@ -430,9 +445,12 @@ public sealed partial class NatsBridge : BackgroundService
                         Token = opts.Token ?? string.Empty,
                     },
                     LoggerFactory = loggerFactory,
+                    SocketConnectionFactory = socketFactory,
                 };
 
                 var connection = new NatsConnection(natsOpts);
+                var attempt = new ConnectAttempt();
+                connection.OnSocketAvailableAsync = attempt.OnSocketAvailableAsync;
                 var connected = false;
                 try
                 {
@@ -445,7 +463,7 @@ public sealed partial class NatsBridge : BackgroundService
                 {
                     // A connect given up on (the stop, the timeout, a failure) is closed, not left to
                     // finish on its own; the connect's exception is the one that reaches the bridge.
-                    if (!connected) await CloseAbandonedAsync(connection, logger).ConfigureAwait(false);
+                    if (!connected) await CloseAbandonedAsync(connection, attempt, logger).ConfigureAwait(false);
                 }
 
                 sharing.Shared = connection;
@@ -480,12 +498,62 @@ public sealed partial class NatsBridge : BackgroundService
         public NatsConnection? Shared { get; set; }
     }
 
-    /// <summary>Disposes a connection whose connect was abandoned; logs a failed dispose, never throws.</summary>
-    private static async Task CloseAbandonedAsync(NatsConnection connection, ILogger logger)
+    /// <summary>
+    /// The socket of one connect in flight. The NATS client records a socket only after its TCP connect returns, so a
+    /// disposal that lands between the two cannot reach that socket, and the client would go on to greet the server
+    /// on a connection already given up on. Every socket passes through here first: one that arrives after the connect
+    /// was abandoned is closed at once, and one that arrived before is closed by the abandon itself.
+    /// </summary>
+    private sealed class ConnectAttempt
     {
+        private readonly Lock _gate = new();
+        private INatsSocketConnection? _socket;
+        private bool _abandoned;
+
+        public async ValueTask<INatsSocketConnection> OnSocketAvailableAsync(INatsSocketConnection socket)
+        {
+            lock (_gate)
+            {
+                if (!_abandoned)
+                {
+                    _socket = socket;
+                    return socket;
+                }
+            }
+
+            // Closed before the client reads from it: the server's greeting can no longer be answered.
+            await socket.DisposeAsync().ConfigureAwait(false);
+            return socket;
+        }
+
+        /// <summary>Marks the connect abandoned; returns the socket it already had, if any, for the caller to close.</summary>
+        public INatsSocketConnection? Abandon()
+        {
+            lock (_gate)
+            {
+                _abandoned = true;
+                var socket = _socket;
+                _socket = null;
+                return socket;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Disposes a connection whose connect was abandoned, and closes the socket that connect had opened even when the
+    /// client had not recorded it yet; logs a failed dispose, never throws.
+    /// </summary>
+    private static async Task CloseAbandonedAsync(NatsConnection connection, ConnectAttempt attempt, ILogger logger)
+    {
+        var socket = attempt.Abandon();
         var dispose = connection.DisposeAsync().AsTask();
         await dispose.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         if (dispose.Exception is { } failure) LogDisposeFailed(logger, failure.GetBaseException());
+        if (socket is null) return;
+
+        var close = socket.DisposeAsync().AsTask();
+        await close.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (close.Exception is { } closeFailure) LogDisposeFailed(logger, closeFailure.GetBaseException());
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "NATS bridge connected to {Url} (prefix={SubjectPrefix})")]
