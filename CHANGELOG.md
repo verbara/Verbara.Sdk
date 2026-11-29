@@ -21,6 +21,15 @@ callers it admitted are announced later; a `RemoveQueue` or `Clear` in between u
 `CallerJoined` for a caller already taken out, with no `CallerLeft` to follow. Those callers are no longer announced.
 No public API changes.
 
+### Documentation: `HasUnreconciledLoss` reads `false` while a load of the server runs (#695)
+
+The remarks of `VerbaraServer.HasUnreconciledLoss` and `UnreconciledLossDelivered`, and the high-load tuning guide,
+said that a channel reconciliation which did not cover the loss, an overlapped one included, leaves the reading `true`.
+While any load of the server runs (the start, the reload after a reconnect, or `RequestInitialStateAsync`) the reading
+is `false`, also when the overlapping read was that load's own; once the load ends it reads `true` again unless the
+load covered the loss. A caller that retries should read it again once no load runs. The text now says so, and a test
+pins the behaviour. No behaviour or public API changes.
+
 ### Changed — BREAKING: the MeetMe names and the live.server span tag deprecated for 2.12.0 are removed (#683)
 
 The `Verbara.Sdk.Live` surface whose 2.11.0 warning said "Removed in Verbara.Sdk 2.12.0." is gone, and its id
