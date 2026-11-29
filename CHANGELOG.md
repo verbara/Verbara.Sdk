@@ -11,8 +11,8 @@ zero), both unset by default. Until now an active Postgres row whose process die
 were never deleted. With `ActiveRecordTtl` set and the SDK sessions host running, each process refreshes an owner row
 every third of the ttl, and any process ends the rows whose owner stopped refreshing: `Completed` when the call was
 connected, on hold or in a conference, `Failed` otherwise, with metadata `cause = expired`. A process that was taken
-for dead, or whose refresh came late, writes its held calls again; that write never reopens a call that really ended
-and never overwrites a newer save. With `CompletedRetention` set, ended rows older than it are deleted, 1,000 per
+for dead, or whose refresh came late, writes its held calls again; that write never reopens a call that really ended,
+never overwrites a newer save, and leaves alone a row that another process still refreshing has saved. With `CompletedRetention` set, ended rows older than it are deleted, 1,000 per
 statement. A value out of range throws `OptionsValidationException` when the store resolves. With both options unset
 the store sends the same SQL as 2.11.x. Turning either on needs the new `002_add_session_owners.sql` migration first;
 the [2.12.0 migration guide](docs/guides/migration-2.12.0.md#postgres-migration-002) says how to apply it while the
