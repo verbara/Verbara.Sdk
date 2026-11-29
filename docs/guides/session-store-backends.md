@@ -219,7 +219,8 @@ refreshes for `ActiveRecordTtl` stops being active.
   until that write succeeds. The margin covers another process's refresh that runs while this beat is still in
   flight and reads the owner row as it was before it. That write reopens only a row
   a refresh ended as `expired`: it never writes over a call's ending saved meanwhile, nor over a save this process made
-  after the refresh read its calls.
+  after the refresh read its calls, nor over a row another process saved under the same session id while that process
+  still refreshes or less than `ActiveRecordTtl` ago.
 - A call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
   session manager holds the same session id again when a later refresh reads its calls, or saved it again after the
   release (a row keeps its owner's highest save number). A release during a refresh is applied by the next one, a
@@ -268,7 +269,10 @@ already gone and no longer listed, are never removed. In Postgres a first refres
 large backlog of ended rows deletes them 1,000 per statement in that one refresh; if it outlasts two thirds of
 `ActiveRecordTtl`, other processes may end this process's quiet rows until its next refresh writes them again. A beat
 that takes longer than a third of `ActiveRecordTtl` from its start until the database commits it can still be read as
-dead by another process's refresh both when that refresh reads the process's rows and when it ends them; the quiet rows it ends then stay ended until their calls are saved again. A store
+dead by another process's refresh both when that refresh reads the process's rows and when it ends them; the quiet rows it ends then stay ended until their calls are saved again. When two
+processes that hold a call under the same session id are both taken for dead at once, the first to write its calls
+again keeps the row until the other saves it. A process that leaves a row to another process does not claim it later:
+if that other process then stops, the row is ended while this process still holds the call, until its next save. A store
 of your own, or one that wraps an SDK store, is not maintained. On Redis Cluster this is argued from the code, not run.
 
 ---
