@@ -56,7 +56,9 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active
 
 A second migration, `002_add_session_owners.sql`, is needed only with `ActiveRecordTtl` or `CompletedRetention`
 (below). It is idempotent and adds `owner_id` and `owner_seq` columns, an `<table>_owners` table and an index on
-`completed_at`; a store with both options unset reads and writes nothing it adds.
+`completed_at`; a store with both options unset reads and writes nothing it adds. It builds that index
+`CONCURRENTLY`, so saves go on meanwhile: run each statement on its own, outside a transaction block (`psql -f`
+does), and see the session store backends guide for an index left `INVALID` by a cancelled build.
 
 ## Notes
 

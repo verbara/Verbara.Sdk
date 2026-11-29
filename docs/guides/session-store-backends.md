@@ -134,7 +134,14 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessi
 **Migration `002` (only with `ActiveRecordTtl` or `CompletedRetention`).** `002_add_session_owners.sql` ships next to
 the first one. It is idempotent and adds the `owner_id` and `owner_seq` columns, the `<table>_owners` table and an
 index on `completed_at`. A store with both options unset reads and writes nothing it adds, so apply it
-only when you set one, before the processes that set it start:
+only when you set one, before the processes that set it start. The running processes keep saving meanwhile: the
+two `ALTER TABLE` statements only change the catalog, though each waits for, and briefly holds, an exclusive lock on
+the table (set a `lock_timeout` if long transactions run against it), and the index is built `CONCURRENTLY`, so saves
+go on while it scans the ended rows, which a table that never deleted any can hold by the million. Run each statement
+on its own, outside a transaction block: `psql -f` does (without `--single-transaction`); a migration runner that
+wraps a file in one transaction must run the last statement outside it. A concurrent build that fails or is
+cancelled leaves an `INVALID` index, which `IF NOT EXISTS` then skips: drop it with
+`DROP INDEX CONCURRENTLY ix_asterisk_sessions_completed_at;` and run the last statement again.
 
 ```sql
 ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
@@ -143,7 +150,7 @@ CREATE TABLE IF NOT EXISTS asterisk_call_sessions_owners (
     owner_id TEXT        PRIMARY KEY,
     alive_at TIMESTAMPTZ NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_completed_at
+CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_asterisk_sessions_completed_at
     ON asterisk_call_sessions (completed_at) WHERE completed_at IS NOT NULL;
 ```
 
@@ -204,11 +211,13 @@ refreshes for `ActiveRecordTtl` stops being active.
 - Each process writes its rows under its own owner id and beats one owner row per refresh in `<table>_owners` (one
   write per beat, however many calls).
 - Any process's refresh ends the active rows whose owner has not beaten for `ActiveRecordTtl` and that nobody saved
-  for as long; a row saved meanwhile is left alone. An ended row becomes `Completed` when its call was connected (or
+  for as long; a row saved meanwhile, or whose owner beat meanwhile, is left alone. An ended row becomes `Completed` when its call was connected (or
   on hold, or in a conference) and `Failed` otherwise; its `HangupCause` stays null and its metadata `cause` is
   `expired`.
-- A refresh that finds its owner row missing or stale, its first one too, or whose beat failed to answer (the
-  database may have written it), writes its held calls again until that write succeeds. That write reopens only a row
+- A refresh that finds its owner row missing or older than two thirds of `ActiveRecordTtl` (a refresh came late),
+  its first one too, or whose beat failed to answer (the database may have written it), writes its held calls again
+  until that write succeeds. The margin covers another process's refresh that runs while this beat is still in
+  flight and reads the owner row as it was before it. That write reopens only a row
   a refresh ended as `expired`: it never writes over a call's ending saved meanwhile, nor over a save this process made
   after the refresh read its calls.
 - A call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
@@ -257,7 +266,9 @@ deploy. In Redis a refresh that races the same call's ending by microseconds can
 `ActiveRecordTtl` instead of `CompletedRetention`; index hashes orphaned before the option was set, whose session is
 already gone and no longer listed, are never removed. In Postgres a first refresh with `CompletedRetention` over a
 large backlog of ended rows deletes them 1,000 per statement in that one refresh; if it outlasts two thirds of
-`ActiveRecordTtl`, other processes may end this process's quiet rows until its next refresh writes them again. A store
+`ActiveRecordTtl`, other processes may end this process's quiet rows until its next refresh writes them again. A beat
+that takes longer than a third of `ActiveRecordTtl` from its start until the database commits it can still be read as
+dead by another process's refresh both when that refresh reads the process's rows and when it ends them; the quiet rows it ends then stay ended until their calls are saved again. A store
 of your own, or one that wraps an SDK store, is not maintained. On Redis Cluster this is argued from the code, not run.
 
 ---
