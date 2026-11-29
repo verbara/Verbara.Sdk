@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: stopping the NATS bridge during its first connect closes the socket before any handshake (#694)
+
+`NatsBridge` stopped while its default connection was still connecting could leave behind a socket the TCP connect
+had opened but the NATS client had not taken yet. The client then finished the handshake on that abandoned connection
+and only closed it afterwards. Now a socket that arrives after the stop gave up on the connect is closed before the
+client reads from it, and one that arrived earlier is closed as part of giving up. NATS.Client.Core 3.4.1 still has the
+gap, so the fix applies to it too. No public API changes.
+
 ### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
 
 `QueueManager.Clear` called while a queue listing was being read let the rows read before the clear put the emptied
