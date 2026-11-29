@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed: stopping the NATS bridge during its first connect closes the socket before any handshake (#NNN)
+### Fixed: stopping the NATS bridge during its first connect closes the socket before any handshake (#694)
 
 `NatsBridge` stopped while its default connection was still connecting could leave behind a socket the TCP connect
 had opened but the NATS client had not taken yet. The client then finished the handshake on that abandoned connection
