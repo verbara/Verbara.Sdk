@@ -45,6 +45,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private readonly string _getByServerAndLinkedIdSql;
     private readonly string _deleteSql;
     private readonly string _upsertOwnedSql;
+    private readonly string _recoverOwnedSql;
     private readonly string _heartbeatSql;
     private readonly string _releaseOwnedSql;
     private readonly string _sweepSelectSql;
@@ -193,6 +194,20 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                                     ELSE EXCLUDED.owner_seq END
             """,
             _qualifiedTable);
+
+        // The recovery write of a store taken for dead: the same upsert, bound the same way, numbered at the mark taken
+        // before the read whose snapshots it writes. It writes over a row only while that row is active or was ended by
+        // a sweep (metadata cause = expired), so a call's real ending saved meanwhile stays, and never over a row this
+        // store saved after that mark, whose snapshot is newer than the read's.
+        _recoverOwnedSql = _upsertOwnedSql + string.Format(
+            CultureInfo.InvariantCulture,
+            """
+
+            WHERE (cur.completed_at IS NULL OR cur.snapshot -> 'metadata' ->> '{0}' = '{1}')
+              AND (cur.owner_id IS DISTINCT FROM EXCLUDED.owner_id OR cur.owner_seq IS NULL OR cur.owner_seq <= EXCLUDED.owner_seq)
+            """,
+            Manager.CallSessionManager.EndingProvenanceKey,
+            Manager.CallSessionManager.EndingProvenanceExpired);
 
         // One statement: the owner row is written, and the value it had before says whether this store was taken for
         // dead (a data-modifying CTE runs whether or not it is read; both parts see the same snapshot).
@@ -389,8 +404,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
     /// <summary>
     /// The batch save. Armed, each row takes the next value of <see cref="_sequence"/>, or, with
-    /// <paramref name="numberedAt"/>, that value (the recovery write of a run's read, numbered at the mark taken before
-    /// that read).
+    /// <paramref name="numberedAt"/>, that value: the recovery write of a run's read, numbered at the mark taken before
+    /// that read and sent with <see cref="_recoverOwnedSql"/>.
     /// </summary>
     private async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, long? numberedAt, CancellationToken ct)
     {
@@ -398,7 +413,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         ArgumentNullException.ThrowIfNull(sessions);
         if (sessions.Count == 0) return;
         var owner = ArmedOwner;
-        var upsert = UpsertSql(owner);
+        var upsert = numberedAt is not null && owner is not null ? _recoverOwnedSql : UpsertSql(owner);
         await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
@@ -545,6 +560,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         // The rows are numbered at the mark taken before the read, not when they are written: a call released after
         // the read is in it, and a number taken now would be above that release and keep the row (GREATEST keeps any
         // higher number a save of this store already wrote). A release at or below the mark is of a call out of the read.
+        // The write leaves a row whose call ended meanwhile, or that this store saved after the mark (see the SQL).
         var live = heldActive.Where(static s => !IsTerminal(s.State)).ToList();
         if (live.Count > 0)
             await SaveBatchAsync(live, numberedAt: heldMark, ct).ConfigureAwait(false);
