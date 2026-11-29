@@ -463,6 +463,53 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         (await IsActiveAsync("s1")).Should().BeTrue($"{life}: a quiet call of a process that beats stays active past the ttl");
     }
 
+    /// <summary>
+    /// A beat the server committed and whose answer the client lost (a broken connection after the commit, or a client
+    /// timeout while the statement completed): the owner row is fresh again, so the next beat reads fresh. The run that
+    /// lost the answer may have been the one that would have said the store was taken for dead, whether it was the
+    /// store's first beat or a later one after it went stale.
+    /// </summary>
+    [Theory]
+    [InlineData("first-beat")]
+    [InlineData("beaten-then-stale")]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenTheBeatThatFoundItStaleCommittedButFailedToAnswer(
+        string life)
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        if (life == "beaten-then-stale")
+        {
+            await owner.MaintainAsync([held], CancellationToken.None);
+            await AgeOwnerAsync(owner.OwnerId, "1 hour");
+        }
+
+        await AgeRowAsync("s1");
+        var other = CreateStore(Ttl);
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeFalse($"{life}: another store's sweep ended it");
+        var answers = 0;
+        owner.BeatAnsweredHook = () => Interlocked.Increment(ref answers) == 1
+            ? throw new IOException("test: the beat was committed and its answer was lost")
+            : ValueTask.CompletedTask;
+
+        var lost = async () => await owner.MaintainAsync([held], CancellationToken.None);
+
+        await lost.Should().ThrowAsync<IOException>();
+        (await ScalarAsync<bool>($"SELECT alive_at > now() - interval '5 seconds' FROM {Owners} WHERE owner_id = '{owner.OwnerId}'"))
+            .Should().BeTrue($"{life}: the server committed the beat whose answer was lost");
+        (await IsActiveAsync("s1")).Should().BeFalse();
+
+        await owner.MaintainAsync([held], CancellationToken.None);
+
+        (await IsActiveAsync("s1")).Should().BeTrue(
+            $"{life}: a beat that did not answer may have used up the stale reading, so the next run writes the held calls again");
+        (await ScalarAsync<string>($"SELECT owner_id FROM {Table} WHERE session_id = 's1'")).Should().Be(owner.OwnerId);
+        await AgeRowAsync("s1");
+        await other.MaintainAsync([], CancellationToken.None);
+        (await IsActiveAsync("s1")).Should().BeTrue($"{life}: a quiet call of a process that beats stays active past the ttl");
+    }
+
     [Fact]
     public async Task MaintainAsync_ShouldWriteNoSession_WhenItsFirstBeatHoldsNoLiveCall()
     {
