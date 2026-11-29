@@ -90,6 +90,51 @@ public sealed partial class ChannelReadCoverageTests
     }
 
     [Fact]
+    public async Task HasUnreconciledLoss_ShouldReadFalseUntilTheLoadEnds_WhenTheReconciliationWasOverlappedByALoadOfTheServer()
+    {
+        using var spans = new Spans();
+        var peer = new BootingAsterisk { BootedAtLogin = true };
+        await using var run = await StartAsync(peer);
+        using (var hold = await HoldAndDropAsync(run, peer, "public-overlap-1"))
+            await DeliverAsync(run, peer, hold, "public-overlap-1");
+        var before = run.Server.HasUnreconciledLoss;
+
+        // The load waits at its barrier behind a held handler while the reconciliation opens and sends its Status, so each
+        // read overlaps the other; the load then waits for its Agents answer, so it still runs when the reconciliation
+        // returns.
+        var agents = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        peer.AnsweredAfter = new Dictionary<string, Task> { ["Agents"] = agents.Task };
+        var agentsAsked = peer.Asked("Agents") + 1;
+        var reconcileAsked = peer.Asked("Status") + 2;
+        using var wedge = await HoldAsync(run, peer, "public-overlap-2");
+        var loadAtBarrier = BarrierSignal(run);
+        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync());
+        await loadAtBarrier.WaitAsync(Run.Bound);
+        var reconcile = spans.TraceAsync(() => Task.Run(async () => await run.Server.ReconcileChannelsAsync()));
+        await peer.AskedAtLeast("Status", reconcileAsked).WaitAsync(Run.Bound);
+        wedge.Release();
+        var span = await reconcile.WaitAsync(Run.Bound);
+        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound);
+        var loadRunning = run.Server.IsLoadInFlight;
+        var deliveredDuringTheLoad = run.Server.HasDeliveredUnreconciledLoss;
+        var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
+        agents.SetResult();
+        await load.WaitAsync(Run.Bound);
+
+        using (new AssertionScope())
+        {
+            before.Should().BeTrue("premise: the delivered drop is unreconciled");
+            Tag(span, Covered).Should().Be("False", "premise: the load's read was in flight when the reconciliation opened");
+            Tag(span, Overlapped).Should().Be("True", "premise: the reconciliation was overlapped by the load's read");
+            loadRunning.Should().BeTrue("premise: the load waits for its Agents answer");
+            deliveredDuringTheLoad.Should().BeTrue("premise: the loss is delivered and neither overlapped read covered it");
+            readingDuringTheLoad.Should().BeFalse(
+                "an overlapped reconciliation leaves the reading true only once no load of the server runs");
+            run.Server.HasUnreconciledLoss.Should().BeTrue("the load ended, and neither read covered the drop");
+        }
+    }
+
+    [Fact]
     public async Task HasUnreconciledLoss_ShouldReadFalse_WhenTheServerRunsOverAConnectionThatIsNotTheSdksOwn()
     {
         var peer = new BootingAsterisk { BootedAtLogin = true };
