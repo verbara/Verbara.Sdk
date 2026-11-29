@@ -30,9 +30,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await _fixture.FlushAsync();
         foreach (var file in new[] { "001_create_sessions_table.sql", "002_add_session_owners.sql" })
         {
-            var sql = await File.ReadAllTextAsync(Path.Join(AppContext.BaseDirectory, "Migrations", file));
-            await ExecAsync(sql.Replace("asterisk_call_sessions", Table, StringComparison.Ordinal)
-                .Replace("ix_asterisk_sessions_", "ix_ttl_sessions_", StringComparison.Ordinal));
+            foreach (var statement in await MigrationStatementsAsync(file, Table))
+                await ExecAsync(statement);
         }
 
         await ExecAsync($"TRUNCATE {Table}; TRUNCATE {Owners};");
@@ -43,6 +42,23 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
+
+    /// <summary>
+    /// The statements of a shipped migration, for <paramref name="table"/>, each run on its own as psql runs a file:
+    /// one that builds an index concurrently cannot run inside a transaction block.
+    /// </summary>
+    private static async Task<List<string>> MigrationStatementsAsync(string file, string table)
+    {
+        var sql = await File.ReadAllTextAsync(Path.Join(AppContext.BaseDirectory, "Migrations", file));
+        var lines = sql.Split('\n').Where(static l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal));
+        return string.Join('\n', lines)
+            .Replace("asterisk_call_sessions", table, StringComparison.Ordinal)
+            .Replace("ix_asterisk_sessions_", $"ix_{table}_", StringComparison.Ordinal)
+            .Split(';')
+            .Select(static st => st.Trim())
+            .Where(static st => st.Length > 0)
+            .ToList();
+    }
 
     private PostgresSessionStore CreateStore(
         TimeSpan? ttl, TimeSpan? retention = null, bool arm = true, string table = Table)
@@ -467,6 +483,51 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         hookRan.Should().BeTrue();
         (await IsActiveAsync("s1")).Should().BeTrue("the owner beats again by the time the sweep ends the row");
+    }
+
+    [Fact]
+    public async Task Migration002_ShouldNotBlockSaves_WhileItsIndexBuildWaitsForAnOpenTransaction()
+    {
+        const string table = "mig_sessions";
+        await ExecAsync($"DROP TABLE IF EXISTS {table}; DROP TABLE IF EXISTS {table}_owners;");
+        foreach (var statement in await MigrationStatementsAsync("001_create_sessions_table.sql", table))
+            await ExecAsync(statement);
+        var migration = await MigrationStatementsAsync("002_add_session_owners.sql", table);
+        var index = migration.Single(static st => st.Contains("ix_mig_sessions_completed_at", StringComparison.Ordinal));
+        foreach (var statement in migration.Where(st => !ReferenceEquals(st, index)))
+            await ExecAsync(statement);
+
+        const string insert = "INSERT INTO mig_sessions (session_id, linked_id, server_id, state, direction, created_at, updated_at, snapshot) VALUES ";
+        await using var open = await _fixture.DataSource.OpenConnectionAsync();
+        await using var tx = await open.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand(insert + "('open', 'L1', 'a', 1, 0, now(), now(), '{}')", open, tx))
+            await cmd.ExecuteNonQueryAsync();
+
+        var build = ExecAsync(index);
+        try
+        {
+            await WaitForAStatementOnARowLockAsync("CREATE INDEX");
+
+            // A save while the build waits on the open transaction: it goes through, as on a live table.
+            var save = async () =>
+            {
+                await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+                await using var cmd = new NpgsqlCommand(
+                    "SET statement_timeout = '3s'; " + insert + "('save', 'L2', 'a', 1, 0, now(), now(), '{}')", conn);
+                await cmd.ExecuteNonQueryAsync();
+            };
+            await save.Should().NotThrowAsync("building the index must not hold the lock that stops writes");
+        }
+        finally
+        {
+            await tx.CommitAsync();
+            await build;
+        }
+
+        (await ScalarAsync<bool>(
+                "SELECT indisvalid FROM pg_index WHERE indexrelid = 'ix_mig_sessions_completed_at'::regclass"))
+            .Should().BeTrue();
+        await ExecAsync($"DROP TABLE {table}; DROP TABLE {table}_owners;");
     }
 
     [Fact]
