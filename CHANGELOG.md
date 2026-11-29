@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
+
+`QueueManager.Clear` called while a queue listing was being read let the rows read before the clear put the emptied
+queues back, with their members and waiting callers. It now behaves as `RemoveQueue` already did: those rows are
+dropped, and a listing asked for after the clear admits the queues again. When a listing's barrier timed out, the
+callers it admitted are announced later; a `RemoveQueue` or `Clear` in between used to let that late announcement raise
+`CallerJoined` for a caller already taken out, with no `CallerLeft` to follow. Those callers are no longer announced.
+No public API changes.
+
 ### Changed — BREAKING: the MeetMe names and the live.server span tag deprecated for 2.12.0 are removed (#683)
 
 The `Verbara.Sdk.Live` surface whose 2.11.0 warning said "Removed in Verbara.Sdk 2.12.0." is gone, and its id
