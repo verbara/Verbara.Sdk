@@ -60,13 +60,15 @@ internal static class ProviderDtoCoverageScanner
                 .SelectMany(expression => Names(expression.Type)).ToHashSet(StringComparer.Ordinal);
 
             var needed = new HashSet<(string Type, string Provider)>();
-            foreach (var file in package)
-            foreach (var call in file.Root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            var decodes = package
+                .SelectMany(file => file.Root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                    .Select(call => (File: file, Call: call, Access: call.Expression as MemberAccessExpressionSyntax)))
+                .Where(site => site.Access is { } member
+                    && LastName(member.Expression) == "JsonSerializer"
+                    && member.Name.Identifier.ValueText is "Deserialize" or "DeserializeAsync")
+                .Select(site => (site.File, site.Call, Access: site.Access!));
+            foreach (var (file, call, access) in decodes)
             {
-                if (call.Expression is not MemberAccessExpressionSyntax access
-                    || LastName(access.Expression) != "JsonSerializer"
-                    || access.Name.Identifier.ValueText is not ("Deserialize" or "DeserializeAsync")) continue;
-
                 var candidates = call.ArgumentList.DescendantNodes().OfType<IdentifierNameSyntax>()
                     .Select(identifier => identifier.Identifier.ValueText);
                 if (access.Name is GenericNameSyntax generic)
@@ -130,8 +132,7 @@ internal static class ProviderDtoCoverageScanner
                         && LastName(member.Expression) == "ProviderWireMutationMatrix"
                         && member.Name.Identifier.ValueText is "Rows" or "Apply"))) continue;
 
-                foreach (var method in visited)
-                foreach (var node in method.DescendantNodes())
+                foreach (var node in visited.SelectMany(method => method.DescendantNodes()))
                 {
                     IEnumerable<string> names = node switch
                     {
@@ -150,19 +151,21 @@ internal static class ProviderDtoCoverageScanner
                 {
                     if (!visited.Add(method)) return;
                     // nameof(MemberDataMethod) and ordinary helper calls both contain identifier syntax.
-                    foreach (var identifier in method.DescendantNodes().OfType<IdentifierNameSyntax>())
-                        if (methods.TryGetValue(identifier.Identifier.ValueText, out var references))
-                            foreach (var reference in references) Follow(reference);
-                    foreach (var generic in method.DescendantNodes().OfType<GenericNameSyntax>())
-                        if (methods.TryGetValue(generic.Identifier.ValueText, out var references))
-                            foreach (var reference in references) Follow(reference);
-                    foreach (var attribute in method.AttributeLists.SelectMany(list => list.Attributes)
-                        .Where(attribute => LastName(attribute.Name) is "MemberData" or "MemberDataAttribute"))
+                    var referenced = method.DescendantNodes().OfType<IdentifierNameSyntax>()
+                        .Select(identifier => identifier.Identifier.ValueText)
+                        .Concat(method.DescendantNodes().OfType<GenericNameSyntax>()
+                            .Select(generic => generic.Identifier.ValueText))
+                        .Concat(method.AttributeLists.SelectMany(list => list.Attributes)
+                            .Where(attribute => LastName(attribute.Name) is "MemberData" or "MemberDataAttribute")
+                            .Select(attribute => attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression)
+                            .OfType<LiteralExpressionSyntax>()
+                            .Where(literal => literal.IsKind(SyntaxKind.StringLiteralExpression))
+                            .Select(literal => literal.Token.ValueText))
+                        .ToArray();
+                    foreach (var reference in referenced
+                        .SelectMany(name => methods.TryGetValue(name, out var references) ? references : []))
                     {
-                        if (attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax literal
-                            && literal.IsKind(SyntaxKind.StringLiteralExpression)
-                            && methods.TryGetValue(literal.Token.ValueText, out var references))
-                            foreach (var reference in references) Follow(reference);
+                        Follow(reference);
                     }
                 }
             }

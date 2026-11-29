@@ -57,8 +57,12 @@ internal static class SttDtoMutationAssertions
                 select(reply!).Should().BeNull("the selected member explicitly permits null");
                 break;
             case "null-element":
-                assertNullElement.Should().NotBeNull("collection element nullability is not enforced by the serializer");
-                assertNullElement!(reply!);
+                if (assertNullElement is null)
+                {
+                    throw new ArgumentNullException(nameof(assertNullElement), "collection element nullability is not enforced by the serializer");
+                }
+
+                assertNullElement(reply!);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(expected), expected, "Unknown provider policy.");
