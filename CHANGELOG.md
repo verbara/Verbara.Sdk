@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#NNN)
+### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#698)
 
 Twelve reply fields that the providers' published contracts require are now checked on arrival. An absent, renamed or
 recased key used to take an empty default, so the SDK reported an empty transcript, an empty audio chunk, an empty tool
@@ -23,7 +23,7 @@ call or an empty error message as if the provider had sent it.
 Fields a provider adds, values that were already nullable and other messages on the same connection are unchanged. No
 public API changes. Watch the unparseable counters: a rising count means a provider changed its message format.
 
-### Changed — BREAKING: an unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException` (#NNN)
+### Changed — BREAKING: an unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException` (#698)
 
 When one of these three recognizers cannot read its reply body (a missing `text`, the `{"text":null}` reply 2.11.0
 already rejected, a wrong shape, or a body that is not JSON), `StreamAsync` throws `SpeechProviderFailureException` with
