@@ -209,8 +209,11 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             Manager.CallSessionManager.EndingProvenanceKey,
             Manager.CallSessionManager.EndingProvenanceExpired);
 
-        // One statement: the owner row is written, and the value it had before says whether this store was taken for
-        // dead (a data-modifying CTE runs whether or not it is read; both parts see the same snapshot).
+        // One statement: the owner row is written, and the value it had before says whether this store may have been
+        // taken for dead (a data-modifying CTE runs whether or not it is read; both parts see the same snapshot). The
+        // beat judges against a shorter horizon than a sweep does (@fresh, the expiry less one interval): another
+        // store's sweep that starts while this beat is still in flight reads the old value against a later now(), so
+        // a beat that judged itself by the full expiry could read fresh while that sweep read it dead and ended its rows.
         _heartbeatSql = string.Format(
             CultureInfo.InvariantCulture,
             """
@@ -219,7 +222,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 INSERT INTO {0} (owner_id, alive_at) VALUES (@me, now())
                 ON CONFLICT (owner_id) DO UPDATE SET alive_at = EXCLUDED.alive_at
                 RETURNING 1)
-            SELECT COALESCE((SELECT alive_at >= now() - @ttl FROM prev), false) AS fresh
+            SELECT COALESCE((SELECT alive_at >= now() - @fresh FROM prev), false) AS fresh
             """,
             ownersTable);
 
@@ -246,13 +249,16 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             _qualifiedTable,
             ownersTable);
 
+        // The owner is checked again when the row is ended: a beat that landed after the read keeps the row active.
         _sweepEndSql = string.Format(
             CultureInfo.InvariantCulture,
             """
-            UPDATE {0} SET state = @state, completed_at = @completed_at, updated_at = now(), snapshot = @snapshot
-            WHERE session_id = @id AND completed_at IS NULL AND updated_at = @seen
+            UPDATE {0} AS s SET state = @state, completed_at = @completed_at, updated_at = now(), snapshot = @snapshot
+            WHERE s.session_id = @id AND s.completed_at IS NULL AND s.updated_at = @seen
+              AND NOT EXISTS (SELECT 1 FROM {1} o WHERE o.owner_id = s.owner_id AND o.alive_at >= now() - @ttl)
             """,
-            _qualifiedTable);
+            _qualifiedTable,
+            ownersTable);
 
         _deleteDeadOwnersSql = string.Format(
             CultureInfo.InvariantCulture,
@@ -485,7 +491,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// <inheritdoc />
     /// <remarks>
     /// With <see cref="PostgresSessionStoreOptions.ActiveRecordTtl"/>: beats this store's owner row (and, when it found
-    /// that row missing or stale, its first beat included, saves the held live sessions again), lets go of the rows of calls released without
+    /// that row missing or older than two thirds of the expiry, its first beat included, saves the held live sessions again), lets go of the rows of calls released without
     /// their ending, ends the active rows whose owner stopped beating, and deletes owner rows silent for twice the
     /// expiry. With <see cref="PostgresSessionStoreOptions.CompletedRetention"/>: deletes ended rows older than it.
     /// <para>
@@ -524,6 +530,13 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             LogMaintained(MaintenanceLogger, ended, deleted);
     }
 
+    /// <summary>
+    /// How recent this store's owner row must be for its beat to owe no recovery: the expiry less one maintenance
+    /// interval (two thirds of it). A sweep that starts while the beat is in flight judges the old value against a
+    /// later clock; it can take this store for dead only when the beat took longer than an interval to land.
+    /// </summary>
+    internal static TimeSpan FreshHorizon(TimeSpan ttl) => ttl - (ttl / 3);
+
     private async ValueTask HeartbeatAsync(
         IReadOnlyList<CallSession> heldActive, long heldMark, TimeSpan ttl, CancellationToken ct)
     {
@@ -534,7 +547,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 p =>
                 {
                     p.Add(new NpgsqlParameter("me", NpgsqlDbType.Text) { Value = OwnerId });
-                    p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
+                    p.Add(new NpgsqlParameter("fresh", NpgsqlDbType.Interval) { Value = FreshHorizon(ttl) });
                 },
                 static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
             if (BeatAnsweredHook is { } answered)
@@ -553,7 +566,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         if (!fresh) _recoveryPending = true;
         if (!_recoveryPending) return;
 
-        // This store's owner row was missing or older than the expiry: another store may have ended its rows. That
+        // This store's owner row was missing or older than the fresh horizon: another store may have ended its rows. That
         // includes the first beat: the host arms the store before its first run, so a save can carry the owner id while
         // no owner row says it is alive. The calls it still holds are written again, whole, under its owner id. The beat
         // above already made the owner row fresh, so the recovery stays owed until this write succeeds.
@@ -663,6 +676,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                         p.Add(new NpgsqlParameter("snapshot", NpgsqlDbType.Jsonb) { Value = json });
                         p.Add(new NpgsqlParameter("id", NpgsqlDbType.Text) { Value = row.SessionId });
                         p.Add(new NpgsqlParameter("seen", NpgsqlDbType.TimestampTz) { Value = row.UpdatedAt });
+                        p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
                     }, ct).ConfigureAwait(false);
             }
 

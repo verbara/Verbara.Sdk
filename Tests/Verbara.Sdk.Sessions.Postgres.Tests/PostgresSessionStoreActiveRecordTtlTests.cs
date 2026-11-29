@@ -124,17 +124,19 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
     private const string GatedBeat = "ttl_gated_beat";
 
     /// <summary>
-    /// Makes every write of an owner row wait on <see cref="WriteGate"/> (at once when no test holds it), then go
-    /// through: a test holding the gate holds a run's beat in flight.
+    /// Makes every write of an owner row (of <paramref name="ownerId"/> alone, when given) wait on
+    /// <see cref="WriteGate"/> (at once when no test holds it), then go through: a test holding the gate holds a run's
+    /// beat in flight.
     /// </summary>
-    private Task GateBeatsAsync() => ExecAsync($"""
+    private Task GateBeatsAsync(string? ownerId = null) => ExecAsync($"""
         CREATE OR REPLACE FUNCTION {GatedBeat}() RETURNS trigger LANGUAGE plpgsql AS $f$
         BEGIN
           PERFORM pg_advisory_lock_shared({WriteGate});
           PERFORM pg_advisory_unlock_shared({WriteGate});
           RETURN NEW;
         END $f$;
-        CREATE TRIGGER {GatedBeat} BEFORE INSERT OR UPDATE ON {Owners} FOR EACH ROW EXECUTE FUNCTION {GatedBeat}();
+        CREATE TRIGGER {GatedBeat} BEFORE INSERT OR UPDATE ON {Owners} FOR EACH ROW
+          {(ownerId is null ? "" : $"WHEN (NEW.owner_id = '{ownerId}')")} EXECUTE FUNCTION {GatedBeat}();
         """);
 
     private Task DropGatedBeatsAsync() => ExecAsync(
@@ -208,6 +210,20 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await using (var cmd = new NpgsqlCommand($"SELECT pg_advisory_unlock({WriteGate})", gate))
             await cmd.ExecuteNonQueryAsync();
         await gate.DisposeAsync();
+    }
+
+    /// <summary>Returns once the owner row of <paramref name="ownerId"/> is older than the expiry.</summary>
+    private async Task WaitUntilOwnerIsOlderThanTheTtlAsync(string ownerId)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            if (await ScalarAsync<bool>(
+                    $"SELECT alive_at < now() - interval '{(int)Ttl.TotalSeconds} seconds' FROM {Owners} WHERE owner_id = '{ownerId}'"))
+                return;
+            await Task.Delay(10); // fence-allow: LOOP-DRIVER — polls the owner row's age until it passes the expiry; 500 rounds bound the loop
+        }
+
+        throw new TimeoutException("the owner row did not pass the expiry");
     }
 
     /// <summary>Returns once a failing write waits on <see cref="WriteGate"/>: the write is in flight.</summary>
@@ -392,6 +408,65 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await owner.MaintainAsync([held], CancellationToken.None);
 
         (await IsActiveAsync("s1")).Should().BeTrue("a beat that finds its owner row older than the ttl was taken for dead");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldSaveItsHeldSessionsAgain_WhenAnotherStoreEndedThemWhileItsLateBeatWasInFlight()
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeRowAsync("s1");
+        // Late but not dead when its beat starts: under the expiry then, over it a moment later.
+        await AgeOwnerAsync(owner.OwnerId, "29 seconds");
+        await GateBeatsAsync(owner.OwnerId);
+
+        Task run;
+        var gate = await HoldWriteGateAsync();
+        try
+        {
+            run = owner.MaintainAsync([held], CancellationToken.None).AsTask();
+            await WaitForAWriteOnTheGateAsync();
+            await WaitUntilOwnerIsOlderThanTheTtlAsync(owner.OwnerId);
+            // The other store does not see the beat in flight: the owner row it reads is past the expiry.
+            await CreateStore(Ttl).MaintainAsync([], CancellationToken.None);
+            (await IsActiveAsync("s1")).Should().BeFalse("the other store's sweep read the owner row before the beat landed");
+        }
+        finally
+        {
+            await ReleaseWriteGateAsync(gate);
+        }
+
+        await run;
+        await DropGatedBeatsAsync();
+
+        (await IsActiveAsync("s1")).Should().BeTrue(
+            "a beat late enough that a sweep running while it is in flight can take its store for dead writes the held calls again");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldNotEndARow_WhenItsOwnerBeatsBetweenTheReadAndTheEnd()
+    {
+        var owner = CreateStore(Ttl);
+        var held = InState("s1", CallSessionState.Connected);
+        await owner.SaveAsync(held, CancellationToken.None);
+        await owner.MaintainAsync([held], CancellationToken.None);
+        await AgeOwnerAsync(owner.OwnerId, "45 seconds");
+        await AgeRowAsync("s1");
+        var sweeper = CreateStore(Ttl);
+        var hookRan = false;
+        sweeper.SweepEndHook = async () =>
+        {
+            hookRan = true;
+            // A beat lands after the sweep read the row, and its run writes nothing (it judged its store alive).
+            await ExecAsync($"UPDATE {Owners} SET alive_at = now() WHERE owner_id = '{owner.OwnerId}'");
+        };
+
+        await sweeper.MaintainAsync([], CancellationToken.None);
+
+        hookRan.Should().BeTrue();
+        (await IsActiveAsync("s1")).Should().BeTrue("the owner beats again by the time the sweep ends the row");
     }
 
     [Fact]
