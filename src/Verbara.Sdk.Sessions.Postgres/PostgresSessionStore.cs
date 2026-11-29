@@ -103,6 +103,12 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     internal Func<ValueTask>? ReleaseWriteHook { get; set; }
 
     /// <summary>
+    /// Test seam: awaited by a run right after its beat statement returned, before the run reads the answer: a hook
+    /// that throws is a beat the server committed and whose answer the client lost.
+    /// </summary>
+    internal Func<ValueTask>? BeatAnsweredHook { get; set; }
+
+    /// <summary>
     /// Create a new store from a data source and options value.
     /// Internal to avoid DI ambiguity if a consumer registers <see cref="PostgresSessionStoreOptions"/>
     /// as a singleton directly. Use the <see cref="IOptions{TOptions}"/> ctor from DI; tests reach
@@ -512,6 +518,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
             },
             static r => r.GetBoolean("fresh"), ct).ConfigureAwait(false);
+        if (BeatAnsweredHook is { } answered)
+            await answered().ConfigureAwait(false);
 
         if (!fresh) _recoveryPending = true;
         if (!_recoveryPending) return;
