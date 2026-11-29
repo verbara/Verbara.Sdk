@@ -10,6 +10,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
+| `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
 
@@ -228,3 +229,29 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 
 **What to do.** Read `live.conferences.subscriber_faults` instead. A dashboard that spans the upgrade can read both
 names, since each release publishes only one of them.
+
+## Database schema
+
+### Postgres migration 002
+
+**What changed.** `PostgresSessionStoreOptions` gains `ActiveRecordTtl` and `CompletedRetention`, both unset by
+default. With them, an active row whose process died is ended, and ended rows are deleted after the retention. They
+read and write columns, a table and an index that the new script `002_add_session_owners.sql` adds.
+
+**Who is affected.** Only a host that sets either option. With both unset the store sends the same SQL as 2.11.x and
+nothing in the schema has to change.
+
+**What to do.** Before the first process that sets an option starts, apply `002_add_session_owners.sql` from the
+package's `Migrations` folder. The 2.11.x processes can keep saving while it runs:
+
+- Run each statement on its own, outside a transaction block (`psql -f` does this; do not pass
+  `--single-transaction`). The index is built `CONCURRENTLY`, which Postgres refuses inside a transaction. A migration
+  runner that wraps a file in one transaction must run the last statement by itself.
+- The two `ALTER TABLE` statements briefly take an exclusive lock on the table. Set a `lock_timeout` if long
+  transactions run against it.
+- A concurrent index build that fails or is cancelled leaves an `INVALID` index, which `IF NOT EXISTS` then skips.
+  Drop it with `DROP INDEX CONCURRENTLY` and run the last statement again.
+- Set the same option values on every process of the deploy.
+
+The [session store guide](session-store-backends.md#records-of-a-process-that-is-gone-activerecordttl) has how the
+options behave and their limits.

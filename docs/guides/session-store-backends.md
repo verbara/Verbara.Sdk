@@ -131,6 +131,29 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_linked_id ON asterisk_call_sessi
 CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessions (state) WHERE completed_at IS NULL;
 ```
 
+**Migration `002` (only with `ActiveRecordTtl` or `CompletedRetention`).** `002_add_session_owners.sql` ships next to
+the first one. It is idempotent and adds the `owner_id` and `owner_seq` columns, the `<table>_owners` table and an
+index on `completed_at`. A store with both options unset reads and writes nothing it adds, so apply it
+only when you set one, before the processes that set it start. The running processes keep saving meanwhile: the
+two `ALTER TABLE` statements only change the catalog, though each waits for, and briefly holds, an exclusive lock on
+the table (set a `lock_timeout` if long transactions run against it), and the index is built `CONCURRENTLY`, so saves
+go on while it scans the ended rows, which a table that never deleted any can hold by the million. Run each statement
+on its own, outside a transaction block: `psql -f` does (without `--single-transaction`); a migration runner that
+wraps a file in one transaction must run the last statement outside it. A concurrent build that fails or is
+cancelled leaves an `INVALID` index, which `IF NOT EXISTS` then skips: drop it with
+`DROP INDEX CONCURRENTLY ix_asterisk_sessions_completed_at;` and run the last statement again.
+
+```sql
+ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+ALTER TABLE asterisk_call_sessions ADD COLUMN IF NOT EXISTS owner_seq BIGINT NULL;
+CREATE TABLE IF NOT EXISTS asterisk_call_sessions_owners (
+    owner_id TEXT        PRIMARY KEY,
+    alive_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_asterisk_sessions_completed_at
+    ON asterisk_call_sessions (completed_at) WHERE completed_at IS NOT NULL;
+```
+
 **Write path:** UPSERT via `INSERT … ON CONFLICT (session_id) DO UPDATE …`. `SaveBatchAsync` wraps the loop in a transaction with rollback on throw.
 
 **Read path:** `GetActiveAsync` uses the `ix_asterisk_sessions_active` partial index (predicate `completed_at IS NULL`). `GetByLinkedIdAsync(linkedId)` reads `DISTINCT ON (server_id) … ORDER BY server_id, created_at DESC LIMIT 2` through `ix_asterisk_sessions_linked_id` and answers only when one row comes back (one server); `GetByLinkedIdAsync(serverId, linkedId)` adds `AND server_id = @server` and returns that server's newest row. No migration or new index is needed.
@@ -150,21 +173,30 @@ CREATE INDEX IF NOT EXISTS ix_asterisk_sessions_active    ON asterisk_call_sessi
 
 By default a session store keeps an active session's record until the session manager saves it ended or deletes it.
 When the process that held the call dies or restarts, nothing does either: the record stays active, `GetActiveAsync`
-keeps listing it, and in Redis its `linkedid` index entry keeps that small hash without an expiry. The Redis store's
-`ActiveRecordTtl` (off by default) makes an active record last only while a live process vouches for it. The Postgres
-store has no such option yet; support for it is planned.
+keeps listing it, and in Redis its `linkedid` index entry keeps that small hash without an expiry. `ActiveRecordTtl`
+(off by default, on the Redis and the Postgres store) makes an active record last only while a live process vouches
+for it.
 
 <!-- skip-doc-snippet -->
 ```csharp
 builder.Services.AddVerbaraSessionsBuilder()
     .UseRedis(redis, opts => opts.ActiveRecordTtl = TimeSpan.FromMinutes(5));
+// or
+builder.Services.AddVerbaraSessionsBuilder()
+    .UsePostgres(dataSource, opts =>
+    {
+        opts.ActiveRecordTtl = TimeSpan.FromMinutes(5);
+        opts.CompletedRetention = TimeSpan.FromDays(7); // optional: delete ended rows older than this
+    });
 ```
 
 **How it works.** Every sessions registration (`AddVerbaraSessions`, `AddVerbaraSessionsBuilder` and the
-multi-server ones) adds one internal hosted service. When the option is set, it arms the store before any hosted
-service starts and, every third of `ActiveRecordTtl`, hands the store the calls the session manager holds, from one
-server or many. A record that this refresh keeps alive stays active however quiet the call; a record nobody refreshes
-for `ActiveRecordTtl` stops being active:
+multi-server ones) adds one internal hosted service. When the store's option is set, it arms the store before any
+hosted service starts and, every third of `ActiveRecordTtl`, hands the store the calls the session manager holds, from
+one server or many. A record that this refresh keeps alive stays active however quiet the call; a record nobody
+refreshes for `ActiveRecordTtl` stops being active.
+
+**Redis.**
 
 - A live record and its `linkedid` index key are written with an expiry (in the record's `SET`, and on the index key
   in place of `PERSIST`), which the refresh renews with two `EXPIRE` or `PEXPIRE` per held call.
@@ -174,20 +206,55 @@ for `ActiveRecordTtl` stops being active:
   written without an expiry (before the option was set) get one.
 - A held call whose record had expired anyway is written again, whole.
 
+**Postgres.**
+
+- Each process writes its rows under its own owner id and beats one owner row per refresh in `<table>_owners` (one
+  write per beat, however many calls).
+- Any process's refresh ends the active rows whose owner has not beaten for `ActiveRecordTtl` and that nobody saved
+  for as long; a row saved meanwhile, or whose owner beat meanwhile, is left alone. An ended row becomes `Completed` when its call was connected (or
+  on hold, or in a conference) and `Failed` otherwise; its `HangupCause` stays null and its metadata `cause` is
+  `expired`.
+- A refresh that finds its owner row missing or older than two thirds of `ActiveRecordTtl` (a refresh came late),
+  its first one too, or whose beat failed to answer (the database may have written it), writes its held calls again
+  until that write succeeds. The margin covers another process's refresh that runs while this beat is still in
+  flight and reads the owner row as it was before it. That write reopens only a row
+  a refresh ended as `expired`: it never writes over a call's ending saved meanwhile, nor over a save this process made
+  after the refresh read its calls, nor over a row another process saved under the same session id while that process
+  still refreshes or less than `ActiveRecordTtl` ago.
+- A call released without ending (`DetachedCalls.Release`) stops being owned and expires like the others, unless the
+  session manager holds the same session id again when a later refresh reads its calls, or saved it again after the
+  release (a row keeps its owner's highest save number). A release during a refresh is applied by the next one, a
+  failed release write is retried, a release never touches a row another process owns, and a released call you save
+  through the store is owned again.
+- Owner rows silent for twice the value are deleted.
+
+**What a consumer reads.** A Postgres session whose metadata `cause` is `expired` was not seen ending: the store ended
+it because no process kept it alive, as `cause` = `reload` says a reconnect reload found its channels gone.
+
 **Requirements.**
 
-- The SDK's sessions host. A store built and used without it is never armed, and expires nothing whatever the option
-  says.
+- The SDK's sessions host. A store built and used without it is never armed, and expires or ends nothing whatever
+  the option says.
 - The same value on every process that shares the store, in the same deploy. A process without it does not refresh
-  its records: a quiet call of that process can lose its record until its next save. A process without it that ends a
-  call whose `linkedid` hash still holds a dead process's live field clears that key's expiry, so the key then never
-  expires.
-- From 30 seconds to 24 hours (resolving the store through `UseRedis` fails outside that range). Five minutes is a
-  reasonable value: after a crash or a restart the previous process's records stay active for up to that long.
-- Nothing beyond the store's usual requirements; ending and deleting use a second script, with the same commands.
+  its records: a quiet call of that process can lose its record (Redis) or be ended (Postgres) until its next save. In
+  Redis, a process without it that ends a call whose `linkedid` hash still holds a dead process's live field clears
+  that key's expiry, so the key then never expires.
+- Redis: from 30 seconds to 24 hours (resolving the store through `UseRedis` fails outside that range). Postgres: at
+  least 30 seconds (resolving the store through `UsePostgres` fails below that). Five minutes is a reasonable value:
+  after a crash or a restart the previous process's records stay active for up to that long in Redis. In Postgres
+  they are ended by the first refresh of a surviving process that runs after that long; refreshes start a third of
+  the value after the previous one finished, so it is about a third longer, plus however long the surviving process's
+  previous refresh took (a first run over a large backlog of ended rows can take minutes).
+- Redis: nothing beyond the store's usual requirements; ending and deleting use a second script, with the same
+  commands. Postgres: the migration `002_add_session_owners.sql` (see the Postgres section above).
 
-**What an operator sees.** A dead process's field in a `linkedid` index hash (`idx:linked-by-server:*`) is not
-removed on its own: the hash's expiry is on the whole key, and any process holding a call under that `linkedid`
+**`CompletedRetention` (Postgres only).** Postgres keeps ended rows until something deletes them. With
+`CompletedRetention` set (greater than zero; it works with or without `ActiveRecordTtl`), the same refresh deletes
+ended rows whose `completed_at` is older than it, 1,000 at a time. With only this option set, it runs every tenth of
+the retention, between one minute and one hour. It needs migration `002` for its index on `completed_at`.
+
+**What an operator sees in Redis.** A dead process's field in a `linkedid` index hash (`idx:linked-by-server:*`) is
+not removed on its own: the hash's expiry is on the whole key, and any process holding a call under that `linkedid`
 renews it. The key leaves no later than the longer of `ActiveRecordTtl` and `CompletedRetention` after the last save,
 refresh or ending by any process under that `linkedid`, and never lacks an expiry while a live field is in it. So these
 keys and fields can outnumber live sessions: with a five-minute `ActiveRecordTtl` and the default ten-minute
@@ -198,10 +265,17 @@ only, so it does not report these fields.
 
 **Limits.** Reclaiming is bounded by the value, not immediate: the SDK does not claim a server's records when a new
 process attaches it, because that would end the records of an old process still running during an overlapping
-deploy. A refresh that races the same call's ending by microseconds can leave that ended record with
+deploy. In Redis a refresh that races the same call's ending by microseconds can leave that ended record with
 `ActiveRecordTtl` instead of `CompletedRetention`; index hashes orphaned before the option was set, whose session is
-already gone and no longer listed, are never removed. A store of your own, or one that wraps an SDK store, is not
-maintained. On Redis Cluster this is argued from the code, not run.
+already gone and no longer listed, are never removed. In Postgres a first refresh with `CompletedRetention` over a
+large backlog of ended rows deletes them 1,000 per statement in that one refresh; if it outlasts two thirds of
+`ActiveRecordTtl`, other processes may end this process's quiet rows until its next refresh writes them again. A beat
+that takes longer than a third of `ActiveRecordTtl` from its start until the database commits it can still be read as
+dead by another process's refresh both when that refresh reads the process's rows and when it ends them; the quiet rows it ends then stay ended until their calls are saved again. When two
+processes that hold a call under the same session id are both taken for dead at once, the first to write its calls
+again keeps the row until the other saves it. A process that leaves a row to another process does not claim it later:
+if that other process then stops, the row is ended while this process still holds the call, until its next save. A store
+of your own, or one that wraps an SDK store, is not maintained. On Redis Cluster this is argued from the code, not run.
 
 ---
 

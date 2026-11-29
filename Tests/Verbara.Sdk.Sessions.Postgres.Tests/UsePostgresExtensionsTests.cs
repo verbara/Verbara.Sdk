@@ -4,6 +4,7 @@ using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Extensions;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Verbara.Sdk.Sessions.Postgres.Tests;
@@ -96,5 +97,47 @@ public sealed class UsePostgresExtensionsTests : IAsyncLifetime
         var loaded = await store.GetAsync("connstr-1", CancellationToken.None);
         loaded.Should().NotBeNull();
         loaded!.SessionId.Should().Be("connstr-1");
+    }
+
+    [Theory]
+    [InlineData(29, null, "*ActiveRecordTtl*30 seconds*")]
+    [InlineData(null, 0, "*CompletedRetention*greater than zero*")]
+    [InlineData(null, -1, "*CompletedRetention*greater than zero*")]
+    public void UsePostgres_ShouldFailToResolveTheStore_WhenAMaintenanceOptionIsOutOfRange(
+        int? ttlSeconds, int? retentionSeconds, string message)
+    {
+        var services = new ServiceCollection();
+        services.AddVerbaraSessionsBuilder()
+            .UsePostgres(_fixture.DataSource, opts =>
+            {
+                opts.ActiveRecordTtl = ttlSeconds is { } t ? TimeSpan.FromSeconds(t) : null;
+                opts.CompletedRetention = retentionSeconds is { } r ? TimeSpan.FromSeconds(r) : null;
+            });
+        using var provider = services.BuildServiceProvider();
+
+        var resolve = () => provider.GetRequiredService<SessionStoreBase>();
+
+        resolve.Should().Throw<OptionsValidationException>().WithMessage(message);
+    }
+
+    [Fact]
+    public void UsePostgres_ShouldResolveTheStore_WhenTheMaintenanceOptionsAreInRangeOrUnset()
+    {
+        foreach (var (ttl, retention) in new (TimeSpan?, TimeSpan?)[]
+                 {
+                     (null, null), (TimeSpan.FromSeconds(30), null), (null, TimeSpan.FromTicks(1)),
+                 })
+        {
+            var services = new ServiceCollection();
+            services.AddVerbaraSessionsBuilder()
+                .UsePostgres(_fixture.ConnectionString, opts =>
+                {
+                    opts.ActiveRecordTtl = ttl;
+                    opts.CompletedRetention = retention;
+                });
+            using var provider = services.BuildServiceProvider();
+
+            provider.GetRequiredService<SessionStoreBase>().Should().BeOfType<PostgresSessionStore>();
+        }
     }
 }

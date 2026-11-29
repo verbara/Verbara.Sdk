@@ -58,7 +58,8 @@ public abstract class SessionStoreBase : ISessionStore
     }
 
     /// <summary>
-    /// How often the sessions host runs <see cref="MaintainAsync"/> on this store, or <see langword="null"/> when the
+    /// How often the sessions host runs <see cref="MaintainAsync(Func{IReadOnlyList{CallSession}}, CancellationToken)"/>
+    /// on this store, or <see langword="null"/> when the
     /// store needs no maintenance (the default, and the value of an SDK store whose option for it is unset). Read once,
     /// when the host starts.
     /// <para>
@@ -69,7 +70,7 @@ public abstract class SessionStoreBase : ISessionStore
     internal virtual TimeSpan? MaintenanceInterval => null;
 
     /// <summary>
-    /// Where a maintenance run reports what it removed. Set by the sessions host before
+    /// Where a maintenance run reports what it removed or ended. Set by the sessions host before
     /// <see cref="ArmMaintenance"/>; nothing is logged until then.
     /// </summary>
     internal ILogger MaintenanceLogger { get; set; } = NullLogger.Instance;
@@ -87,13 +88,27 @@ public abstract class SessionStoreBase : ISessionStore
 
     /// <summary>
     /// One maintenance run: <paramref name="heldActive"/> is what the session manager holds at that moment. A store
-    /// keeps those records alive and may remove the records of a process that stopped keeping its own. Runs
+    /// keeps those records alive and may end or remove the records of a process that stopped keeping its own. Runs
     /// never overlap. Does nothing by default.
     /// </summary>
     /// <param name="heldActive">The sessions the manager holds; ended ones among them are left alone.</param>
     /// <param name="ct">Cancelled when the host stops.</param>
     internal virtual ValueTask MaintainAsync(IReadOnlyList<CallSession> heldActive, CancellationToken ct) =>
         ValueTask.CompletedTask;
+
+    /// <summary>
+    /// One maintenance run that reads what the session manager holds itself, by calling <paramref name="readHeld"/>
+    /// once, at the point of the run it chooses: a store that orders what it was told by the manager against that read
+    /// takes its mark first. The sessions host calls this one. By default it reads at once and runs
+    /// <see cref="MaintainAsync(IReadOnlyList{CallSession}, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="readHeld">Reads the sessions the manager holds when it is called.</param>
+    /// <param name="ct">Cancelled when the host stops.</param>
+    internal virtual ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(readHeld);
+        return MaintainAsync(readHeld(), ct);
+    }
 
     /// <inheritdoc />
     public virtual async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct)

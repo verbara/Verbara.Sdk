@@ -1,3 +1,4 @@
+using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Manager;
 using Microsoft.Extensions.Hosting;
@@ -44,6 +45,9 @@ internal sealed partial class SessionStoreMaintenanceService : IHostedLifecycleS
     /// <summary>Serializes the start, the stop and the disposal.</summary>
     private readonly Lock _gate = new();
 
+    /// <summary>Reads the sessions the manager holds at the moment it is called.</summary>
+    private readonly Func<IReadOnlyList<CallSession>> _readHeld;
+
     private CancellationTokenSource? _loopCts;
     private Task? _loop;
     private bool _started;
@@ -62,6 +66,7 @@ internal sealed partial class SessionStoreMaintenanceService : IHostedLifecycleS
         ArgumentNullException.ThrowIfNull(loggerFactory);
         _store = store;
         _manager = manager;
+        _readHeld = () => _manager.ActiveSessions.ToList();
         _time = time;
         _logger = loggerFactory.CreateLogger<SessionStoreMaintenanceService>();
         // The store reports under its own type's name, as its other logs would.
@@ -168,9 +173,9 @@ internal sealed partial class SessionStoreMaintenanceService : IHostedLifecycleS
     {
         try
         {
-            // What the manager holds at the start of this run.
-            var held = _manager.ActiveSessions.ToList();
-            await _store.MaintainAsync(held, ct).ConfigureAwait(false);
+            // The store reads what the manager holds when it is ready to, so it can order that read against the
+            // releases the manager told it of.
+            await _store.MaintainAsync(_readHeld, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -1,1 +1,5 @@
 #nullable enable
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.ActiveRecordTtl.get -> System.TimeSpan?
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.ActiveRecordTtl.set -> void
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.CompletedRetention.get -> System.TimeSpan?
+Verbara.Sdk.Sessions.Postgres.PostgresSessionStoreOptions.CompletedRetention.set -> void
