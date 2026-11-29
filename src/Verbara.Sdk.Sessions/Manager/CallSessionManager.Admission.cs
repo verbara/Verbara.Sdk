@@ -153,6 +153,11 @@ public sealed partial class CallSessionManager
                         if (FindPresentParticipant(target, channel.UniqueId) is null)
                         {
                             AddAdmissionParticipant(target, channel);
+                            // Only a leg a snapshot reported raises the call: a leg that arrived live after the attach
+                            // is the manager's to watch, like any live join. It raises from the table's state, as the
+                            // opening does, since a change the leg had before the attach reached no session.
+                            if (channel.AdmittedFromSnapshot)
+                                RaiseToReportedState(target, channel, ReportedSessionState(channel.State));
                             changed = true;
                         }
                     }
@@ -202,7 +207,7 @@ public sealed partial class CallSessionManager
     private CallSession NewAdmissionSession(AsteriskChannel channel, string serverId, string linkedId, ServerSubscriptions attachment)
     {
         var call = new CallSession(Guid.NewGuid().ToString("N"), linkedId, serverId,
-            _correlator.InferDirection(channel.Context, channel.Extension))
+            _correlator.InferDirection(channel.Context, channel.Extension), _timeProvider.GetUtcNow())
         {
             Unverified = true,
             AttachmentGeneration = attachment.Generation,
@@ -210,6 +215,7 @@ public sealed partial class CallSessionManager
             Extension = channel.Extension
         };
         call.SetMetadata(OriginKey, OriginReload);
+        call.OpenedFromSnapshot = true;
         call.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow, CallSessionEventType.Created, channel.Name, null, null));
         if (ReportedSessionState(channel.State) is { } state)
         {

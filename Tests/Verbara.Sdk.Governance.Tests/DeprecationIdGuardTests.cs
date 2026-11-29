@@ -37,37 +37,68 @@ public sealed class DeprecationIdGuardTests(ITestOutputHelper output)
     // ---- The register -------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Register_ShouldHoldSevenRetiredIdsAndTheMarkedVsdk0008_WhenReadOn2_11_0()
+    public void Register_ShouldHoldEightRetiredIdsAndTheMarkedVsdk0009AndVsdk0010_WhenReadOn2_12_0()
     {
         var rows = DeprecationIdRegister.Rows;
 
-        rows.Select(r => r.Id).Should().Equal("VSDK0001", "VSDK0002", "VSDK0003", "VSDK0004", "VSDK0005", "VSDK0006", "VSDK0007", "VSDK0008");
-        var retired = rows.Where(r => r.Id != "VSDK0008").ToList();
-        retired.Should().OnlyContain(r => r.State == DeprecationIdState.Retired, "2.11.0 removed every symbol a marked id carried before it");
+        rows.Select(r => r.Id).Should().Equal(
+            "VSDK0001", "VSDK0002", "VSDK0003", "VSDK0004", "VSDK0005", "VSDK0006", "VSDK0007", "VSDK0008", "VSDK0009",
+            "VSDK0010");
+        var retired = rows.Where(r => r.Id is not ("VSDK0009" or "VSDK0010")).ToList();
+        retired.Should().OnlyContain(r => r.State == DeprecationIdState.Retired, "2.12.0 removed every symbol VSDK0008 carried");
         retired.Select(r => (r.Id, r.Release)).Should().Equal(
             ("VSDK0001", "2.9.0"), ("VSDK0002", "2.11.0"), ("VSDK0003", "2.11.0"), ("VSDK0004", "2.11.0"),
-            ("VSDK0005", "2.10.0"), ("VSDK0006", "2.11.0"), ("VSDK0007", "2.11.0"));
+            ("VSDK0005", "2.10.0"), ("VSDK0006", "2.11.0"), ("VSDK0007", "2.11.0"), ("VSDK0008", "2.12.0"));
         retired.Should().OnlyContain(r => r.Members.Count == 0);
         rows.Where(r => r.Release == "2.11.0").Should().OnlyContain(r => r.GuidePath == DeprecationIdRegister.MigrationGuide2_10,
             "a retired id keeps its guide, so the links in the 2.10.x binaries keep opening a heading");
         rows.Where(r => r.Release == "2.11.0").Select(r => (r.Id, r.RemovedSet.Count))
             .Should().Equal(("VSDK0002", 6), ("VSDK0003", 1), ("VSDK0004", 5), ("VSDK0006", 2), ("VSDK0007", 7));
+        rows.Where(r => r.State == DeprecationIdState.Marked).Select(r => (r.Id, r.Members.Count))
+            .Should().Equal([("VSDK0009", 1), ("VSDK0010", 1)], "the ids still marked are the ones whose removal waits");
     }
 
     [Fact]
-    public void Register_ShouldMarkTheFiveMeetMeSymbolsForRemovalIn2_12_0_WhenReadOn2_11_0()
+    public void Register_ShouldRetireTheFiveConferenceFormerNamesIn2_12_0_WhenReadOn2_12_0()
     {
         var row = DeprecationIdRegister.Row("VSDK0008");
 
-        row.State.Should().Be(DeprecationIdState.Marked);
-        row.Release.Should().Be("2.12.0", "a mark first published in 2.11.0 leaves one release later, never in the same one");
-        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_11);
+        row.State.Should().Be(DeprecationIdState.Retired);
+        row.Release.Should().Be("2.12.0", "the release the former conference names were dated for");
+        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_11,
+            "a retired id keeps its guide, so the links in the 2.11.x binaries keep opening a heading");
         row.Link.Should().Be("https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0008");
-        row.Members.Select(m => $"{m.Package} {m.Key}").Should().BeEquivalentTo(
+        row.Members.Should().BeEmpty();
+        row.RemovedSet.Select(m => $"{m.Package} {m.Key}").Should().BeEquivalentTo(
         [
             "Verbara.Sdk.Live MeetMeManager", "Verbara.Sdk.Live MeetMeRoom", "Verbara.Sdk.Live MeetMeUser",
             "Verbara.Sdk.Live MeetMeUserState", "Verbara.Sdk.Live VerbaraServer.MeetMe",
         ]);
+    }
+
+    [Fact]
+    public void Register_ShouldMarkCallFailedEventForRemovalIn2_12_0_WhenReadOn2_11_0()
+    {
+        var row = DeprecationIdRegister.Row("VSDK0009");
+
+        row.State.Should().Be(DeprecationIdState.Marked);
+        row.Release.Should().Be("2.12.0", "a mark first published in 2.11.0 leaves one release later, never in the same one");
+        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_11);
+        row.Link.Should().Be("https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0009");
+        row.Members.Select(m => $"{m.Package} {m.Key}").Should().Equal("Verbara.Sdk.Sessions CallFailedEvent");
+        row.RemovedSet.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Register_ShouldMarkMeetmeActivityForRemovalIn2_13_0_WhenReadOn2_12_0()
+    {
+        var row = DeprecationIdRegister.Row("VSDK0010");
+
+        row.State.Should().Be(DeprecationIdState.Marked);
+        row.Release.Should().Be("2.13.0", "a mark first published in 2.12.0 leaves one release later, never in the same one");
+        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_12);
+        row.Link.Should().Be("https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.12.0.md#vsdk0010");
+        row.Members.Select(m => $"{m.Package} {m.Key}").Should().Equal("Verbara.Sdk.Activities MeetmeActivity");
         row.RemovedSet.Should().BeEmpty();
     }
 
@@ -119,6 +150,9 @@ public sealed class DeprecationIdGuardTests(ITestOutputHelper output)
     [InlineData("VSDK0005", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/obsolete-ami-events-removal-migration.md#vsdk0005")]
     [InlineData("VSDK0006", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.10.0.md#vsdk0006")]
     [InlineData("VSDK0007", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.10.0.md#vsdk0007")]
+    [InlineData("VSDK0008", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0008")]
+    [InlineData("VSDK0009", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0009")]
+    [InlineData("VSDK0010", "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.12.0.md#vsdk0010")]
     public void Register_ShouldGiveEachIdWithAGuideTheLowerCaseLiteralLink_WhenRead(string id, string link)
     {
         DeprecationIdRegister.Row(id).Link.Should().Be(link).And.NotContain("{0}", "the compiler writes {0} as the id in upper case");

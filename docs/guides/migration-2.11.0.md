@@ -13,15 +13,27 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ari`, `Verbara.Sdk.Sessions` | [Three meter instruments nothing records are removed](#three-meter-instruments-nothing-records-are-removed) | removed fields and meter instruments, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Ari` | [The bridge `format` arguments are named for what they format](#the-bridge-format-arguments-are-named-for-what-they-format) | renamed arguments, BREAKING (named arguments only) |
 | `Verbara.Sdk.Live` | [The conference types are named for what they track](#the-conference-types-are-named-for-what-they-track) | new names, former names deprecated (`VSDK0008`, warning) |
-| `Verbara.Sdk.Live` | [A `QueueManager` or `MeetMeManager` subscriber that throws stops nothing else](#a-queuemanager-or-meetmemanager-subscriber-that-throws-stops-nothing-else) | behavior, BREAKING (no compiler error) |
-| `Verbara.Sdk.Live` | [An `AgentManager` or `BridgeManager` subscriber that throws stops nothing else](#an-agentmanager-or-bridgemanager-subscriber-that-throws-stops-nothing-else) | behavior, BREAKING (no compiler error) |
-| `Verbara.Sdk.Ari` | [An `OnStreamConnected` observer that throws loses no connection](#an-onstreamconnected-observer-that-throws-loses-no-connection) | behavior, BREAKING (no compiler error) |
-| `Verbara.Sdk.Ari` | [An ARI outbound observer that throws keeps its connection](#an-ari-outbound-observer-that-throws-keeps-its-connection) | behavior, BREAKING (no compiler error) |
-| `Verbara.Sdk.Activities`, `Verbara.Sdk.VoiceAi`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [An activity, voice pipeline or realtime bridge subscriber that throws stops nothing else](#an-activity-voice-pipeline-or-realtime-bridge-subscriber-that-throws-stops-nothing-else) | behavior, BREAKING (no compiler error; a cast of `StatusChanges` to `BehaviorSubject` fails at run time) |
-| `Verbara.Sdk.VoiceAi.AudioSocket` | [An `OnSessionStarted` subscriber that fails ends the AudioSocket call only when every subscriber did](#an-onsessionstarted-subscriber-that-fails-ends-the-audiosocket-call-only-when-every-subscriber-did) | behavior, BREAKING (no compiler error) |
-| `Verbara.Sdk.Sessions`, `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A session store's `linkedid` lookup with several servers](#a-session-stores-linkedid-lookup-with-several-servers) | behavior, BREAKING (no compiler error; new Redis index key) |
-| `Verbara.Sdk.Sessions` | [`CallRingNoAnswerEvent` is raised, and `IAgentSessionTracker` lists members that only missed calls](#callringnoanswerevent-is-raised-and-iagentsessiontracker-lists-members-that-only-missed-calls) | behavior (no compiler error) |
-| `Verbara.Sdk.Cluster.Postgres` | [The cluster lock row says since when its owner holds it](#the-cluster-lock-row-says-since-when-its-owner-holds-it) | new nullable column, migration V002 (no compiler error) |
+| `Verbara.Sdk.Sessions` | [`CallFailedEvent` is never raised and is deprecated](#callfailedevent-is-never-raised-and-is-deprecated) | type deprecated (`VSDK0009`, warning) |
+| `Verbara.Sdk.Live` | [A `QueueManager` or `MeetMeManager` subscriber that throws stops nothing else](#a-queuemanager-or-meetmemanager-subscriber-that-throws-stops-nothing-else) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Live` | [An `AgentManager` or `BridgeManager` subscriber that throws stops nothing else](#an-agentmanager-or-bridgemanager-subscriber-that-throws-stops-nothing-else) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An `OnStreamConnected` observer that throws loses no connection](#an-onstreamconnected-observer-that-throws-loses-no-connection) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An ARI outbound observer that throws keeps its connection](#an-ari-outbound-observer-that-throws-keeps-its-connection) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Activities`, `Verbara.Sdk.VoiceAi`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [An activity, voice pipeline or realtime bridge subscriber that throws stops nothing else](#an-activity-voice-pipeline-or-realtime-bridge-subscriber-that-throws-stops-nothing-else) | behaviour, BREAKING (no compiler error; a cast of `StatusChanges` to `BehaviorSubject` fails at run time) |
+| `Verbara.Sdk.VoiceAi.AudioSocket` | [An `OnSessionStarted` subscriber that fails ends the AudioSocket call only when every subscriber did](#an-onsessionstarted-subscriber-that-fails-ends-the-audiosocket-call-only-when-every-subscriber-did) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.VoiceAi.Stt` | [A Whisper or Azure Whisper reply with a `null` text makes `StreamAsync` throw](#a-whisper-or-azure-whisper-reply-with-a-null-text-makes-streamasync-throw) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A call is announced connected each time someone answers it](#a-call-is-announced-connected-each-time-someone-answers-it) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A connected or transferring call that joins a queue waits in `Queued`](#a-connected-or-transferring-call-that-joins-a-queue-waits-in-queued) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [`CallConnectedEvent.WaitTime` is the wait of its own connection](#callconnectedeventwaittime-is-the-wait-of-its-own-connection) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [Each connected announcement names its own queue and member; the call keeps its latest member](#each-connected-announcement-names-its-own-queue-and-member-the-call-keeps-its-latest-member) | behaviour, new member, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [`CallEndedEvent` carries the state the call ended in](#callendedevent-carries-the-state-the-call-ended-in) | new member (no compiler error) |
+| `Verbara.Sdk.Sessions` | [Every session notification names the Asterisk instance it came from](#every-session-notification-names-the-asterisk-instance-it-came-from) | new member (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A queue visit that ends unanswered returns the call to its state before the visit](#a-queue-visit-that-ends-unanswered-returns-the-call-to-its-state-before-the-visit) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions`, `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A session store's `linkedid` lookup with several servers](#a-session-stores-linkedid-lookup-with-several-servers) | behaviour, new member, fix, BREAKING (no compiler error; new Redis index key) |
+| `Verbara.Sdk.Hosting` | [A host that attaches the server by hand or decorates the session manager](#a-host-that-attaches-the-server-by-hand-or-decorates-the-session-manager) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Sessions` | [`CallRingNoAnswerEvent` is raised, and `IAgentSessionTracker` lists members that only missed calls](#callringnoanswerevent-is-raised-and-iagentsessiontracker-lists-members-that-only-missed-calls) | fix, new member, behaviour (no compiler error) |
+| `Verbara.Sdk.Cluster.Postgres` | [The cluster lock row says since when its owner holds it](#the-cluster-lock-row-says-since-when-its-owner-holds-it) | new nullable column, migration V002, fix (no compiler error) |
+| `Verbara.Sdk.Live` | [The `live.server` span tag is obsolete](#the-liveserver-span-tag-is-obsolete) | span tag deprecated, new span tag (no compiler error) |
+| `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.21 needs `System.Diagnostics.DiagnosticSource` 11](#opentelemetry-121-needs-systemdiagnosticsdiagnosticsource-11) | dependency floor raised (restore error `NU1605` for a lower pin) |
 
 ## Before you start: move every package at once
 
@@ -362,6 +374,9 @@ each event once per subscriber, and every room and participant is the same insta
 
 #### VSDK0008
 
+> **Removed in 2.12.0.** The five former names below are gone and `ConferenceManager` is sealed; see
+> [Upgrading to 2.12.0](migration-2.12.0.md#the-meetme-names-of-the-conference-table-are-removed).
+
 | Former name (`VSDK0008`) | New name | Removed in |
 |---|---|---|
 | `VerbaraServer.MeetMe` | `VerbaraServer.Conferences`, which returns the same instance | 2.12.0 |
@@ -417,6 +432,55 @@ If you cannot move before upgrading, suppress `VSDK0008` where you name a former
 VSDK0008`, or `NoWarn` in the project); the suppression works until 2.12.0 removes them. Code that wrote
 `MeetMeRoom.Users` or a `MeetMeUser` setter has no replacement: it changed the table without Live knowing.
 
+### `CallFailedEvent` is never raised and is deprecated
+
+**What changed.** The session manager raises every ending of a call as `CallEndedEvent`, a failed call included: its
+`Cause` is the hangup cause, and the session's `State` is `Failed`. It has never raised `CallFailedEvent`, so a handler
+for it never ran. 2.11.0 marks the record `[Obsolete]` with `VSDK0009`, a warning, and 2.12.0 removes it.
+
+#### VSDK0009
+
+| Deprecated symbol (`VSDK0009`) | Read instead | Removed in |
+|---|---|---|
+| `Verbara.Sdk.Sessions.CallFailedEvent` | `Verbara.Sdk.Sessions.CallEndedEvent`, raised for every ending, with its `Cause` | 2.12.0 |
+
+**Who is affected.** Code that names `CallFailedEvent`: a `case` or `is` test on the session events, or a record built
+by hand in a test or a replay. A build with TreatWarningsAsErrors fails on `VSDK0009` until the code moves or
+suppresses the id; any other build shows the warning. A binary built against 2.10.x runs unchanged, and behaves as it
+did: its `CallFailedEvent` handler still never runs.
+
+**What to do.** Handle the ending in the `CallEndedEvent` handler and drop the `CallFailedEvent` one. Before (2.10.x;
+compiles against 2.11.0 with `VSDK0009`):
+
+<!-- skip-doc-snippet -->
+```csharp
+sessions.Events.Subscribe(evt =>
+{
+    switch (evt)
+    {
+        case CallEndedEvent ended: Console.WriteLine($"{ended.SessionId} ended"); break;
+        case CallFailedEvent failed: Console.WriteLine($"{failed.SessionId} failed: {failed.Reason}"); break;
+    }
+});
+```
+
+After:
+
+```csharp
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
+
+static IDisposable Watch(ICallSessionManager sessions) =>
+    sessions.Events.Subscribe(evt =>
+    {
+        if (evt is CallEndedEvent ended)
+            Console.WriteLine($"{ended.SessionId} ended, cause {ended.Cause?.ToString() ?? "none"}");
+    });
+```
+
+If you cannot move before upgrading, suppress `VSDK0009` where you name the record (`#pragma warning disable
+VSDK0009`, or `NoWarn` in the project); the suppression works until 2.12.0 removes it.
+
 ## Subscribers that throw
 
 From 2.11.0 the Live managers, the ARI audio and outbound servers, the activities and the voice sessions raise each event subscriber by subscriber, as `ChannelManager` has since 2.10.0. Code
@@ -442,7 +506,7 @@ notification queues now reads
 `[CHANNEL|QUEUE|CONFERENCE] Event notification failed outside its subscribers; nothing was thrown from the call`.
 
 **Who is affected.** Nothing reports a compiler error: no public symbol changes, and a binary built against 2.10.x
-runs unchanged. What changes is behavior that 2.10.x documented in the troubleshooting guide:
+runs unchanged. What changes is behaviour that 2.10.x documented in the troubleshooting guide:
 
 - a subscriber after one that throws now receives the event (up to 2.10.x it did not);
 - the first exception is no longer rethrown from the manager call that made the change, so a live event's failure no
@@ -771,20 +835,332 @@ static void ServeOrHangUp(AudioSocketServer server, Func<Guid, bool> isAllowed, 
     };
 ```
 
+## Provider replies
+
+### A Whisper or Azure Whisper reply with a `null` text makes `StreamAsync` throw
+
+**What changed.** When the vendor replies `{"text":null}`, `StreamAsync` throws `JsonException` from the
+`await foreach`. Up to 2.10.x it returned no result and no error, so the reply could not be told from silence. Both
+vendor contracts require `text`, so a `null` there is a reply the SDK cannot read, and it is now reported as one.
+
+**Who is affected.** Code that enumerates `StreamAsync` of `WhisperSpeechRecognizer` or `AzureWhisperSpeechRecognizer`
+itself. Nothing reports a compiler error. Through `VoiceAiPipeline` nothing throws: the pipeline catches the exception,
+counts the transcription as failed, publishes a `PipelineErrorEvent` and goes back to listening. Before, such a reply
+published no event, so a `PipelineErrorEvent` subscriber now sees one where it saw none.
+
+**What to do.** Catch `JsonException` where you enumerate `StreamAsync` on these two recognizers, and treat it as a failed
+transcription, as the pipeline does:
+
+```csharp
+using System.Text.Json;
+using Verbara.Sdk.Audio;
+
+static async Task<string?> TranscribeAsync(
+    SpeechRecognizer whisper, IAsyncEnumerable<ReadOnlyMemory<byte>> audio, AudioFormat format, CancellationToken ct)
+{
+    try
+    {
+        await foreach (var result in whisper.StreamAsync(audio, format, ct))
+            return result.Transcript;
+
+        return null;
+    }
+    catch (JsonException)
+    {
+        // The vendor replied without a transcript: a failed transcription, not silence.
+        return null;
+    }
+}
+```
+
+## What a connected call means
+
+Up to 2.10.x three signals said a call was connected, and they did not agree: `CallConnectedEvent`, the state
+`CallSession.State == Connected`, and the time `CallSession.ConnectedAt`. Whether a connection was announced depended
+on which of Asterisk's reports reached the SDK first, not on what happened to the call. From 2.11.0 the three say the
+same thing: `Connected` means **the call is in conversation with someone now**, each entry into it because someone
+answered is announced once, and `ConnectedAt` is the first of those entries. The sections below are the changes that
+follow from it. Nothing reports a compiler error. Code that stores or replays session notifications should give the
+new members below (`CallConnectedEvent.AgentInterface`, `CallEndedEvent.FinalState`) a field of their own, or they are
+lost on replay. Never hard-code or reorder the numeric values of `CallSessionState`: they did not move, but a call now
+passes through states in orders it did not before.
+
+### A call is announced connected each time someone answers it
+
+**What changed.**
+
+- One `CallConnectedEvent` is raised each time the call enters `Connected` from `Dialing`, `Ringing`, `Queued` or
+  `Transferring`, whatever report made it: a leg's answer, a dial's outcome, a bridge entry, the connect of an agent
+  known by name, or app_queue's report of the connection. A known agent's connect and app_queue's report of the same
+  connection raise one event between them, in either order.
+- So a call announces each connection it has. A call answered by a plain `Dial()`, which raised none up to 2.10.x, now
+  raises one. A call a second queue takes after a first one, or a call back from a transfer (by a bridge or by a dial),
+  raises one more for that connection.
+- None is raised for a return from hold (that is `CallResumedEvent`), for a call that a state reload after a reconnect
+  or the admission of calls already up at start opens in `Connected`, or for a report that finds the call already
+  connected.
+- A call the dialplan answers with no dial and no queue (an IVR, a voicemail, a bot reached after `Answer()`) is the
+  one exception, unchanged from 2.10.x: it stays `Created` while it is up, raises no `CallConnectedEvent`, and ends
+  `Completed` with `ConnectedAt` set at the ending from the answer the SDK observed.
+- `CallSession.ConnectedAt` is the first connection the SDK observed: the call's first `CallConnectedEvent` carries
+  that instant as its `Timestamp`, and a later connection never moves it. Every `CallConnectedEvent` finds the call
+  `Connected` with `ConnectedAt` set. A call in `Connected` with a `null` `ConnectedAt` is one a reload or an admission
+  found connected, since an unknown time; its first connection of its own sets it.
+- A reload or an admission finds a call connected when any leg the snapshot reports for it is up, whichever order
+  Asterisk lists the legs in and whichever leg opened the call. For a call the SDK watched open, only a leg the
+  snapshot reports and the call did not have counts, and only an up one: a ringing leg changes nothing the SDK
+  watched. Two consequences follow. A call that starts while the snapshot is being read can be found connected by it,
+  and then raises no `CallConnectedEvent` and has no `ConnectedAt` for that connection. A call the dialplan answered
+  with no dial (the exception above) that a reload finds with a new up leg is connected from then on, and ends
+  `Completed` with a `null` `ConnectedAt` rather than the answer's time.
+
+**Who is affected.** Code that subscribes to `ICallSessionManager.Events` and treats each `CallConnectedEvent` as a new
+answered call: an "answered" counter, the start of an assistance or recording step, or the reservation of an agent's
+capacity. A plain dialed call now reaches that code, and a re-queued call or a call back from a transfer reaches it
+twice. Code that reserves an agent's capacity or opens a conversation on each event does it once per connection
+unless it checks first whether the call is already active.
+
+**What to do.** Count answered calls per session, not per event, or act on the first event of each call only. When a
+step belongs only to a queue's answer, test the event's `QueueName` or `AgentInterface` (see
+[each connected announcement names its own queue and member](#each-connected-announcement-names-its-own-queue-and-member-the-call-keeps-its-latest-member)).
+Counting each call once:
+
+```csharp
+using System.Collections.Concurrent;
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
+
+sealed class AnsweredCalls
+{
+    private readonly ConcurrentDictionary<string, byte> _live = new();
+    private long _answered;
+
+    public long Answered => Interlocked.Read(ref _answered);
+
+    public IDisposable Watch(ICallSessionManager sessions) =>
+        sessions.Events.Subscribe(evt =>
+        {
+            switch (evt)
+            {
+                // A call is announced once per connection; count it at its first.
+                case CallConnectedEvent connected when _live.TryAdd(connected.SessionId, 0):
+                    Interlocked.Increment(ref _answered);
+                    break;
+                case CallEndedEvent ended:
+                    _live.TryRemove(ended.SessionId, out _);
+                    break;
+            }
+        });
+}
+```
+
+### A connected or transferring call that joins a queue waits in `Queued`
+
+**What changed.**
+
+- A call that joins a queue waits in `Queued` whatever state it joins from. Up to 2.10.x a call answered and then
+  queued stayed `Connected` while it waited, and a call transferred into a second queue waited in `Transferring`. The
+  state table gains `Connected → Queued` and `Transferring → Queued`; the numeric values of `CallSessionState` do not
+  change.
+- The call leaves `Queued` when a member answers (one `CallConnectedEvent`), when the visit ends unanswered (see
+  [a queue visit that ends unanswered](#a-queue-visit-that-ends-unanswered-returns-the-call-to-its-state-before-the-visit)),
+  or when it ends.
+- A call that ends while it waits ends on the cause of its own channel, the one that waits in the queue, not on the
+  cause of whichever of its channels Asterisk reports hanging up last: app_queue may hang up a member's leg that was
+  still ringing, before or after the caller, and that leg decides nothing.
+  - A call that was ever connected (one a reload or an admission opened connected included) ends `Completed` when its
+    channel hangs up with normal clearing, and `Failed` on any other cause, which is its `HangupCause`. A reload that
+    proves the call gone before its channel's hang-up was seen ends it `Completed`, with no `HangupCause`.
+  - A call never connected ends `Failed`, as before, a call the dialplan answered included.
+- Up to 2.10.x a call answered and then queued that hung up while waiting ended on its last departure's cause, and a
+  re-queued call that hung up while waiting ended `Failed` whatever its cause. Re-queued calls that hang up normally
+  while waiting now count in `sessions.completed`, not in `sessions.failed`.
+
+**Who is affected.** Code that reads `State == Connected` as "talking" or `State == Transferring` as "being
+transferred" for a call that is in fact waiting in a queue, code that keys on a sequence of states, and reports or
+alerts that count failed calls.
+
+**What to do.** Read `Queued` as "waiting in a queue", whatever came before it, and tell a call that waits again from a
+first-time caller by its `ConnectedAt`:
+
+```csharp
+using Verbara.Sdk.Sessions;
+
+static string Describe(CallSession call) => call.State switch
+{
+    CallSessionState.Queued when call.ConnectedAt is not null => $"waiting again, in {call.QueueName}",
+    CallSessionState.Queued => $"waiting in {call.QueueName}",
+    CallSessionState.Connected => "talking",
+    _ => call.State.ToString(),
+};
+```
+
+A call a reload or an admission opened connected has no `ConnectedAt` until a connection of its own is observed, so the
+first arm does not see it.
+
+### `CallConnectedEvent.WaitTime` is the wait of its own connection
+
+**What changed.** Up to 2.10.x every `CallConnectedEvent` carried the wait from the call's creation to its **first**
+connection: a call answered and then queued carried the first answer's wait for its queue visit, and a re-queued call's
+second event repeated the first one's value, which understated the second visit's wait. From 2.11.0 `WaitTime` runs to
+this event's connection from:
+
+- the start of the queue visit it answers (the instant Asterisk reported the caller joined, which that visit's
+  `CallQueuedEvent` carries as its `Timestamp`), for a connection that answers a queue visit;
+- the call's creation (`CallSession.CreatedAt`), for the call's first connection when it answers no queue visit, as
+  before;
+- the instant the call last became `Transferring` (its latest `CallTransferredEvent`), for a return from a transfer.
+
+It is zero when that start is unknown, as for a call restored from a snapshot. `CallSession.WaitTime` does not change:
+it is still `ConnectedAt − CreatedAt`, the creation to the first connection.
+
+**Who is affected.** Service-level and wait-time reports built from the event's `WaitTime`, and stores that keep the
+`WaitTime` of a call's last event. A re-queued call no longer reads faster than it was; a series of queue waits shows a
+step on the day you upgrade.
+
+**What to do.** For a queue's service level, read `WaitTime` from the events that answer a visit (the ones with a
+`QueueName`); for the time to the first answer of a call, read `CallSession.WaitTime`:
+
+```csharp
+using Verbara.Sdk.Sessions;
+
+static bool AnsweredInQueueWithin(CallConnectedEvent connected, TimeSpan target) =>
+    connected.QueueName is not null && connected.WaitTime <= target;
+```
+
+### Each connected announcement names its own queue and member; the call keeps its latest member
+
+**What changed.**
+
+- `CallConnectedEvent.QueueName` names a queue only when the connection answers a visit to that queue. Otherwise it is
+  `null`, even when the call joined a queue earlier: a plain dial's answer, a return from a transfer.
+- `CallConnectedEvent.AgentId` is the agent named by the connect that made this connection, `null` when no agent's
+  connect made it (app_queue's own report, a leg's answer, a dial's outcome, a bridge entry).
+- `CallConnectedEvent.AgentInterface`, new in 2.11.0, is the interface of the member whose connect made this
+  connection, exactly as Asterisk reported it (`PJSIP/agent1`, or the `Local` interface for a `Local` member), and
+  `null` when no member's connect made it. It is not a positional member: an event built with the positional
+  constructor alone names no member, and two events that differ only by it are not equal.
+- `CallSession.AgentInterface` and `CallSession.AgentId` are those of the call's **most recent** connection, recorded
+  before that connection is announced. Up to 2.10.x `AgentInterface` kept the first member, so a re-queued call read
+  the second queue with the first queue's member, a pair that never existed. Each connection now replaces them, and a
+  connection that names none (a return from a transfer, a dial's answer) sets them to `null`. app_queue's report of a
+  connection that a known agent's connect has just made keeps that agent.
+- `CallSession.QueueName` still names the last queue the call joined, also after a later connection that answers no
+  queue.
+
+**Who is affected.** Code that counts "answered in a queue" by an event's `QueueName` or that reads the agent from the
+event, code that reads `CallSession.AgentInterface` or `AgentId` at the end of the call as "the member who took it",
+and code that reassigns agent capacity on each queue answer: a second queue answer is a change of owner, the first
+member's call is over.
+
+**What to do.** Read who answered each connection from its event. When you need the call's first member, keep it from
+the first event that names one:
+
+```csharp
+using System.Collections.Concurrent;
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
+
+static IDisposable TrackFirstMember(ICallSessionManager sessions, ConcurrentDictionary<string, string> firstMember) =>
+    sessions.Events.Subscribe(evt =>
+    {
+        // Only a connection a queue member made names one; the call's own AgentInterface is its latest.
+        if (evt is CallConnectedEvent { AgentInterface: { } member } connected)
+            firstMember.TryAdd(connected.SessionId, member);
+    });
+```
+
+### `CallEndedEvent` carries the state the call ended in
+
+**What changed.** `CallEndedEvent` gains `FinalState`: `Completed` or `Failed`, the state `CallSession.State` reads when
+the event is delivered, set before any subscriber receives it. It is not a positional member: an event built with the
+positional constructor alone carries `null`, and two events that differ only by it are not equal. With it, a consumer
+that keeps only the notifications learns how a call ended without its session. It is the way to read a failed call
+now that `CallFailedEvent` is deprecated; see
+[`CallFailedEvent` is never raised and is deprecated](#callfailedevent-is-never-raised-and-is-deprecated).
+
+**Who is affected.** Code that stores and replays session notifications, and tests that build a `CallEndedEvent` and
+compare it with one the SDK raised.
+
+**What to do.** Give `FinalState` a field in a stored payload, and set it with an object initializer where you build the
+event yourself:
+
+```csharp
+using Verbara.Sdk.Sessions;
+
+static bool EndedFailed(CallEndedEvent ended) => ended.FinalState == CallSessionState.Failed;
+
+static CallEndedEvent Replayed(string sessionId, string serverId, DateTimeOffset at, CallSessionState finalState) =>
+    new(sessionId, serverId, at, Cause: null, Duration: TimeSpan.Zero, TalkTime: null) { FinalState = finalState };
+```
+
+### Every session notification names the Asterisk instance it came from
+
+**What changed.** `SessionDomainEvent` gains `Instance`, an `AsteriskInstanceIdentity?` whose `SystemName` is the name
+the Asterisk instance gives itself (`systemname` in `asterisk.conf`), read once per AMI session at login. It is added,
+not positional, and `ServerId` keeps its meaning: the pool key your host chose. `null` means unknown, never "the same
+instance": no `systemname` configured, an AMI user without the `system` or `reporting` write class, or a notification
+no AMI session raised. Two notifications that differ only by `Instance` are not equal.
+
+**Who is affected.** Nothing breaks. Code that stores and replays notifications loses the identity unless it gives it a
+field, and tests that compare a notification they build with one the SDK raised now differ by it.
+
+**What to do.** Set a distinct `systemname` on every Asterisk and give the SDK's AMI user the `system` or `reporting`
+write class. Without it the instances' uniqueids and linkedids carry no prefix and can collide between them.
+
+### A queue visit that ends unanswered returns the call to its state before the visit
+
+**What changed.** A queue visit ends unanswered when app_queue reports it abandoned and then the caller leaving (a queue
+timeout, an empty queue), or reports the caller leaving with no abandon before it and with a dialplan context,
+extension or priority other than the ones the caller joined with (the queue's exit key). Then:
+
+- The call stays `Queued` until the channel that waited reports something of its own: a hold or the end of one, a dial
+  it begins or that dial's outcome, its entry into a bridge. From that report it is back, with no event, in the state
+  it had before the first visit of a run of queues (two queues in a row return it to its state before the first).
+  Reports of the call's other channels, and the queue's own, do not return it.
+- A call that was `Connected` returns to `Connected`, with no `CallConnectedEvent`.
+- A call that was `Transferring` returns to `Transferring`. Until someone answers it, it ends on the cause of the
+  channel that waited: `Completed` on normal clearing or when a reload proves it gone, `Failed` on any other cause.
+  A dial that someone answers connects it, with one `CallConnectedEvent` that names no queue.
+- A call never connected before the visit (in `Created`, `Dialing` or `Ringing`) ends `Failed`, with no `ConnectedAt`
+  and no `CallConnectedEvent`, a call the dialplan answered included, unless someone answers it after the visit: a dial
+  outcome of answer, another channel of the call answering or entering a bridge, or its own channel entering a bridge
+  where someone already is. That answer, for example an overflow `Dial()` after a queue timeout, connects the call with
+  one `CallConnectedEvent` that names no queue, no member and no agent, and the call ends `Completed` on normal
+  clearing. Its own channel's answer, or its entering a bridge alone, connects nothing.
+- The queue still counts the visit as it did: a timeout as abandoned, an exit key as offered, neither answered nor
+  abandoned. `CallSession.QueueName` keeps naming the queue.
+- The end of a hold returns the call to `Connected`, with one `CallResumedEvent`, only when the call is `OnHold`; from
+  any other state it moves nothing and raises nothing (Asterisk also reports the end of a hold when a channel enters a
+  bridge). The end of the held channel's hold ends the call's hold time even when the call left `OnHold` meanwhile, as
+  a held call that is blind-transferred does; another channel's does not.
+
+**Known limits.**
+
+- `Connected` can mean that the call is alive and alone in the dialplan after its other party left.
+- A call back in `Connected` that another `Dial()` then answers raises no `CallConnectedEvent`: it is connected
+  already. The same holds for two `Dial()`s in a row with no queue.
+- When no report of the waiting channel follows the queue (the dialplan sends it to voicemail, for example), the call
+  reads `Queued` until it ends, and ends as a connected call that hangs up waiting in a queue.
+- A hold while the call is alone, back in `Transferring`, is not counted: no `CallHeldEvent`, no hold time.
+- What a call knows about its queue visit is not saved in a session store. A call restored from Redis or Postgres while
+  it waits after a visit, or while it is back in `Transferring` after one, does not return from the visit and ends as
+  in 2.10.x: `Failed` from `Queued` or from `Transferring`.
+- The exit key is not judged for a visit whose join the SDK did not see (one a state reload found) or for a leave after
+  a reconnect since the join: the caller may have left and joined again during the outage. Such a call stays `Queued`.
+
+**Who is affected.** Code that reads `Queued` at the end of a call as "abandoned while waiting", abandonment and
+answer-rate reports, and code that expects a `CallResumedEvent` for every end of a hold Asterisk reports.
+
+**What to do.** Read how a call ended from `CallEndedEvent.FinalState` (or `CallSession.State`) and whether it was ever
+answered from `ConnectedAt`, not from the state it was in before it ended. Read abandoned and timed-out visits from the
+queue's counters (`IQueueSessionTracker.ActiveQueues`: `QueueSession.CallsAbandoned`, `CallsTimedOut`).
+
 ## Session stores
 
 ### A session store's `linkedid` lookup with several servers
 
-#### Who is affected
-
-You are affected if one session store — the default store, `RedisSessionStore`, `PostgresSessionStore`, or a store of
-your own — holds sessions of **two or more Asterisk servers**, and your code calls
-`ISessionStore.GetByLinkedIdAsync(linkedId, ct)`. Two servers report the same `linkedid` when their Asterisk servers
-have no `systemname` of their own, or when one Asterisk is attached under two server ids. With one server and one
-session under the id nothing changes; when one server holds two sessions under the id, the default store now answers
-with the newest (by `CreatedAt`) where it returned whichever it enumerated first. You are also affected if a tool of your own reads the Redis key `{prefix}idx:linked:{linkedId}`.
-
-#### What changes
+**What changed.**
 
 - `GetByLinkedIdAsync(linkedId, ct)` returns the session only when exactly one server has a session stored under that
   `linkedid`, and `null` when two or more do. Before, it returned one of them (Redis: the last saved; Postgres: the
@@ -795,12 +1171,17 @@ with the newest (by `CreatedAt`) where it returned whichever it enumerated first
   stays ambiguous to the unscoped lookup for as long as both rows are kept.**
 - New: `GetByLinkedIdAsync(serverId, linkedId, ct)` returns the named server's session whatever another server holds.
 
-#### What to write
+**Who is affected.** Code that calls `ISessionStore.GetByLinkedIdAsync(linkedId, ct)` on one session store — the
+default store, `RedisSessionStore`, `PostgresSessionStore`, or a store of your own — that holds sessions of **two or
+more Asterisk servers**. Two servers report the same `linkedid` when their Asterisk servers have no `systemname` of
+their own, or when one Asterisk is attached under two server ids. With one server and one session under the id nothing
+changes; when one server holds two sessions under the id, the default store now answers with the newest (by
+`CreatedAt`) where it returned whichever it enumerated first. A tool of your own that reads the Redis key
+`{prefix}idx:linked:{linkedId}` is affected too. Nothing reports a compiler error.
 
-Treat a `null` from the unscoped lookup as "absent or not unique", and name the server when you know it (every
-`CallSession` carries its `ServerId`):
-
-Before (2.10.x: one of two unrelated calls when two servers share the `linkedid`; from 2.11.0, `null`):
+**What to do.** Treat a `null` from the unscoped lookup as "absent or not unique", and name the server when you know it
+(every `CallSession` carries its `ServerId`). Before (2.10.x: one of two unrelated calls when two servers share the
+`linkedid`; from 2.11.0, `null`):
 
 <!-- skip-doc-snippet -->
 ```csharp
@@ -821,18 +1202,19 @@ only when it belongs to the named server, so it can return `null` for an id two 
 `GetByLinkedIdAsync(string serverId, string linkedId, CancellationToken ct)` (on `SessionStoreBase` it is `virtual`) to
 answer per server.
 
-#### Redis: a new index key, Redis 5.0 or later, scripting allowed
+**Redis: a new index key, Redis 5.0 or later, scripting allowed.**
 
 - The `linkedid` index moves from `{prefix}idx:linked:{linkedId}` (a string holding one session id) to
   `{prefix}idx:linked-by-server:{linkedId}`, a hash with one field per server id whose value is
   `<expiryUnixMs>|<sessionId>` (`0` while the session is live). Read the hash in tools of your own.
 - A live save writes its server's field with `HSET` and clears the key's expiry with `PERSIST`, in the save's batch.
   Ending or deleting a session runs a single-key Lua script that reads the server clock with `TIME`: **Redis 5.0 or
-  later** is required, and **the connection's user must be allowed to run scripts** — `EVALSHA`/`EVAL` and `SCRIPT LOAD` (ACL category `@scripting`) plus `TIME`, `HSET`, `HGET`, `HDEL`,
-  `HGETALL`, `PERSIST`, `PEXPIREAT`, `GET`, `DEL` and `PEXPIRE`. A deployment or proxy that refuses scripting is not
-  supported: live saves succeed there, but ending or deleting a session fails. A lookup only reads: it removes no
-  index entry. Every script names one key, so none is refused with `CROSSSLOT` on Redis Cluster; there a lookup that
-  races a session's first save can miss it once. The suite runs against a single node.
+  later** is required, and **the connection's user must be allowed to run scripts** — `EVALSHA`/`EVAL` and
+  `SCRIPT LOAD` (ACL category `@scripting`) plus `TIME`, `HSET`, `HGET`, `HDEL`, `HGETALL`, `PERSIST`, `PEXPIREAT`,
+  `GET`, `DEL` and `PEXPIRE`. A deployment or proxy that refuses scripting is not supported: live saves succeed there,
+  but ending or deleting a session fails. A lookup only reads: it removes no index entry. Every script names one key,
+  so none is refused with `CROSSSLOT` on Redis Cluster; there a lookup that races a session's first save can miss it
+  once. The suite runs against a single node.
 - Cost: a live save sends two index commands where 2.10.x sent one; a `SaveBatchAsync` of 100 live sessions measured
   ×1.22 the time of 2.10.x, a single `SaveAsync` ×1.05. Ending or deleting a session costs one script per session.
 - Save a session from one place at a time: the store does not order two concurrent saves of the same session, which
@@ -845,29 +1227,68 @@ answer per server.
   2.10.x nodes keep the old behaviour among themselves until they are upgraded. A session whose old entry another
   server overwrote before the upgrade is found again after its next save from a 2.11.0 node.
 
-#### Postgres and the default store
+**Postgres and the default store.** No schema change, no migration, no new index: both read the same rows as before.
 
-No schema change, no migration, no new index: both read the same rows as before.
+## Session hosts
+
+### A host that attaches the server by hand or decorates the session manager
+
+**What changed.** The hosting services act on the registered `ICallSessionManager` whatever its type, and the
+single-server stop detaches only the attachment its own start installed:
+
+- The single-server registrations (`AddVerbaraSessions`, `AddVerbaraSessionsBuilder`) call `AttachToServer` at start
+  and `DetachFromServer` at stop on any registered manager, a decorator or a test substitute included. Up to 2.10.x a
+  manager that was not the SDK's `CallSessionManager` got neither, so a decorated host opened no session at all.
+- The persistence token, the reconciliation sweeps and the queue counters' visit signals go to the engine the SDK finds
+  behind the registered manager: the resolved interface when it is a `CallSessionManager`, else a `CallSessionManager`
+  the host registered as itself. The SDK never builds an engine of its own to reach.
+- The stop releases the `default` attachment only when its start installed it. An attachment of the DI server under
+  `default` that the host made before the start, or one present when the start's attach threw or never ran, survives
+  the stop.
+- `CallSessionManager.DisposeAsync` returns at once on a second call.
+
+**Who is affected.** A host that attaches nothing by hand and registers no manager of its own sees no difference.
+Nothing reports a compiler error. For other hosts:
+
+- A manager whose `AttachToServer` throws now fails the host's start.
+- A decorated host that also attaches the DI server by hand under another id now gets two sessions and two saves per
+  call.
+- A hand attach of another server under `default` now throws `InvalidOperationException` at start.
+- A host whose token reaches no engine logs one Warning at start (EventId 1 in the
+  `Verbara.Sdk.Hosting.SessionPersistenceTokenService` category, naming the manager's type): its wrapper builds its
+  engine with `new` or `ActivatorUtilities`, or wraps no engine.
+- Behind a decorator over a registered engine, the sweep now sends `Status` and ends calls, and the queue counters count
+  key exits, timeouts and the end of the wait: `CallsAbandoned` drops by the key exits and `CallsTimedOut` rises from 0.
+- A host that registers a `CallSessionManager` as itself beside a manager of its own that does not wrap it hands the
+  token and the sweep to that idle instance.
+- On an undecorated host, a `default` attachment of the DI server made before the start now survives the stop: new
+  channels keep opening sessions until the host detaches it. A `default` attachment made after the start still belongs
+  to the SDK, and the stop still releases it.
+- A decorator that does not forward `AttachToServer` to the engine it wraps within the call is treated as a manager of
+  the host's own: it is attached at start and detached at stop, so a `default` attached through it before the start is
+  released at the stop.
+
+**What to do.** Register the engine as `CallSessionManager` and your wrapper as `ICallSessionManager` over that
+registered instance, as the Sessions README's recipe shows, and forward `AttachToServer` within the call. A decorated
+host that attached the DI server by hand under another id removes that attach: the SDK's start now makes it. Do not
+register an engine you never attach. Attach again after the stop if you need an attachment made after the start. The CHANGELOG entries for the decorated
+session manager and for the single-server stop list every case.
 
 ## Events now raised
 
 ### `CallRingNoAnswerEvent` is raised, and `IAgentSessionTracker` lists members that only missed calls
 
-#### Who is affected
-
-Applications that subscribe to `ICallSessionManager.Events` and handle `CallRingNoAnswerEvent`,
-and applications that list `IAgentSessionTracker.ActiveAgents`. Nothing fails to compile and nothing throws.
-
-#### What changes
-
-Before 2.11.0 the event was declared and never raised, so a handler of it never ran and
+**What changed.** Before 2.11.0 the event was declared and never raised, so a handler of it never ran and
 `AgentSession.CallsMissed` was always 0. From 2.11.0 the event is raised once for each `AgentRingNoAnswer` Asterisk
 reports. That is, a queue member rang out unanswered or answered busy. Because app_queue names no agent for an ordinary
 member, `AgentId` is the member's interface (`PJSIP/agent1`). So `ActiveAgents` can now hold a session keyed by an
 interface. That session has `CallsMissed` > 0 and `CallsHandled` = 0, because connected calls are still counted only
 for an agent known by name.
 
-#### What to do
+**Who is affected.** Applications that subscribe to `ICallSessionManager.Events` and handle `CallRingNoAnswerEvent`,
+and applications that list `IAgentSessionTracker.ActiveAgents`. Nothing fails to compile and nothing throws.
+
+**What to do.**
 
 - A real-time or interval counter of missed offers needs no change. It starts counting.
 - An application that treats every `ActiveAgents` entry as a logged-in agent known by name should filter the entries.
@@ -880,13 +1301,7 @@ for an agent known by name.
 
 ### The cluster lock row says since when its owner holds it
 
-#### Who is affected
-
-You are affected if you use `Verbara.Sdk.Cluster.Postgres`: you call `MigrationRunner.EnsureSchemaAsync`, or tools of
-your own read `cluster_distributed_lock`. Code that only calls `IDistributedLock` keeps working as it is. Its signatures
-and results do not change.
-
-#### What changes
+**What changed.**
 
 - `EnsureSchemaAsync` runs two migrations, V001 and then V002, in one transaction. Concurrent runs against the same
   database wait for each other behind a transaction-scoped advisory lock. V002 adds `acquired_at TIMESTAMPTZ` (nullable,
@@ -898,7 +1313,11 @@ and results do not change.
   - Rows that existed before the upgrade read `NULL`, which means unknown, and they stay `NULL` until the lock
     expires and is taken again.
 
-#### What to do
+**Who is affected.** Code that uses `Verbara.Sdk.Cluster.Postgres`: you call `MigrationRunner.EnsureSchemaAsync`, or
+tools of your own read `cluster_distributed_lock`. Code that only calls `IDistributedLock` keeps working as it is. Its
+signatures and results do not change.
+
+**What to do.**
 
 - **Nothing changes in what `EnsureSchemaAsync` needs.** It must run as the role that owns the table, as on 2.10.x,
   where V001's `COMMENT ON TABLE` already required it. The first start after the upgrade adds the column. Every start
@@ -925,3 +1344,44 @@ and results do not change.
   all but one of them could fail that start with `23505` on `pg_type_typname_nsp_index`. Hosts still on 2.10.x are not
   covered by the new advisory lock, so an old host and a new host can still collide on a fresh database during a mixed
   rollout. The host that loses succeeds on its next start.
+
+## Span tags
+
+### The `live.server` span tag is obsolete
+
+> **Removed in 2.12.0.** See [Upgrading to 2.12.0](migration-2.12.0.md#the-liveserver-span-tag-is-removed).
+
+**What changed.** `live.server` on the `live channel-reconcile` and `live state-load` spans holds the Asterisk version,
+not a server identity. It keeps that value through 2.11.x, and 2.12.0 removes the tag. 2.11.0 adds `server.id`, the
+pool id, on `live channel-reconcile`, `live state-load` and `live originate` when the server is in a
+`VerbaraServerPool`; a standalone server's spans carry none.
+
+**Who is affected.** A dashboard, query or alert that reads `live.server`. Nothing reports a compiler error and no
+public symbol changes.
+
+**What to do.** Read `server.id` to tell pooled servers apart before 2.12.0, and read `VerbaraServer.AsteriskVersion`
+if you used `live.server` for the Asterisk version.
+
+## Dependencies
+
+### OpenTelemetry 1.21 needs `System.Diagnostics.DiagnosticSource` 11
+
+**What changed.** `Verbara.Sdk.OpenTelemetry` now requires the five OpenTelemetry packages at 1.21
+(`OpenTelemetry.Exporter.Prometheus.AspNetCore` at `1.21.0-beta.1`). `OpenTelemetry.Api` 1.21.0 requires
+`System.Diagnostics.DiagnosticSource` 11.0.0 or later on `net10.0`, so the application restores that package and ships
+its own `System.Diagnostics.DiagnosticSource.dll` instead of the shared framework's copy.
+
+**Who is affected.** An application that references an OpenTelemetry package below 1.21, or
+`System.Diagnostics.DiagnosticSource` below 11.0.0, directly in its own project or `Directory.Packages.props`. Restore
+fails with:
+
+```
+error NU1605: Warning As Error: Detected package downgrade: System.Diagnostics.DiagnosticSource from 11.0.0 to 10.0.0.
+```
+
+An application that references neither package directly needs no change.
+
+**What to do.** Raise those references to OpenTelemetry 1.21 and `System.Diagnostics.DiagnosticSource` 11.0.0 or
+later, or remove them and let `Verbara.Sdk.OpenTelemetry` bring them. The
+[CHANGELOG](../../CHANGELOG.md) lists the upstream changes an application can see in its own telemetry (Prometheus
+scrape output, configuration binding, the experimental OTLP disk retry).

@@ -123,8 +123,8 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // ADR-0054: the caller asked for this, so it is how the session ended, not how it
-            // failed — the classification OpenAiRealtimeBridge settled on in ADR-0053. Swallowed
+            // The caller asked for this, so it is how the session ended, not how it failed — the
+            // same classification OpenAiRealtimeBridge uses: an ending is classified by who ended it. Swallowed
             // rather than rethrown, because the bridge does not rethrow either and one
             // ISessionHandler interface has to answer one way. Counted cancelled, not completed:
             // the session was cut short by its token, and the bridge counts the same ending the same way.
@@ -381,14 +381,15 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
                     }
                     catch (ObjectDisposedException)
                     {
-                        // ADR-0057: the write found the session already gone. For this sealed session
+                        // A write to a departed session is an ending, not a failure: the write found the
+                        // session already gone. For this sealed session
                         // type that can only mean its own teardown has run — the guard at the top of
                         // AudioSocketSession.WriteAudioAsync reads a flag none but that private
                         // terminate sets (TerminateAsync's first statement), and the transport a flush
                         // would touch is what the same terminate closes last (its _client.Dispose()).
                         // Nobody in the process asked for that ending, so it
-                        // cancels neither token and neither filter below can see it: it is ADR-0053 R3's
-                        // ending seen from the write side, not a fault of the synthesizer.
+                        // cancels neither token and neither filter below can see it: it is the far end's
+                        // ending, which ends the sequence, seen from the write side, not a fault of the synthesizer.
                         //
                         // Scoped to this one call deliberately. An ObjectDisposedException raised by the
                         // *synthesizer* — a provider client used after its own disposal — still reaches
@@ -432,7 +433,7 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
                 }
                 else
                 {
-                    // ADR-0050 E9, and the whole reason it is additive: reaching this line means the
+                    // The zero-output counter, and the whole reason it is additive: reaching this line means the
                     // synthesizer finished and threw nothing. For the eight WebSocket clients in this SDK
                     // it also means it was not cancelled: their reader alone could report a cancelled
                     // synthesis as a clean end (the receive loop ends the stream in reaction to the same
@@ -444,7 +445,7 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
                     // silence. `ttfaRecorded` is the flag to test because it is set exactly once, on the
                     // first chunk yielded.
                     //
-                    // Only the provider is tagged. The two-type discriminator that E8 substitutes for D2's
+                    // Only the provider is tagged. The two-type discriminator the failure exceptions carry
                     // is not a variable at this site — nothing was thrown here, which is precisely what
                     // makes the sample worth taking.
                     if (!ttfaRecorded)
@@ -477,7 +478,7 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
                 // The filter reads the source rather than comparing ex.CancellationToken. A synthesizer
                 // is handed the linked token, never ttsCts.Token, and one that links sources of its own
                 // raises whichever token it observed, so comparing tokens would miss a genuine barge-in
-                // (ADR-0053 records the same trap for the bridge's ConnectAsync).
+                // (the bridge's ConnectAsync fell into the same trap).
                 //
                 // Cancelled, not completed: the caller did not hear the answer in full. The tag is
                 // whichever of the two cancelled the source first, recorded by that canceller under the
@@ -491,8 +492,8 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
             {
                 // Also reached by an OperationCanceledException that neither filter above explains:
                 // the synthesizer cancelled itself (an HttpClient.Timeout, a connect deadline it set)
-                // while nobody asked it to stop, so the synthesis failed. ADR-0050 E6/E8 make the
-                // tokens the pipeline holds the discriminator, not the exception's shape or token.
+                // while nobody asked it to stop, so the synthesis failed. The tokens the pipeline holds
+                // are the discriminator, not the exception's shape or token.
                 //
                 // The filters run only once await foreach has awaited the enumerator's DisposeAsync,
                 // so a barge-in, a disposal or the caller's cancellation that lands while such a
@@ -624,7 +625,7 @@ public sealed class VoiceAiPipeline : ISessionHandler, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return ValueTask.CompletedTask;
 
-        // Intent, not mechanism (ADR-0053's shape, ADR-0054 for this type): a disposed pipeline
+        // Intent, not mechanism (one owner for the synthesis token): a disposed pipeline
         // wants the synthesis stopped, but PipelineLoop's finally is what releases the source.
         CancelSynthesis(TurnEnding.Disposal);
 

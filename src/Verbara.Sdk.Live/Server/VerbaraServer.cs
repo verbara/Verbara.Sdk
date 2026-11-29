@@ -16,7 +16,6 @@ using Verbara.Sdk.Live.Bridges;
 using Verbara.Sdk.Live.Channels;
 using Verbara.Sdk.Live.Diagnostics;
 using Verbara.Sdk.Live.Conferences;
-using Verbara.Sdk.Live.MeetMe;
 using Verbara.Sdk.Live.Queues;
 using Microsoft.Extensions.Logging;
 
@@ -206,13 +205,6 @@ public sealed class VerbaraServer : IVerbaraServer
     /// on each load, Asterisk's conference listing.
     /// </summary>
     public ConferenceManager Conferences { get; }
-
-    /// <summary>The former name of <see cref="Conferences"/>: the same instance, under its former type.</summary>
-    [Obsolete(
-        "Renamed to Conferences, which returns this same manager as a ConferenceManager. Removed in Verbara.Sdk 2.12.0.",
-        DiagnosticId = "VSDK0008",
-        UrlFormat = "https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0008")]
-    public MeetMeManager MeetMe { get; }
     public BridgeManager Bridges { get; }
 
     /// <summary>Fired when the AMI connection is lost or completed.</summary>
@@ -408,6 +400,15 @@ public sealed class VerbaraServer : IVerbaraServer
     }
 
     /// <summary>
+    /// The instance's <c>SystemName</c> as the login of the AMI session <paramref name="mark"/> names read it, for the
+    /// session engine: <see langword="null"/> when that read gave none, when the mark is not this connection instance's,
+    /// and over a connection that is not the SDK's <see cref="AmiConnection"/>. Keyed by the mark's session, never the
+    /// connection's current one, so an event of a lost session delivered after the next login keeps the lost session's.
+    /// </summary>
+    internal string? ReadSystemName(SessionLossMark mark) =>
+        _connection is AmiConnection ami && ami.Incarnation == mark.ConnectionId ? ami.SystemNameOf(mark.Session) : null;
+
+    /// <summary>
     /// The connection's loss mark at the position its delivery has applied: the mark of the event whose observers all
     /// returned last (see <c>AmiConnection.AppliedLossMark</c>), the same inside a delivery as outside it.
     /// <see langword="null"/> when the connection is not the SDK's <see cref="AmiConnection"/>.
@@ -521,9 +522,12 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <para>
     /// A reconciliation covers the loss when its <c>live channel-reconcile</c> span carries
     /// <c>live.reconcile.covered = true</c>: one that was refused, ran out of its wait for the event pump, overlapped
-    /// another channel read or ran inside an event handler leaves this reading <see langword="true"/>. Read it after
-    /// the call to know whether to try again. <see cref="UnreconciledLossDelivered"/> is raised once for each loss,
-    /// when this first reads true for it. One non-blocking read, no lock.
+    /// another channel read or ran inside an event handler leaves the loss uncovered, and this reading
+    /// <see langword="true"/> after the call — except while a load of this server is running, for example when the read
+    /// it overlapped is that load's own: then it reads <see langword="false"/> until the load ends, and
+    /// <see langword="true"/> after it unless the load covered the loss. Read it after the call, and again once no load
+    /// runs, to know whether to try again. <see cref="UnreconciledLossDelivered"/> is raised once for each loss, when
+    /// this first reads true for it. One non-blocking read, no lock.
     /// </para>
     /// </remarks>
     public bool HasUnreconciledLoss => ReadLossState() == LossState.Delivered && !IsLoadInFlight;
@@ -538,7 +542,8 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <para>
     /// Drops delivered through together give one notice, and a later drop delivered through gives another. One notice
     /// per loss: when the reconciliation a handler starts does not cover (it was refused, overlapped another channel
-    /// read, or ran out of its wait), the reading stays true and no second notice comes for the same loss, nor when a
+    /// read, or ran out of its wait), the reading stays true — or, while a load of this server runs, reads true again
+    /// once that load ends without covering — and no second notice comes for the same loss, nor when a
     /// later load of this server (<see cref="RequestInitialStateAsync"/>, a reload) ends without covering it, so read
     /// <see cref="HasUnreconciledLoss"/> after the reconciliation and try again yourself. A notice may find the reading
     /// <see langword="false"/> by the time a handler reads it, when a load of this server started or another read covered
@@ -716,11 +721,7 @@ public sealed class VerbaraServer : IVerbaraServer
             Channels.SourceEventReader = () => sourceConnection.DispatchingEvent;
         Queues = new QueueManager(logger);
         Agents = new AgentManager(logger) { Memberships = Queues.AgentMembershipsOf };
-#pragma warning disable VSDK0008 // One manager under both names until 2.12.0 removes MeetMeManager.
-        var conferences = new MeetMeManager(logger);
-        MeetMe = conferences;
-#pragma warning restore VSDK0008
-        Conferences = conferences;
+        Conferences = new ConferenceManager(logger);
         Bridges = new BridgeManager(logger);
         _instanceMeter = new Meter("Verbara.Sdk.Live", "1.0.0");
 
@@ -1132,7 +1133,7 @@ public sealed class VerbaraServer : IVerbaraServer
     /// </exception>
     public async ValueTask ReconcileChannelsAsync(CancellationToken cancellationToken = default)
     {
-        using var activity = LiveActivitySource.StartChannelReconcile(_connection.AsteriskVersion ?? "unknown", PoolId);
+        using var activity = LiveActivitySource.StartChannelReconcile(PoolId);
 
         var states = new LoadConnectionStates(_connection);
         var session = _connection is AmiConnection ami ? new LoadSession(ami, TimeProvider) : null;
@@ -1953,7 +1954,7 @@ public sealed class VerbaraServer : IVerbaraServer
     private async ValueTask ReadStateAsync(LoadConnectionStates states, Barriers barriers,
         CancellationToken cancellationToken)
     {
-        using var activity = LiveActivitySource.StartStateLoad(_connection.AsteriskVersion ?? "unknown", PoolId);
+        using var activity = LiveActivitySource.StartStateLoad(PoolId);
 
         // Bound once, here: every decision this load takes about a starting Asterisk is about the session it began on.
         var session = _connection is AmiConnection ami ? new LoadSession(ami, TimeProvider) : null;
@@ -3249,7 +3250,8 @@ public sealed class VerbaraServer : IVerbaraServer
                             qcj.RawFields?.GetValueOrDefault("CallerIDNum"),
                             qcj.Position ?? 0,
                             qcj.UniqueId,
-                            server.ReadEventLossEpoch());
+                            server.ReadEventLossEpoch(),
+                            QueueDialplanLocation.From(qcj.RawFields));
                     }
                     finally
                     {
@@ -3279,7 +3281,8 @@ public sealed class VerbaraServer : IVerbaraServer
                                 qcl.UniqueId ?? "",
                                 queue,
                                 qcl.RawFields?.GetValueOrDefault("Channel") ?? "",
-                                server.ReadEventLossEpoch());
+                                server.ReadEventLossEpoch(),
+                                QueueDialplanLocation.From(qcl.RawFields));
                         }
                         finally
                         {

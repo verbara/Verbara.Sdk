@@ -15,6 +15,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using NATS.Client.Core;
+
 using Xunit;
 
 namespace Verbara.Sdk.Push.Nats.Tests;
@@ -308,6 +310,28 @@ public sealed class NatsBridgeReleaseTests
     }
 
     [Fact]
+    public async Task StopAsync_ShouldCloseTheSocketBeforeAnyHandshake_WhenTheStopLandsBeforeTheClientTakesTheSocket()
+    {
+        // The window: the TCP connect has completed, and the NATS client has not yet taken the socket, so
+        // disposing the client cannot reach it. The factory holds the connect exactly there.
+        using var server = new FakeNatsServer();
+        var log = new LogCapture();
+        using var sockets = new HeldSocketFactory();
+        using var bridge = BuildDefault(server, log, connectTimeoutSeconds: 5, sockets);
+
+        await bridge.StartAsync(CancellationToken.None);
+        await sockets.Connected.WaitAsync(Fence); // the server has accepted; the client has no socket yet
+
+        await bridge.StopAsync(CancellationToken.None); // gives up on the connect inside the window
+        sockets.Release(); // the client takes the socket only now
+        server.ReleaseInfo(); // and the server greets
+        var closed = await EndsWithinAsync(server.AllClosed, Fence);
+
+        (closed, server.Open, server.Pongs)
+            .Should().Be((true, 0, 0), "a socket the client takes after the stop gave up on its connect is closed before it can greet back");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldCloseTheConnection_WhenTheDefaultConnectTimesOutBeforeTheServerGreets()
     {
         using var server = new FakeNatsServer();
@@ -366,6 +390,20 @@ public sealed class NatsBridgeReleaseTests
             // ended, faulted: the assertion reads the counts, not the fault
         }
         return true;
+    }
+
+    private static NatsBridge BuildDefault(
+        FakeNatsServer server, LogCapture log, int connectTimeoutSeconds, INatsSocketConnectionFactory sockets)
+    {
+        var options = Options.Create(new NatsBridgeOptions
+        {
+            Url = $"nats://127.0.0.1:{server.Port}",
+            SubjectPrefix = "asterisk.sdk",
+            ConnectTimeoutSeconds = connectTimeoutSeconds,
+        });
+        return new NatsBridge(
+            new CountingBus(), options, new DefaultNatsPayloadSerializer(options), new DefaultNatsPayloadDeserializer(), log,
+            sockets);
     }
 
     private static NatsBridge BuildDefault(FakeNatsServer server, LogCapture log, int connectTimeoutSeconds)
@@ -598,6 +636,52 @@ public sealed class NatsBridgeReleaseTests
                 LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
                 if (IsEnabled(logLevel)) sink.Record(formatter(state, exception));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A socket factory whose connect, once the TCP connect has completed, waits for the test before it hands the
+    /// socket to the NATS client. A cancel arriving meanwhile reaches nothing, as for a connect that already finished.
+    /// </summary>
+    private sealed class HeldSocketFactory : INatsSocketConnectionFactory, IDisposable
+    {
+        private readonly TaskCompletionSource _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Connected => _connected.Task;
+
+        public void Release() => _release.TrySetResult();
+
+        public void Dispose() => _release.TrySetResult();
+
+        public async ValueTask<INatsSocketConnection> ConnectAsync(Uri uri, NatsOpts opts, CancellationToken cancellationToken)
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                await socket.ConnectAsync(IPAddress.Loopback, uri.Port, cancellationToken);
+                _connected.TrySetResult();
+                await _release.Task.WaitAsync(Fence, CancellationToken.None);
+                return new HeldSocket(socket);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        private sealed class HeldSocket(Socket socket) : INatsSocketConnection
+        {
+            public ValueTask<int> SendAsync(ReadOnlyMemory<byte> buffer) => socket.SendAsync(buffer, SocketFlags.None);
+
+            public ValueTask<int> ReceiveAsync(Memory<byte> buffer) => socket.ReceiveAsync(buffer, SocketFlags.None);
+
+            public ValueTask DisposeAsync()
+            {
+                socket.Dispose();
+                return ValueTask.CompletedTask;
             }
         }
     }

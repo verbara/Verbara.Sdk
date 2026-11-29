@@ -30,6 +30,7 @@ public sealed class SessionStoreMaintenanceServiceTests
     private sealed class MaintainedStore : SessionStoreBase
     {
         private readonly Channel<IReadOnlyList<CallSession>> _runs = Channel.CreateUnbounded<IReadOnlyList<CallSession>>();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<long> _startedAt = new();
         private int _inFlight;
 
         public MaintainedStore(TimeSpan? interval) => Interval = interval;
@@ -47,6 +48,13 @@ public sealed class SessionStoreMaintenanceServiceTests
 
         public ChannelReader<IReadOnlyList<CallSession>> Runs => _runs.Reader;
 
+        /// <summary>The system time from the start of run <paramref name="first"/> to the start of run <paramref name="second"/>.</summary>
+        public TimeSpan SystemTimeBetweenRuns(int first, int second)
+        {
+            var startedAt = _startedAt.ToArray();
+            return System.Diagnostics.Stopwatch.GetElapsedTime(startedAt[first - 1], startedAt[second - 1]);
+        }
+
         internal override TimeSpan? MaintenanceInterval => Interval;
 
         internal override void ArmMaintenance() => ArmCount++;
@@ -56,6 +64,8 @@ public sealed class SessionStoreMaintenanceServiceTests
             var concurrent = Interlocked.Increment(ref _inFlight);
             MaxConcurrentRuns = Math.Max(MaxConcurrentRuns, concurrent);
             var run = ++RunCount;
+            // Read before the run is published, so a test that saw the run reads its start.
+            _startedAt.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
             try
             {
                 _runs.Writer.TryWrite(heldActive);
@@ -66,30 +76,6 @@ public sealed class SessionStoreMaintenanceServiceTests
             {
                 Interlocked.Decrement(ref _inFlight);
             }
-        }
-
-        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
-
-        public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
-            ValueTask.FromResult<CallSession?>(null);
-    }
-
-    /// <summary>A store that changes what the manager holds, then reads it through the host's reader.</summary>
-    private sealed class ReadingStore : SessionStoreBase
-    {
-        private readonly Channel<IReadOnlyList<CallSession>> _reads = Channel.CreateUnbounded<IReadOnlyList<CallSession>>();
-
-        public Action? BeforeRead { get; set; }
-
-        public ChannelReader<IReadOnlyList<CallSession>> Reads => _reads.Reader;
-
-        internal override TimeSpan? MaintenanceInterval => Interval;
-
-        internal override ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
-        {
-            BeforeRead?.Invoke();
-            _reads.Writer.TryWrite(readHeld());
-            return ValueTask.CompletedTask;
         }
 
         public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
@@ -110,11 +96,19 @@ public sealed class SessionStoreMaintenanceServiceTests
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
+        private readonly System.Collections.Concurrent.ConcurrentQueue<int> _warningIds = new();
+
+        /// <summary>The event id of every Warning logged with an exception, in order.</summary>
+        public IReadOnlyCollection<int> WarningIds => _warningIds;
+
         public void Log<TState>(
             LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (logLevel == LogLevel.Warning && exception is not null)
+            {
                 Interlocked.Increment(ref _warnings);
+                _warningIds.Enqueue(eventId.Id);
+            }
         }
 
         public void Dispose()
@@ -211,23 +205,6 @@ public sealed class SessionStoreMaintenanceServiceTests
         store.ArmCount.Should().Be(1);
         first.Select(s => s.SessionId).Should().Equal("a", "b");
         second.Select(s => s.SessionId).Should().Equal("c");
-    }
-
-    [Fact]
-    public async Task EachRun_ShouldReadTheHeldSessions_WhenTheStoreAsksForThem()
-    {
-        var store = new ReadingStore();
-        var time = new FakeTimeProvider();
-        var held = Held("a");
-        store.BeforeRead = () => held = Held("released-a-before-the-read");
-        using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => held), time, NullLoggerFactory.Instance);
-
-        await sut.StartingAsync(CancellationToken.None);
-        var read = await store.Reads.ReadAsync().AsTask().WaitAsync(Bound);
-        await sut.StopAsync(CancellationToken.None);
-
-        read.Select(s => s.SessionId).Should().Equal(
-            ["released-a-before-the-read"], "the host hands the store a reader, not a list taken before the run");
     }
 
     [Fact]
@@ -336,5 +313,123 @@ public sealed class SessionStoreMaintenanceServiceTests
 
         store.MaxConcurrentRuns.Should().Be(1);
         store.RunCount.Should().Be(2);
+    }
+
+    /// <summary>The longest wait <see cref="Task.Delay(TimeSpan, TimeProvider, CancellationToken)"/> accepts.</summary>
+    private static readonly TimeSpan DelayLimit = TimeSpan.FromMilliseconds(4_294_967_294);
+
+    [Fact]
+    public async Task AnIntervalAboveTheDelayLimit_ShouldNeitherThrowNorStopTheLoop()
+    {
+        // 200 days: a third of it is past what Task.Delay takes, as a store built by hand over an unvalidated
+        // ActiveRecordTtl can ask for.
+        var store = new MaintainedStore(TimeSpan.FromDays(200));
+        var time = new FakeTimeProvider();
+        var warnings = new WarningCounter();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(warnings));
+        using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => Held("a")), time, factory);
+
+        await sut.StartingAsync(CancellationToken.None);
+        await NextRunAsync(store);
+        var wait = await time.TimersCreated.ReadAsync().AsTask().WaitAsync(Bound);
+        wait.DueTime.Should().BeLessThanOrEqualTo(DelayLimit);
+        time.Advance(wait.DueTime);
+        await NextRunAsync(store);
+        var stop = () => sut.StopAsync(CancellationToken.None);
+
+        await stop.Should().NotThrowAsync();
+        store.RunCount.Should().Be(2);
+        warnings.Warnings.Should().Be(0);
+    }
+
+    /// <summary>How early a system timer may fire against <see cref="System.Diagnostics.Stopwatch"/> (millisecond ticks).</summary>
+    private static readonly TimeSpan SystemTimerSlack = TimeSpan.FromMilliseconds(25);
+
+    /// <summary>A clock whose first timer cannot be made; every later one is the manual clock's.</summary>
+    private sealed class FirstTimerFails(FakeTimeProvider inner) : TimeProvider
+    {
+        private int _calls;
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override long GetTimestamp() => inner.GetTimestamp();
+
+        public override long TimestampFrequency => inner.TimestampFrequency;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            Interlocked.Increment(ref _calls) == 1
+                ? throw new InvalidOperationException("no timer")
+                : inner.CreateTimer(callback, state, dueTime, period);
+    }
+
+    [Fact]
+    public async Task AWaitThatThrows_ShouldBeLogged_AndTheNextRunShouldGoOut()
+    {
+        // The wait that replaces the failed one is on the system clock: short, and long enough that a run that went
+        // out at once reads apart from one that waited it out.
+        var interval = TimeSpan.FromMilliseconds(250);
+        var store = new MaintainedStore(interval);
+        var fake = new FakeTimeProvider();
+        var warnings = new WarningCounter();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(warnings));
+        using var sut = new SessionStoreMaintenanceService(
+            store, ManagerHolding(() => Held("a")), new FirstTimerFails(fake), factory);
+
+        await sut.StartingAsync(CancellationToken.None);
+        await NextRunAsync(store);
+        await NextRunAsync(store);
+        // The injected clock never moves in this test, so only the system clock can space run 2 from run 1.
+        var between = store.SystemTimeBetweenRuns(1, 2);
+        // The loop goes on on the injected clock after the failed wait.
+        await fake.TimersCreated.ReadAsync().AsTask().WaitAsync(Bound);
+        var stop = () => sut.StopAsync(CancellationToken.None);
+
+        await stop.Should().NotThrowAsync();
+        store.RunCount.Should().Be(2);
+        warnings.WarningIds.Should().Equal([2], "the failed wait is logged once, as EventId 2");
+        between.Should().BeGreaterThanOrEqualTo(
+            interval - SystemTimerSlack, "the next run waits out the interval on the system clock when the injected one fails");
+        fake.GetUtcNow().Should().Be(new FakeTimeProvider().GetUtcNow(), "the injected clock never moved");
+    }
+
+    /// <summary>A store that changes what the manager holds, then reads it through the host's reader.</summary>
+    private sealed class ReadingStore : SessionStoreBase
+    {
+        private readonly Channel<IReadOnlyList<CallSession>> _reads = Channel.CreateUnbounded<IReadOnlyList<CallSession>>();
+
+        public Action? BeforeRead { get; set; }
+
+        public ChannelReader<IReadOnlyList<CallSession>> Reads => _reads.Reader;
+
+        internal override TimeSpan? MaintenanceInterval => Interval;
+
+        internal override ValueTask MaintainAsync(Func<IReadOnlyList<CallSession>> readHeld, CancellationToken ct)
+        {
+            BeforeRead?.Invoke();
+            _reads.Writer.TryWrite(readHeld());
+            return ValueTask.CompletedTask;
+        }
+
+        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
+
+        public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
+            ValueTask.FromResult<CallSession?>(null);
+    }
+
+    [Fact]
+    public async Task EachRun_ShouldReadTheHeldSessions_WhenTheStoreAsksForThem()
+    {
+        var store = new ReadingStore();
+        var time = new FakeTimeProvider();
+        var held = Held("a");
+        store.BeforeRead = () => held = Held("released-a-before-the-read");
+        using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => held), time, NullLoggerFactory.Instance);
+
+        await sut.StartingAsync(CancellationToken.None);
+        var read = await store.Reads.ReadAsync().AsTask().WaitAsync(Bound);
+        await sut.StopAsync(CancellationToken.None);
+
+        read.Select(s => s.SessionId).Should().Equal(
+            ["released-a-before-the-read"], "the host hands the store a reader, not a list taken before the run");
     }
 }

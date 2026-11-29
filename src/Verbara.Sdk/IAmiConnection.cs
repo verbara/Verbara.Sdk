@@ -179,6 +179,21 @@ public interface IAmiConnection : IAsyncDisposable
         SendEventGeneratingActionAsync(action, cancellationToken);
 
     /// <summary>Subscribe to all AMI events via IObservable.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Lifetime.</b> On the SDK's AMI connection an observer stays subscribed across sessions: a loss and the
+    /// reconnect that follows it neither remove it nor end it, and it receives the reconnected session's events after
+    /// the lost session's. The connection never calls <see cref="IObserver{T}.OnCompleted"/> or
+    /// <see cref="IObserver{T}.OnError"/>; only disposing the returned subscription removes the observer.
+    /// </para>
+    /// <para>
+    /// <b>An implementation of your own.</b> One that does end its observers when a session ends must do so before it
+    /// raises <see cref="Reconnected"/> for the session that follows. <c>VerbaraServer</c> subscribes again on
+    /// <see cref="Reconnected"/> only when the observer it holds has already been completed or failed; an observer still
+    /// open at that moment is taken to be still streaming. A stream ended after <see cref="Reconnected"/> therefore leaves
+    /// the server on a dead subscription, hearing no events, until the next reconnect.
+    /// </para>
+    /// </remarks>
     IDisposable Subscribe(IObserver<ManagerEvent> observer);
 
     /// <summary>

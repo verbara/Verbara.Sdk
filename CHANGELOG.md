@@ -4,6 +4,92 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: stopping the NATS bridge during its first connect closes the socket before any handshake (#694)
+
+`NatsBridge` stopped while its default connection was still connecting could leave behind a socket the TCP connect
+had opened but the NATS client had not taken yet. The client then finished the handshake on that abandoned connection
+and only closed it afterwards. Now a socket that arrives after the stop gave up on the connect is closed before the
+client reads from it, and one that arrived earlier is closed as part of giving up. NATS.Client.Core 3.4.1 still has the
+gap, so the fix applies to it too. No public API changes.
+
+### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
+
+`QueueManager.Clear` called while a queue listing was being read let the rows read before the clear put the emptied
+queues back, with their members and waiting callers. It now behaves as `RemoveQueue` already did: those rows are
+dropped, and a listing asked for after the clear admits the queues again. When a listing's barrier timed out, the
+callers it admitted are announced later; a `RemoveQueue` or `Clear` in between used to let that late announcement raise
+`CallerJoined` for a caller already taken out, with no `CallerLeft` to follow. Those callers are no longer announced.
+No public API changes.
+
+### Documentation: `HasUnreconciledLoss` reads `false` while a load of the server runs (#695)
+
+The remarks of `VerbaraServer.HasUnreconciledLoss` and `UnreconciledLossDelivered`, and the high-load tuning guide,
+said that a channel reconciliation which did not cover the loss, an overlapped one included, leaves the reading `true`.
+While any load of the server runs (the start, the reload after a reconnect, or `RequestInitialStateAsync`) the reading
+is `false`, also when the overlapping read was that load's own; once the load ends it reads `true` again unless the
+load covered the loss. A caller that retries should read it again once no load runs. The text now says so, and a test
+pins the behaviour. No behaviour or public API changes.
+
+### Changed — BREAKING: the MeetMe names and the live.server span tag deprecated for 2.12.0 are removed (#683)
+
+The `Verbara.Sdk.Live` surface whose 2.11.0 warning said "Removed in Verbara.Sdk 2.12.0." is gone, and its id
+`VSDK0008` is retired. The [2.12.0 migration guide](docs/guides/migration-2.12.0.md) has the details and the
+replacement for each.
+
+- **`MeetMeManager`, `MeetMeRoom`, `MeetMeUser`, `MeetMeUserState` and `VerbaraServer.MeetMe`** (`VSDK0008`). Use
+  `ConferenceManager`, `ConferenceRoom`, `ConferenceUser`, `ConferenceUserState` and `VerbaraServer.Conferences`,
+  which track the same rooms, participants and events. Code that still names the old types reports `CS0246`.
+- **`ConferenceManager` is sealed.** A class that derives from it reports `CS0509`; a binary built against 2.11.x
+  that derives from it fails to load. Wrap the manager or add extension methods instead. `ConferenceRoom` and
+  `ConferenceUser` are unchanged.
+- **The `live.server` span tag.** Live activities carry `server.id` only. A dashboard or trace query that filters on
+  `live.server` matches nothing until it filters on `server.id`. The meter `live.server.subscriber_faults` keeps its
+  name.
+
+Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
+renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
+
+### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#688)
+
+`MeetmeActivity` always ran ConfBridge, not app_meetme. `ConfBridgeActivity`, in the same namespace, is named for the
+application it runs and takes its arguments: `RoomNumber`, then the optional `BridgeProfile`, `UserProfile` and
+`Menu`. An unset slot is sent empty, or not at all when nothing after it is set. `MeetmeActivity` is marked
+`[Obsolete]` with `VSDK0010` and is removed in 2.13.0; until then it behaves as in 2.11.x. Its `Options` property was
+sent as ConfBridge's second argument, which ConfBridge reads as a bridge profile name: MeetMe-style letters such as
+`q` or `M` failed the join, measured on Asterisk 20, 22 and 24. The
+[2.12.0 migration guide](docs/guides/migration-2.12.0.md#vsdk0010) has the mapping.
+
+### Changed — BREAKING: the conference subscriber-fault counter is named `live.conferences.subscriber_faults` (#688)
+
+The Live counter of conference subscribers that throw was published in 2.11.0 as `live.meetme.subscriber_faults`. It
+is renamed in one step, with no release that emits both names, so a sum over every `.subscriber_faults` instrument
+counts each fault once. An alert or dashboard on the old name reads 0 until it moves to the new one; nothing fails to
+compile. The number of instruments is unchanged.
+
+### Changed: Dependabot proposes Microsoft.Extensions updates one package at a time (#686)
+
+The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
+it can never write, because shipped packages declare that band through a floor property, and spent 25 to 38 minutes on
+it. The group is removed: those packages are proposed one at a time, and the remaining `System.*` and
+`Microsoft.CodeAnalysis.*` group is renamed `runtime-band`. No package changes.
+
+### Fixed: disposing the session reconciliation service cancels the sweep in flight (#681)
+
+`SessionReconciliationService.Dispose()` released its cancellation source without cancelling it, so a sweep that was
+still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
+that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
+
+### Changed: the release provenance gate sets aside performance runs (#680)
+
+The publish job's check that the tagged commit shipped through main now ignores the check runs of
+`.github/workflows/perf-regression.yml`, matched by workflow path as it already does for release hygiene and
+Dependabot's updates. That workflow judges benchmarks against a baseline and runs only on a schedule or by hand, so it
+never shows whether a commit was built. A hand-dispatched red performance run on the 2.11.0 candidate, already reviewed
+and accepted, had refused the publish. A performance regression on a candidate is now read from the performance
+workflow and its breach issue. No package changes.
+
+## [2.11.0] - 2026-11-26
+
 ### Changed — BREAKING: six `StatusEvent` members and seven AMI types deprecated for 2.11.0 are removed (#621)
 
 The symbols whose 2.10.0 warning said "Removed in Verbara.Sdk 2.11.0." are gone from `Verbara.Sdk.Ami`, and their ids
@@ -60,7 +146,7 @@ keeps its name, and the channel `Channels.RecordAsync` is not renamed.
 
 Only a call site that names `format:` on either member is affected: it reports `CS1739` until the argument is
 renamed. Each argument keeps its position, type and default, the request is the same byte for byte, and a binary built
-against 2.10.x keeps running. The [2.11.0 migration guide](docs/guides/migration-2.11.0.md) has the before and after.
+against 2.10.x keeps running. The [2.11.0 migration guide](docs/guides/migration-2.11.0.md#the-bridge-format-arguments-are-named-for-what-they-format) has the before and after.
 
 ### Fixed: a queue member's missed ring raises `CallRingNoAnswerEvent`, and `AgentSession.CallsMissed` counts it (#646)
 
@@ -95,6 +181,70 @@ when set, and not written when null, so an existing action is unchanged on the w
 20.20.1, 22.12.0, 23.6.0 and 24.0.0, the flash is raised on the named channel itself. Without the field, it is raised
 on the other leg of the call. What Asterisk does with `false` was not measured.
 
+### Added: every session notification names the Asterisk instance it came from (#659)
+
+`SessionDomainEvent` gains `Instance`, an `AsteriskInstanceIdentity?` carrying the `SystemName` the Asterisk instance
+gives itself in `asterisk.conf`. It is not a positional parameter, so existing constructors, `Deconstruct` and pattern
+matches are unchanged, and `ServerId` keeps its meaning: the pool key the host chose. The value is read once per AMI
+session, at login, from the `CoreSettings` reply the connection already requests, and is set before any subscriber
+sees the notification. After a reconnect, a notification carries the identity read for the AMI session it belongs to,
+so a buffered event of the lost session keeps the old name. `null` means unknown: no `systemname` configured (an empty
+value), an AMI user that may not read `CoreSettings`, a read that failed or timed out, a connection that has no AMI
+session (a fake `IAmiConnection`), or a notification built by the caller. Two notifications that both carry `null`
+are not known to come from the same instance. `AsteriskInstanceIdentity` refuses an empty name and compares by value;
+`IAgentSessionTracker` copies the identity of the notification that caused each agent state change. `Instance` is
+part of a notification's value, so two notifications that differ only by it are no longer equal.
+
+### Changed — BREAKING: a call is connected each time someone answers it (#661)
+
+"Connected" now means one thing for the notification, the state and the connection time: the call is in conversation
+with someone now. Code that counts answered calls, starts assistance or reserves capacity from `CallConnectedEvent`
+should read the [2.11.0 migration guide](docs/guides/migration-2.11.0.md#what-a-connected-call-means).
+
+- **One `CallConnectedEvent` each time the call enters `Connected`** from `Dialing`, `Ringing`, `Queued` or
+  `Transferring`, whatever report made it: a leg's answer, the dial outcome, a bridge entry, an agent's connect or the
+  queue's report. A re-queued call and a call back from a transfer now raise one more. None is raised on a return from
+  hold (that is `CallResumedEvent`), after a reload or an admission, or for a call the dialplan answers with no dial or
+  queue. `CallSession.ConnectedAt` is the first connection the SDK observed and never moves after it.
+- **A connected or transferring call that joins a queue waits in `Queued`.** It used to stay `Connected` or
+  `Transferring`. The enum's ordinals do not move. A call that hangs up while waiting ends on the cause of the channel
+  that waited: `Completed` on a normal hangup if it was ever connected, `Failed` otherwise.
+- **`CallConnectedEvent.WaitTime` is the wait of that connection:** from the start of the queue visit it answers, from
+  creation for a first connection with no queue, or from the instant the call became `Transferring` for a return from a
+  transfer. `CallSession.WaitTime` does not change.
+- **The event's `QueueName`, `AgentId` and `AgentInterface` are those of its own connection.** `QueueName` is `null`
+  unless the connection answers a queue visit. `CallSession.AgentInterface` and `CallSession.AgentId` follow the most
+  recent connection (they kept the first), `null` after a connection that names none; `CallSession.QueueName` keeps the
+  last queue.
+- **`CallEndedEvent.FinalState`** (new, not positional) says whether the call ended `Completed` or `Failed`, so a stored
+  notification carries its outcome; it is `null` when the event is built with the positional constructor.
+- **A queue visit that ends unanswered returns the call to where it was.** When the caller abandons the queue
+  (`QueueCallerAbandon` then `QueueCallerLeave`) or leaves by the queue's exit key (a leave whose `Context`, `Exten` or
+  `Priority` differ from the join's), the call returns, on the next report of the channel that waited, to the state it
+  had before the queue: `Connected`, `Transferring` or the never-connected state it came from. A call that never talked
+  to anyone ends `Failed` with no `ConnectedAt`, even when the dialplan answered it, unless someone else answers it
+  afterwards (an overflow `Dial` that answers, another channel of the call answering, or its own entry into a bridge
+  where someone already is); that raises `CallConnectedEvent` with no queue and no member. Its own answer or a bridge
+  entry alone connects nothing. The guide lists the known limits, among them that what the call knows about its visit is
+  not saved in a session store.
+- **An unhold resumes only a call that is on hold.** From any other state it moves nothing and raises no
+  `CallResumedEvent`. The held channel's own unhold ends the hold time even after the call left `OnHold` (a held call
+  that is transferred); another channel's unhold does not.
+
+### Fixed: a call answered before a reconnect reload ends `Completed` whichever order its legs reach the SDK (#673, #674)
+
+A call answered before a reconnect reload, or before the manager's first attach, and waiting in a queue could end
+`Failed` with `NormalClearing` when the caller hung up normally. The `Status` snapshot opens the call from the first leg
+it lists, and when a queue member's new or ringing leg came first, the call opened as never connected and stayed so.
+The same happened when the member's leg arrived live while the snapshot was being read and the caller's answered leg
+came from the snapshot. Now a leg the snapshot reports, joining the call as a new leg, raises the call to that leg's
+state when it is further along. A call the snapshot opened is raised to ringing or connected; a call the manager
+watched open is raised only to connected, so a ringing leg changes nothing it watched, and a leg that arrived live
+raises nothing. The raise publishes no `CallConnectedEvent` and stamps no `ConnectedAt`, as the opening does not, and
+moves no call that is queued, on hold or further along. The
+[2.11.0 migration guide](docs/guides/migration-2.11.0.md#a-call-is-announced-connected-each-time-someone-answers-it)
+lists the two cases whose ending or `ConnectedAt` this changes.
+
 ### Added: `CallConnectedEvent.AgentInterface` names the member whose connection the event announces (#615)
 
 `CallConnectedEvent` gains `string? AgentInterface { get; init; }`: the interface of the member whose connect the event
@@ -114,19 +264,25 @@ To roll back, keep the property and stop setting it (it then reads `null`), or r
 that reads it: a consumer compiled against the property does not build, or fails to bind at run time, against a
 package that lacks it.
 
+### Changed — BREAKING: a Whisper or Azure Whisper reply with `"text": null` makes `StreamAsync` throw (#636)
+
+The Whisper and Azure Whisper recognizers (HTTP) now throw `JsonException` from `StreamAsync` when the vendor replies
+`{"text":null}`. Before, they returned no result and no error, silently. Both vendor contracts require `text`.
+Nothing reports a compiler error.
+
+`VoiceAiPipeline` absorbs the exception: it counts the transcription as failed, publishes a `PipelineErrorEvent` and
+goes back to listening. A caller that drives `StreamAsync` directly sees the exception and must handle it; the
+[2.11.0 migration guide](docs/guides/migration-2.11.0.md#a-whisper-or-azure-whisper-reply-with-a-null-text-makes-streamasync-throw) shows how.
+
 ### Fixed: an STT provider reply with `null` in a required field is skipped and counted, not passed on (#636)
 
 The STT recognizers now check, when they read a provider reply, that a field the vendor contract says is never `null`
 is not `null`. Before, an explicit `null` there was read without an error and reached the caller as a result with no
-text or no kind.
+text or no kind. Whisper and Azure Whisper, which now throw, have their own entry above.
 
 - **Deepgram and Speechmatics (WebSocket).** A frame with `null` in a required field is skipped. It counts once on
   `stt.frames.unparseable`, and the stream goes on with the next frame. The fields are Deepgram's `type` and
   `transcript`, and Speechmatics' `message` and `content`.
-- **Whisper and Azure Whisper (HTTP) — behaviour change.** A `{"text":null}` reply now makes `StreamAsync` throw
-  `JsonException`. Before, it returned no result and no error, silently. Both vendor contracts require `text`.
-  `VoiceAiPipeline` absorbs the exception: it counts the transcription as failed, publishes a `PipelineErrorEvent` and
-  goes back to listening. A caller that drives `StreamAsync` directly sees the exception and must handle it.
 - **Speechmatics.** A `null` entry in `results`, or a `null` first alternative, is skipped. The entries left keep
   their text and their confidence. Before, it threw `NullReferenceException` and ended the stream.
 
@@ -187,6 +343,16 @@ check.
 The requests the SDK sends do not change: every request type serializes to the same bytes as before. No public API
 changes.
 
+### Fixed: an ElevenLabs or LMNT reply whose `error` is `false`, `0`, `{}` or `[]` no longer ends the synthesis (#653)
+
+The ElevenLabs and LMNT synthesizers look for a bare `error` member in a reply they cannot otherwise read, because that
+member is how these vendors mark a failure. Any `error` that was not a string, `false`, `0`, `{}` and `[]` included, was
+taken as the vendor's failure: `SynthesizeAsync` threw `SpeechProviderFailureException` with the `ErrorFrame` signal and
+the synthesis ended. Such a value says that no error occurred. The reply is now counted once on
+`tts.frames.unparseable` and skipped, like any other reply the synthesizer cannot read, and the audio around it still
+arrives. An `error` that holds a value (a non-empty string, object or array, a number other than zero, or `true`)
+still ends the synthesis with the vendor's failure, as before. No public API changes.
+
 ### Changed: `Verbara.Sdk.OpenTelemetry` moves to OpenTelemetry 1.21 (#618)
 
 `Verbara.Sdk.OpenTelemetry` now declares `OpenTelemetry`, `OpenTelemetry.Extensions.Hosting`,
@@ -245,7 +411,8 @@ a `VerbaraServerPool` (read when the span starts); a standalone server's spans c
 `live.server` on `live channel-reconcile` and `live state-load` holds the Asterisk version, not a server identity. It
 keeps that value through 2.11.x; a dashboard that wants the server should read `server.id` before 2.12.0, which
 removes the tag. `VerbaraSemanticConventions.Resource.ServerName`'s documentation no longer cites a
-`VerbaraServer.Name` that does not exist: the SDK does not set that Resource attribute.
+`VerbaraServer.Name` that does not exist: the SDK does not set that Resource attribute. See the
+[2.11.0 migration guide](docs/guides/migration-2.11.0.md#the-liveserver-span-tag-is-obsolete).
 
 ### Fixed: a covered lost event could read pending again and cost one extra `Status` (#630)
 
@@ -404,7 +571,7 @@ left the call that raised it:
 Code that ended a session by throwing from a subscriber has to end it another way. Cancel the token passed to
 `HandleSessionAsync`, or let the conversation handler return. Read the counter, or the Warning where the publisher logs.
 Why: one subscriber's bug should not silence the others, nor end a call or an activity that did nothing wrong. See the
-[troubleshooting guide](docs/guides/troubleshooting.md#missing-events), items 13 and 14.
+[troubleshooting guide](docs/guides/troubleshooting.md#missing-events), items 14 and 15.
 
 The [2.11.0 migration guide](docs/guides/migration-2.11.0.md#an-activity-voice-pipeline-or-realtime-bridge-subscriber-that-throws-stops-nothing-else) has who is affected and what to write.
 
@@ -441,6 +608,15 @@ as the new names, and a binary built against 2.10.x runs unchanged; a build with
 warning until it moves or suppresses the id. `MeetMeUserState.Talking`, never assigned, leaves with them: whether a
 participant is talking is `ConferenceUser.Talking`. The mutable `MeetMeRoom.Users` and the `MeetMeUser` setters have no
 replacement: they changed the table outside the manager's synchronization.
+
+### Changed: `CallFailedEvent`, never raised, is deprecated (`VSDK0009`); it is removed in 2.12.0 (#658)
+
+The session manager raises every ending of a call as `CallEndedEvent`, a failed call included, with its hangup cause
+in `Cause`; it has never raised `CallFailedEvent`, so a handler for it never ran. The record is marked `[Obsolete]`
+with `VSDK0009`, a warning that says to read `CallEndedEvent` instead and links to the
+[2.11.0 migration guide](docs/guides/migration-2.11.0.md#vsdk0009). It keeps its shape until 2.12.0 removes it, and a
+binary built against 2.10.x runs unchanged; a build with TreatWarningsAsErrors fails on the warning until it moves to
+`CallEndedEvent` or suppresses the id.
 
 ### Changed — BREAKING: a `QueueManager` or `MeetMeManager` subscriber that throws stops nothing else (#625)
 
@@ -618,6 +794,30 @@ The push bus caught every exception an observer threw, `OutOfMemoryException` in
 completes its observers. Any other exception from an observer is still caught, logged and counted as a dropped
 delivery.
 
+### Added: `RedisSessionStoreOptions.ActiveRecordTtl` lets the Redis session store retire the calls of a process that is gone (#655)
+
+Until now a shared Redis session store kept the active record of a call whose process crashed or restarted active
+forever: `GetActiveAsync` kept listing it, and the live entry of its `linkedid` index kept that small hash without an
+expiry. `RedisSessionStoreOptions.ActiveRecordTtl` (`TimeSpan?`, off by default, from 30 seconds to 24 hours, both
+included; five minutes is a reasonable value) makes an active record last only while a live process vouches for it.
+`UseRedis` fails the store's resolution with an `OptionsValidationException` outside that range. The
+[session store guide](docs/guides/session-store-backends.md#records-of-a-process-that-is-gone-activerecordttl) has the
+details and the limits.
+
+- **Under the SDK's sessions host.** Every sessions registration adds one internal hosted service. With the option set
+  it arms the store before any hosted service starts and, every third of the value, hands the store the calls the
+  session manager holds. A store built and used without that host ignores the option.
+- **What expires.** A live record and its `linkedid` index key carry an expiry that the host renews with two expiry
+  commands per held call; a record nobody renews expires and no lookup returns it. Its `linkedid` index entry is not
+  removed on its own: the index key leaves no later than the longer of the value and `CompletedRetention` after the
+  last save, refresh or ending under that `linkedid`. The active set is cleaned of members whose record expired, and
+  live records written before the option get an expiry.
+- **Set it on every process that shares the store, in the same deploy.** A process without it does not refresh its
+  records, and a quiet call of that process can lose its record until its next save.
+
+With the option unset, the store sends exactly the commands it sent before. Every sessions host now lists one more
+internal hosted service, `SessionStoreMaintenanceService`, which stays idle unless the store asks for it.
+
 ### Changed — BREAKING: a session store's `linkedid` lookup that names no server answers only when one server holds the id (#642)
 
 `ISessionStore.GetByLinkedIdAsync(linkedId, ct)` returns `null` when two or more servers have a session stored under
@@ -641,7 +841,7 @@ reads and removes no index entry. Every script names one key, so none is refused
 `SaveBatchAsync` of 100 live sessions ×1.22 the time of 2.10.x (allocation 258 → 292 KB), a single `SaveAsync`
 ×1.05, `GetByLinkedIdAsync` ×1.01; ending or deleting a session runs one script per session (a batch of ended
 sessions was not timed). During a rolling upgrade a 2.10.x node does not find by `linkedid` a session a 2.11.0 node
-created. The [2.11.0 migration guide](docs/guides/migration-2.11.0.md) has who is affected and what to write.
+created. The [2.11.0 migration guide](docs/guides/migration-2.11.0.md#a-session-stores-linkedid-lookup-with-several-servers) has who is affected and what to write.
 
 ### Added: a session store lookup by `linkedid` that names the server (#642)
 
@@ -708,6 +908,8 @@ To roll back, revert the package. A decorated single-server host then opens no s
 hand, its saves again run under a token that cannot be cancelled, and its queue counters again count key exits as
 abandoned and no timeouts.
 
+The [2.11.0 migration guide](docs/guides/migration-2.11.0.md#a-host-that-attaches-the-server-by-hand-or-decorates-the-session-manager) has who is affected and what to do.
+
 ### Fixed: the single-server stop detaches only the attachment its own start installed (#629)
 
 `AddVerbaraSessions` and `AddVerbaraSessionsBuilder` attach the DI server under `default` at start, and called
@@ -751,6 +953,8 @@ public API changes.
 To roll back, revert the package. An undecorated host that attached `default` by hand before the start then loses that
 attachment at the SDK's stop again.
 
+The [2.11.0 migration guide](docs/guides/migration-2.11.0.md#a-host-that-attaches-the-server-by-hand-or-decorates-the-session-manager) has who is affected and what to do.
+
 ### Fixed: a multi-server sessions host ends its session saves with the stop phase (#623)
 
 `AddVerbaraSessionsMultiServer` and `AddVerbaraSessionsMultiServerBuilder` never handed the session manager a
@@ -767,6 +971,42 @@ every hosted service's stop has returned rather than inside the SDK's own stop. 
 internal hosted service. No public API changes.
 
 To roll back, revert the package. A pool host then saves under a token that cannot be cancelled again.
+
+### Changed: release hygiene asks about a release that has waited, and fails only near the release-body cap (#664)
+
+`scripts/ci/check-publish-liveness.sh` no longer fails when shipped content has waited past its budget (`STALE_DAYS`,
+still 14 days by default). The run stays green and carries a `Release cadence` notice: how many shipped paths are
+waiting, for how many days since the last tag, and whether to cut a release. A date is an estimate, not a deadline;
+when to cut is the maintainer's call. An `[Unreleased]` section past 90% of the release-body cap still fails, because
+past the cap GitHub refuses the release itself. A version staged but never tagged still fails too. No package changes.
+
+### Changed: a release whose notes exceed GitHub's limit publishes a shortened description instead of failing (#666)
+
+GitHub caps a release description at 125,000 characters. A release whose CHANGELOG section did not fit used to stop
+before anything was published. It now publishes, and its release page carries a shortened description: a link to the
+full notes in `CHANGELOG.md` at the tag, every BREAKING entry in full, and the heading of every other entry. If even
+that does not fit, the page lists only the headings. A release whose notes fit gets the same description as before,
+byte for byte. The packages are unaffected.
+
+### Changed: release hygiene reports a staged release and a large changelog as notices (#667)
+
+`scripts/ci/check-publish-liveness.sh` no longer fails when a version is staged in `Directory.Build.props` but its tag
+is not pushed yet, or when the `[Unreleased]` CHANGELOG section passes 90% of GitHub's release-body cap. Both print a
+notice (`Release staged`, `Release notes size`) and the run stays green. The first went red on every release cut and
+stayed red through the testing between the version bump and the tag; the second no longer guards a blocker, because a
+release whose notes do not fit now publishes a shortened description. The check fails only when it cannot tell: no
+`<PackageVersion>`, no git repository, a shallow clone, or no `v*` tags. No package changes.
+
+### Changed: build, CI and test fixes that leave the packages as they were (#589, #590, #612, #665, #670)
+
+None of these changes what a package does; they are listed so the release cites every change it shipped.
+
+- The docs-only fast path's drift guard reads the real list of documentation snippet sources (#589).
+- The weekly performance gate fails when a benchmark with no band measured nothing, instead of reading it as a
+  pass (#590).
+- The AMI writer and its tests build clean under the .NET 11 SDK's new analyzers (#612).
+- The publish liveness check no longer fails when a long list of paths closes its pipe early (#665).
+- A threaded time provider in the tests checks a nested hold once instead of twice (#670).
 
 ## [2.10.1] - 2026-11-16
 

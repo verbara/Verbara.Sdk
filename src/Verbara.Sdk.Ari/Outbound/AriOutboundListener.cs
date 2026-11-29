@@ -381,7 +381,8 @@ public sealed class AriOutboundListener : IAriOutboundListener
         // block, so the connection is released before the method returns, exactly where the
         // hand-written `finally` released it. By then ReadPumpAsync's own `finally` has already
         // disposed the connection wrapping this client's stream, so the order is unchanged too.
-        // This is ADR-0058 R4 — "exactly one place disposes it, and that place is the handler" —
+        // This is the one-owner rule for an accepted connection — "exactly one place disposes it, and
+        // that place is the handler" —
         // now satisfied literally rather than approximately: one dispose site instead of three.
         using (client)
         {

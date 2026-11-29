@@ -87,6 +87,7 @@ public class LmntTtsOptionsTests
 /// transports, and D3 splits the provider by transport rather than by suite: the HTTP class further
 /// down this file has migrated (§4.6), this one has not. Fidelity here comes from recorded frames (D4).
 /// </summary>
+[Collection(TtsProcessWideCounters.Name)]
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
 public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
 {
@@ -308,6 +309,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     [Fact]
     public async Task SynthesizeAsync_ShouldThrowHandshakeFailure_WhenNothingAcceptsTheUpgrade()
     {
+        using var closed = ClosedPort.Bind();
         // The port is the seam on this surface (there is no BaseUri option), so it is passed directly
         // rather than through BuildSynthesizer — the point of this test is that it never reaches the fake.
         var synth = new LmntSpeechSynthesizer(
@@ -317,7 +319,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
                 Voice = LmntVoices.Leah,
                 Transport = LmntTransport.WebSocket,
             }),
-            fakeWsPort: ClosedPort.Reserve());
+            fakeWsPort: closed.Port);
 
         var act = async () => await synth
             .SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz)
@@ -401,6 +403,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     {
         // Arrange
         _server.TextFrameFragmentBytes = 16;
+        using var unparseable = new TtsUnparseableFrames("LMNT");
         var synth = BuildSynthesizer();
 
         // Act
@@ -408,6 +411,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
+        unparseable.Count.Should().Be(0, "the message was parsed whole; parsed per read, each fragment is an unreadable message counted and skipped while the audio still arrives");
     }
 
     /// <summary>
@@ -421,6 +425,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         var finish = $$"""{"type":"finish","padding":"{{new string('x', 70_000)}}"}""";
         Encoding.UTF8.GetByteCount(finish).Should().BeGreaterThan(64 * 1024, "the message must outgrow one read");
         _server.FinishFrameJson = finish;
+        using var unparseable = new TtsUnparseableFrames("LMNT");
         var synth = BuildSynthesizer();
 
         // Act
@@ -428,6 +433,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
+        unparseable.Count.Should().Be(0, "the message was parsed whole; parsed per read, each fragment is an unreadable message counted and skipped while the audio still arrives");
     }
 
     /// <summary>

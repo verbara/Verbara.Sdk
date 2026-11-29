@@ -37,7 +37,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// </summary>
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private int _disposed; // 0 = live, 1 = torn down — by any cause
-    private int _consumerDisposed; // 1 once the owner called DisposeAsync(); see ADR-0053
+    private int _consumerDisposed; // 1 once the owner called DisposeAsync(), not when the session ended on its own
     private int _hangupFired; // 0 = not fired, 1 = fired
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// are still delivered. Two things do fault, separated by who ended the session: a cancelled
     /// <paramref name="ct"/> raises <see cref="OperationCanceledException"/> at the next iteration
     /// boundary, and calling this after the owner disposed the session raises
-    /// <see cref="ObjectDisposedException"/> from the call itself. See ADR-0053.
+    /// <see cref="ObjectDisposedException"/> from the call itself.
     /// </remarks>
     public IAsyncEnumerable<ReadOnlyMemory<byte>> ReadAudioAsync(CancellationToken ct = default)
     {
@@ -361,7 +361,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
         {
             // Every ending lands here — hangup frame, error frame, EOF, transport error, or the
             // cancellation a disposal raises. Terminate first so OnHangup subscribers observe a
-            // session that has genuinely released its transport (ADR-0053).
+            // session that has genuinely released its transport.
             await TerminateAsync().ConfigureAwait(false);
             FireHangup();
         }
@@ -433,7 +433,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// <inheritdoc/>
     /// <remarks>Disposal is the owner's statement that it is finished with the session; afterwards
     /// <see cref="ReadAudioAsync"/> throws like every other member. A session that ends on its own
-    /// runs the same teardown without setting that flag — see ADR-0053.</remarks>
+    /// runs the same teardown without setting that flag.</remarks>
     public ValueTask DisposeAsync()
     {
         Volatile.Write(ref _consumerDisposed, 1);

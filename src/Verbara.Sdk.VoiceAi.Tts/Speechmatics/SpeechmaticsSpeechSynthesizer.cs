@@ -67,11 +67,11 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
     {
         // Deterministic cancellation contract (test-determinism fence): observe the token
         // at iterator entry so a pre-cancelled token throws before any provider request is
-        // issued, independent of scheduling/mock latency. Mirrors the STT fence (ADR-0038).
+        // issued, independent of scheduling/mock latency. Mirrors the STT fence.
         ct.ThrowIfCancellationRequested();
 
         // Nothing is asked of the provider for text that carries no speech, so the zero audio that
-        // follows is not a provider failure and must not be reported as one (ADR-0050 E5). Not
+        // follows is not a provider failure and must not be reported as one. Not
         // theoretical on this vendor: measured 2026-08-18 against the live route, an empty or
         // whitespace `text` is answered `200 audio/wav` with 7 724 bytes, of which 3 817 of the
         // 3 840 samples are non-zero — 0.24 s of audible audio, not silence. Without this guard a
@@ -119,19 +119,19 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
         var yieldedAudio = false;
         while (true)
         {
-            // ADR-0052 F1. Cancellation stays what ADR-0050 E6 said it was — not a provider
+            // Cancellation throws at the iteration boundary. It is still not a provider
             // failure, not counted, not wrapped — but it may not end the caller's sequence
             // silently: a truncated stream is indistinguishable from a whole one, which is the
-            // shape ADR-0050 exists to retire. The token propagates to the caller's next
+            // shape typed provider failures exist to retire. The token propagates to the caller's next
             // MoveNextAsync instead of being converted into a short result.
             var read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false);
 
             if (read == 0)
             {
-                // ADR-0050 E5 on this transport too. The contract is declared on
+                // The empty-result rule holds on this transport too. The contract is declared on
                 // SpeechSynthesizer.SynthesizeAsync, so it cannot hold over WebSocket and not over
-                // HTTP; a 200 that carries no audio is exactly the silent zero-audio result E5
-                // names, and without this a truncated synthesis completes indistinguishably from a
+                // HTTP; a 200 that carries no audio is exactly the silent zero-audio result that
+                // rule names, and without this a truncated synthesis completes indistinguishably from a
                 // whole one.
                 //
                 // The guard counts bytes, not samples, and that boundary is deliberate. The live

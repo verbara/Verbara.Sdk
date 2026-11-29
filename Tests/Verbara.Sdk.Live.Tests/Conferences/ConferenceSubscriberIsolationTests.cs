@@ -11,12 +11,12 @@ namespace Verbara.Sdk.Live.Tests.Conferences;
 /// <summary>
 /// A conference subscriber's failure is its own: every later subscriber of the same event still hears it, the table
 /// finishes its work (a reload's reconciliation included), the failure is logged once at Warning naming the event and
-/// counted once on <c>live.meetme.subscriber_faults</c>, and nothing leaves the call that made the change. The counter
+/// counted once on <c>live.conferences.subscriber_faults</c>, and nothing leaves the call that made the change. The counter
 /// is read by name, so this class compiles on a tree without it.
 /// </summary>
 public sealed class ConferenceSubscriberIsolationTests
 {
-    private const string SubscriberFaults = "live.meetme.subscriber_faults";
+    private const string SubscriberFaults = "live.conferences.subscriber_faults";
     private const string Room = "100";
 
     public enum ConferenceEvent
@@ -154,6 +154,28 @@ public sealed class ConferenceSubscriberIsolationTests
         faults.Count.Should().Be(0);
     }
 
+    [Fact]
+    public void LiveMeter_ShouldPublishTheConferenceCounterUnderItsConferencesName_WhenAHandlerThrows()
+    {
+        var published = new ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Meter.Name == "Verbara.Sdk.Live")
+                published.Enqueue(instrument.Name);
+        };
+        var manager = new ConferenceManager(NullLogger.Instance);
+        manager.UserJoined += (_, _) => throw new InvalidOperationException("first-handler");
+        manager.OnUserJoined(Room, 1, Channel("a"));
+
+        listener.Start();
+
+        using var scope = new AssertionScope();
+        published.Should().Contain(SubscriberFaults, "the conference counter is named like its live.<table> siblings");
+        published.Should().NotContain("live.meetme.subscriber_faults",
+            "the counter is renamed in one step: the 2.11.x name is never published beside the new one");
+    }
+
     private static string Channel(string id) => "PJSIP/conf-" + id;
 
     private static void Prepare(ConferenceManager manager, ConferenceEvent conferenceEvent)
@@ -187,7 +209,7 @@ public sealed class ConferenceSubscriberIsolationTests
         }
     }
 
-    /// <summary>Counts <c>live.meetme.subscriber_faults</c> measurements made on the constructing thread.</summary>
+    /// <summary>Counts <c>live.conferences.subscriber_faults</c> measurements made on the constructing thread.</summary>
     private sealed class FaultCounter : IDisposable
     {
         private readonly MeterListener _listener = new();

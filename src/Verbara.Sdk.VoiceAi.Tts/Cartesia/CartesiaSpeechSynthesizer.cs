@@ -68,11 +68,11 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
     {
         // Deterministic cancellation contract (test-determinism fence): observe the token
         // at iterator entry so a pre-cancelled token throws before any provider request is
-        // issued, independent of scheduling/mock latency. Mirrors the STT fence (ADR-0038).
+        // issued, independent of scheduling/mock latency. Mirrors the STT fence.
         ct.ThrowIfCancellationRequested();
 
         // Nothing is asked of the provider for text that carries no speech, so the zero audio that
-        // follows is not a provider failure and must not be reported as one (ADR-0050 E5). Kept
+        // follows is not a provider failure and must not be reported as one. Kept
         // below the token check on purpose: a requested cancellation outranks this shortcut
         // (streaming-session-lifecycle), because an empty sequence and a cancelled one are
         // different answers and the caller has no other way to tell them apart.
@@ -82,7 +82,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
         using var ws = new ClientWebSocket();
 
         // The vendor's own code for a rejected upgrade, which this surface has: Cartesia answers a
-        // bad credential `401` at the handshake (measured, ADR-0049). Without this the wrapped
+        // bad credential `401` at the handshake (measured). Without this the wrapped
         // exception could only say "the upgrade failed".
         ws.Options.CollectHttpResponseDetails = true;
 
@@ -101,7 +101,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7. Left raw, this would make a caller's `catch` depend on which validation
+            // Wrapped, not left raw. Left raw, this would make a caller's `catch` depend on which validation
             // regime the vendor happens to use — and that is a property of the vendor, not of this
             // client, so it can change with no line here changing.
             throw SpeechProviderFailureException.FromHandshake(ProviderName, ws.HttpStatusCode, ex);
@@ -116,7 +116,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
 
         // The request is the end of input; from then on the vendor owes audio and `done`. This bounds
         // how long it may stay silent before the synthesis is reported as failed: a vendor that never
-        // answered held the caller, and the pipeline above it, past the hangup (ADR-0050 E2c). It runs
+        // answered held the caller, and the pipeline above it, past the hangup. It runs
         // on this client's clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, sessionCts.Token);
 
@@ -137,7 +137,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
             {
                 // Not a swallow — the opposite. Completing the writer *with* the exception is what
                 // carries a provider failure out of this background task and into the caller's
-                // MoveNextAsync below (ADR-0050 E1). Completing it without one is how the failure
+                // MoveNextAsync below. Completing it without one is how the failure
                 // used to disappear.
                 channel.Writer.TryComplete(ex);
             }
@@ -164,11 +164,11 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
         // Propagate any exceptions from send/receive tasks.
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the synthesis rule: the session ended clean, said nothing, and produced no
+        // The synthesis rule for an empty result: the session ended clean, said nothing, and produced no
         // audio. Not reachable when the loop threw — the reader raises that first — and not reachable
         // under cancellation either, though not thanks to the reader, which can report the clean end
         // the receive loop wrote in reaction to the cancel: the token check after the read loop above
-        // raises OperationCanceledException first (E6).
+        // raises OperationCanceledException first.
         if (!yieldedAudio)
         {
             throw new SpeechProviderEmptyResultException(
@@ -249,7 +249,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -262,12 +262,12 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
             // The vendor went silent after the end of input and never ended the session: the audio
-            // is incomplete (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // is incomplete. Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which turned a socket that died
+                // Door 3, a socket that dies mid-stream. This was `break`, which turned a socket that died
                 // mid-session into a normal completion: the caller received an empty stream, or
                 // worse a silently truncated one after real audio, and no error either way.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
@@ -275,7 +275,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
 
             if (result.MessageType == WebSocketMessageType.Close)
             {
-                // Door 2 (ADR-0050 E2b). The close code was discarded here, and `CloseStatus` was
+                // Door 2, the vendor's close code. The close code was discarded here, and `CloseStatus` was
                 // read nowhere in this package — yet it is an in-band failure signal on measured
                 // surfaces. The rule lives in one place for all eight clients.
                 var closeFailure = SpeechProviderFailureException.FromCloseStatus(
@@ -358,7 +358,7 @@ public sealed class CartesiaSpeechSynthesizer : SpeechSynthesizer
                 continue;
             }
 
-            // Door 1 (ADR-0049 D1, remedied under ADR-0050 E1). `error` used to end the stream
+            // Door 1, an in-band failure frame. `error` used to end the stream
             // exactly as `done` did — silently. An invalid credential, a rejected voice or a
             // malformed request all arrive here as
             // {"type":"error","error":…,"status_code":4xx}, and the caller was left an empty stream

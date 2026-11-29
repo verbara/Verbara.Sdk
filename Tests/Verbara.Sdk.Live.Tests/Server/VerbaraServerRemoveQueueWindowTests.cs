@@ -12,10 +12,11 @@ using NSubstitute;
 namespace Verbara.Sdk.Live.Tests.Server;
 
 /// <summary>
-/// What a queue listing being read does with a queue the host removes through <c>QueueManager.RemoveQueue</c>, every
-/// listing answered through the server's own AMI connection. Rows a listing read before the removal do not bring the
-/// queue, its members or its waiting callers back when the listing is applied; a listing asked for after the removal
-/// lists the queue again, as the next event naming it would.
+/// What a queue listing being read does with a queue the host removes through <c>QueueManager.RemoveQueue</c>, or with
+/// every queue when the host empties the table through <c>QueueManager.Clear</c>, every listing answered through the
+/// server's own AMI connection. Rows a listing read before the removal do not bring the queue, its members or its
+/// waiting callers back when the listing is applied; a listing asked for after the removal lists the queue again, as
+/// the next event naming it would.
 /// </summary>
 [Collection(LiveCountersGroup.Name)]
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
@@ -113,6 +114,73 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
         _sut.Queues.GetByName(Queue).Should().BeNull(
             "a removal while the listing is applied holds, whichever of the two takes the table first");
         _sut.Queues.GetQueueObjectsForMember(Member).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Clear_ShouldKeepTheTableEmpty_WhenAListingReadBeforeTheClearIsApplied()
+    {
+        await StartHoldingTheQueueAsync();
+        using var counters = new LiveCounters();
+        var cleared = false;
+        _sut.QueueRowBuffered = () =>
+        {
+            // The first row of the second listing is read: the host empties the table before the listing is applied.
+            if (!cleared)
+            {
+                _sut.Queues.Clear();
+                cleared = true;
+            }
+            return default;
+        };
+
+        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+
+        using var scope = new AssertionScope();
+        cleared.Should().BeTrue();
+        _sut.Queues.GetByName(Queue).Should().BeNull(
+            "the listing was read before the host emptied the table, so applying it would undo the clear");
+        _sut.Queues.GetQueueObjectsForMember(Member).Should().BeEmpty("the cleared queue's member is not put back");
+        counters.Joined.Should().Be(0, "no row read before the clear admits the caller again");
+        _sut.Queues.ActiveSnapshotWindowCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Clear_ShouldKeepTheTableEmpty_WhenTheClearRunsBetweenTwoRowsBeingApplied()
+    {
+        await StartHoldingTheQueueAsync();
+        var cleared = false;
+        // The listing's queue row is applied; the host empties the table before its member and caller rows are.
+        _sut.Queues.SnapshotMemberApplying = () =>
+        {
+            if (!cleared)
+            {
+                _sut.Queues.Clear();
+                cleared = true;
+            }
+        };
+
+        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+
+        using var scope = new AssertionScope();
+        cleared.Should().BeTrue();
+        _sut.Queues.GetByName(Queue).Should().BeNull(
+            "the rows still to apply were read before the clear, so they do not recreate the queue");
+        _sut.Queues.GetQueueObjectsForMember(Member).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Clear_ShouldLetTheNextListingAdmitTheQueueAgain_WhenItIsAskedForAfterTheClear()
+    {
+        await StartHoldingTheQueueAsync();
+        _sut.Queues.Clear();
+
+        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+
+        using var scope = new AssertionScope();
+        var queue = _sut.Queues.GetByName(Queue);
+        queue.Should().NotBeNull("a listing asked for after the clear is Asterisk's answer about the queue now");
+        queue!.Members.Should().ContainKey(Member);
+        queue.Entries.Values.Select(e => e.UniqueId).Should().Equal("u1");
     }
 
     [Fact]

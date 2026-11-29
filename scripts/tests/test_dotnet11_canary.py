@@ -190,6 +190,117 @@ class CanaryScriptTests(unittest.TestCase):
     def test_Retarget_ShouldExitTwo_WhenTheMonikerIsMalformed(self):
         self.assertEqual(self._run("retarget", "11.0").returncode, 2)
 
+    # ── extensions-band ──────────────────────────────────────────────────────────────────────────────
+    _PROPS = ("<Project>\n  <PropertyGroup>\n    <MicrosoftExtensionsVersion>10.0.15</MicrosoftExtensionsVersion>\n"
+              "    <MicrosoftExtensionsFloorVersion>$([System.Version]::Parse('$(MicrosoftExtensionsVersion)')"
+              ".ToString(2)).0</MicrosoftExtensionsFloorVersion>\n  </PropertyGroup>\n</Project>\n")
+
+    def test_ExtensionsBand_ShouldRaiseTheBandToTheFirstReleaseOfTheMajor_WhenItIsOnAnOlderMajor(self):
+        self._write("Directory.Packages.props", self._PROPS)
+        self._git_track("Directory.Packages.props")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Microsoft.Extensions.* band 10.0.15 -> 11.0.0 for net11.0", result.stdout)
+        self.assertEqual(self._read("Directory.Packages.props"),
+                         self._PROPS.replace(">10.0.15<", ">11.0.0<"))
+
+    def test_ExtensionsBand_ShouldLeaveTheBand_WhenItIsAlreadyOnTheMajor(self):
+        props = self._PROPS.replace(">10.0.15<", ">11.0.2<")
+        self._write("Directory.Packages.props", props)
+        self._git_track("Directory.Packages.props")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("already at major 11", result.stdout)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandPropertyIsMissing(self):
+        self._write("Directory.Packages.props", "<Project><PropertyGroup /></Project>\n")
+        self._git_track("Directory.Packages.props")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("expected exactly one <MicrosoftExtensionsVersion>", result.stderr)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandIsNotALiteralVersion(self):
+        # A computed band cannot be rewritten safely; failing beats restoring on whatever it evaluates to.
+        props = self._PROPS.replace(">10.0.15<", ">$(SomeOtherVersion)<")
+        self._write("Directory.Packages.props", props)
+        self._git_track("Directory.Packages.props")
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 1)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldFail_WhenTheBandIsDeclaredTwice(self):
+        props = self._PROPS.replace("</PropertyGroup>",
+                                    "<MicrosoftExtensionsVersion>10.0.14</MicrosoftExtensionsVersion></PropertyGroup>")
+        self._write("Directory.Packages.props", props)
+        self._git_track("Directory.Packages.props")
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 1)
+        self.assertEqual(self._read("Directory.Packages.props"), props)
+
+    def test_ExtensionsBand_ShouldExitTwo_WhenTheMonikerIsMalformedOrThePropsFileIsMissing(self):
+        self.assertEqual(self._run("extensions-band", "11.0").returncode, 2)
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 2)
+
+    _REDIS = ("<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n"
+              "    <MicrosoftExtensionsFloorVersion>10.0.13</MicrosoftExtensionsFloorVersion>\n"
+              "  </PropertyGroup>\n</Project>\n")
+
+    def test_ExtensionsBand_ShouldRaiseAProjectFloorOverride_WhenItIsBelowTheMajor(self):
+        # A project that raises its own floor above the derived one would sit below its references'
+        # 11.0.0 once the band moves: NU1109 on that project, and on anything that references it.
+        self._write("Directory.Packages.props", self._PROPS)
+        self._write("src/R/R.csproj", self._REDIS)
+        self._git_track("Directory.Packages.props", "src/R/R.csproj")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Microsoft.Extensions.* floor 10.0.13 -> 11.0.0 in src/R/R.csproj", result.stdout)
+        self.assertEqual(self._read("src/R/R.csproj"), self._REDIS.replace(">10.0.13<", ">11.0.0<"))
+
+    def test_ExtensionsBand_ShouldLeaveAProjectFloorOverride_WhenItIsAlreadyOnTheMajor(self):
+        redis = self._REDIS.replace(">10.0.13<", ">11.0.3<")
+        self._write("Directory.Packages.props", self._PROPS)
+        self._write("src/R/R.csproj", redis)
+        self._git_track("Directory.Packages.props", "src/R/R.csproj")
+        self.assertEqual(self._run("extensions-band", "net11.0").returncode, 0)
+        self.assertEqual(self._read("src/R/R.csproj"), redis)
+
+    def test_ExtensionsBand_ShouldFailAndChangeNothing_WhenAProjectFloorOverrideIsNotALiteral(self):
+        redis = self._REDIS.replace(">10.0.13<", ">$(RedisFloor)<")
+        self._write("Directory.Packages.props", self._PROPS)
+        self._write("src/R/R.csproj", redis)
+        self._git_track("Directory.Packages.props", "src/R/R.csproj")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("src/R/R.csproj", result.stderr)
+        self.assertEqual(self._read("src/R/R.csproj"), redis)
+        self.assertEqual(self._read("Directory.Packages.props"), self._PROPS)
+
+    def test_ExtensionsBand_ShouldLeaveNoFloorBelowTheMajor_InTheRepositorysProjectFiles(self):
+        # The real tree, not a model of it: every tracked project file the restore evaluates.
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "*.csproj", "*.props", "*.targets"],
+                                cwd=_REPO, capture_output=True, check=True)
+        names = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
+        for name in names:
+            target = os.path.join(self.root, name)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy(os.path.join(_REPO, name), target)
+        self._git_track(*names)
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        floor = re.compile(r"<MicrosoftExtensionsFloorVersion>\s*([0-9]+)\.[0-9]+\.[0-9]+")
+        below = [name for name in names
+                 for major in floor.findall(self._read(name)) if int(major) < 11]
+        self.assertEqual(below, [])
+
+    def test_ExtensionsBand_ShouldMatchTheRepositorysDirectoryPackagesProps(self):
+        # The rewrite is only as good as its pattern: it must find the real file's band exactly once.
+        shutil.copy(os.path.join(_REPO, "Directory.Packages.props"),
+                    os.path.join(self.root, "Directory.Packages.props"))
+        self._git_track("Directory.Packages.props")
+        result = self._run("extensions-band", "net11.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("<MicrosoftExtensionsVersion>11.0.0</MicrosoftExtensionsVersion>",
+                      self._read("Directory.Packages.props"))
+
     # ── aot ──────────────────────────────────────────────────────────────────────────────────────────
     def _binary(self):
         return os.path.join(self.root, "tools", "AotCanary", "bin", "Release", "net11.0", "linux-x64",
@@ -294,6 +405,8 @@ class CanaryWorkflowContractTests(unittest.TestCase):
             self.assertLess(pin, first_dotnet, job.split(":", 1)[0])
         aot = body[body.index("  aot:"):]
         self.assertLess(aot.index("retarget net11.0"), aot.index("aot net11.0"))
+        # Restore runs inside the publish; on a 10.0.x band it fails with NU1109 before ILC starts.
+        self.assertLess(aot.index("extensions-band net11.0"), aot.index("aot net11.0"))
 
     def test_Workflow_ShouldFetchLfs_WhereTheModelIsLoaded(self):
         # The unit tests and the AOT smoke run both load the ONNX turn-detection model (an LFS object).

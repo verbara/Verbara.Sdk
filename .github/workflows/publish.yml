@@ -26,8 +26,8 @@ jobs:
     permissions:
       contents: write # the final step creates the GitHub Release object for the tag
       checks: read # the provenance gate reads this sha's check runs
-      # ...and maps each one to the workflow run that produced it, to set release-hygiene.yml's
-      # aside by path. Job-level permissions are exhaustive: without this scope the gate FAILS,
+      # ...and maps each one to the workflow run that produced it, to set the ignored workflows
+      # (release-hygiene.yml, perf-regression.yml, Dependabot's) aside by path. Job-level permissions are exhaustive: without this scope the gate FAILS,
       # it does not degrade (ADR-0055 D1 and its 2026-09-12 addendum).
       actions: read
       # Trusted Publishing: the job's OIDC token is exchanged with nuget.org for a push key that lives one hour.
@@ -100,12 +100,10 @@ jobs:
       # two API calls buy what re-running the test suite here only approximates:
       # this exact sha reached `main`, and `main`'s checks were green on it.
       #
-      # Deliberately NOT a mirrored `dotnet test` run: the unit filter in `ci.yml`
-      # excludes four categories, and `Tests/Verbara.Sdk.Data.Npgsql.Tests` carries
-      # 18 `[Fact]`s with no `Category` trait at all while `PostgresFixture` starts
-      # a `postgres:18-alpine` container unconditionally. Mirroring the filter here
-      # would drag a Docker Hub pull into the release path to re-prove what `main`
-      # already proved.
+      # Deliberately NOT a mirrored `dotnet test` run: it would rebuild and re-run
+      # the whole suite to re-prove what `main`'s checks already proved on this
+      # exact sha. (The container-backed suites, `Tests/Verbara.Sdk.Data.Npgsql.Tests`
+      # included, carry `Category=Integration` and run only in the functional job.)
       # ---------------------------------------------------------------------
       - name: Verify the tagged commit shipped through main
         if: steps.identity.outputs.is_publish == 'true'
@@ -136,13 +134,17 @@ jobs:
           # `conclusion: null`, and this workflow's own check run is one of them —
           # counting either as a failure would make the gate self-blocking.
           #
-          # Nor do two kinds of check run that say nothing about whether this commit was
+          # Nor do three kinds of check run that say nothing about whether this commit was
           # built. release-hygiene.yml runs on the push that lands the release commit, before
-          # the tag exists, so its liveness check is red on exactly the commit being released
-          # — by design, as a notification (ADR-0055 D5) — and its baseline check is red
-          # instead if it runs after the tag; counted here, that blocked v2.5.1. Dependabot's
+          # the tag exists, so its liveness check was red on exactly the commit being released
+          # — by design, as a notification (ADR-0055 D5; a green run with a notice since
+          # 2026-11-26, older release commits keep the red one) — and its baseline check is red
+          # if it runs after the tag; counted here, that blocked v2.5.1. perf-regression.yml
+          # judges benchmarks against a baseline and triggers only on schedule and
+          # workflow_dispatch, never on the way to main; a red run dispatched by hand on the
+          # candidate sha blocked v2.11.0 until it was deleted. Dependabot's
           # update runs (GitHub-assigned path dynamic/dependabot/dependabot-updates) attach to
-          # whatever commit is main's HEAD and often end cancelled. Both are excluded by
+          # whatever commit is main's HEAD and often end cancelled. All three are excluded by
           # WORKFLOW PATH (check run -> check suite -> workflow run -> path), never by name,
           # which is why this job holds `actions: read`. ADR-0055 addendum (2026-09-12).
           #
@@ -220,9 +222,20 @@ jobs:
       # The old check ran after the packages were already on nuget.org and only
       # warned, falling back to a pointer body. A grep for the heading would not
       # have caught the failure it was guarding either: with `## [2.5.0] - …`
-      # immediately followed by `## [2.4.0] - …`, the heading exists and this awk
-      # still extracts zero lines. Running the extraction itself is the only check
-      # that agrees with what the Release step will do.
+      # immediately followed by `## [2.4.0] - …`, the heading exists and the
+      # extraction still yields zero lines. Running the extraction itself is the
+      # only check that agrees with what the Release step will do.
+      #
+      # GitHub caps a release body at 125,000 characters and `gh release create`
+      # runs AFTER the push, so the size is settled here too. A body that fits is
+      # the version's CHANGELOG section plus the package list, as it always was. A
+      # body that does not fit no longer fails the release: the script publishes a
+      # shorter one with a ::warning — a link to CHANGELOG.md at the tag, every
+      # BREAKING entry in full and the heading of every other entry, or, if that is
+      # still too long, the headings alone. Only a section that cannot fit even as
+      # a list of headings, or an empty one, fails here, pre-push, where failing is
+      # free. The rules and their tests: scripts/ci/build-release-notes.sh and
+      # scripts/tests/test_build_release_notes.sh.
       # ---------------------------------------------------------------------
       - name: Build release notes from CHANGELOG.md
         # Runs on a DRY RUN too, deliberately. Everything it needs is the resolved
@@ -233,61 +246,11 @@ jobs:
         #
         # This also turns `workflow_dispatch` into a release-readiness check: bump
         # the version, dispatch, and the run fails until CHANGELOG.md has a section
-        # for it that is neither empty nor over the cap.
+        # for it that is not empty, and its ::warning says ahead of the tag whether
+        # the release will carry the full notes or the shorter body.
         env:
           VERSION: ${{ steps.identity.outputs.version }}
-        run: |
-          set -euo pipefail
-
-          # This version's own section: everything between its heading
-          # (`## [2.4.0] - 2026-07-26`) and the next `## [` heading.
-          awk -v v="$VERSION" '
-            index($0, "## [" v "]") == 1 { grab = 1; next }
-            grab && index($0, "## [") == 1 { exit }
-            grab { print }
-          ' CHANGELOG.md > release-notes.md
-
-          if [ ! -s release-notes.md ]; then
-            echo "::error::CHANGELOG.md has no content under a '## [$VERSION]' heading. Write the section, then re-tag."
-            exit 1
-          fi
-
-          # Drop trailing blank lines and any horizontal rule the section ended on,
-          # so the footer below contributes the only `---` in the body.
-          awk '{ line[NR] = $0 }
-               END { last = NR
-                     while (last > 0 && (line[last] ~ /^[[:space:]]*$/ || line[last] == "---")) last--
-                     for (i = 1; i <= last; i++) print line[i] }' release-notes.md > release-notes.trimmed
-          mv release-notes.trimmed release-notes.md
-
-          {
-            printf '\n---\n\n'
-            printf 'Packages published to [nuget.org](https://www.nuget.org/profiles/verbara) at version `%s`:\n\n' "$VERSION"
-            for f in ./artifacts/*.nupkg; do
-              [ -e "$f" ] || continue
-              base="$(basename "$f" .nupkg)"
-              printf -- '- `%s`\n' "${base%".$VERSION"}"
-            done
-          } >> release-notes.md
-
-          # GitHub caps a release body at 125,000 characters and `gh release create`
-          # runs AFTER the push, so a body that does not fit would publish 29 packages
-          # and then fail to announce them. Measured here, pre-push, where failing is free.
-          # Bytes, not characters: `wc -m` depends on a UTF-8 locale the runner does not
-          # guarantee, and for this file bytes over-count, which errs toward blocking.
-          BODY_LIMIT=125000
-          BODY_BYTES="$(wc -c < release-notes.md)"
-
-          if [ "$BODY_BYTES" -gt "$BODY_LIMIT" ]; then
-            echo "::error::Release body is $BODY_BYTES bytes, over GitHub's $BODY_LIMIT-character cap. Split the CHANGELOG section before tagging."
-            exit 1
-          fi
-
-          if [ "$BODY_BYTES" -gt $(( BODY_LIMIT * 9 / 10 )) ]; then
-            echo "::warning::Release body is $BODY_BYTES bytes — over 90% of GitHub's $BODY_LIMIT-character cap. The next release of this size will not fit."
-          fi
-
-          echo "Release notes: $(wc -l < release-notes.md) lines, $BODY_BYTES bytes."
+        run: bash scripts/ci/build-release-notes.sh "$VERSION" CHANGELOG.md ./artifacts
 
       # ---------------------------------------------------------------------
       # Trusted Publishing login. nuget.org trusts this repository's `publish.yml` through a policy owned by the

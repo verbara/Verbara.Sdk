@@ -24,7 +24,7 @@ namespace Verbara.Sdk.VoiceAi.Stt.Speechmatics;
 /// <c>language_pack_info.word_delimiter</c> is captured for the fallback assembly used when a
 /// transcript message carries no <c>metadata.transcript</c>. <c>EndOfTranscript</c>, <c>Warning</c>,
 /// <c>Info</c> and <c>AudioAdded</c> remain observed and not surfaced; <c>Error</c> is raised
-/// (<c>ADR-0050</c> E1).
+/// as a typed provider failure.
 /// </para>
 /// </remarks>
 public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
@@ -89,7 +89,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
         }
         catch (WebSocketException ex)
         {
-            // ADR-0050 E7, and this surface is the argument for it: a bad credential here does *not*
+            // Wrapped, not left raw, and this surface is the argument for it: a bad credential here does *not*
             // fail the upgrade — it is accepted with 101 and then closed 4001 not_authorised (see
             // ApplyCredential). Where a vendor validates is the vendor's choice and can change without
             // a line of this repository changing, so both places raise the same type.
@@ -127,14 +127,14 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
         {
             // The one send in this client that no receive loop stands behind yet, so it reports its
             // own failure rather than leaving a bare WebSocketException to escape a client that
-            // promises typed provider failures (ADR-0050 E2c).
+            // promises typed provider failures.
             throw SpeechProviderFailureException.FromTransport(ProviderName, ex);
         }
 
         var channel = Channel.CreateUnbounded<SpeechRecognitionResult>();
 
         // Bounds the vendor's silence once `EndOfStream` is out: a vendor that never answers it no
-        // longer holds the caller, and the pipeline above it, past the hangup (ADR-0050 E2c). It runs
+        // longer holds the caller, and the pipeline above it, past the hangup. It runs
         // on this client's clock, so a test moves it rather than waits it out.
         using var silence = new EndOfInputSilenceBound(EndOfInputSilenceBound.Default, TimeProvider, ct);
 
@@ -156,7 +156,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
             catch (Exception ex)
             {
                 // Completing the writer *with* the exception is what carries a provider failure out
-                // of this background task and into the caller's MoveNextAsync (ADR-0050 E1).
+                // of this background task and into the caller's MoveNextAsync.
                 channel.Writer.TryComplete(ex);
             }
         }, ct);
@@ -174,11 +174,11 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
         // Ensure both tasks complete (propagate exceptions via AggregateException).
         await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
 
-        // ADR-0050 E5, the recognition rule — and it is deliberately not the synthesis one. Zero
+        // The recognition rule for an empty result — and it is deliberately not the synthesis one. Zero
         // transcripts is a healthy outcome here: turn detection flushes on any trigger, so a session
         // that carried only noise is *supposed* to produce nothing. What is not healthy is a session
         // in which the vendor never said anything at all — no RecognitionStarted, no lifecycle
-        // message, nothing — which is the silent nothing D2 exists to name.
+        // message, nothing — which is the silent nothing that must be reported as a failure.
         if (!sawVendorFrame)
         {
             throw new SpeechProviderEmptyResultException(
@@ -230,7 +230,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
 
     /// <summary>
     /// Reads the session to its end. Returns whether the vendor sent any message at all — the
-    /// evidence <c>ADR-0050</c> E5's recognition rule turns on, which is <em>not</em> whether any
+    /// evidence the recognition rule for an empty result turns on, which is <em>not</em> whether any
     /// transcript was produced.
     /// </summary>
     /// <exception cref="SpeechProviderFailureException">The session failed.</exception>
@@ -264,7 +264,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
             // The bound can run out inside the read that returned the vendor's last frame: that read
             // succeeds, the socket is aborted under it, and the loop ended here on the socket's state as
             // though the vendor had finished. A vendor the bound found silent is a failure however the
-            // loop leaves (ADR-0050 E2c; the bridge's rule for the same instant).
+            // loop leaves (the realtime bridge's rule for the same instant).
             if (ws.State is not (WebSocketState.Open or WebSocketState.CloseSent))
             {
                 if (silence.Expired) throw silence.ToFailure(provider);
@@ -277,20 +277,19 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
                 result = await ws.ReceiveAsync(buf.AsMemory(), silence.Token).ConfigureAwait(false);
             }
             // The vendor went silent after the end of input and never ended the session: the result
-            // is incomplete (ADR-0050 E2c). Placed before the caller's arm, which it must not absorb.
+            // is incomplete. Placed before the caller's arm, which it must not absorb.
             catch (OperationCanceledException) when (silence.Expired) { throw silence.ToFailure(provider); }
-            // Cancellation is the caller's own instruction and never a provider failure
-            // (ADR-0050 E6).
+            // Cancellation is the caller's own instruction and never a provider failure.
             catch (OperationCanceledException) { break; }
             catch (WebSocketException ex)
             {
-                // Door 3 (ADR-0050 E2c). This was `break`, which ended the stream normally — so a
+                // Door 3, a socket that dies mid-stream. This was `break`, which ended the stream normally — so a
                 // session the peer killed halfway through an utterance looked exactly like one that
                 // finished, and the caller acted on a partial transcript believing it complete.
                 throw SpeechProviderFailureException.FromTransport(provider, ex);
             }
 
-            // Door 2 (ADR-0050 E2b), and the one this vendor's measured rejection arrives through:
+            // Door 2, the vendor's close code, and the one this vendor's measured rejection arrives through:
             // a credential it will not accept is answered with 101 and then close
             // `4001 not_authorised`, which this loop used to discard, returning zero transcripts and
             // no error.
@@ -344,7 +343,7 @@ public sealed class SpeechmaticsSpeechRecognizer : SpeechRecognizer
             // A JSON null root is outside the member fence: it carries no message to dispatch.
             if (msg is null) continue;
 
-            // Door 1 (ADR-0049 D1, remedied under ADR-0050 E1). `Error` was in the list of lifecycle
+            // Door 1, an in-band failure frame. `Error` was in the list of lifecycle
             // messages "observed but not surfaced" — observed by nothing, in practice, since falling
             // through the transcript test discarded it silently. Note the vendor's inversion: the
             // kind is in `message` and the code is in `type`.

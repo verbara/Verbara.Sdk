@@ -383,7 +383,7 @@ public sealed class QueueManager
         ArgumentNullException.ThrowIfNull(window);
         lock (window.Gate)
         {
-            // A row read before RemoveQueue took this queue out of the table would bring it back: it says nothing now.
+            // A row read before RemoveQueue or Clear took this queue out of the table would bring it back: it says nothing now.
             if (window.QueueRemovedLocked(queueName))
                 return;
             window.ListQueue(queueName);
@@ -578,8 +578,9 @@ public sealed class QueueManager
     /// entry carries (<see cref="AsteriskQueueEntry.UniqueId"/>, <see cref="AsteriskQueueEntry.LossEpoch"/>).
     /// </summary>
     internal void OnCallerJoined(string queueName, string channel, string? callerId, int position, string? uniqueId,
-        EventLossEpoch lossEpoch) =>
-        Join(queueName, channel, callerId, position, fromSnapshot: false, reportedWaitSeconds: null, uniqueId, lossEpoch);
+        EventLossEpoch lossEpoch, QueueDialplanLocation? joinLocation = null) =>
+        Join(queueName, channel, callerId, position, fromSnapshot: false, reportedWaitSeconds: null, uniqueId, lossEpoch,
+            joinLocation: joinLocation);
 
     /// <summary>
     /// Handle a caller that a <c>QueueStatus</c> snapshot reports waiting in a queue, with the wait
@@ -637,15 +638,21 @@ public sealed class QueueManager
 
     /// <summary>Deliver the report half only, after its own fence; never replay table transitions or counters.</summary>
     /// <remarks>
-    /// The decision is taken under the window gate, where every reported leave is recorded, and the notification is
-    /// posted there too: a leave recorded after it is posted after it, so it reaches handlers after this join.
+    /// The decision is taken under the window gate, where every reported leave and every queue removal is recorded, and
+    /// the notification is posted there too: a leave recorded after it is posted after it, so it reaches handlers after
+    /// this join. Nothing is posted for a caller whose leave or hangup was reported, or whose queue
+    /// <see cref="RemoveQueue(string)"/> or <see cref="Clear"/> took out, since the admission: neither removal raises a
+    /// leave, so a join posted then would never be closed.
     /// </remarks>
     internal void NotifySnapshotEntry(QueueSnapshotWindow window, string queueName, AsteriskQueueEntry reported)
     {
         lock (window.Gate)
         {
-            if (!window.LeftAfterRequestLocked(reported.UniqueId, reported.Channel))
+            if (!window.LeftAfterRequestLocked(reported.UniqueId, reported.Channel)
+                && !window.QueueRemovedLocked(queueName))
+            {
                 PostCallerJoined(queueName, reported);
+            }
         }
         RaisePending();
     }
@@ -923,12 +930,13 @@ public sealed class QueueManager
     /// </summary>
     private AsteriskQueueEntry Join(string queueName, string channel, string? callerId, int position,
         bool fromSnapshot, long? reportedWaitSeconds, string? uniqueId, EventLossEpoch? lossEpoch,
-        DateTimeOffset? readAt = null, long? snapshotOrderPoint = null, bool announce = true)
+        DateTimeOffset? readAt = null, long? snapshotOrderPoint = null, bool announce = true,
+        QueueDialplanLocation? joinLocation = null)
     {
         try
         {
             return JoinUnderGate(queueName, channel, callerId, position, fromSnapshot, reportedWaitSeconds, uniqueId,
-                lossEpoch, readAt, snapshotOrderPoint, announce);
+                lossEpoch, readAt, snapshotOrderPoint, announce, joinLocation);
         }
         finally
         {
@@ -938,7 +946,7 @@ public sealed class QueueManager
 
     private AsteriskQueueEntry JoinUnderGate(string queueName, string channel, string? callerId, int position,
         bool fromSnapshot, long? reportedWaitSeconds, string? uniqueId, EventLossEpoch? lossEpoch,
-        DateTimeOffset? readAt, long? snapshotOrderPoint, bool announce)
+        DateTimeOffset? readAt, long? snapshotOrderPoint, bool announce, QueueDialplanLocation? joinLocation)
     {
         lock (_windowsLock)
         {
@@ -954,6 +962,7 @@ public sealed class QueueManager
                 UniqueId = string.IsNullOrEmpty(uniqueId) ? null : uniqueId,
                 LossEpoch = lossEpoch,
                 JoinOrdinal = Interlocked.Increment(ref _joinOrdinal),
+                JoinLocation = joinLocation,
             };
 
             // A live join after a leave the open windows recorded: the caller is waiting again, and a snapshot that lists
@@ -1154,7 +1163,8 @@ public sealed class QueueManager
     /// <see cref="CallerLeaveReported"/>, whether or not the table holds the caller (<see cref="OnCallerLeft"/> handles
     /// the table).
     /// </summary>
-    internal void OnCallerLeaveReported(string uniqueId, string queueName, string channel, EventLossEpoch lossEpoch)
+    internal void OnCallerLeaveReported(string uniqueId, string queueName, string channel, EventLossEpoch lossEpoch,
+        QueueDialplanLocation? location = null)
     {
         // Recorded and posted under the window gate, where a deferred snapshot join is decided and posted: a join
         // admitted before this leave reaches handlers before it.
@@ -1166,7 +1176,7 @@ public sealed class QueueManager
             if (CallerLeaveReported is not null)
             {
                 _events.Post(static (m, r, _) => ((QueueManager)m).RaiseCallerLeaveReported((QueueCallerLeaveReport)r!),
-                    this, new QueueCallerLeaveReport(uniqueId, queueName, channel, lossEpoch), null);
+                    this, new QueueCallerLeaveReport(uniqueId, queueName, channel, lossEpoch, location), null);
             }
         }
         RaisePending();
@@ -1288,6 +1298,8 @@ public sealed class QueueManager
     /// later join lands in it. No <see cref="CallerLeft"/> is raised and <c>live.queue.calls.left</c> does not advance;
     /// the instance the table held for each caller reads <see cref="AsteriskQueueEntry.LeaveNotObserved"/> as
     /// <see langword="true"/>. A reload does not call it: it reconciles the table against Asterisk's snapshot instead.
+    /// A queue listing being read when the table is emptied does not bring back the queues it emptied: its rows for them,
+    /// read before the clear, are not applied, as for <see cref="RemoveQueue(string)"/>.
     /// A server on the SDK's own AMI connection then holds no listing of any queue, so the next queue event that names a
     /// queue makes it ask Asterisk for that queue's listing and admit it again, with its members and waiting callers.
     /// </remarks>
@@ -1301,6 +1313,10 @@ public sealed class QueueManager
                 {
                     if (!_queues.TryRemove(new KeyValuePair<string, AsteriskQueue>(name, queue)))
                         continue;
+                    // Recorded in every open snapshot window under the gate their rows are applied under, as RemoveQueue
+                    // records it: a row read before this clear and applied after it leaves the queue out of the table.
+                    foreach (var window in _windows)
+                        window.OnQueueRemovedLocked(queue.Name);
                     queue.RemovedFromTable = true;
                     foreach (var (key, entry) in queue.Entries)
                     {
@@ -1435,6 +1451,14 @@ public sealed class AsteriskQueueEntry
     internal long JoinOrdinal { get; set; }
 
     /// <summary>
+    /// Where in the dialplan the caller stood when it joined, as the live <c>QueueCallerJoin</c> reported it;
+    /// <c>null</c> for a snapshot entry (a <c>QueueEntry</c> carries no context or extension), for an entry added through
+    /// the public <see cref="QueueManager.OnCallerJoined(string, string, string?, int)"/>, and for a join that lacked
+    /// any of the three headers.
+    /// </summary>
+    internal QueueDialplanLocation? JoinLocation { get; init; }
+
+    /// <summary>
     /// What Live observed of this caller's leave, which is not a statement of what Asterisk did: <c>true</c> exactly when
     /// Live took this entry out of the table without having observed a report of a leave for its channel name before the
     /// removal; <c>false</c> otherwise. Final before <see cref="QueueManager.CallerLeft"/> is raised for the entry, and
@@ -1485,11 +1509,32 @@ public sealed class AsteriskQueueEntry
         UniqueId = UniqueId,
         LossEpoch = LossEpoch,
         JoinOrdinal = JoinOrdinal,
+        JoinLocation = JoinLocation,
     };
 }
 
-/// <summary>A <c>QueueCallerLeave</c> as Asterisk reported it, with the event-loss epoch of the event.</summary>
-internal sealed record QueueCallerLeaveReport(string UniqueId, string Queue, string Channel, EventLossEpoch LossEpoch);
+/// <summary>
+/// A <c>QueueCallerLeave</c> as Asterisk reported it, with the event-loss epoch of the event and where in the dialplan
+/// the caller stood at the leave (<c>null</c> when the leave lacked any of the three headers).
+/// </summary>
+internal sealed record QueueCallerLeaveReport(string UniqueId, string Queue, string Channel, EventLossEpoch LossEpoch,
+    QueueDialplanLocation? Location = null);
+
+/// <summary>
+/// The <c>Context</c>, <c>Exten</c> and <c>Priority</c> headers of a queue caller's join or leave, exactly as Asterisk
+/// sent them. Two locations are equal only when all three are.
+/// </summary>
+internal sealed record QueueDialplanLocation(string Context, string Exten, string Priority)
+{
+    /// <summary>The location the headers <paramref name="fields"/> carry; <c>null</c> unless all three are present.</summary>
+    public static QueueDialplanLocation? From(IReadOnlyDictionary<string, string>? fields) =>
+        fields is not null
+        && fields.TryGetValue("Context", out var context)
+        && fields.TryGetValue("Exten", out var exten)
+        && fields.TryGetValue("Priority", out var priority)
+            ? new QueueDialplanLocation(context, exten, priority)
+            : null;
+}
 
 /// <summary>
 /// One load's <c>QueueStatus</c> read window, covering collection, its barrier and replay. After a timeout it stays
@@ -1511,7 +1556,7 @@ internal sealed class QueueSnapshotWindow : IDisposable
     private readonly HashSet<(string Queue, string Key)> _listedMembers = new(QueueKeyComparer.Instance);
     private readonly HashSet<(string Queue, string Key)> _liveMembers = new(QueueKeyComparer.Instance);
 
-    // Queues RemoveQueue took out of the table while this window was open, keyed as the manager keys queues.
+    // Queues RemoveQueue or Clear took out of the table while this window was open, keyed as the manager keys queues.
     private readonly HashSet<string> _removedQueues = new(StringComparer.OrdinalIgnoreCase);
 
     internal QueueSnapshotWindow(QueueManager owner, long orderPoint)
@@ -1550,14 +1595,14 @@ internal sealed class QueueSnapshotWindow : IDisposable
         }
     }
 
-    /// <summary>Records a queue <c>RemoveQueue</c> took out of the table; the caller holds <see cref="Gate"/>.</summary>
+    /// <summary>Records a queue <c>RemoveQueue</c> or <c>Clear</c> took out of the table; the caller holds <see cref="Gate"/>.</summary>
     internal void OnQueueRemovedLocked(string queueName)
     {
         if (!_closed)
             _removedQueues.Add(queueName);
     }
 
-    /// <summary>Whether <c>RemoveQueue</c> removed this queue while the window was open; the caller holds <see cref="Gate"/>.</summary>
+    /// <summary>Whether <c>RemoveQueue</c> or <c>Clear</c> removed this queue while the window was open; the caller holds <see cref="Gate"/>.</summary>
     internal bool QueueRemovedLocked(string queueName) => _removedQueues.Contains(queueName);
 
     internal bool LeftAfterRequestLocked(string? uniqueId, string channel) =>

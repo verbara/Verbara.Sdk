@@ -40,7 +40,8 @@ dotnet add package Verbara.Sdk.Activities
 - `DialActivity` — originate outbound call; exposes `DialStatus` (ANSWER, BUSY, NOANSWER, CANCEL, CONGESTION)
 - `HoldActivity` — put a channel on music-on-hold with configurable class
 - `BridgeActivity` — bridge the current channel to a target channel by name
-- `HangupActivity`, `PlayMessageActivity`, `QueueActivity`, `ParkActivity`, `BlindTransferActivity`, `MeetmeActivity` (joins with ConfBridge), `VoicemailActivity`, `ExternalMediaActivity`
+- `HangupActivity`, `PlayMessageActivity`, `QueueActivity`, `ParkActivity`, `BlindTransferActivity`, `VoicemailActivity`, `ExternalMediaActivity`
+- `ConfBridgeActivity` — join a ConfBridge conference, optionally naming its bridge profile, user profile and menu from `confbridge.conf`
 - `IActivity` — common interface: `StartAsync()`, `CancelAsync()`, `Status`, `StatusChanges` (`IObservable<ActivityStatus>`)
   - **A `StatusChanges` subscriber that throws stops nothing else** (from 2.11.0): every other subscriber still receives the status and the completion, the activity ends as it would and runs its cancellation work, and nothing is thrown from `Subscribe`, `StartAsync`, `CancelAsync` or `DisposeAsync`. The failure is **counted, not logged** (the activity bases hold no logger): `activities.status.subscriber_faults` on the meter `Verbara.Sdk.Activities` (in `VerbaraTelemetry.MeterNames`), tagged `activity.type` with the activity's type name. A subscriber subscribed directly stays subscribed; one composed through an operator (`Where`, `Select`, …) is ended on its first failure.
 - Native AOT compatible

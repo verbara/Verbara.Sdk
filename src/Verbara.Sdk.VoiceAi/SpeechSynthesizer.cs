@@ -17,14 +17,14 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// <summary>Synthesizes text into a stream of audio frames.</summary>
     /// <remarks>
     /// <para>
-    /// Every provider in this SDK signals a failure by throwing (<c>ADR-0050</c> E1); a synthesis
+    /// Every provider in this SDK signals a failure by throwing; a synthesis
     /// never ends quietly having produced nothing. Because these are raised from the enumeration,
     /// they surface at <c>MoveNextAsync</c> — that is, from the <c>await foreach</c> — and not from
     /// the call that hands back this enumerable.
     /// </para>
     /// <para>
     /// A third-party implementation is free not to throw, which is why the pipeline keeps a
-    /// zero-output counter as a backstop (<c>ADR-0050</c> E9). The counter is not a substitute: a
+    /// zero-output counter as a backstop. The counter is not a substitute: a
     /// caller of this method directly sees nothing unless the implementation throws.
     /// </para>
     /// <para>
@@ -41,8 +41,8 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// The session ended cleanly, was not cancelled, reported no failure, and produced no audio.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure
-    /// (<c>ADR-0050</c> E6), so a barge-in that ends a synthesis at zero bytes arrives here and not
+    /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure,
+    /// so a barge-in that ends a synthesis at zero bytes arrives here and not
     /// as a <see cref="SpeechProviderException"/>.
     /// </exception>
     public abstract IAsyncEnumerable<ReadOnlyMemory<byte>> SynthesizeAsync(

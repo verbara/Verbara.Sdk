@@ -17,6 +17,7 @@ namespace Verbara.Sdk.VoiceAi.Tts.Tests.Deepgram;
 /// <c>DeepgramTtsFakeServer</c> on <c>WebSocketTestServer</c> stays. Fidelity here comes from
 /// recorded frames (D4), not from a different server.
 /// </summary>
+[Collection(TtsProcessWideCounters.Name)]
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
 public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
 {
@@ -283,13 +284,14 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     [Fact]
     public async Task SynthesizeAsync_ShouldThrowHandshakeFailure_WhenNothingAcceptsTheUpgrade()
     {
+        using var closed = ClosedPort.Bind();
         var synth = new DeepgramSpeechSynthesizer(Options.Create(new DeepgramTtsOptions
         {
             ApiKey = TestApiKey,
             Model = DeepgramVoices.Thalia,
             Encoding = "linear16",
             SampleRate = 16000,
-            BaseUri = $"ws://127.0.0.1:{ClosedPort.Reserve()}/v1/speak",
+            BaseUri = $"ws://127.0.0.1:{closed.Port}/v1/speak",
         }));
 
         var act = async () => await synth
@@ -338,6 +340,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     {
         // Arrange
         _server.TextFrameFragmentBytes = 16;
+        using var unparseable = new TtsUnparseableFrames("DeepgramTts");
         var synth = BuildSynthesizer();
 
         // Act
@@ -345,6 +348,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
+        unparseable.Count.Should().Be(0, "the message was parsed whole; parsed per read, each fragment is an unreadable message counted and skipped while the audio still arrives");
     }
 
     /// <summary>
@@ -358,6 +362,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
         var flushed = $$"""{"type":"Flushed","sequence_id":1,"padding":"{{new string('x', 70_000)}}"}""";
         Encoding.UTF8.GetByteCount(flushed).Should().BeGreaterThan(64 * 1024, "the message must outgrow one read");
         _server.FlushedFrameJson = flushed;
+        using var unparseable = new TtsUnparseableFrames("DeepgramTts");
         var synth = BuildSynthesizer();
 
         // Act
@@ -365,6 +370,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
+        unparseable.Count.Should().Be(0, "the message was parsed whole; parsed per read, each fragment is an unreadable message counted and skipped while the audio still arrives");
     }
 
     /// <summary>
