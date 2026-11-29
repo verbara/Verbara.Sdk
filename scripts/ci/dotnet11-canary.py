@@ -20,9 +20,15 @@ canary that found nothing:
                    11.0.0 for net11.0. A dependency's netN.0 group declares Microsoft.Extensions.* >= N.0.0
                    (OpenTelemetry 1.21.0 does for net11.0), and with transitive pinning a band left on
                    10.0.x is a package downgrade (NU1109) once the projects target net11.0: restore fails
-                   and nothing is published. The rewrite lives in the canary's checkout only, like
-                   `retarget`; the packages' declared dependencies do not change. Fails when the property
-                   is missing or appears more than once; leaves a band already at that major or above.
+                   and nothing is published. A project that raises its own floor
+                   (`<MicrosoftExtensionsFloorVersion>` in a tracked *.csproj, *.props or *.targets other
+                   than Directory.Packages.props) is raised to the same release when it is below that
+                   major: left on 10.0.x it sits below the 11.0.0 its project references declare, which is
+                   the same NU1109 on that project and on everything that references it. The rewrite lives
+                   in the canary's checkout only, like `retarget`; the packages' declared dependencies do
+                   not change. Fails, changing nothing, when the band property is missing or appears more
+                   than once, or when a floor override is not a literal version; leaves a band or override
+                   already at that major or above.
   aot TFM          Publish tools/AotCanary for linux-x64 with ILC and judge the output the way
                    tools/verify-aot.sh does (ILC must have run; no "will always throw"), plus every
                    trim/AOT analysis warning (ILxxxx) fails. Other warnings are counted, not judged:
@@ -49,6 +55,8 @@ _TFM = re.compile(r"^net[0-9]+\.[0-9]+$")
 _BAND = re.compile(r"<MicrosoftExtensionsVersion>\s*([0-9]+)\.([0-9]+)\.([0-9]+)([^<]*)</MicrosoftExtensionsVersion>")
 _BAND_ANY = re.compile(r"<MicrosoftExtensionsVersion>")
 _PACKAGES_PROPS = "Directory.Packages.props"
+_FLOOR = re.compile(r"<MicrosoftExtensionsFloorVersion>\s*([0-9]+)\.([0-9]+)\.([0-9]+)\s*</MicrosoftExtensionsFloorVersion>")
+_FLOOR_ANY = re.compile(r"<MicrosoftExtensionsFloorVersion>")
 _IL_WARNING = re.compile(r"\bwarning (IL[0-9]{4})\b")
 _ANY_WARNING = re.compile(r"\bwarning ([A-Z]+[0-9]+)\b")
 
@@ -156,13 +164,40 @@ def extensions_band(tfm):
     if len(_BAND_ANY.findall(text)) != 1 or len(found) != 1:
         return fail(f"expected exactly one <MicrosoftExtensionsVersion>major.minor.patch</MicrosoftExtensionsVersion>"
                     f" in {_PACKAGES_PROPS}")
+    files = _tracked_project_files()
+    if files is None:
+        return fail("`git ls-files` failed; run from a git checkout", 2)
+    # Every override is judged before anything is written, so a failure leaves the checkout as it was.
+    overrides, computed = [], []
+    for name in files:
+        if name == _PACKAGES_PROPS:
+            continue  # holds the derived floor expression, which follows the band by itself
+        with open(os.path.join(_REPO, name), encoding="utf-8-sig") as handle:
+            project = handle.read()
+        literal = _FLOOR.findall(project)
+        if len(_FLOOR_ANY.findall(project)) != len(literal):
+            computed.append(name)
+        elif any(int(version[0]) < major for version in literal):
+            overrides.append((name, project, literal))
+    if computed:
+        return fail(f"<MicrosoftExtensionsFloorVersion> that is not a literal major.minor.patch in {computed}")
     current = ".".join(found[0][:3]) + found[0][3]
     if int(found[0][0]) >= major:
         print(f"Microsoft.Extensions.* band {current} already at major {major} or above; left as is")
-        return 0
-    with open(props, "w", encoding="utf-8") as handle:
-        handle.write(_BAND.sub(f"<MicrosoftExtensionsVersion>{target}</MicrosoftExtensionsVersion>", text))
-    print(f"Microsoft.Extensions.* band {current} -> {target} for {tfm}")
+    else:
+        with open(props, "w", encoding="utf-8") as handle:
+            handle.write(_BAND.sub(f"<MicrosoftExtensionsVersion>{target}</MicrosoftExtensionsVersion>", text))
+        print(f"Microsoft.Extensions.* band {current} -> {target} for {tfm}")
+    for name, project, literal in overrides:
+        def raise_floor(match):
+            if int(match.group(1)) >= major:
+                return match.group(0)
+            return f"<MicrosoftExtensionsFloorVersion>{target}</MicrosoftExtensionsFloorVersion>"
+        with open(os.path.join(_REPO, name), "w", encoding="utf-8") as handle:
+            handle.write(_FLOOR.sub(raise_floor, project))
+        for version in literal:
+            if int(version[0]) < major:
+                print(f"Microsoft.Extensions.* floor {'.'.join(version)} -> {target} in {name}")
     return 0
 
 
