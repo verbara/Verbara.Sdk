@@ -13,7 +13,7 @@ callers it admitted are announced later; a `RemoveQueue` or `Clear` in between u
 `CallerJoined` for a caller already taken out, with no `CallerLeft` to follow. Those callers are no longer announced.
 No public API changes.
 
-### Documentation: `HasUnreconciledLoss` reads `false` while a load of the server runs (#NNN)
+### Documentation: `HasUnreconciledLoss` reads `false` while a load of the server runs (#695)
 
 The remarks of `VerbaraServer.HasUnreconciledLoss` and `UnreconciledLossDelivered`, and the high-load tuning guide,
 said that a channel reconciliation which did not cover the loss, an overlapped one included, leaves the reading `true`.
