@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#NNN)
+### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
 
 The engine can open a second session for the same `linkedid` on one server (a leg that outlives its ended call opens
 its own). When the older session's ending was saved after the newer session's live save (a script resent after Redis
