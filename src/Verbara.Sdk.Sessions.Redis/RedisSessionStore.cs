@@ -19,7 +19,9 @@ namespace Verbara.Sdk.Sessions.Redis;
 /// LinkedID index is written, removed and expired on its own: removing or expiring one server's session never
 /// hides another server's. A live save writes its server's entry with plain commands in the save's batch; ending or
 /// deleting a session goes through a single-key Lua script that reads the server clock with <c>TIME</c> before it
-/// writes, so the store requires Redis 5.0 or later and a connection allowed to run scripts. A lookup only reads: it
+/// writes, so the store requires Redis 5.0 or later and a connection allowed to run scripts. An ending never takes its
+/// server's entry from another session that the entry names as live, whatever order the two saves reach Redis in; the
+/// ended session keeps its own record. A lookup only reads: it
 /// counts an entry while its session key exists and never removes one. Every script names one key, so none is refused
 /// with <c>CROSSSLOT</c> on Redis Cluster. The index key of earlier versions,
 /// <c>{prefix}idx:linked:{linkedId}</c> (a string), is still read so that sessions those versions wrote are found,
@@ -41,7 +43,9 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     /// Maintains the per-server LinkedID index for an ended or deleted session. KEYS[1] = the index hash;
     /// ARGV[1] = <c>save</c> (the session ended) or <c>delete</c>; ARGV[2] = the server id (the hash field);
     /// ARGV[3] = the session id; ARGV[4] = the retention in milliseconds (save only). A save writes the field as
-    /// <c>expiryMs|sessionId</c>; a delete removes the field only while it still names that session. Both then prune
+    /// <c>expiryMs|sessionId</c> unless the field names another session as live (<c>0|otherId</c>): an ending that
+    /// reaches the server after a newer session of that server was saved live never takes that session's line. A
+    /// delete removes the field only while it still names that session. Both then prune
     /// the fields whose expiry passed and set the key's expiry from every field: none while any is live (expiry 0,
     /// written by a live save without this script), else the latest expiry. The <c>PERSIST</c> on a live field also
     /// repairs a key whose live writer was cut between its two commands. A lookup never runs it: a lookup only reads.
@@ -51,9 +55,13 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         local now = t[1] * 1000 + math.floor(t[2] / 1000)
         local changed = 0
         if ARGV[1] == 'save' then
-          local exp = now + tonumber(ARGV[4])
-          redis.call('HSET', KEYS[1], ARGV[2], string.format('%.0f', exp) .. '|' .. ARGV[3])
-          changed = 1
+          local v = redis.call('HGET', KEYS[1], ARGV[2])
+          local owner = v and string.match(v, '^0|(.*)$')
+          if not owner or owner == ARGV[3] then
+            local exp = now + tonumber(ARGV[4])
+            redis.call('HSET', KEYS[1], ARGV[2], string.format('%.0f', exp) .. '|' .. ARGV[3])
+            changed = 1
+          end
         else
           local v = redis.call('HGET', KEYS[1], ARGV[2])
           if v and string.match(v, '^%d+|(.*)$') == ARGV[3] then
@@ -86,9 +94,13 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         local now = t[1] * 1000 + math.floor(t[2] / 1000)
         local changed = 0
         if ARGV[1] == 'save' then
-          local exp = now + tonumber(ARGV[4])
-          redis.call('HSET', KEYS[1], ARGV[2], string.format('%.0f', exp) .. '|' .. ARGV[3])
-          changed = 1
+          local v = redis.call('HGET', KEYS[1], ARGV[2])
+          local owner = v and string.match(v, '^0|(.*)$')
+          if not owner or owner == ARGV[3] then
+            local exp = now + tonumber(ARGV[4])
+            redis.call('HSET', KEYS[1], ARGV[2], string.format('%.0f', exp) .. '|' .. ARGV[3])
+            changed = 1
+          end
         else
           local v = redis.call('HGET', KEYS[1], ARGV[2])
           if v and string.match(v, '^%d+|(.*)$') == ARGV[3] then

@@ -52,7 +52,11 @@ services.AddVerbaraSessionsBuilder()
   snapshot) can leave the session and its index entry from different saves. Save a session from one place at a time.
 - Two lookups by `linkedid`: `GetByLinkedIdAsync(serverId, linkedId, ct)` returns the named server's session;
   `GetByLinkedIdAsync(linkedId, ct)` answers only when exactly one server holds the id, and returns `null` when two or
-  more do.
+  more do. Within one server the entry names the session saved last, except that a session saved as ended never takes
+  the entry of another session of that server that is live, whatever order the two saves reach Redis in. If that live
+  session's process died without ending it, the lookups answer `null` instead of the ended session until the entry
+  leaves (with `ActiveRecordTtl`, with the index key's expiry) or the server saves again under that `linkedid`; the
+  ended session is still found by `GetAsync`.
 - The string index of 2.10.x and earlier, `{prefix}idx:linked:{linkedId}`, is not migrated: it is still read, never
   written again, and given its retention or removed only when the session it names ends or is deleted.
 - Terminal sessions (`Completed`, `Failed`, `TimedOut`) are kept for `CompletedRetention` (default
