@@ -54,9 +54,9 @@ services.AddVerbaraSessionsBuilder()
   `GetByLinkedIdAsync(linkedId, ct)` answers only when exactly one server holds the id, and returns `null` when two or
   more do. Within one server the entry names the session saved last, except that a session saved as ended never takes
   the entry of another session of that server that is live, whatever order the two saves reach Redis in. If that live
-  session's process died without ending it, the lookups answer `null` instead of the ended session until the entry
-  leaves (with `ActiveRecordTtl`, with the index key's expiry) or the server saves again under that `linkedid`; the
-  ended session is still found by `GetAsync`.
+  session's process died without ending it, the `linkedid` lookups do not return the ended session (`GetAsync` does):
+  with `ActiveRecordTtl` the dead session expires and the lookups answer `null`, also after the entry leaves; without
+  it the dead session never expires and the lookups keep answering it until it is ended or deleted.
 - The string index of 2.10.x and earlier, `{prefix}idx:linked:{linkedId}`, is not migrated: it is still read, never
   written again, and given its retention or removed only when the session it names ends or is deleted.
 - Terminal sessions (`Completed`, `Failed`, `TimedOut`) are kept for `CompletedRetention` (default
