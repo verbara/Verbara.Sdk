@@ -120,8 +120,36 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
             "a dead live line answers nothing, never the ended session in its place");
         (await Db.HashGetAsync(IndexKey, Server)).ToString().Should().Be("0|session-new");
         (await store.GetAsync("session-old", CancellationToken.None)).Should().NotBeNull();
-        (await IndexPttlAsync()).Should().BeInRange(1, 3000,
+        var indexPttl = await IndexPttlAsync();
+        indexPttl.Should().BeInRange(1, 3000,
             "the live field still sets the key's expiry: the later of the ttl and the retention");
+
+        await Task.Delay(TimeSpan.FromMilliseconds(indexPttl + 200)); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        (await Db.KeyExistsAsync(IndexKey)).Should().BeFalse("the field left with the index key");
+        (await LookUpAsync(store)).Should().Be(((string?)null, (string?)null),
+            "the ended session's field was never written, so it is not found by linkedid after the key leaves either");
+        (await store.GetAsync("session-old", CancellationToken.None)).Should().NotBeNull(
+            "within its retention the ended session is still found by its id");
+    }
+
+    [Fact]
+    public async Task SaveAsync_ShouldKeepAnsweringTheLiveSession_WhenTheStoreIsUnarmedAndItsProcessDied()
+    {
+        // Unarmed, nothing tells a dead process's live session from a held one: its record and the index key have no
+        // expiry, so the lookups keep answering it, not null and not the ended session, until it is saved, ended or
+        // deleted.
+        var store = CreateStore(armed: false);
+        await store.SaveAsync(Live("session-new"), CancellationToken.None);
+        // session-new's process dies here: nothing saves, ends or deletes it again.
+
+        await store.SaveAsync(Ended("session-old"), CancellationToken.None);
+
+        (await LookUpAsync(store)).Should().Be(("session-new", "session-new"),
+            "an unarmed store keeps answering the dead live session");
+        ((long)await Db.ExecuteAsync("PTTL", Prefix + "session:session-new")).Should().Be(-1,
+            "an unarmed live record never expires");
+        (await IndexPttlAsync()).Should().Be(-1, "an unarmed index key with a live field has no expiry");
+        (await store.GetAsync("session-old", CancellationToken.None)).Should().NotBeNull();
     }
 
     [Theory]
