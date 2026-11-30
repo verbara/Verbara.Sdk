@@ -116,7 +116,7 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
 
         await store.SaveAsync(Ended("session-old"), CancellationToken.None);
 
-        (await LookUpAsync(store)).Should().Be(((string?)null, (string?)null),
+        (await LookUpAsync(store)).Should().Be(default((string?, string?)),
             "a dead live line answers nothing, never the ended session in its place");
         (await Db.HashGetAsync(IndexKey, Server)).ToString().Should().Be("0|session-new");
         (await store.GetAsync("session-old", CancellationToken.None)).Should().NotBeNull();
@@ -126,7 +126,7 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
 
         await Task.Delay(TimeSpan.FromMilliseconds(indexPttl + 200)); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(IndexKey)).Should().BeFalse("the field left with the index key");
-        (await LookUpAsync(store)).Should().Be(((string?)null, (string?)null),
+        (await LookUpAsync(store)).Should().Be(default((string?, string?)),
             "the ended session's field was never written, so it is not found by linkedid after the key leaves either");
         (await store.GetAsync("session-old", CancellationToken.None)).Should().NotBeNull(
             "within its retention the ended session is still found by its id");
