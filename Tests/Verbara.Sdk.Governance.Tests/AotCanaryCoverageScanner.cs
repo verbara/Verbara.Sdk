@@ -56,7 +56,7 @@ internal static class AotCanaryCoverageScanner
         var references = ProjectGraph.ExtractProjectReferences(canaryCsprojXml);
         var includes = XDocument.Parse(canaryCsprojXml)
             .Descendants()
-            .Where(element => element.Name.LocalName == "TrimmerRootAssembly")
+            .Where(element => element.Name.LocalName == "TrimmerRootAssembly" && !IsConditional(element))
             .Select(element => element.Attribute("Include")?.Value.Trim())
             .OfType<string>()
             .ToList();
@@ -75,4 +75,9 @@ internal static class AotCanaryCoverageScanner
 
         return references.Where(rooted.Contains).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
+
+    // A root under a Condition (on the item or an enclosing element) may not apply to the publish, and this reader
+    // cannot evaluate it, so it counts as no root: the guard fails closed rather than trusting a root that is off.
+    private static bool IsConditional(XElement element) =>
+        element.AncestorsAndSelf().Any(node => node.Attribute("Condition") is not null);
 }

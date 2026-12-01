@@ -91,6 +91,26 @@ public sealed class AotCanaryCoverageGuardTests
     }
 
     [Fact]
+    public void RootedReferences_ShouldLeaveOutAReference_WhenItsRootIsUnderACondition()
+    {
+        // Condition="false" switches the root off; the reader cannot evaluate conditions, so any condition fails closed.
+        const string xml = """
+            <Project>
+              <ItemGroup>
+                <ProjectReference Include="..\..\src\A\A.csproj" />
+                <ProjectReference Include="..\..\src\B\B.csproj" />
+                <TrimmerRootAssembly Condition="false" Include="@(ProjectReference->'%(Filename)')" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+                <TrimmerRootAssembly Include="B" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        AotCanaryCoverageScanner.RootedReferences(xml).Should().BeEmpty();
+    }
+
+    [Fact]
     public void DeclaresNotAotCompatible_ShouldReadTheProperty_WhenSetEitherWay()
     {
         AotCanaryCoverageScanner.DeclaresNotAotCompatible(
