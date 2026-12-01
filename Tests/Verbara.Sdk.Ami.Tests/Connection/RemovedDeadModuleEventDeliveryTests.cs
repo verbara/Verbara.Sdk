@@ -158,16 +158,15 @@ public sealed class RemovedDeadModuleEventDeliveryTests
         await using var connection = Create(factory, new DispatchLogger());
         var socket = await ConnectAsync(connection, factory, peer);
 
-        var ended = CollectAsync(connection.SendEventGeneratingActionAsync(new StatusAction()));
-        var action = await socket.ReadActionAsync(peer.Token).WaitAsync(Bound)
-            ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
+        var ended = CollectAsync(connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
+        var action = await socket.ReadActionAsync(peer.Token).WaitAsync(Bound, TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
         var id = PipedSocket.ActionIdOf(action);
 
         (await socket.RespondAsync("Success", id, [new("EventList", "start")])).Should().BeTrue();
         (await socket.WriteEventAsync("AsyncAGI",
             [new("ActionID", id), new("SubEvent", "Exec"), new("Channel", "SIP/100-00000001")])).Should().BeTrue();
         (await socket.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete")])).Should().BeTrue();
-        var yielded = await ended.WaitAsync(Bound);
+        var yielded = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

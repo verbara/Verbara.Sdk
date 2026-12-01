@@ -83,7 +83,7 @@ public sealed class DeadModuleSurfaceTests : FunctionalTestBase
     {
         await using var connection = await ConnectBootedAsync();
 
-        var response = await connection.SendActionAsync(new ListCommandsAction());
+        var response = await connection.SendActionAsync(new ListCommandsAction(), TestContext.Current.CancellationToken);
         var registered = (response.RawFields?.Keys ?? [])
             .Except(ResponseHeaders, StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

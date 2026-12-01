@@ -30,9 +30,9 @@ public sealed class StepParkerTests : IAsyncLifetime
 
     private readonly List<VerbaraServer> _servers = [];
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _manager.DisposeAsync();
         foreach (var server in _servers)
@@ -73,7 +73,7 @@ public sealed class StepParkerTests : IAsyncLifetime
         };
 
         parker.LetGo();
-        await arrival.WaitAsync(Bound);
+        await arrival.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         whileParked.Should().BeEquivalentTo(
             new { ArrivalReturned = false, HeldById = true, IndexedByChannel = true, OnAnotherThread = true },
@@ -123,7 +123,7 @@ public sealed class StepParkerTests : IAsyncLifetime
 
         var arrival = ArriveOnAnotherThread(a, "1700000000.3");
         parker.WaitUntilParked(Bound);
-        await arrival.WaitAsync(Bound);
+        await arrival.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var dispose = parker.Dispose;
         dispose.Should().Throw<TimeoutException>().WithMessage("*ArrivalBuilt*never let go*",

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Sessions.Redis.Tests;
 
@@ -15,7 +14,7 @@ namespace Verbara.Sdk.Sessions.Redis.Tests;
 [Collection("Redis")]
 [Trait("Category", "Integration")]
 [Trait("Category", "Benchmark")]
-public class RedisLatencyBenchmark : IAsyncLifetime
+public sealed class RedisLatencyBenchmark : IAsyncLifetime
 {
     private readonly RedisFixture _fixture;
     private readonly ITestOutputHelper _output;
@@ -28,8 +27,8 @@ public class RedisLatencyBenchmark : IAsyncLifetime
         _store = new RedisSessionStore(fixture.Redis, new RedisSessionStoreOptions());
     }
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Benchmark_SaveLatency()

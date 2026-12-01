@@ -50,14 +50,14 @@ public sealed class AgentAndBridgeSubscriberFaultPathTests : IAsyncLifetime
         _server = new VerbaraServer(_connection, _log);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+    public ValueTask DisposeAsync() => new(_server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30)));
 
     [Fact]
     public async Task EventObserver_ShouldRaiseAgentConnectedAndTheQueueCallerReport_WhenAnAgentStateChangedHandlerThrows()
     {
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         _observer!.OnNext(new AgentLoginEvent { Agent = "1001", Channel = "PJSIP/1001" });
         var stateHeard = 0;
         var connected = new List<string>();
@@ -85,7 +85,7 @@ public sealed class AgentAndBridgeSubscriberFaultPathTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldLinkTheBridgedChannels_WhenAChannelEnteredHandlerThrows()
     {
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         _observer!.OnNext(new NewChannelEvent { UniqueId = "ch.1", Channel = "PJSIP/2000-001", ChannelState = "Up" });
         _observer.OnNext(new NewChannelEvent { UniqueId = "ch.2", Channel = "PJSIP/3000-001", ChannelState = "Up" });
         _observer.OnNext(new BridgeCreateEvent { BridgeUniqueid = "bridge-1", BridgeType = "basic", BridgeTechnology = "simple_bridge" });
@@ -123,7 +123,7 @@ public sealed class AgentAndBridgeSubscriberFaultPathTests : IAsyncLifetime
         };
         using var faults = new Faults();
 
-        var thrown = await Record.ExceptionAsync(() => _server.StartAsync().WaitAsync(TimeSpan.FromSeconds(30)));
+        var thrown = await Record.ExceptionAsync(() => _server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         thrown.Should().BeNull("a subscriber's failure during the load does not fail the start");
@@ -135,7 +135,7 @@ public sealed class AgentAndBridgeSubscriberFaultPathTests : IAsyncLifetime
     [Fact]
     public async Task Reconnect_ShouldAnnounceEveryAgentAndCompleteTheReload_WhenAnAgentLoggedInHandlerThrows()
     {
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         _queueStatus = [new QueueParamsEvent { Queue = Queue, Max = 0, Strategy = "ringall", Calls = 0 }];
         _agents =
         [

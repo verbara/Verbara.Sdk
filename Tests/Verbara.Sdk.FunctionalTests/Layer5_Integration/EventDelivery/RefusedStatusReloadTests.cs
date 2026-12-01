@@ -44,10 +44,10 @@ public sealed class RefusedStatusReloadTests : FunctionalTestBase
     public async Task StartAsync_ShouldLoadTheQueues_WhenTheUserMayNotRunStatus()
     {
         await using var connection = CreateRestricted();
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
 
-        var error = await Record.ExceptionAsync(() => server.StartAsync().WaitAsync(Bound));
+        var error = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -65,11 +65,11 @@ public sealed class RefusedStatusReloadTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await control.ConnectAsync();
+        await control.ConnectAsync(TestContext.Current.CancellationToken);
         await using var connection = CreateRestricted();
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var removed = new ConcurrentQueue<string>();
         server.Channels.ChannelRemoved += channel => removed.Enqueue(channel.UniqueId);
 
@@ -83,11 +83,11 @@ public sealed class RefusedStatusReloadTests : FunctionalTestBase
                 CallerId = "Refused Status <5557778>",
                 IsAsync = true,
                 Timeout = 20000,
-            });
+            }, TestContext.Current.CancellationToken);
             var heldBefore = await WaitForChannelsAsync(server, atLeast: 2);
             removed.Clear();
 
-            await server.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+            await server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -98,7 +98,7 @@ public sealed class RefusedStatusReloadTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 

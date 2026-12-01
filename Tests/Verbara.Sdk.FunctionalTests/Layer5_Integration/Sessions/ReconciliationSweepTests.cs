@@ -14,7 +14,6 @@ using Verbara.Sdk.TestInfrastructure.Containers;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.Sessions;
 
@@ -80,7 +79,7 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
         var endings = new ConcurrentQueue<CallEndedEvent>();
         var ended = new TaskCompletionSource<CallEndedEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = manager.Events.Subscribe(new EndingObserver(endings, ended));
-        await host.StartAsync().WaitAsync(HostBound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(HostBound, TestContext.Current.CancellationToken);
 
         try
         {
@@ -91,12 +90,12 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
                 Application = "Wait",
                 Data = "30",
                 IsAsync = true,
-            });
+            }, TestContext.Current.CancellationToken);
 
             CallEndedEvent ending;
             try
             {
-                ending = await ended.Task.WaitAsync(CallBound);
+                ending = await ended.Task.WaitAsync(CallBound, TestContext.Current.CancellationToken);
             }
             catch (TimeoutException)
             {
@@ -135,7 +134,7 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
         }
         finally
         {
-            await host.StopAsync().WaitAsync(HostBound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(HostBound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -205,7 +204,7 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
 
         private AsteriskContainer? Container { get; set; }
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
             var name = prefix + "sweep-" + Guid.NewGuid().ToString("N")[..8];
@@ -224,7 +223,7 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
             Version = (await Container.ExecAsync(["asterisk", "-rx", "core show version"], ready.Token)).Stdout.Trim();
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (Container is not null)
                 await Container.DisposeAsync();

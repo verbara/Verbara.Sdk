@@ -18,7 +18,7 @@ public sealed class AriAsteriskResourceExtendedTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.AddLogChannelAsync("mylog", "notice,warning,error");
+        await sut.AddLogChannelAsync("mylog", "notice,warning,error", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("asterisk/logging/mylog");
@@ -32,7 +32,7 @@ public sealed class AriAsteriskResourceExtendedTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.DeleteLogChannelAsync("mylog");
+        await sut.DeleteLogChannelAsync("mylog", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("asterisk/logging/mylog");
@@ -48,7 +48,7 @@ public sealed class AriAsteriskResourceExtendedTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.GetConfigAsync("res_pjsip", "endpoint", "6001");
+        var result = await sut.GetConfigAsync("res_pjsip", "endpoint", "6001", TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Attribute.Should().Be("transport");
@@ -62,7 +62,7 @@ public sealed class AriAsteriskResourceExtendedTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.UpdateConfigAsync("res_pjsip", "endpoint", "6001");
+        await sut.UpdateConfigAsync("res_pjsip", "endpoint", "6001", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("asterisk/config/dynamic/res_pjsip/endpoint/6001");
@@ -75,7 +75,7 @@ public sealed class AriAsteriskResourceExtendedTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.DeleteConfigAsync("res_pjsip", "endpoint", "6001");
+        await sut.DeleteConfigAsync("res_pjsip", "endpoint", "6001", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("asterisk/config/dynamic/res_pjsip/endpoint/6001");

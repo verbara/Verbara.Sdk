@@ -6,7 +6,6 @@ using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.Tests.Shared.Sessions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Hosting.Tests.Reconciliation;
 
@@ -21,9 +20,9 @@ public sealed class SweepEndsAGoneCallAsAReloadTests(ITestOutputHelper output) :
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     /// <summary>What a test reads of a call after the sweep.</summary>
     private sealed record Ending(
@@ -181,7 +180,7 @@ public sealed class SweepEndsAGoneCallAsAReloadTests(ITestOutputHelper output) :
         var before = SweepRig.Look(call);
         var sweep = _rig.BuildSweep();
         using var parked = StepParker.Install(_rig.Manager, HandlerStep.RemovalFound, SweepRig.ServerId, call.Participants.Single().UniqueId);
-        var removal = Task.Run(() => _rig.HangUp("observed", HangupCause.NormalClearing));
+        var removal = Task.Run(() => _rig.HangUp("observed", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
         try
         {
             parked.WaitUntilParked();
@@ -192,7 +191,7 @@ public sealed class SweepEndsAGoneCallAsAReloadTests(ITestOutputHelper output) :
             SweepRig.Look(call).Should().BeEquivalentTo(before);
             _rig.EndingsOf(call).Should().Be(0);
         }
-        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound); }
+        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         _rig.EndingsOf(call).Should().Be(1);
         call.HangupCause.Should().Be(HangupCause.NormalClearing);
         call.Metadata.Should().NotContainKey("cause");
@@ -215,7 +214,7 @@ public sealed class SweepEndsAGoneCallAsAReloadTests(ITestOutputHelper output) :
         var before = SweepRig.Look(call);
         var sweep = _rig.BuildSweep();
         using var parked = StepParker.Install(_rig.Manager, HandlerStep.RemovalFound, SweepRig.ServerId, call.Participants.Single().UniqueId);
-        var removal = Task.Run(() => _rig.HangUp("observed", HangupCause.NormalClearing));
+        var removal = Task.Run(() => _rig.HangUp("observed", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
         try
         {
             parked.WaitUntilParked();
@@ -226,7 +225,7 @@ public sealed class SweepEndsAGoneCallAsAReloadTests(ITestOutputHelper output) :
             SweepRig.Look(call).Should().BeEquivalentTo(before);
             _rig.EndingsOf(call).Should().Be(0);
         }
-        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound); }
+        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         _rig.EndingsOf(call).Should().Be(1);
         call.HangupCause.Should().Be(HangupCause.NormalClearing);
         call.Metadata.Should().NotContainKey("cause");

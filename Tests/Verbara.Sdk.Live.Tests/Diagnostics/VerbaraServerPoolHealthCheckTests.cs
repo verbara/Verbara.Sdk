@@ -24,9 +24,9 @@ public sealed class VerbaraServerPoolHealthCheckTests : IAsyncLifetime
     private readonly VerbaraServerPool _pool =
         new(Substitute.For<IAmiConnectionFactory>(), NullLoggerFactory.Instance);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _pool.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+    public ValueTask DisposeAsync() => new(_pool.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30)));
 
     private void AddServer(string serverId, AmiConnectionState state)
     {
@@ -142,9 +142,9 @@ public sealed class VerbaraServerPoolHealthCheckTests : IAsyncLifetime
         _pool.AddExistingServer("pbx-a", new VerbaraServer(connection, Substitute.For<ILogger<VerbaraServer>>()));
         var check = new VerbaraServerPoolHealthCheck(_pool);
 
-        var first = await check.CheckHealthAsync(new HealthCheckContext());
+        var first = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
         connection.State.Returns(AmiConnectionState.Disconnected);
-        var second = await check.CheckHealthAsync(new HealthCheckContext());
+        var second = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         first.Status.Should().Be(HealthStatus.Healthy);
         second.Status.Should().Be(HealthStatus.Unhealthy, "the check reads each connection when it runs, not when it was built");

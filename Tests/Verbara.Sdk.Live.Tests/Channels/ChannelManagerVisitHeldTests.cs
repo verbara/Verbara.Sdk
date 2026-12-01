@@ -38,7 +38,7 @@ public sealed class ChannelManagerVisitHeldTests
                 visits++;
             }
         });
-        if (lookup is not null) await lookup.WaitAsync(Bound);
+        if (lookup is not null) await lookup.WaitAsync(Bound, TestContext.Current.CancellationToken);
         visits.Should().Be(1);
     }
 
@@ -84,15 +84,15 @@ public sealed class ChannelManagerVisitHeldTests
                 {
                     using var window = manager.OpenReadWindow();
                     gateRead.Set();
-                });
-                gateRead.Wait(Bound).Should().BeTrue("a visitor waiting for a channel must not own the manager gate");
+                }, TestContext.Current.CancellationToken);
+                gateRead.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("a visitor waiting for a channel must not own the manager gate");
                 visits.Should().Be(0);
             }
         }
         finally
         {
-            if (lookup is not null) await lookup.WaitAsync(Bound);
-            if (worker is not null) await worker.Value.Done.WaitAsync(Bound);
+            if (lookup is not null) await lookup.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            if (worker is not null) await worker.Value.Done.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         visits.Should().Be(1);
     }
@@ -110,13 +110,13 @@ public sealed class ChannelManagerVisitHeldTests
         {
             visitor = StartThread(() => manager.VisitHeld("call", seen.Add));
             WaitUntilBlocked(visitor.Thread); // The indexed group has been captured; the old lock is next.
-            removal = Task.Run(() => manager.OnHangup("x"));
+            removal = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
             // fence-allow: GUARD-TIMEOUT — observe table removal while the held channel lock gates the removal notification.
             SpinWait.SpinUntil(() => manager.GetByUniqueId("x") is null, Bound).Should().BeTrue();
             Add(manager, "x", "call");
             manager.GetByUniqueId("x").Should().NotBeSameAs(old);
         }
-        await Task.WhenAll(visitor.Done, removal).WaitAsync(Bound);
+        await Task.WhenAll(visitor.Done, removal).WaitAsync(Bound, TestContext.Current.CancellationToken);
         seen.Should().BeEmpty("the identity check must run after taking the old instance's lock");
         manager.VisitHeld("call", seen.Add);
         seen.Should().ContainSingle().Which.Should().BeSameAs(manager.GetByUniqueId("x"));
@@ -158,11 +158,11 @@ public sealed class ChannelManagerVisitHeldTests
                 current.State.Should().Be(ChannelState.Up, "removal cannot mutate or post until it takes this channel lock");
                 visited = true;
             }
-        }));
+        }), TestContext.Current.CancellationToken);
         Task? removal = null;
         try
         {
-            entered.Wait(Bound).Should().BeTrue();
+            entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             removal = Task.Run(() =>
             {
                 if (!reload) manager.OnHangup("x");
@@ -171,22 +171,22 @@ public sealed class ChannelManagerVisitHeldTests
                     using var window = manager.OpenReadWindow();
                     manager.ReconcileWithSnapshot([], window);
                 }
-            });
+            }, TestContext.Current.CancellationToken);
             // fence-allow: GUARD-TIMEOUT — observe table removal while the held channel lock gates the removal notification.
             SpinWait.SpinUntil(() => manager.GetByUniqueId("x") is null, Bound).Should().BeTrue();
             ChannelManager.IsDeparting(channel).Should().BeTrue();
             Volatile.Read(ref removals).Should().Be(0);
             removal.IsCompleted.Should().BeFalse();
             // The unrestricted walk has no table entry; the restricted index still lists the departure.
-            var departingVisit = Task.Run(() => Visit(manager, restricted, _ => Interlocked.Increment(ref departuresVisited)));
+            var departingVisit = Task.Run(() => Visit(manager, restricted, _ => Interlocked.Increment(ref departuresVisited)), TestContext.Current.CancellationToken);
             release.Set();
-            await Task.WhenAll(visit, removal, departingVisit).WaitAsync(Bound);
+            await Task.WhenAll(visit, removal, departingVisit).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         finally
         {
             release.Set();
-            await visit.WaitAsync(Bound);
-            if (removal is not null) await removal.WaitAsync(Bound);
+            await visit.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            if (removal is not null) await removal.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         removals.Should().Be(1);
         departuresVisited.Should().Be(0, "a departing instance is never handed to the callback");

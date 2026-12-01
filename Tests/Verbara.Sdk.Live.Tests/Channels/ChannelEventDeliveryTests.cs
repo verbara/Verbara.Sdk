@@ -222,7 +222,7 @@ public sealed class ChannelEventDeliveryTests
         {
             callerA.Start();
             callerB.Start();
-            bFinishedBeforeAResumed = finishedB.Wait(WaitBound);
+            bFinishedBeforeAResumed = finishedB.Wait(WaitBound, TestContext.Current.CancellationToken);
             aWasAliveBeforeResume = callerA.IsAlive;
         }
         finally

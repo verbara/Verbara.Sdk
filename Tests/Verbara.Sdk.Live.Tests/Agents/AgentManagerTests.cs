@@ -101,12 +101,12 @@ public class AgentManagerTests
                 start.SignalAndWait();
                 manager.NoteLiveEvent(agentId);
                 manager.OnAgentLogin(agentId);
-            });
+            }, TestContext.Current.CancellationToken);
             var replacement = Task.Run(() =>
             {
                 start.SignalAndWait();
                 manager.ReplaceWithSnapshot([], listedFrom);
-            });
+            }, TestContext.Current.CancellationToken);
             await Task.WhenAll(live, replacement);
 
             manager.GetById(agentId).Should().NotBeNull("the event that added it is newer than the list, whichever ran first");

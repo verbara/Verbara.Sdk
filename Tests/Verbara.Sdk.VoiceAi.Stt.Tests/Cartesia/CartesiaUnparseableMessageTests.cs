@@ -59,7 +59,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -116,7 +116,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -155,7 +155,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Select(r => r.Transcript).Should().Equal("hola", "hola mundo");
@@ -174,7 +174,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(frame.ToJsonString());
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("survived", 0.95f, isFinal: true));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Count.Should().Be(0, "an unknown discriminator is tolerated where no licensed contract establishes non-nullability");
@@ -188,7 +188,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         _server.ResultMessages.Add(frame.ToJsonString());
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().BeEmpty(
             "the public result cannot distinguish absent text from empty text, so null is deliberately coalesced");
@@ -202,7 +202,7 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add("null");
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("survived", 0.95f, isFinal: true));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Count.Should().Be(0);
@@ -227,9 +227,9 @@ public sealed class CartesiaUnparseableMessageTests : IAsyncLifetime
         await Task.CompletedTask;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

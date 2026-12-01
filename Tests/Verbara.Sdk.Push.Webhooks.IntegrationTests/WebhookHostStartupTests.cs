@@ -45,18 +45,18 @@ public sealed class WebhookHostStartupTests
             Id = "s-startup",
             TopicPattern = TopicPattern.Parse("startup.**"),
             TargetUrl = new Uri("http://127.0.0.1:9/hook"),
-        });
+        }, TestContext.Current.CancellationToken);
 
         bool subscribedWhenStartReturned;
         bool delivered;
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             subscribedWhenStartReturned = recording!.IsSubscribed;
             await recording.PublishAsync(new HostStartupEvent
             {
                 Metadata = new PushEventMetadata("t", null, DateTimeOffset.UtcNow, "e1", "startup.evt"),
-            });
+            }, TestContext.Current.CancellationToken);
             try
             {
                 await requests.WaitForAsync(1, Bound);
@@ -69,7 +69,7 @@ public sealed class WebhookHostStartupTests
         }
         finally
         {
-            await host.StopAsync();
+            await host.StopAsync(TestContext.Current.CancellationToken);
         }
 
         using var scope = new AssertionScope();

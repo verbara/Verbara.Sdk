@@ -117,7 +117,7 @@ public sealed partial class AmiConnectionBufferedEventsTests
         (await CompletesWithinBoundAsync(run.Logger.Logged("[AMI] Logged in again while the lost session's events"))).Should()
             .BeTrue("the reconnect loop logs that it logged in while the lost session's events are still being delivered");
         await run.BufferAsync(second!, "NEW", 1);
-        await run.Connection.PendingNotifications.WaitAsync(Bound);
+        await run.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         run.Recorder.Open(HeldPeer);
         var reconnected = await CompletesWithinBoundAsync(resubscribedOnReconnect.Task);
         replacement?.Dispose();
@@ -228,7 +228,7 @@ public sealed partial class AmiConnectionBufferedEventsTests
         run.Recorder.Open(HeldPeer);
         var delivered = await CompletesWithinBoundAsync(run.Recorder.CountReached(1 + 5 + 4 + 3));
         var reconnected = await CompletesWithinBoundAsync(run.Recorder.ReconnectedReached(1));
-        await run.Connection.PendingNotifications.WaitAsync(Bound);
+        await run.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

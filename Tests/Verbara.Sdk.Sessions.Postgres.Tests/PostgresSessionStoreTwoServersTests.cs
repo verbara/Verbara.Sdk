@@ -23,8 +23,8 @@ public sealed class PostgresSessionStoreTwoServersTests : IAsyncLifetime
 
     public PostgresSessionStoreTwoServersTests(PostgresFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private PostgresSessionStore CreateStore() =>
         new(_fixture.DataSource, new PostgresSessionStoreOptions

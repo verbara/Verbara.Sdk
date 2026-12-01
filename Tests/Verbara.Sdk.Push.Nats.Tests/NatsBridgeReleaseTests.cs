@@ -47,7 +47,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.PublisherEntered.WaitAsync(Fence);
+        await rig.PublisherEntered.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         await bridge.StopAsync(new CancellationToken(canceled: true)); // the host's shutdown budget is spent
         rig.OpenPublisherGate(); // the factory hands its connection over after the stop returned
@@ -66,7 +66,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.SubscriberEntered.WaitAsync(Fence);
+        await rig.SubscriberEntered.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         await bridge.StopAsync(new CancellationToken(canceled: true));
         rig.OpenSubscriberGate();
@@ -85,7 +85,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.PublisherEntered.WaitAsync(Fence);
+        await rig.PublisherEntered.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         var stop = bridge.StopAsync(CancellationToken.None); // waits for ExecuteAsync
         rig.OpenPublisherGate(); // the factory returns while the stop waits
@@ -104,7 +104,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Subscriber.Subscribed.WaitAsync(Fence);
+        await rig.Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         await bridge.StopAsync(CancellationToken.None);
 
@@ -121,7 +121,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Subscriber.Subscribed.WaitAsync(Fence);
+        await rig.Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         bridge.Dispose();
         var afterFirst = (rig.Publisher.Disposals, rig.Subscriber.Disposals, rig.Bus.Live);
@@ -142,7 +142,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Subscriber.Subscribed.WaitAsync(Fence);
+        await rig.Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
         await bridge.StopAsync(CancellationToken.None);
 
         var dispose = () => { bridge.Dispose(); bridge.Dispose(); };
@@ -161,7 +161,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Subscriber.Subscribed.WaitAsync(Fence);
+        await rig.Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         var dispose = () => bridge.Dispose();
         dispose.Should().NotThrow("a failed release is the resource's, logged, and the bridge releases the rest");
@@ -181,12 +181,12 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: true);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Subscriber.Subscribed.WaitAsync(Fence);
+        await rig.Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
 
         // The disposal cancels the stopping token, so the release runs in the disposal or in the ending of
         // ExecuteAsync, whichever takes it first: the out-of-memory surfaces from the one that ran it.
         var disposeError = Record.Exception(() => bridge.Dispose());
-        var executeError = await Record.ExceptionAsync(() => bridge.ExecuteTask!.WaitAsync(Fence));
+        var executeError = await Record.ExceptionAsync(() => bridge.ExecuteTask!.WaitAsync(Fence, TestContext.Current.CancellationToken));
 
         new[] { disposeError, executeError }.Should().ContainSingle(
             e => e is OutOfMemoryException,
@@ -216,12 +216,12 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = rig.Build(subscribe: false);
 
         await bridge.StartAsync(CancellationToken.None);
-        await rig.Bus.Subscribed.WaitAsync(Fence); // the publisher was handed over before the bus subscription
+        await rig.Bus.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken); // the publisher was handed over before the bus subscription
 
         var stop = bridge.StopAsync(new CancellationToken(canceled: true));
-        await rig.Publisher.DisposeEntered.WaitAsync(Fence); // the stop's release is parked in the publisher's dispose
+        await rig.Publisher.DisposeEntered.WaitAsync(Fence, TestContext.Current.CancellationToken); // the stop's release is parked in the publisher's dispose
 
-        var dispose = Task.Run(bridge.Dispose);
+        var dispose = Task.Run(bridge.Dispose, TestContext.Current.CancellationToken);
         var returnedWhileParked = await BoundedWait.WhenAnyAsync(dispose, token => Task.Delay(TimeSpan.FromMilliseconds(300), token)) == dispose; // fence-allow: SETTLE — the negative "has not returned while the dispose is parked" needs a bounded window; the gate below decides the positive
 
         rig.Publisher.OpenDisposeGate();
@@ -278,8 +278,8 @@ public sealed class NatsBridgeReleaseTests
         });
         var host = builder.Build();
 
-        await host.StartAsync();
-        await log.Subscribing.WaitAsync(Fence); // the bridge holds its publisher and its subscriber
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await log.Subscribing.WaitAsync(Fence, TestContext.Current.CancellationToken); // the bridge holds its publisher and its subscriber
 
         var dispose = async () => await ((IAsyncDisposable)host).DisposeAsync();
         await dispose.Should().NotThrowAsync();
@@ -299,7 +299,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = BuildDefault(server, log, connectTimeoutSeconds: 5);
 
         await bridge.StartAsync(CancellationToken.None);
-        await server.FirstAccept.WaitAsync(Fence); // the connect is in flight, waiting for INFO
+        await server.FirstAccept.WaitAsync(Fence, TestContext.Current.CancellationToken); // the connect is in flight, waiting for INFO
 
         await bridge.StopAsync(CancellationToken.None); // cancels the connect
         server.ReleaseInfo(); // the server greets only now
@@ -320,7 +320,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = BuildDefault(server, log, connectTimeoutSeconds: 5, sockets);
 
         await bridge.StartAsync(CancellationToken.None);
-        await sockets.Connected.WaitAsync(Fence); // the server has accepted; the client has no socket yet
+        await sockets.Connected.WaitAsync(Fence, TestContext.Current.CancellationToken); // the server has accepted; the client has no socket yet
 
         await bridge.StopAsync(CancellationToken.None); // gives up on the connect inside the window
         sockets.Release(); // the client takes the socket only now
@@ -339,7 +339,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = BuildDefault(server, log, connectTimeoutSeconds: 1);
 
         await bridge.StartAsync(CancellationToken.None);
-        await server.FirstAccept.WaitAsync(Fence);
+        await server.FirstAccept.WaitAsync(Fence, TestContext.Current.CancellationToken);
         var executeEnded = await EndsWithinAsync(bridge.ExecuteTask!, Fence); // the connect timeout ends the bridge's work
 
         server.ReleaseInfo(); // the server greets only after the timeout
@@ -359,7 +359,7 @@ public sealed class NatsBridgeReleaseTests
         using var bridge = BuildDefault(server, log, connectTimeoutSeconds: 5);
 
         await bridge.StartAsync(CancellationToken.None);
-        await log.Connected.WaitAsync(Fence); // the factory returned a connected publisher
+        await log.Connected.WaitAsync(Fence, TestContext.Current.CancellationToken); // the factory returned a connected publisher
 
         await bridge.StopAsync(CancellationToken.None);
         var closed = await EndsWithinAsync(server.AllClosed, Fence);

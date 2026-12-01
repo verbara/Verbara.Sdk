@@ -11,7 +11,7 @@ namespace Verbara.Sdk.IntegrationTests.Live;
 [Trait("Category", "Integration")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable",
     Justification = "Disposal is handled via IAsyncLifetime.DisposeAsync")]
-public class LiveServerIntegrationTests : IAsyncLifetime
+public sealed class LiveServerIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private Verbara.Sdk.Ami.Connection.AmiConnection? _connection;
@@ -19,7 +19,7 @@ public class LiveServerIntegrationTests : IAsyncLifetime
 
     public LiveServerIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _connection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _connection.ConnectAsync();
@@ -28,7 +28,7 @@ public class LiveServerIntegrationTests : IAsyncLifetime
         await _server.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_server is not null) await _server.DisposeAsync();
         if (_connection is not null) await _connection.DisposeAsync();

@@ -8,7 +8,6 @@ using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.Live.Agents;
 using Verbara.Sdk.Live.Server;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Server;
 
@@ -30,7 +29,7 @@ public sealed class MemberPausedAdoptionTests(ITestOutputHelper output)
         connection.SendEventGeneratingActionAsync(Arg.Any<ManagerAction>(), Arg.Any<CancellationToken>()).Returns(Empty());
         var logger = new CapturingLogger();
         await using var server = new VerbaraServer(connection, logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         observer!.OnNext(new AgentLoginEvent { Agent = "1001", Channel = "PJSIP/1001" });
         observer.OnNext(new QueueMemberAddedEvent { Queue = "sales", Interface = "Agent/1001", Paused = false, Status = 1 });
         observer.OnNext(new QueueMemberAddedEvent { Queue = "sales", Interface = "PJSIP/block", Paused = false, Status = 1 });
@@ -72,7 +71,7 @@ public sealed class MemberPausedAdoptionTests(ITestOutputHelper output)
 
         // A handler that blocks heads the outbox.
         var blocker = Start("blocker", () => server.Queues.OnMemberStatusChanged("sales", "PJSIP/block", 2));
-        blockerEntered.Wait(Bound).Should().BeTrue("premise: the blocking handler runs");
+        blockerEntered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the blocking handler runs");
 
         // The pause is applied and posted, and its thread is held before it drains.
         Exception? posterFailure = null;
@@ -91,7 +90,7 @@ public sealed class MemberPausedAdoptionTests(ITestOutputHelper output)
                 posterFailure = ex;
             }
         });
-        pauseApplied.Wait(Bound).Should().BeTrue("premise: the pause was applied to a held member");
+        pauseApplied.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the pause was applied to a held member");
 
         // A third thread's drain waits out its turn behind the blocked handler and claims the unowned pause.
         var adopter = Start("adopter", () => server.Queues.OnQueueParams("sales", 0, "ringall", 0, 0, 0, 0, 0));

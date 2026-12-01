@@ -41,9 +41,9 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
         _sut = new VerbaraServer(_connection, NullLogger<VerbaraServer>.Instance);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _sut.DisposeAsync().AsTask().WaitAsync(Bound);
+    public ValueTask DisposeAsync() => new(_sut.DisposeAsync().AsTask().WaitAsync(Bound));
 
     [Fact]
     public async Task RemoveQueue_ShouldKeepTheQueueRemoved_WhenAListingReadBeforeTheRemovalIsApplied()
@@ -59,7 +59,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         removed.Should().BeTrue("the queue was held when the listing's first row was read");
@@ -83,7 +83,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
                 removed = _sut.Queues.RemoveQueue(Queue);
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         removed.Should().BeTrue();
@@ -106,8 +106,8 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
-        var removed = await removal!.WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var removed = await removal!.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         removed.Should().BeTrue();
@@ -133,7 +133,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         cleared.Should().BeTrue();
@@ -159,7 +159,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
             }
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         cleared.Should().BeTrue();
@@ -174,7 +174,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
         await StartHoldingTheQueueAsync();
         _sut.Queues.Clear();
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         var queue = _sut.Queues.GetByName(Queue);
@@ -189,7 +189,7 @@ public sealed class VerbaraServerRemoveQueueWindowTests : IAsyncLifetime
         await StartHoldingTheQueueAsync();
         _sut.Queues.RemoveQueue(Queue).Should().BeTrue();
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(Bound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         var queue = _sut.Queues.GetByName(Queue);

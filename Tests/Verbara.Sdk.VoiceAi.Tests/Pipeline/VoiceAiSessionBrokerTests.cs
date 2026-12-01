@@ -64,7 +64,7 @@ public sealed class VoiceAiSessionBrokerTests
         await firstCaller.ConnectAsync(CancellationToken.None);
         await secondCaller.ConnectAsync(CancellationToken.None);
 
-        var handled = await handler.AllHandled.WaitAsync(SignalTimeout);
+        var handled = await handler.AllHandled.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         handled.Should().BeEquivalentTo(
             [firstChannel, secondChannel],
@@ -102,7 +102,7 @@ public sealed class VoiceAiSessionBrokerTests
 
         // Started and not awaited: a graceful stop waits for the handler, which parks until released.
         var stop = rig.Broker.StopAsync(grace.Token);
-        await waiting.WaitAsync(SignalTimeout);
+        await waiting.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         call.Token.IsCancellationRequested.Should().BeFalse(
             "a stop within its budget does not cut a session short: it ends the session and waits for the " +
@@ -110,8 +110,8 @@ public sealed class VoiceAiSessionBrokerTests
         call.Ended.IsCompleted.Should().BeFalse("the handler is still running its session");
 
         rig.Handler.Release();
-        await stop.WaitAsync(SignalTimeout);
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+        await stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             ParkedCallEnding.Released, "the handler returned on its own, never through its token");
     }
 
@@ -127,7 +127,7 @@ public sealed class VoiceAiSessionBrokerTests
 
         call.Token.IsCancellationRequested.Should().BeTrue(
             "a stop whose token is already cancelled is not graceful, so it ends the running handlers");
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             ParkedCallEnding.Cancelled, "the handler's token is what ended it");
     }
 
@@ -140,17 +140,17 @@ public sealed class VoiceAiSessionBrokerTests
         var waiting = rig.Broker.WaitingForHandlers;
         using var grace = new CancellationTokenSource();
         var stop = rig.Broker.StopAsync(grace.Token);
-        await waiting.WaitAsync(SignalTimeout);
+        await waiting.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         call.Token.IsCancellationRequested.Should().BeFalse(
             "the stop is still within its budget, so the handler still runs");
 
         // The host's shutdown budget runs out while the broker's stop waits for the handler.
         await grace.CancelAsync();
 
-        await stop.WaitAsync(SignalTimeout);
+        await stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         call.Token.IsCancellationRequested.Should().BeTrue(
             "the host withdrawing its grace while the stop waits ends the running handlers");
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             ParkedCallEnding.Cancelled, "the handler's token is what ended it");
     }
 
@@ -163,7 +163,7 @@ public sealed class VoiceAiSessionBrokerTests
         var probe = SessionStartedProbe.SubscribeTo(rig.Server);
 
         var channel = await rig.ConnectPeerAsync();
-        await probe.Started(channel).WaitAsync(SignalTimeout);
+        await probe.Started(channel).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         rig.Handler.Calls.Should().BeEmpty(
             "a stopped broker hands no new session on, and the probe, subscribed after the broker, " +
@@ -181,7 +181,7 @@ public sealed class VoiceAiSessionBrokerTests
         var probe = SessionStartedProbe.SubscribeTo(rig.Server);
 
         var channel = await rig.ConnectPeerAsync();
-        await probe.Started(channel).WaitAsync(SignalTimeout);
+        await probe.Started(channel).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         rig.Handler.Calls.Should().ContainSingle(
             "a second start does not subscribe the broker again, so the session reaches the handler once");
@@ -209,8 +209,8 @@ public sealed class VoiceAiSessionBrokerTests
             foreach (var service in hosted)
                 await service.StartAsync(CancellationToken.None);
             var server = provider.GetRequiredService<AudioSocketServer>();
-            await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid());
-            var call = await handler.FirstCall.WaitAsync(SignalTimeout);
+            await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid(), TestContext.Current.CancellationToken);
+            var call = await handler.FirstCall.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The container is released with the handler still running and no stop before it: a
             // graceful stop would wait for this handler, which ignores its session ending like a handler
@@ -225,7 +225,7 @@ public sealed class VoiceAiSessionBrokerTests
             call.Token.IsCancellationRequested.Should().BeTrue(
                 "teardown cancels the broker's token before releasing it, so a handler still running is " +
                 "not left under a token nothing can cancel");
-            (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+            (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
                 ParkedCallEnding.Cancelled, "the handler's token is what ended it");
         }
         finally
@@ -247,8 +247,8 @@ public sealed class VoiceAiSessionBrokerTests
         var handler = new ParkingSessionHandler();
         using var broker = new VoiceAiSessionBroker(server, handler, NullLogger<VoiceAiSessionBroker>.Instance);
         await broker.StartAsync(CancellationToken.None);
-        await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid());
-        var call = await handler.FirstCall.WaitAsync(SignalTimeout);
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid(), TestContext.Current.CancellationToken);
+        var call = await handler.FirstCall.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         broker.Dispose();
 
         var second = () => broker.Dispose();
@@ -259,7 +259,7 @@ public sealed class VoiceAiSessionBrokerTests
         call.Token.IsCancellationRequested.Should().BeTrue(
             "the first disposal cancelled the token before releasing its source, and a token read " +
             "before the release keeps reading cancelled");
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             ParkedCallEnding.Cancelled, "the handler's token is what ended it");
     }
 
@@ -272,7 +272,7 @@ public sealed class VoiceAiSessionBrokerTests
         var probe = SessionStartedProbe.SubscribeTo(rig.Server);
 
         var channel = await rig.ConnectPeerAsync();
-        await probe.Started(channel).WaitAsync(SignalTimeout);
+        await probe.Started(channel).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         rig.Handler.Calls.Should().BeEmpty(
             "a disposed broker hands no new session on even when no stop came first, and the probe, " +
@@ -332,7 +332,7 @@ public sealed class VoiceAiSessionBrokerTests
         var start = await Record.ExceptionAsync(() => rig.Broker.StartAsync(CancellationToken.None));
         var probe = SessionStartedProbe.SubscribeTo(rig.Server);
         var channel = await rig.ConnectPeerAsync();
-        await probe.Started(channel).WaitAsync(SignalTimeout);
+        await probe.Started(channel).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         start.Should().BeOfType<ObjectDisposedException>("a start after disposal reports the disposal");
         rig.Handler.Calls.Count.Should().Be(
@@ -357,17 +357,17 @@ public sealed class VoiceAiSessionBrokerTests
         await broker.StartAsync(CancellationToken.None);
         var x = Guid.NewGuid();
 
-        await using var firstPeer = await AudioSocketPeer.ConnectAsync(server, x);
-        (await handler.Started(0).WaitAsync(SignalTimeout)).Should().Be(x, "the broker hands on the first session");
-        await firstPeer.SendHangupAsync();
-        (await handler.Finished(0).WaitAsync(SignalTimeout)).Should().Be(
+        await using var firstPeer = await AudioSocketPeer.ConnectAsync(server, x, TestContext.Current.CancellationToken);
+        (await handler.Started(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(x, "the broker hands on the first session");
+        await firstPeer.SendHangupAsync(TestContext.Current.CancellationToken);
+        (await handler.Finished(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             x, "the hangup frame ends the first session's audio, and with it the handler's run");
 
-        await using var secondPeer = await AudioSocketPeer.ConnectAsync(server, x);
-        (await handler.Started(1).WaitAsync(SignalTimeout)).Should().Be(
+        await using var secondPeer = await AudioSocketPeer.ConnectAsync(server, x, TestContext.Current.CancellationToken);
+        (await handler.Started(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             x, "the call that comes back with the same channel id is a session of its own, handed on again");
-        await secondPeer.SendHangupAsync();
-        (await handler.Finished(1).WaitAsync(SignalTimeout)).Should().Be(x, "and its run ends with its audio too");
+        await secondPeer.SendHangupAsync(TestContext.Current.CancellationToken);
+        (await handler.Finished(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(x, "and its run ends with its audio too");
 
         handler.Runs.Should().Be(2, "one handler run per session, no more");
         await broker.StopAsync(CancellationToken.None);

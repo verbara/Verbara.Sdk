@@ -28,9 +28,9 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -46,7 +46,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_OnError_ShouldNotThrow()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnError(new InvalidOperationException("test"));
         act.Should().NotThrow();
@@ -55,7 +55,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_OnCompleted_ShouldFireConnectionLost()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         Exception? capturedEx = null;
         bool fired = false;
@@ -74,7 +74,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_OnError_ShouldFireConnectionLost_WithException()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         Exception? capturedEx = null;
         _sut.ConnectionLost += ex => capturedEx = ex;
@@ -88,7 +88,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldIgnoreUnknownEventTypes()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnNext(new ReloadEvent());
         act.Should().NotThrow();
@@ -97,7 +97,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleNewExtenEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new NewChannelEvent
         {
@@ -120,7 +120,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleNewCallerIdEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new NewChannelEvent
         {
@@ -136,7 +136,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleHangupEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new NewChannelEvent
         {
@@ -150,7 +150,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandlePeerStatusEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnNext(new PeerStatusEvent
         {
@@ -162,7 +162,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleVarSetEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnNext(new VarSetEvent
         {
@@ -174,7 +174,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleMultipleNewChannelEvents()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 5; i++)
         {
@@ -190,7 +190,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleMultipleQueueMemberAddedEvents()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new QueueMemberAddedEvent
         {
@@ -209,7 +209,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleAgentRingNoAnswerEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new AgentLoginEvent { Agent = "1001", Channel = "PJSIP/1001" });
         _capturedObserver.OnNext(new AgentConnectEvent { Agent = "1001", Channel = "PJSIP/1001-001" });
@@ -222,7 +222,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleAttendedTransferEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnNext(new AttendedTransferEvent
         {
@@ -237,7 +237,7 @@ public sealed class VerbaraServerCoverageTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldHandleBlindTransferEvent()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => _capturedObserver!.OnNext(new BlindTransferEvent
         {

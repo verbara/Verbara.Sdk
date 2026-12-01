@@ -26,7 +26,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        var result = await sut.GetAsync("PJSIP", "2000");
+        var result = await sut.GetAsync("PJSIP", "2000", TestContext.Current.CancellationToken);
 
         result.Technology.Should().Be("PJSIP");
         result.Resource.Should().Be("2000");
@@ -45,7 +45,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        await sut.GetAsync("PJSIP", "ext/2000");
+        await sut.GetAsync("PJSIP", "ext/2000", TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().Contain("endpoints/PJSIP/ext%2F2000");
     }
@@ -57,7 +57,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        await sut.SendMessageAsync("PJSIP/3000", "PJSIP/2000", "Hello");
+        await sut.SendMessageAsync("PJSIP/3000", "PJSIP/2000", "Hello", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("body=Hello");
@@ -70,7 +70,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        await sut.SendMessageAsync("PJSIP/3000", "PJSIP/2000");
+        await sut.SendMessageAsync("PJSIP/3000", "PJSIP/2000", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().NotContain("body=");
     }
@@ -82,7 +82,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        await sut.SendMessageToEndpointAsync("PJSIP", "3000", "PJSIP/2000", "TestMsg");
+        await sut.SendMessageToEndpointAsync("PJSIP", "3000", "PJSIP/2000", "TestMsg", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("body=TestMsg");
@@ -95,7 +95,7 @@ public sealed class AriEndpointsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        await sut.SendMessageToEndpointAsync("PJSIP", "3000", "PJSIP/2000");
+        await sut.SendMessageToEndpointAsync("PJSIP", "3000", "PJSIP/2000", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().NotContain("body=");
     }

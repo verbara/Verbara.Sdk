@@ -75,14 +75,14 @@ public sealed class VoiceAiSessionBrokerShutdownTests : IAsyncLifetime
         var broker = host.Services.GetRequiredService<VoiceAiSessionBroker>();
         var server = host.Services.GetRequiredService<AudioSocketServer>();
         using var peer = await RawPeer.ConnectAsync(server.BoundPort);
-        var call = await handler.Entered.WaitAsync(SignalTimeout);
+        var call = await handler.Entered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var waiting = WaitingForHandlers(broker);
         using var grace = new CancellationTokenSource();
 
         var stop = host.StopAsync(grace.Token);
         try
         {
-            await Task.WhenAny(stop, waiting).WaitAsync(SignalTimeout);
+            await Task.WhenAny(stop, waiting).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -110,9 +110,9 @@ public sealed class VoiceAiSessionBrokerShutdownTests : IAsyncLifetime
             handler.Release();
         }
 
-        await stop.WaitAsync(SignalTimeout);
+        await stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-        var stopCompletedWhenTheHandlerReturned = await handler.ObservedOnReturn.WaitAsync(SignalTimeout);
+        var stopCompletedWhenTheHandlerReturned = await handler.ObservedOnReturn.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         stopCompletedWhenTheHandlerReturned.Should().BeFalse(
             "the host's stop completed only after the handler had returned");
         if (order == StopOrder.ServerStoppedFirst)
@@ -138,7 +138,7 @@ public sealed class VoiceAiSessionBrokerShutdownTests : IAsyncLifetime
         var host = await StartHostAsync(handler, StopOrder.BrokerStoppedFirst);
         var server = host.Services.GetRequiredService<AudioSocketServer>();
         using var peer = await RawPeer.ConnectAsync(server.BoundPort);
-        var call = await handler.Entered.WaitAsync(SignalTimeout);
+        var call = await handler.Entered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         try
         {
@@ -161,9 +161,9 @@ public sealed class VoiceAiSessionBrokerShutdownTests : IAsyncLifetime
         }
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var host in Enumerable.Reverse(_hosts))
         {

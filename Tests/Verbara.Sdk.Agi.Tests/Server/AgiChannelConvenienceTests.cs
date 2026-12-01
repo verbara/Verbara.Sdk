@@ -39,7 +39,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.AnswerAsync();
+        await channel.AnswerAsync(TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("ANSWER");
@@ -65,7 +65,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=1");
 
-        await channel.HangupAsync();
+        await channel.HangupAsync(TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("HANGUP");
@@ -79,7 +79,7 @@ public class AgiChannelConvenienceTests
         var (channel, _, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=1 (myValue)");
 
-        var result = await channel.GetVariableAsync("MY_VAR");
+        var result = await channel.GetVariableAsync("MY_VAR", TestContext.Current.CancellationToken);
 
         result.Should().Be("myValue");
     }
@@ -90,7 +90,7 @@ public class AgiChannelConvenienceTests
         var (channel, _, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        var result = await channel.GetVariableAsync("MISSING_VAR");
+        var result = await channel.GetVariableAsync("MISSING_VAR", TestContext.Current.CancellationToken);
 
         result.Should().Be("0");
     }
@@ -101,7 +101,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.GetVariableAsync("CALLERID");
+        await channel.GetVariableAsync("CALLERID", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("GET VARIABLE CALLERID");
@@ -115,7 +115,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=1");
 
-        await channel.SetVariableAsync("MY_VAR", "hello world");
+        await channel.SetVariableAsync("MY_VAR", "hello world", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("SET VARIABLE MY_VAR \"hello world\"");
@@ -129,7 +129,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.StreamFileAsync("welcome");
+        await channel.StreamFileAsync("welcome", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("STREAM FILE welcome \"\"");
@@ -141,7 +141,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.StreamFileAsync("welcome", "0123456789#*");
+        await channel.StreamFileAsync("welcome", "0123456789#*", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("STREAM FILE welcome \"0123456789#*\"");
@@ -154,7 +154,7 @@ public class AgiChannelConvenienceTests
         // ASCII 53 = '5'
         await WriteReply(replyWriter, "200 result=53");
 
-        var result = await channel.StreamFileAsync("welcome", "0123456789");
+        var result = await channel.StreamFileAsync("welcome", "0123456789", TestContext.Current.CancellationToken);
 
         result.Should().Be('5');
     }
@@ -165,7 +165,7 @@ public class AgiChannelConvenienceTests
         var (channel, _, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        var result = await channel.StreamFileAsync("welcome");
+        var result = await channel.StreamFileAsync("welcome", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Should().Be('0'); // result=0 → Result is "0" → ResultAsChar is '0'
     }
@@ -178,7 +178,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=12345");
 
-        var result = await channel.GetDataAsync("enter-pin");
+        var result = await channel.GetDataAsync("enter-pin", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("GET DATA enter-pin");
@@ -191,7 +191,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=999");
 
-        await channel.GetDataAsync("enter-pin", timeout: 5000);
+        await channel.GetDataAsync("enter-pin", timeout: 5000, cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("GET DATA enter-pin 5000");
@@ -203,7 +203,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=42");
 
-        await channel.GetDataAsync("enter-pin", timeout: 3000, maxDigits: 4);
+        await channel.GetDataAsync("enter-pin", timeout: 3000, maxDigits: 4, cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("GET DATA enter-pin 3000 4");
@@ -217,7 +217,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.ExecAsync("Playback");
+        await channel.ExecAsync("Playback", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("EXEC Playback");
@@ -229,7 +229,7 @@ public class AgiChannelConvenienceTests
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=0");
 
-        await channel.ExecAsync("Dial", "SIP/100,30,tT");
+        await channel.ExecAsync("Dial", "SIP/100,30,tT", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("EXEC Dial SIP/100,30,tT");
@@ -273,7 +273,7 @@ public class AgiChannelConvenienceTests
         thrown.Message.Should().NotContain("7qz9xw").And.NotContain("3jkvb5");
         cmdPipe.Writer.UnflushedBytes.Should().Be(0, "no byte of a rejected command may reach the wire");
 
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), TestContext.Current.CancellationToken);
         var reply = await channel.SendCommandAsync(new SayAlphaCommand { Text = "abc", EscapeDigits = "#" }, cts.Token);
 
         reply.IsSuccess.Should().BeTrue("the channel must stay usable after a rejected command");
@@ -301,7 +301,7 @@ public class AgiChannelConvenienceTests
         thrown.Message.Should().NotContain("7qz9xw").And.NotContain("3jkvb5");
         cmdPipe.Writer.UnflushedBytes.Should().Be(0, "no byte of a rejected command may reach the wire");
 
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=1\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=1\n"), TestContext.Current.CancellationToken);
         await channel.SetVariableAsync("GREETING", "hello", cts.Token);
 
         (await ReadSentCommand(cmdPipe)).Should().Be("SET VARIABLE GREETING \"hello\"");

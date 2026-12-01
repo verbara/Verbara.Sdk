@@ -58,10 +58,10 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Subscribed after StartAsync, so this observer runs after the server's for the same event; the room is
         // still polled under a bound rather than read once on this observer's signal.
@@ -85,7 +85,7 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
                 Data = $"{conference},default_bridge,muted_user",
                 IsAsync = true,
                 ActionId = "conf-state-muted"
-            });
+            }, TestContext.Current.CancellationToken);
             var mutedJoined = await WaitUntilAsync(() => !joins.IsEmpty, JoinBound, nudge);
             mutedJoined.Should().BeTrue(
                 "the start-muted caller's ConfbridgeJoin must arrive within {0} (after {1})", JoinBound, elapsed.Elapsed);
@@ -100,7 +100,7 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
                 Data = conference,
                 IsAsync = true,
                 ActionId = "conf-state-default"
-            });
+            }, TestContext.Current.CancellationToken);
             var bothJoined = await WaitUntilAsync(() => joins.Count >= 2, JoinBound, nudge);
             bothJoined.Should().BeTrue(
                 "two ConfbridgeJoin events must arrive for the conference within {0}; {1} arrived after {2}",
@@ -121,7 +121,7 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
 
             // Mute the default caller through the manager interface.
             var muteResponse = await connection.SendActionAsync(
-                new ConfbridgeMuteAction { Conference = conference, Channel = otherChannel });
+                new ConfbridgeMuteAction { Conference = conference, Channel = otherChannel }, TestContext.Current.CancellationToken);
             muteResponse.Response.Should().Be("Success",
                 "Asterisk must accept muting {0}; it answered {1}: {2} (after {3})",
                 otherChannel, muteResponse.Response, muteResponse.Message, elapsed.Elapsed);
@@ -136,7 +136,7 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
 
             // Unmute it again.
             var unmuteResponse = await connection.SendActionAsync(
-                new ConfbridgeUnmuteAction { Conference = conference, Channel = otherChannel });
+                new ConfbridgeUnmuteAction { Conference = conference, Channel = otherChannel }, TestContext.Current.CancellationToken);
             unmuteResponse.Response.Should().Be("Success",
                 "Asterisk must accept unmuting {0}; it answered {1}: {2} (after {3})",
                 otherChannel, unmuteResponse.Response, unmuteResponse.Message, elapsed.Elapsed);
@@ -151,8 +151,8 @@ public sealed class ConferenceParticipantStateTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1)); // fence-allow: SETTLE — lets the hangups finish before the next test in the collection
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets the hangups finish before the next test in the collection
         }
     }
 

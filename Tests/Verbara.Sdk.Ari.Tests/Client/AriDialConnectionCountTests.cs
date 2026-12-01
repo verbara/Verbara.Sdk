@@ -5,7 +5,6 @@ using System.Net.Sockets;
 using System.Text;
 using Verbara.Sdk.Ari.Tests.TestSupport;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Ari.Tests.Client;
 

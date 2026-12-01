@@ -278,7 +278,7 @@ public sealed class ReloadFailureTests : IAsyncLifetime
 
         // The premise is a non-event — the reload still waiting — and only a clock bounds that.
         // fence-allow: GUARD-TIMEOUT — the assertion below is that this bound is what won the race
-        var timeout = Task.Delay(TimeSpan.FromSeconds(1));
+        var timeout = Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         var ended = await Task.WhenAny(
             _serverLog.ReloadFinished.Task, _serverLog.ReloadFailed.Task, timeout);
 
@@ -308,9 +308,9 @@ public sealed class ReloadFailureTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

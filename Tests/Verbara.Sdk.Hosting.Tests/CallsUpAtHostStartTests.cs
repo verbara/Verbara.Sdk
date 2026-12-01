@@ -58,7 +58,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             var sessions = manager.ActiveSessions.ToList();
@@ -75,7 +75,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -96,7 +96,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             asterisk.HangUpEverything();
@@ -109,7 +109,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -125,7 +125,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             manager.ActiveSessions.Should().BeEmpty("an empty snapshot reports no call to open");
@@ -133,7 +133,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -160,7 +160,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             asterisk.FirstStatusDelivered.Should().BeTrue("the harness delivered the Newchannel inside the read");
@@ -171,7 +171,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -190,7 +190,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             asterisk.FirstStatusDelivered.Should().BeTrue("the harness delivered the Hangups inside the read");
@@ -205,7 +205,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -235,7 +235,7 @@ public sealed class CallsUpAtHostStartTests
         using var seen = Recorder.On(manager);
 
         var before = DateTimeOffset.UtcNow;
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var after = DateTimeOffset.UtcNow;
         try
         {
@@ -254,7 +254,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -272,7 +272,7 @@ public sealed class CallsUpAtHostStartTests
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         using var seen = Recorder.On(manager);
 
-        await host.StartAsync().WaitAsync(Bound);
+        await host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         try
         {
             seen.Count<CallQueuedEvent>().Should().Be(0, "no caller was reported waiting");
@@ -283,7 +283,7 @@ public sealed class CallsUpAtHostStartTests
         }
         finally
         {
-            await host.StopAsync().WaitAsync(Bound);
+            await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 

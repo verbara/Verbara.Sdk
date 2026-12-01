@@ -18,10 +18,10 @@ public class FastAgiProtocolTests
             + "agi_channel: SIP/2000\n"
             + "agi_uniqueid: 123.1\n"
             + "\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var request = await reader.ReadRequestAsync();
+        var request = await reader.ReadRequestAsync(TestContext.Current.CancellationToken);
 
         request.IsNetwork.Should().BeTrue();
         request.Script.Should().Be("Hello");
@@ -48,10 +48,10 @@ public class FastAgiProtocolTests
     {
         var pipe = new Pipe();
         var reader = new FastAgiReader(pipe.Reader);
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("agi_network: yes\nagi_network_script: hello\nagi_channel: SIP/test\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("agi_network: yes\nagi_network_script: hello\nagi_channel: SIP/test\n"), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var request = await reader.ReadRequestAsync();
+        var request = await reader.ReadRequestAsync(TestContext.Current.CancellationToken);
 
         request.Script.Should().Be("hello", "the public reader parses the lines it read when the stream ends early");
         request.Channel.Should().Be("SIP/test");
@@ -63,10 +63,10 @@ public class FastAgiProtocolTests
         var pipe = new Pipe();
         var reader = new FastAgiReader(pipe.Reader);
 
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var reply = await reader.ReadReplyAsync();
+        var reply = await reader.ReadReplyAsync(TestContext.Current.CancellationToken);
 
         reply.Should().NotBeNull();
         reply!.IsSuccess.Should().BeTrue();
@@ -79,10 +79,10 @@ public class FastAgiProtocolTests
         var pipe = new Pipe();
         var writer = new FastAgiWriter(pipe.Writer);
 
-        await writer.SendCommandAsync("ANSWER");
+        await writer.SendCommandAsync("ANSWER", TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var text = Encoding.UTF8.GetString(result.Buffer.FirstSpan);
 
         text.Should().Be("ANSWER\n");
@@ -99,20 +99,20 @@ public class FastAgiProtocolTests
         var reader = new FastAgiReader(replyPipe.Reader);
 
         // Client sends command
-        await writer.SendCommandAsync("STREAM FILE welcome \"\"");
+        await writer.SendCommandAsync("STREAM FILE welcome \"\"", TestContext.Current.CancellationToken);
 
         // Server reads command
-        var cmdResult = await cmdPipe.Reader.ReadAsync();
+        var cmdResult = await cmdPipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var cmdText = Encoding.UTF8.GetString(cmdResult.Buffer.FirstSpan);
         cmdText.Should().Be("STREAM FILE welcome \"\"\n");
         cmdPipe.Reader.AdvanceTo(cmdResult.Buffer.End);
 
         // Server sends reply
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), TestContext.Current.CancellationToken);
         await replyPipe.Writer.CompleteAsync();
 
         // Client reads reply
-        var reply = await reader.ReadReplyAsync();
+        var reply = await reader.ReadReplyAsync(TestContext.Current.CancellationToken);
         reply!.IsSuccess.Should().BeTrue();
 
         await cmdPipe.Writer.CompleteAsync();
@@ -129,7 +129,7 @@ public class FastAgiProtocolTests
         var pipe = new Pipe();
         var reader = new FastAgiReader(pipe.Reader);
 
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n200 result=1\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n200 result=1\n"), TestContext.Current.CancellationToken);
         // Writer NOT completed — simulates live TCP stream
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -154,7 +154,7 @@ public class FastAgiProtocolTests
             + "agi_channel: SIP/2000\n"
             + "agi_uniqueid: 123.1\n"
             + "\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         // Writer NOT completed
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -174,7 +174,7 @@ public class FastAgiProtocolTests
         var pipe = new Pipe();
         var reader = new FastAgiReader(pipe.Reader);
 
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\r\n200 result=1\r\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\r\n200 result=1\r\n"), TestContext.Current.CancellationToken);
         // Writer NOT completed
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));

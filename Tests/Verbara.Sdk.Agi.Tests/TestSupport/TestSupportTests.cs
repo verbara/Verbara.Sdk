@@ -126,7 +126,7 @@ public sealed class TestSupportTests
         notFound.Add(5);
         var completedAfterTwo = third.IsCompleted;
         duration.Record(7);
-        await third.WaitAsync(SignalTimeout);
+        await third.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         completedAfterTwo.Should().BeFalse("two records of the histogram, and one of another instrument, are not three");
         counters.Records(AgiCounters.ScriptDuration).Should().Be(3, "a histogram's records are counted, not its values summed");

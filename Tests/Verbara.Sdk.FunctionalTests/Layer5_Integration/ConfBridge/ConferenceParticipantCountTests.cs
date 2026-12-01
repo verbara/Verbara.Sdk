@@ -40,10 +40,10 @@ public sealed class ConferenceParticipantCountTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Subscribed after StartAsync, so this observer runs after the server's for the same event; the room is
         // still polled under a bound rather than read once on this observer's signal.
@@ -63,7 +63,7 @@ public sealed class ConferenceParticipantCountTests : FunctionalTestBase
                     Data = conference,
                     IsAsync = true,
                     ActionId = $"conf-count-ch{i}"
-                });
+                }, TestContext.Current.CancellationToken);
             }
 
             var bothJoined = await WaitUntilAsync(() => joins.Count >= 2, JoinBound);
@@ -85,7 +85,7 @@ public sealed class ConferenceParticipantCountTests : FunctionalTestBase
             // Kick the first caller: the room keeps the other.
             var first = joinedChannels[0];
             var second = joinedChannels[1];
-            await connection.SendActionAsync(new ConfbridgeKickAction { Conference = conference, Channel = first });
+            await connection.SendActionAsync(new ConfbridgeKickAction { Conference = conference, Channel = first }, TestContext.Current.CancellationToken);
 
             var firstLeft = await WaitUntilAsync(() => leaves.Any(l => l.Channel == first), LeaveBound);
             firstLeft.Should().BeTrue(
@@ -99,7 +99,7 @@ public sealed class ConferenceParticipantCountTests : FunctionalTestBase
                 [second], "the remaining participant is the caller that was not kicked (after {0})", elapsed.Elapsed);
 
             // Kick the other caller: the room is gone.
-            await connection.SendActionAsync(new ConfbridgeKickAction { Conference = conference, Channel = second });
+            await connection.SendActionAsync(new ConfbridgeKickAction { Conference = conference, Channel = second }, TestContext.Current.CancellationToken);
 
             var secondLeft = await WaitUntilAsync(() => leaves.Any(l => l.Channel == second), LeaveBound);
             secondLeft.Should().BeTrue(
@@ -112,8 +112,8 @@ public sealed class ConferenceParticipantCountTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1)); // fence-allow: SETTLE — lets the hangups finish before the next test in the collection
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets the hangups finish before the next test in the collection
         }
     }
 

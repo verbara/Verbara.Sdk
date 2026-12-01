@@ -50,7 +50,7 @@ public sealed class VerbaraServerReconcileQueuesTests
             new ListedQueue(Sales, ["PJSIP/2001", "PJSIP/2002"], [Waiting]),
             new ListedQueue(Support, ["PJSIP/3001"], [], Strategy: "leastrecent"),
         ];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var sales = Held(run, Sales, "the refresh holds the queue Asterisk lists and Live did not");
         var support = Held(run, Support, "the second created queue is held too");
@@ -82,7 +82,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         using var counters = new LiveCounters();
 
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var after = run.Server.Queues.GetByName(BootingAsterisk.QueueName)!.Entries[HeldCaller.Channel];
         using (new AssertionScope())
@@ -109,7 +109,7 @@ public sealed class VerbaraServerReconcileQueuesTests
 
         peer.MainQueueListed = false;
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -133,7 +133,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         peer.MainQueueListed = false;
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
         peer.QueueStatusRefusalAfterRows = BootingAsterisk.PermissionDenied;
-        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         AssertNothingRemoved(run, peer, counters, outcome, expectFailure: null);
         run.Server.Queues.GetByName(Sales).Should().BeNull("a refused listing applies none of its rows");
@@ -155,7 +155,7 @@ public sealed class VerbaraServerReconcileQueuesTests
             (await CompletesWithinBoundAsync(peer.AskedAtLeast("QueueStatus", 2))).Should().BeTrue("the refresh asked");
             await cts.CancelAsync();
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => refresh.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             AssertNothingRemoved(run, peer, counters, outcome, expectFailure: typeof(OperationCanceledException));
         }
@@ -175,7 +175,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         peer.MainQueueListed = false;
         peer.Close = PeerClose.WhenAsked;
         peer.CloseWhenAsked = "QueueStatus";
-        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -214,13 +214,13 @@ public sealed class VerbaraServerReconcileQueuesTests
 
             // The pump is held on an event received before the listing, so the refresh's wait for it runs out.
             await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-            await gate.Held.WaitAsync(Run.Bound);
+            await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             peer.MainQueueListed = false;
             peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [Waiting])];
-            var refresh = run.Server.ReconcileQueuesAsync().AsTask();
-            var timer = await barrierClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+            var refresh = run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask();
+            var timer = await barrierClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             barrierClock.Advance(timer.DueTime);
-            await refresh.WaitAsync(Run.Bound);
+            await refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -240,7 +240,7 @@ public sealed class VerbaraServerReconcileQueuesTests
             }
 
             gate.Release();
-            var entry = await announced.Task.WaitAsync(Run.Bound);
+            var entry = await announced.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -288,12 +288,12 @@ public sealed class VerbaraServerReconcileQueuesTests
             using var counters = new LiveCounters();
             // The pump is held, so the refresh's wait for it runs out: it admits now and announces once the pump catches up.
             await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-            await gate.Held.WaitAsync(Run.Bound);
+            await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [Waiting])];
             var refresh = run.Server.ReconcileQueuesAsync(cts.Token).AsTask();
-            var timer = await barrierClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+            var timer = await barrierClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             barrierClock.Advance(timer.DueTime);
-            var outcome = await Record.ExceptionAsync(() => refresh.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
             gate.Release();
             var announcedInTime = await CompletesWithinBoundAsync(announced.Task);
             var announcedChannel = announcedInTime ? (await announced.Task).Channel : "(not announced)";
@@ -340,7 +340,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         await peer.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(GoneUid, GoneChannel, BootingAsterisk.QueueName, 1, 1));
         await peer.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(StillUid, StillChannel, BootingAsterisk.QueueName, 2, 2));
         await peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", "visits-open")]);
-        await tail.Task.WaitAsync(Run.Bound);
+        await tail.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var gone = manager.GetByChannelId(GoneUid);
         var still = manager.GetByChannelId(StillUid);
         gone.Should().NotBeNull("the manager opened a session for the first caller");
@@ -348,7 +348,7 @@ public sealed class VerbaraServerReconcileQueuesTests
 
         // The refresh lists the second caller only: the first left while no leave reached Live.
         peer.QueueEntries = [new QueueCaller(StillChannel, StillUid, Position: 1, Wait: 3)];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -367,7 +367,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         var peer = new BootingAsterisk { BootedAtLogin = true };
         await using var run = await Run.StartAsync(peer);
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [Waiting])];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var admitted = Held(run, Sales, "the refresh admits the new queue").Entries[Waiting.Channel];
         run.Server.Queues.HeldUniqueIdCounts().Should().ContainKey(Waiting.UniqueId, "the admitted caller is held by its Uniqueid");
         using var counters = new LiveCounters();
@@ -402,7 +402,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         // The load's queue is gone, and the caller of the kept queue left with no leave observed.
         peer.MainQueueListed = false;
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -436,7 +436,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [Waiting])];
         peer.BeforeQueueStatusComplete = () =>
             peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(Waiting.UniqueId, Waiting.Channel, Waiting.UniqueId));
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -457,7 +457,7 @@ public sealed class VerbaraServerReconcileQueuesTests
         using var counters = new LiveCounters();
 
         peer.QueueEntries = [HeldCaller with { Channel = Renamed }];
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

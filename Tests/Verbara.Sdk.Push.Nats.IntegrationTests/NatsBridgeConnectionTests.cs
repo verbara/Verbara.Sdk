@@ -35,13 +35,13 @@ public sealed class NatsBridgeConnectionTests(NatsContainerFixture fixture) : IC
 
         using (var host = BuildHost())
         {
-            await host.StartAsync();
+            await host.StartAsync(TestContext.Current.CancellationToken);
 
             // The bridge connects its publisher before the subscribe loop subscribes to the filter,
             // so once the server lists that subscription every connection the bridge opens is open.
             running = await WaitForAsync(http, static s => s.Subscriptions.Contains(Filter));
 
-            await host.StopAsync();
+            await host.StopAsync(TestContext.Current.CancellationToken);
         }
 
         var afterStopAndDispose = await WaitForAsync(http, static s => s.Connections == 0);
@@ -61,7 +61,7 @@ public sealed class NatsBridgeConnectionTests(NatsContainerFixture fixture) : IC
 
         using (var host = BuildHost())
         {
-            await host.StartAsync();
+            await host.StartAsync(TestContext.Current.CancellationToken);
             running = await WaitForAsync(http, static s => s.Subscriptions.Contains(Filter));
 
             // No StopAsync: the host is disposed as a failed start or a `using` without a stop leaves it.

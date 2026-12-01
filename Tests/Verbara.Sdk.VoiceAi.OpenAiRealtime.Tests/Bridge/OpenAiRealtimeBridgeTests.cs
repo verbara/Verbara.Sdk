@@ -84,10 +84,10 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act — end on the frame under assertion, not on a token expiry
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
-        await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+        await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — the first client message should be session.update
         fakeOpenAi.ReceivedMessages.Should().ContainSingle(m => m.Contains("\"session.update\""));
@@ -100,7 +100,7 @@ public sealed class OpenAiRealtimeBridgeTests
             .Should().Contain(m => m.Contains("\"session.update\""),
                 "the fake answers on the client's request frame, not on a timer");
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -125,9 +125,9 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await collector.Satisfied.WaitAsync(SignalTimeout);
+        await collector.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         var events = collector.Events;
@@ -145,7 +145,7 @@ public sealed class OpenAiRealtimeBridgeTests
         ended.Duration.Should().BeCloseTo(ended.Timestamp - started.Timestamp, TimeSpan.FromMilliseconds(50));
 
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -168,9 +168,9 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await collector.Satisfied.WaitAsync(SignalTimeout);
+        await collector.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         var transcripts = collector.Events.OfType<RealtimeTranscriptEvent>().ToList();
@@ -183,7 +183,7 @@ public sealed class OpenAiRealtimeBridgeTests
         transcripts[1].IsFinal.Should().BeTrue();
 
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -205,16 +205,16 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await collector.Satisfied.WaitAsync(SignalTimeout);
+        await collector.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         var errorEvent = collector.Events.OfType<RealtimeErrorEvent>().Should().ContainSingle().Subject;
         errorEvent.Message.Should().Be("rate limit exceeded");
 
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -238,7 +238,7 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act — cancel once both loops are demonstrably running against a live socket
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+        await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         fakeOpenAi.SocketState.Should().Be(
             WebSocketState.Open,
@@ -247,11 +247,11 @@ public sealed class OpenAiRealtimeBridgeTests
         await cts.CancelAsync();
 
         // Assert — both loops end on the token, and the session returns rather than faulting
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         sessionTask.Status.Should().Be(TaskStatus.RanToCompletion);
 
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -276,9 +276,9 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await collector.Satisfied.WaitAsync(SignalTimeout);
+        await collector.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         var events = collector.Events;
@@ -286,7 +286,7 @@ public sealed class OpenAiRealtimeBridgeTests
         events.Should().ContainSingle(e => e is RealtimeSpeechStoppedEvent);
 
         // Cleanup
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -323,20 +323,20 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act — an uncancelled token throughout: this ending is the caller's, not a shutdown
         var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
+        await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-        await client.SendHangupAsync();
-        await tornDown.Task.WaitAsync(SignalTimeout);       // the transport is demonstrably gone…
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        await tornDown.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);       // the transport is demonstrably gone…
 
         await fakeOpenAi.SendEventAsync(AssistantAudioDeltaEvent);   // …and only then does it speak
         await fakeOpenAi.SendEventAsync(LoopsRunningMarkerEvent);
-        await readPastAudio.Satisfied.WaitAsync(SignalTimeout);
+        await readPastAudio.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         sessionTask.IsCompleted.Should().BeFalse("the vendor has not answered the close yet");
-        await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+        await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await fakeOpenAi.AnswerClientCloseAsync(WebSocketCloseStatus.NormalClosure, "after trailing audio");
 
         // Assert
-        await sessionTask.WaitAsync(SignalTimeout);
+        await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         using (new AssertionScope())
         {
             sessionTask.Status.Should().Be(
@@ -379,14 +379,14 @@ public sealed class OpenAiRealtimeBridgeTests
 
         // Act — an uncancelled token throughout: nothing here is a requested shutdown
         var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+        await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         fakeOpenAi.SocketState.Should().Be(
             WebSocketState.Open, "the transport has to die under a running session, not after it closed");
 
         fakeOpenAi.Abort();
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

@@ -66,12 +66,12 @@ public sealed class ChannelLinkedIndexTests
                 held.Set();
                 release.Wait(Run.Bound).Should().BeTrue();
             }
-        });
+        }, TestContext.Current.CancellationToken);
         Task? hangup = null;
         try
         {
-            held.Wait(Run.Bound).Should().BeTrue();
-            hangup = Task.Run(() => manager.OnHangup("x"));
+            held.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+            hangup = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
             // fence-allow: GUARD-TIMEOUT — observe actual table removal while the channel lock prevents notification.
             SpinWait.SpinUntil(() => manager.GetByUniqueId("x") is null, Run.Bound).Should().BeTrue();
             ChannelManager.IsDeparting(channel).Should().BeTrue();
@@ -87,8 +87,8 @@ public sealed class ChannelLinkedIndexTests
         finally
         {
             release.Set();
-            await holder.WaitAsync(Run.Bound);
-            if (hangup is not null) await hangup.WaitAsync(Run.Bound);
+            await holder.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            if (hangup is not null) await hangup.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         manager.HoldsLinkedId("call").Should().BeFalse();
     }
@@ -124,10 +124,10 @@ public sealed class ChannelLinkedIndexTests
                 using var window = manager.OpenReadWindow();
                 manager.ReconcileWithSnapshot([], window);
             }
-        });
+        }, TestContext.Current.CancellationToken);
         try
         {
-            entered.Wait(Run.Bound).Should().BeTrue();
+            entered.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             Add(manager, "x", "call");
             var current = manager.GetByUniqueId("x")!;
             current.Should().NotBeSameAs(old);
@@ -141,7 +141,7 @@ public sealed class ChannelLinkedIndexTests
         finally
         {
             release.Set();
-            await removal.WaitAsync(Run.Bound);
+            await removal.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         lastRan.Should().BeTrue();
         manager.ChannelsOfLinkedId("call").Length.Should().Be(1);
@@ -165,10 +165,10 @@ public sealed class ChannelLinkedIndexTests
             posted.Set();
             release.Wait(Run.Bound).Should().BeTrue();
         };
-        var earlier = Task.Run(() => manager.OnNewState("x", ChannelState.Ring));
+        var earlier = Task.Run(() => manager.OnNewState("x", ChannelState.Ring), TestContext.Current.CancellationToken);
         try
         {
-            posted.Wait(Run.Bound).Should().BeTrue();
+            posted.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             removals.Should().Be(0);
             manager.GetByUniqueId("x").Should().BeNull();
             manager.HoldsLinkedId("call").Should().BeTrue();
@@ -179,7 +179,7 @@ public sealed class ChannelLinkedIndexTests
         finally
         {
             release.Set();
-            await earlier.WaitAsync(Run.Bound);
+            await earlier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         removals.Should().Be(1);
         manager.HoldsLinkedId("call").Should().BeFalse();
@@ -201,16 +201,16 @@ public sealed class ChannelLinkedIndexTests
             (old ? oldEntered : newEntered).Set();
             (old ? releaseOld : releaseNew).Wait(Run.Bound).Should().BeTrue();
         };
-        var first = Task.Run(() => manager.OnHangup("x"));
+        var first = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
         Task? second = null;
         try
         {
-            oldEntered.Wait(Run.Bound).Should().BeTrue();
+            oldEntered.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             Add(manager, "x", "new-call");
-            second = Task.Run(() => manager.OnHangup("x"));
-            newEntered.Wait(Run.Bound).Should().BeTrue("the bounded outbox allows this notification alongside the old one");
+            second = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
+            newEntered.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue("the bounded outbox allows this notification alongside the old one");
             releaseOld.Set();
-            await first.WaitAsync(Run.Bound);
+            await first.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             manager.HoldsLinkedId("old-call").Should().BeFalse();
             manager.HoldsLinkedId("new-call").Should().BeTrue();
             manager.IsHeldOrDeparting("x").Should().BeTrue("the newer departing incarnation still holds the uid");
@@ -219,8 +219,8 @@ public sealed class ChannelLinkedIndexTests
         {
             releaseOld.Set();
             releaseNew.Set();
-            await first.WaitAsync(Run.Bound);
-            if (second is not null) await second.WaitAsync(Run.Bound);
+            await first.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            if (second is not null) await second.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         manager.IsHeldOrDeparting("x").Should().BeFalse();
         manager.HoldsLinkedId("new-call").Should().BeFalse();
@@ -242,7 +242,7 @@ public sealed class ChannelLinkedIndexTests
             (isOld ? oldEntered : newEntered).Set();
             (isOld ? releaseOld : releaseNew).Wait(Run.Bound).Should().BeTrue();
         };
-        var oldRemoval = Task.Run(() => manager.OnHangup("x"));
+        var oldRemoval = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
         Task? newRemoval = null;
         var oldListedAfterClear = false;
         var uidHeldAfterClear = false;
@@ -251,7 +251,7 @@ public sealed class ChannelLinkedIndexTests
         var newListedAfterOldReturned = false;
         try
         {
-            oldEntered.Wait(Run.Bound).Should().BeTrue();
+            oldEntered.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             Add(manager, "held", "held-call");
             manager.Clear();
             manager.ChannelCount.Should().Be(0);
@@ -262,11 +262,11 @@ public sealed class ChannelLinkedIndexTests
             Add(manager, "x", "new-call");
             var current = manager.GetByUniqueId("x")!;
             current.AdmissionMark.Should().BeGreaterThan(old.AdmissionMark);
-            newRemoval = Task.Run(() => manager.OnHangup("x"));
-            newEntered.Wait(Run.Bound).Should().BeTrue();
+            newRemoval = Task.Run(() => manager.OnHangup("x"), TestContext.Current.CancellationToken);
+            newEntered.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             oldListedAlongsideNew = manager.HoldsLinkedId("old-call") && manager.HoldsLinkedId("new-call");
             releaseOld.Set();
-            await oldRemoval.WaitAsync(Run.Bound);
+            await oldRemoval.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             newUidHeldAfterOldReturned = manager.IsHeldOrDeparting("x");
             newListedAfterOldReturned = manager.ChannelsOfLinkedId("new-call").Length == 1
                 && ChannelManager.IsDeparting(manager.ChannelsOfLinkedId("new-call")[0]);
@@ -275,8 +275,8 @@ public sealed class ChannelLinkedIndexTests
         {
             releaseOld.Set();
             releaseNew.Set();
-            await oldRemoval.WaitAsync(Run.Bound);
-            if (newRemoval is not null) await newRemoval.WaitAsync(Run.Bound);
+            await oldRemoval.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            if (newRemoval is not null) await newRemoval.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         new
         {

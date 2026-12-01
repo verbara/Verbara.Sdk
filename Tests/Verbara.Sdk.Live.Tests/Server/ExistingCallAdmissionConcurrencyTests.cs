@@ -99,7 +99,7 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         var starts = rig.Events.OfType<CallStartedEvent>().Count();
         var saves = rig.Store.Saves.Count;
         var otherEvents = other?.Events.Count;
-        if (admit) await rig.Manager.AdmitExistingCalls("server");
+        if (admit) await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Manager.GetByChannelId("server", "X").Should().BeSameAs(call);
         rig.Manager.GetByChannelId("server", "Y").Should().BeSameAs(call);
         rig.Events.OfType<CallStartedEvent>().Count().Should().Be(starts);
@@ -203,11 +203,11 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         rig.Add("X"); rig.Attach();
         var oldSnapshotDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         rig.Run.Server.ChannelSnapshotCompleted += _ => oldSnapshotDone.TrySetResult();
-        var admission = rig.Manager.AdmitExistingCalls("server").AsTask();
+        var admission = rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken).AsTask();
         var stoppedBeforeAnswer = false;
         try
         {
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             rig.Manager.DetachFromServer("server", release ? DetachedCalls.Release : DetachedCalls.Keep);
             if (replace) rig.Manager.AttachToServer(sameInstance ? rig.Run.Server : replacement.Server, "server");
             // fence-allow: GUARD-TIMEOUT — the detached admission must stop before the deliberately unanswered Status.
@@ -218,13 +218,13 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         finally
         {
             answer.TrySetResult();
-            await admission.WaitAsync(Run.Bound);
-            await oldSnapshotDone.Task.WaitAsync(Run.Bound);
+            await admission.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await oldSnapshotDone.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         stoppedBeforeAnswer.Should().BeTrue("detaching ends the captured wait even though Keep leaves the handler gate open");
         if (replace)
         {
-            await rig.Manager.AdmitExistingCalls("server");
+            await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
             rig.Manager.ActiveSessions.Should().ContainSingle();
             rig.Manager.GetByChannelId("server", sameInstance ? "X" : "Z").Should().NotBeNull();
         }
@@ -238,7 +238,7 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         var peer = new BootingAsterisk { BootedAtLogin = true, StatusRefusedFromAsk = 1 };
         await using var rig = await AdmissionRig.CreateAsync(complete: false, peer: peer);
         rig.Add("X"); rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         call.Should().NotBeNull();
         rig.Run.Server.LastStatusRefusal.Should().NotBeNull();
@@ -391,11 +391,11 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
         rig.Attach();
         var requested = peer.AskedAtLeast("Status", 1);
-        var admission = rig.Manager.AdmitExistingCalls("server").AsTask();
+        var admission = rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken).AsTask();
         var requestedBeforeReturn = false;
         try
         {
-            requestedBeforeReturn = ReferenceEquals(await Task.WhenAny(requested, admission).WaitAsync(Run.Bound), requested);
+            requestedBeforeReturn = ReferenceEquals(await Task.WhenAny(requested, admission).WaitAsync(Run.Bound, TestContext.Current.CancellationToken), requested);
             rig.Ends(call).Should().Be(0);
             rig.Manager.IsPendingDecision(call).Should().BeTrue();
             rig.Run.Server.LastStatusRefusal.Should().BeNull();
@@ -404,7 +404,7 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         finally
         {
             answer.TrySetResult();
-            await admission.WaitAsync(Run.Bound);
+            await admission.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         requestedBeforeReturn.Should().BeTrue("an incomplete attached table requires an actual snapshot before admission returns");
         rig.Ends(call).Should().Be(1);
@@ -421,12 +421,12 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         await using var rig = await AdmissionRig.CreateAsync(complete: false, peer: peer);
         var call = new CallSession("restored", "L", "server", CallDirection.Inbound);
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue(); rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Run.Server.LastStatusRefusal.Should().NotBeNull();
         rig.Ends(call).Should().Be(0);
         rig.Manager.IsPendingDecision(call).Should().BeTrue();
         peer.StatusRefusedFromAsk = 0;
-        await rig.Run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Ends(call).Should().Be(1);
         call.Metadata["cause"].Should().Be("reload");
         rig.Run.Server.LastStatusRefusal.Should().BeNull();

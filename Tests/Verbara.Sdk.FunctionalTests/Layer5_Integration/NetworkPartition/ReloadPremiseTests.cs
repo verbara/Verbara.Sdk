@@ -49,7 +49,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -77,7 +77,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -101,7 +101,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -130,7 +130,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -154,7 +154,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -182,7 +182,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -196,7 +196,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await control.ConnectAsync();
+        await control.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var connection = AmiConnectionFactory.Create(LoggerFactory, opts =>
         {
@@ -206,7 +206,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             opts.AutoReconnect = true;
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var afterReconnect = new HangupCollector();
@@ -253,9 +253,9 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
             connection.State.Should().NotBe(AmiConnectionState.Connected,
                 "the call must end while the connection under test is genuinely down");
 
-            await control.SendActionAsync(new CommandAction { Command = HangupEverything });
+            await control.SendActionAsync(new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
             // fence-allow: SETTLE — lets Asterisk finish tearing the channels down before the connection is restored
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             await ToxiproxyControl.RemoveToxicAsync(ProxyName, "reload-premise-cut");
 
@@ -266,7 +266,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
 
             // Everything Asterisk has to say after the reconnect gets this long to arrive.
             // fence-allow: SETTLE — the observation window whose emptiness IS the measured negative; a shorter one would prove nothing
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             afterReconnect.Hangups.Should().NotIntersectWith(doomed,
                 "requirement 2 assumes the reload is the last notification such a call produces; a "
@@ -289,7 +289,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
                 .ToHashSet(StringComparer.Ordinal);
             live.Should().NotBeEmpty("the control call must come up on the reconnected connection");
 
-            await connection.SendActionAsync(new CommandAction { Command = HangupEverything });
+            await connection.SendActionAsync(new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
 
             using var controlCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             while (!afterReconnect.Hangups.Intersect(live, StringComparer.Ordinal).Any()
@@ -308,7 +308,7 @@ public sealed class ReloadPremiseTests : FunctionalTestBase
         finally
         {
             await ToxiproxyControl.TryRemoveToxicAsync(ProxyName, "reload-premise-cut");
-            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 

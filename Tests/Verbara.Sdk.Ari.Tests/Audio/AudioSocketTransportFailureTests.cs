@@ -150,7 +150,7 @@ public sealed class AudioSocketTransportFailureTests
                 served.ResetPeer();
                 break;
             case PeerEnding.ServerStop:
-                await served.Server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+                await served.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
                 break;
         }
 
@@ -176,8 +176,8 @@ public sealed class AudioSocketTransportFailureTests
 
         // Act — the connection resets before it ever sends its identification frame
         served.ResetPeer();
-        await readFailed.Seen.WaitAsync(SignalTimeout);
-        await served.Server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+        await readFailed.Seen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await served.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await served.WaitUntilReleasedAsync();
 
         // Assert
@@ -206,7 +206,7 @@ public sealed class AudioSocketTransportFailureTests
 
         // Act
         session.Start();
-        var statesAtTheEnding = await recording.Ended.WaitAsync(SignalTimeout);
+        var statesAtTheEnding = await recording.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await session.DisposeAsync();
 
         // Assert
@@ -243,10 +243,10 @@ public sealed class AudioSocketTransportFailureTests
 
         // Act
         session.Start();
-        var statesAtTheEnding = await recording.Ended.WaitAsync(SignalTimeout);
+        var statesAtTheEnding = await recording.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         List<byte[]> read = [];
         for (var i = 0; i < 4; i++)
-            read.Add((await session.ReadFrameAsync().AsTask().WaitAsync(SignalTimeout)).ToArray());
+            read.Add((await session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).ToArray());
         await session.DisposeAsync();
 
         // Assert
@@ -280,7 +280,7 @@ public sealed class AudioSocketTransportFailureTests
 
         // Act
         session.Start();
-        var seen = await seenOnDisconnected.Task.WaitAsync(SignalTimeout);
+        var seen = await seenOnDisconnected.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await session.DisposeAsync();
 
         // Assert
@@ -300,12 +300,12 @@ public sealed class AudioSocketTransportFailureTests
         var session = new AudioSocketSession(stream, "slin16", logger);
         using var recording = new SessionRecording(session);
         session.Start();
-        await recording.Connected.WaitAsync(SignalTimeout);
-        var endOfAudio = session.ReadFrameAsync().AsTask();
+        await recording.Connected.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var endOfAudio = session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask();
 
         // Act
         fail.SetResult();
-        var frame = await endOfAudio.WaitAsync(SignalTimeout);
+        var frame = await endOfAudio.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var seen = (Warnings: logger.Entries.Count(entry => entry.Level == LogLevel.Warning), Count: counter.Total);
         await session.DisposeAsync();
 
@@ -328,7 +328,7 @@ public sealed class AudioSocketTransportFailureTests
         // Act — the audio channel is completed by the read pump's last step, after the fill loop has
         // handled the failure and completed the pipe, so an empty read means both loops are done
         session.Start();
-        var frame = await session.ReadFrameAsync().AsTask().WaitAsync(SignalTimeout);
+        var frame = await session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var states = recording.States;
         await session.DisposeAsync();
 

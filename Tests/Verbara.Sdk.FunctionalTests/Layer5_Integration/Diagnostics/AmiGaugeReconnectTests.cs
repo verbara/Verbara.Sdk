@@ -50,7 +50,7 @@ public sealed class AmiGaugeReconnectTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         // Baseline: capture gauge registration count AFTER initial connect but BEFORE
@@ -90,7 +90,7 @@ public sealed class AmiGaugeReconnectTests : FunctionalTestBase
                 $"connection should be live after reconnect cycle {cycle}");
 
             // Sanity: connection still functional after reconnect
-            var pong = await connection.SendActionAsync(new PingAction());
+            var pong = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             pong.Response.Should().Be("Success",
                 $"PingAction must succeed after reconnect cycle {cycle}");
         }

@@ -76,13 +76,13 @@ public sealed class FastAgiConnectionWindowTests
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -141,13 +141,13 @@ public sealed class FastAgiConnectionWindowTests
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var requested = backoffRequested.IsCompleted
                 ? (await backoffRequested).DueTime.ToString()
                 : "none";
@@ -206,10 +206,10 @@ public sealed class FastAgiConnectionWindowTests
             return pair.AcceptTcpClientAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
-            var health = await new AgiHealthCheck(server).CheckHealthAsync(new HealthCheckContext());
+            var health = await new AgiHealthCheck(server).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
             // Act — the peer connects only once the first connection has failed, and sends a request
             using var peer = new TcpClient();
@@ -226,10 +226,10 @@ public sealed class FastAgiConnectionWindowTests
                     health.Description,
                     logger.Describe());
 
-                await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
+                await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
                 var stream = peer.GetStream();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(AgiRequestHeaders));
-                await stream.FlushAsync();
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(AgiRequestHeaders), TestContext.Current.CancellationToken);
+                await stream.FlushAsync(TestContext.Current.CancellationToken);
 
                 // Assert
                 var served = () => scriptReached.Task;
@@ -291,11 +291,11 @@ public sealed class FastAgiConnectionWindowTests
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await secondAttempt.Task.WaitAsync(SignalTimeout);
+            await secondAttempt.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             UnobservedServerFaults.CollectDiscardedTasks();
 
             // Assert
@@ -355,21 +355,21 @@ public sealed class FastAgiConnectionWindowTests
         strategy.Resolve(Arg.Any<AgiRequest>()).Returns(new ParkedScript(scriptReached));
         var logger = new CapturingLogger();
         var server = new FastAgiServer(0, strategy, logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var peer = new TcpClient();
             // The server is started on port 0, so the OS picks the port when it binds; a port probed
             // first and bound later can be taken in between by any process on the machine.
-            await peer.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+            await peer.ConnectAsync(IPAddress.Loopback, server.BoundPort, TestContext.Current.CancellationToken);
             var stream = peer.GetStream();
-            await stream.WriteAsync(Encoding.UTF8.GetBytes(AgiRequestHeaders));
-            await stream.FlushAsync();
-            await scriptReached.Task.WaitAsync(SignalTimeout);
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(AgiRequestHeaders), TestContext.Current.CancellationToken);
+            await stream.FlushAsync(TestContext.Current.CancellationToken);
+            await scriptReached.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act
-            await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
-            var read = await stream.ReadAsync(new byte[1]).AsTask().WaitAsync(SignalTimeout);
+            await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var read = await stream.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())

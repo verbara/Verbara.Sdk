@@ -27,9 +27,9 @@ public sealed class FastAgiServerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -44,7 +44,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
         _sut.IsRunning.Should().BeFalse();
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _sut.IsRunning.Should().BeTrue();
     }
 
@@ -54,10 +54,10 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _sut.IsRunning.Should().BeTrue();
 
-        await _sut.StopAsync();
+        await _sut.StopAsync(TestContext.Current.CancellationToken);
         _sut.IsRunning.Should().BeFalse();
     }
 
@@ -66,7 +66,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
     {
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         var port = _sut.BoundPort;
 
         // Attempt to connect a TCP client
@@ -83,9 +83,9 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         var port = _sut.BoundPort; // read while bound: a stopped listener reports the port it was given
-        await _sut.StopAsync();
+        await _sut.StopAsync(TestContext.Current.CancellationToken);
 
         // After stop, new connections should fail
         using var client = new TcpClient();
@@ -125,18 +125,18 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         {
             ConnectionTimeout = TimeSpan.FromMilliseconds(200)
         };
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, _sut.BoundPort);
+        await client.ConnectAsync(IPAddress.Loopback, _sut.BoundPort, TestContext.Current.CancellationToken);
 
         // Send minimal AGI request headers
         var stream = client.GetStream();
         var headers = "agi_network: yes\nagi_network_script: hang\nagi_channel: SIP/test\nagi_uniqueid: 1.1\n\n";
-        await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(headers));
+        await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(headers), TestContext.Current.CancellationToken);
 
         // Wait for connection timeout + margin
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         // The hanging script should have been cancelled via timeout
         hangingScript.WasCancelled.Should().BeTrue();
@@ -148,7 +148,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _sut.IsRunning.Should().BeTrue();
 
         await _sut.DisposeAsync();
@@ -168,8 +168,8 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var logger = new CapturingLogger();
         var strategy = Substitute.For<IMappingStrategy>();
@@ -191,7 +191,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             }
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the third attempt can only happen after the loop survived the first failure and
@@ -238,7 +238,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             time);
         server.AcceptOverride = _ => throw new SocketException((int)SocketError.TooManyOpenSockets);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — read each wait as the loop asks for it, then release it to reach the next
@@ -283,8 +283,8 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var strategy = Substitute.For<IMappingStrategy>();
@@ -301,7 +301,7 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             _ => throw new SocketException((int)SocketError.TooManyOpenSockets)
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the first failure's wait, then the success, then the second failure's wait
@@ -335,21 +335,21 @@ public sealed class FastAgiServerTests : IAsyncLifetime
 
         var logger = new CapturingLogger();
         var server = new FastAgiServer(0, strategy, logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+            await client.ConnectAsync(IPAddress.Loopback, server.BoundPort, TestContext.Current.CancellationToken);
             var stream = client.GetStream();
-            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(AgiRequestHeaders));
-            await stream.FlushAsync();
+            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(AgiRequestHeaders), TestContext.Current.CancellationToken);
+            await stream.FlushAsync(TestContext.Current.CancellationToken);
 
             (await ReachedAsync(scriptReached.Task)).Should().BeTrue(
                 "the loop accepted the connection and ran its script, so it is back on the next " +
                 "accept and the stop below lands on a pending one");
 
             // Act — StopAsync awaits the accept loop, so it returns only once the loop has ended
-            await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+            await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             server.IsRunning.Should().BeFalse();

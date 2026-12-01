@@ -63,7 +63,7 @@ public sealed class AmiConnectionSendRacingEndingTests
         await using var harness = await Harness.ConnectAsync(transport);
         var connection = harness.Connection;
         var writeLock = WriteLock(connection);
-        await writeLock.WaitAsync().WaitAsync(Bound);
+        await writeLock.WaitAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // Runs synchronously up to its wait on the write lock: past the connected check, waiting.
         var sending = StartSend(connection, send);
@@ -71,11 +71,11 @@ public sealed class AmiConnectionSendRacingEndingTests
         await cancelled.CancelAsync();
         var disconnecting = connection.DisconnectAsync(cancelled.Token).AsTask();
         var stateWhileEnding = connection.State;
-        await harness.SocketDisposed.WaitAsync(Bound);
+        await harness.SocketDisposed.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         writeLock.Release();
-        var thrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound));
-        await disconnecting.WaitAsync(Bound);
+        var thrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
+        await disconnecting.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -125,13 +125,13 @@ public sealed class AmiConnectionSendRacingEndingTests
                 await new LoopbackPeer(client.GetStream()).CompleteLoginAsync(peerCts.Token);
                 // From here the peer reads nothing.
             }, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            var sending = connection.SendActionAsync(new CommandAction { Command = new string('x', 16 * 1024 * 1024) }).AsTask();
+            var sending = connection.SendActionAsync(new CommandAction { Command = new string('x', 16 * 1024 * 1024) }, TestContext.Current.CancellationToken).AsTask();
             disposing = connection.DisposeAsync().AsTask();
-            var disposeThrown = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound));
-            var sendThrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound));
+            var disposeThrown = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            var sendThrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -146,8 +146,8 @@ public sealed class AmiConnectionSendRacingEndingTests
         {
             // The peer goes away, which ends a write the unfixed code leaves blocked, and with it that code's ending.
             server.Value?.Dispose();
-            _ = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound));
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            _ = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             listener.Stop();
         }
     }
@@ -164,8 +164,8 @@ public sealed class AmiConnectionSendRacingEndingTests
         using var peerCts = new CancellationTokenSource(Bound * 3);
         await using var run = await UnansweredSendAsync(send, CancellationToken.None, peerCts.Token);
 
-        await run.Connection.DisconnectAsync().AsTask().WaitAsync(Bound);
-        var thrown = await Record.ExceptionAsync(() => run.Sending.WaitAsync(Bound));
+        await run.Connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var thrown = await Record.ExceptionAsync(() => run.Sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         thrown.Should().BeOfType<AmiNotConnectedException>(
             "the caller's ending abandoned the response, and a send overtaken by the ending reports the connection as not connected");
@@ -182,7 +182,7 @@ public sealed class AmiConnectionSendRacingEndingTests
         await using var run = await UnansweredSendAsync(send, caller.Token, peerCts.Token);
 
         await caller.CancelAsync();
-        var thrown = await Record.ExceptionAsync(() => run.Sending.WaitAsync(Bound));
+        var thrown = await Record.ExceptionAsync(() => run.Sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

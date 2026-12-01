@@ -5,7 +5,6 @@ using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Tests.Shared.Sessions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Hosting.Tests.Reconciliation;
 

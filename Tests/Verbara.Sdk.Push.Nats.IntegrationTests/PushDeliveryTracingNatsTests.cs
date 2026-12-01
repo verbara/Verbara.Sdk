@@ -54,16 +54,16 @@ public sealed class PushDeliveryTracingNatsTests(NatsContainerFixture fixture) :
     {
         using var hostA = BuildHost("nodeA");
         using var hostB = BuildHost("nodeB");
-        await hostA.StartAsync();
-        await hostB.StartAsync();
+        await hostA.StartAsync(TestContext.Current.CancellationToken);
+        await hostB.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Raw wire tap. A PING round-trip after the SUB means the server has the interest.
             await using var tap = await fixture.CreateClientAsync();
             var wire = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
             var wireCount = new WireCounter();
-            await using var tapSub = await tap.SubscribeCoreAsync<byte[]>(Prefix + ".>");
-            await tap.PingAsync();
+            await using var tapSub = await tap.SubscribeCoreAsync<byte[]>(Prefix + ".>", cancellationToken: TestContext.Current.CancellationToken);
+            await tap.PingAsync(TestContext.Current.CancellationToken);
             using var tapCts = new CancellationTokenSource();
             var tapLoop = Task.Run(async () =>
             {
@@ -103,7 +103,7 @@ public sealed class PushDeliveryTracingNatsTests(NatsContainerFixture fixture) :
                 await busA.PublishAsync(new TracingEvent
                 {
                     Metadata = new PushEventMetadata("t", null, DateTimeOffset.UtcNow, correlation, "c8.hello"),
-                });
+                }, TestContext.Current.CancellationToken);
                 handler!.Stop();
                 handlers[correlation] = handler;
             }
@@ -125,8 +125,8 @@ public sealed class PushDeliveryTracingNatsTests(NatsContainerFixture fixture) :
         }
         finally
         {
-            await hostA.StopAsync();
-            await hostB.StopAsync();
+            await hostA.StopAsync(TestContext.Current.CancellationToken);
+            await hostB.StopAsync(TestContext.Current.CancellationToken);
         }
     }
 

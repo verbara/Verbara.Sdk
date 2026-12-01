@@ -3,7 +3,7 @@ namespace Verbara.Sdk.FunctionalTests.Infrastructure.Fixtures;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 using Microsoft.Extensions.Logging;
 
-public abstract class FunctionalTestBase : IAsyncLifetime, IDisposable
+public abstract class FunctionalTestBase : IAsyncLifetime
 {
     protected LogCapture LogCapture { get; } = new();
     protected MetricsCapture MetricsCapture { get; }
@@ -16,13 +16,15 @@ public abstract class FunctionalTestBase : IAsyncLifetime, IDisposable
             b.AddProvider(LogCapture).SetMinimumLevel(LogLevel.Debug));
     }
 
-    public virtual Task InitializeAsync() => Task.CompletedTask;
-    public virtual Task DisposeAsync() => Task.CompletedTask;
+    public virtual ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public void Dispose()
+    // xunit v3 calls only DisposeAsync on a test class that is both IAsyncLifetime (an IAsyncDisposable there) and
+    // IDisposable, so the captures are released here rather than in a Dispose that would never run.
+    public virtual ValueTask DisposeAsync()
     {
         MetricsCapture.Dispose();
         LoggerFactory.Dispose();
         GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
     }
 }

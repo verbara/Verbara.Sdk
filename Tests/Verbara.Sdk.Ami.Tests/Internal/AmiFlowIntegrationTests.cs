@@ -23,17 +23,17 @@ public class AmiFlowIntegrationTests
             + "Response: Success\r\n"
             + "ActionID: login_1\r\n"
             + "Message: Authentication accepted\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         // Read protocol identifier
-        var ident = await reader.ReadMessageAsync();
+        var ident = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         ident.Should().NotBeNull();
         ident!.IsProtocolIdentifier.Should().BeTrue();
         ident.ProtocolIdentifier.Should().Contain("6.0.0");
 
         // Read login response
-        var login = await reader.ReadMessageAsync();
+        var login = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         login.Should().NotBeNull();
         login!.IsResponse.Should().BeTrue();
         login.ResponseStatus.Should().Be("Success");
@@ -49,17 +49,17 @@ public class AmiFlowIntegrationTests
         var data = "Asterisk Call Manager/6.0.0\r\n"
             + "Response: Success\r\nActionID: ch_1\r\nChallenge: abc123def\r\n\r\n"
             + "Response: Success\r\nActionID: login_1\r\nMessage: Authentication accepted\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var ident = await reader.ReadMessageAsync();
+        var ident = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         ident!.IsProtocolIdentifier.Should().BeTrue();
 
-        var challenge = await reader.ReadMessageAsync();
+        var challenge = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         challenge!.IsResponse.Should().BeTrue();
         challenge["Challenge"].Should().Be("abc123def");
 
-        var login = await reader.ReadMessageAsync();
+        var login = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         login!.ResponseStatus.Should().Be("Success");
     }
 
@@ -74,29 +74,29 @@ public class AmiFlowIntegrationTests
             + "Event: QueueParams\r\nActionID: qs_1\r\nQueue: sales\r\nMax: 0\r\nStrategy: ringall\r\n\r\n"
             + "Event: QueueMember\r\nActionID: qs_1\r\nQueue: sales\r\nName: Agent/1001\r\nStatus: 1\r\n\r\n"
             + "Event: QueueStatusComplete\r\nActionID: qs_1\r\nEventList: Complete\r\nListItems: 2\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         // Response
-        var resp = await reader.ReadMessageAsync();
+        var resp = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         resp!.IsResponse.Should().BeTrue();
         resp.ActionId.Should().Be("qs_1");
 
         // Event 1: QueueParams
-        var evt1 = await reader.ReadMessageAsync();
+        var evt1 = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         evt1!.IsEvent.Should().BeTrue();
         evt1.EventType.Should().Be("QueueParams");
         evt1["Queue"].Should().Be("sales");
         evt1["Strategy"].Should().Be("ringall");
 
         // Event 2: QueueMember
-        var evt2 = await reader.ReadMessageAsync();
+        var evt2 = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         evt2!.IsEvent.Should().BeTrue();
         evt2.EventType.Should().Be("QueueMember");
         evt2["Name"].Should().Be("Agent/1001");
 
         // Event 3: QueueStatusComplete
-        var evt3 = await reader.ReadMessageAsync();
+        var evt3 = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         evt3!.IsEvent.Should().BeTrue();
         evt3.EventType.Should().Be("QueueStatusComplete");
         evt3["ListItems"].Should().Be("2");
@@ -114,10 +114,10 @@ public class AmiFlowIntegrationTests
             + "Asterisk 20.3.0 on Linux x86_64\r\n"
             + "Built by root @ build-host on 2024-01-15\r\n"
             + "--END COMMAND--\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         msg!.IsResponse.Should().BeTrue();
         msg.ResponseStatus.Should().Be("Follows");
         msg.ActionId.Should().Be("cmd_1");
@@ -133,18 +133,17 @@ public class AmiFlowIntegrationTests
         var reader = new AmiProtocolReader(pipe.Reader);
 
         // Write an action
-        await writer.WriteActionAsync("Originate", "orig_42",
-        [
+        await writer.WriteActionAsync("Originate", "orig_42", [
             new("Channel", "PJSIP/2000"),
             new("Context", "from-internal"),
             new("Exten", "1234"),
             new("Priority", "1"),
             new("Async", "true")
-        ]);
+        ], TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         // Read it back
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         msg.Should().NotBeNull();
         msg!["Action"].Should().Be("Originate");
         msg["ActionID"].Should().Be("orig_42");

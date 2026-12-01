@@ -8,7 +8,6 @@ using Verbara.Sdk.Activities.Internal;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using NSubstitute;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Activities.Tests.Activities;
 
@@ -55,10 +54,10 @@ public sealed class ActivityStatusSubscriberIsolationTests(ITestOutputHelper out
         using var subscriptions = new CompositeDisposable();
         var subscribing = Subscribing(subscriptions, () => activity.StatusChanges.Subscribe(thrower));
         using var second = activity.StatusChanges.Subscribe(recorder);
-        var start = activity.StartAsync().AsTask();
-        await Task.WhenAny(running.Task, start).WaitAsync(SignalTimeout);
-        var cancelling = await Record.ExceptionAsync(() => activity.CancelAsync().AsTask());
-        var starting = await Record.ExceptionAsync(() => start.WaitAsync(SignalTimeout));
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        await Task.WhenAny(running.Task, start).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var cancelling = await Record.ExceptionAsync(() => activity.CancelAsync(TestContext.Current.CancellationToken).AsTask());
+        var starting = await Record.ExceptionAsync(() => start.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
         var statusAfterCancel = activity.Status;
         var disposing = await Record.ExceptionAsync(() => activity.DisposeAsync().AsTask());
 
@@ -93,7 +92,7 @@ public sealed class ActivityStatusSubscriberIsolationTests(ITestOutputHelper out
             if (status == ActivityStatus.Completed)
                 throw new InvalidOperationException("completed-handler");
         }));
-        var starting = await Record.ExceptionAsync(() => activity.StartAsync().AsTask());
+        var starting = await Record.ExceptionAsync(() => activity.StartAsync(TestContext.Current.CancellationToken).AsTask());
         var status = activity.Status;
         await activity.DisposeAsync();
 
@@ -123,7 +122,7 @@ public sealed class ActivityStatusSubscriberIsolationTests(ITestOutputHelper out
             composedCalls++;
             throw new InvalidOperationException("composed-handler");
         }));
-        var starting = await Record.ExceptionAsync(() => activity.StartAsync().AsTask());
+        var starting = await Record.ExceptionAsync(() => activity.StartAsync(TestContext.Current.CancellationToken).AsTask());
         await activity.DisposeAsync();
 
         using var scope = new AssertionScope();
@@ -147,7 +146,7 @@ public sealed class ActivityStatusSubscriberIsolationTests(ITestOutputHelper out
         using var a = activity.StatusChanges.Subscribe(first);
         using var b = activity.StatusChanges.Subscribe(second);
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
         await activity.DisposeAsync();
 
         using var scope = new AssertionScope();
@@ -210,7 +209,7 @@ public sealed class ActivityStatusSubscriberIsolationTests(ITestOutputHelper out
                 throw new InvalidOperationException("in-progress-handler");
         });
 
-        var starting = await Record.ExceptionAsync(() => activity.StartAsync().AsTask());
+        var starting = await Record.ExceptionAsync(() => activity.StartAsync(TestContext.Current.CancellationToken).AsTask());
         var status = activity.Status;
         await activity.DisposeAsync();
 

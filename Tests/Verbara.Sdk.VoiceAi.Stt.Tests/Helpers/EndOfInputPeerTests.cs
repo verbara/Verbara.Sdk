@@ -43,11 +43,11 @@ public sealed class EndOfInputPeerTests
         var reply = await ReceiveAsync(client);
         await client.SendAsync(new byte[320], WebSocketMessageType.Binary, true, CancellationToken.None);
         await SendTextAsync(client, "eof");
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var onEndOfInput = await ReceiveAsync(client);
 
         // Act
-        await peer.AnswerAsync().WaitAsync(SignalTimeout);
+        await peer.AnswerAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var answer = await ReceiveAsync(client);
         var close = await ReceiveAsync(client);
 
@@ -79,12 +79,12 @@ public sealed class EndOfInputPeerTests
         using var client = new ClientWebSocket();
         await ConnectAsync(client, peer.Port);
         await SendTextAsync(client, "eof");
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var onEndOfInput = await ReceiveAsync(client);
 
         // Act — the client gives up and closes; a vendor gone silent answers not even that
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-        await peer.ClientCloseSeen.WaitAsync(SignalTimeout);
+        await peer.ClientCloseSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var ending = await Record.ExceptionAsync(() => ReceiveAsync(client));
 
         // Assert — the only frame after the end of input was the one sent on it
@@ -110,7 +110,7 @@ public sealed class EndOfInputPeerTests
 
         // Act
         await SendTextAsync(client, "eof");
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var onEndOfInput = await ReceiveAsync(client);
         var ending = await Record.ExceptionAsync(() => ReceiveAsync(client));
 
@@ -138,15 +138,15 @@ public sealed class EndOfInputPeerTests
         using var client = new ClientWebSocket();
         await ConnectAsync(client, peer.Port);
         await SendTextAsync(client, "eof");
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var onEndOfInput = await ReceiveAsync(client);
 
         // Act
-        await peer.SendFrameAsync().WaitAsync(SignalTimeout);
+        await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var first = await ReceiveAsync(client);
-        await peer.SendFrameAsync().WaitAsync(SignalTimeout);
+        await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var second = await ReceiveAsync(client);
-        await peer.AnswerAsync().WaitAsync(SignalTimeout);
+        await peer.AnswerAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var answer = await ReceiveAsync(client);
         var close = await ReceiveAsync(client);
 
@@ -174,11 +174,11 @@ public sealed class EndOfInputPeerTests
         using var client = new ClientWebSocket();
         await ConnectAsync(client, peer.Port);
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await peer.ClientCloseSeen.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await peer.ClientCloseSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
-        await peer.AnswerAsync().WaitAsync(SignalTimeout);
+        await peer.AnswerAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var close = await ReceiveAsync(client);
 
         // Assert — the answer to a close is the close

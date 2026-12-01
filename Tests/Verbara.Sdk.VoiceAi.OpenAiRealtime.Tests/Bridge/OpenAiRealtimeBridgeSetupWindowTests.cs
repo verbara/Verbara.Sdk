@@ -46,10 +46,10 @@ public sealed class OpenAiRealtimeBridgeSetupWindowTests
 
         // Act — the cancelled token goes to the subject and nowhere else (ADR-0052 F3)
         var sessionTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);   // the connect is demonstrably in flight
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);   // the connect is demonstrably in flight
         await cts.CancelAsync();
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — all of it in one scope, so a pre-fix run reports the whole defect at once
         using (new AssertionScope())
@@ -86,7 +86,7 @@ public sealed class OpenAiRealtimeBridgeSetupWindowTests
 
         // Act
         var fault = await Record.ExceptionAsync(
-            () => bridge.HandleSessionAsync(session, cts.Token).AsTask().WaitAsync(SignalTimeout));
+            () => bridge.HandleSessionAsync(session, cts.Token).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -116,7 +116,7 @@ public sealed class OpenAiRealtimeBridgeSetupWindowTests
 
         // Act — an uncancelled token, so nothing here can be mistaken for a requested shutdown
         var fault = await Record.ExceptionAsync(
-            () => bridge.HandleSessionAsync(session, CancellationToken.None).AsTask().WaitAsync(SignalTimeout));
+            () => bridge.HandleSessionAsync(session, CancellationToken.None).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -157,11 +157,11 @@ public sealed class OpenAiRealtimeBridgeSetupWindowTests
 
         // Act — an uncancelled token, so only the bound can end the connect
         var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);   // the upgrade is on the wire, unanswered
-        var armedDue = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);   // the upgrade is on the wire, unanswered
+        var armedDue = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         clock.Advance(armedDue);
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — the classification of a refused upgrade, in a type no caller can read as its own
         // cancel. The exception's type goes last: a failed type check ends the scope at its `Which`.

@@ -49,7 +49,7 @@ public sealed class ReconstructedCallEndingTests
             });
             manager.RegisterReconstructedSession(call).Should().BeTrue("premise: the registration is accepted");
             manager.AttachToServer(server, "srv");
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             foreach (var frame in await FramesAsync(
                 "Event: QueueCallerJoin\r\nPrivilege: agent,all\r\nChannel: " + CallerChannel + "\r\nUniqueid: " + Caller
                 + "\r\nLinkedid: " + Caller + "\r\nQueue: support\r\nPosition: 1\r\nCount: 1\r\n\r\n"))

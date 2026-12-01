@@ -68,27 +68,27 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
                 deliveries.Add((connection.EventLossMark.Session, connection.State, connection.ReconnectPending));
         };
 
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
-        await gate.Held.WaitAsync(Bound);
-        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-        await TailMovedPastAsync(connection, Volatile.Read(ref lostNotification)).WaitAsync(Bound);
+        await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await TailMovedPastAsync(connection, Volatile.Read(ref lostNotification)).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[1].CloseFromPeer();
-        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-        var tail = await tailAtThirdConnect.Task.WaitAsync(Bound);
-        await TailMovedPastAsync(connection, tail).WaitAsync(Bound);
+        await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var tail = await tailAtThirdConnect.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await TailMovedPastAsync(connection, tail).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var pendingAtThirdLogin = connection.ReconnectPending;
 
         gate.Release();
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var pendingAfter = connection.ReconnectPending;
         List<(long Session, AmiConnectionState State, bool PendingInside)> delivered;
         lock (deliveries)
             delivered = [.. deliveries];
-        await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await peerCts.CancelAsync();
         await serving;
 
@@ -163,21 +163,21 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         try
         {
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             sockets.Created[0].CloseFromPeer();
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-            await gate.Held.WaitAsync(Bound);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             sockets.Created[1].CloseFromPeer();
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-            await thirdConnected.Task.WaitAsync(Bound);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await thirdConnected.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             var pendingAtThirdLogin = connection.ReconnectPending;
 
             gate.Release();
-            var pendingInThirdHandler = await thirdEntered.Task.WaitAsync(Bound);
-            await connection.PendingNotifications.WaitAsync(Bound);
+            var pendingInThirdHandler = await thirdEntered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
             var pendingAfter = connection.ReconnectPending;
             List<long> delivered;
             lock (sessions)
@@ -196,7 +196,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         finally
         {
             gate.Free();
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             await peerCts.CancelAsync();
             await serving;
         }

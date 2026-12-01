@@ -62,9 +62,9 @@ public sealed class DecoratedSessionManagerHostTests : IAsyncLifetime
         Substitute,
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _server.DisposeAsync().AsTask().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(_server.DisposeAsync().AsTask().WaitAsync(CleanupBound));
 
     public static TheoryData<Shape> DecoratedSingleServerShapes() =>
         [Shape.DecoratorAfter, Shape.DecoratorBefore, Shape.DecoratorOverNew, Shape.DecoratorOverActivator];

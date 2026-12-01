@@ -64,7 +64,7 @@ public sealed class AmiHeartbeatTests
             return action;
         }, peerCts.Token);
 
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var action = await ResultWithinBoundAsync(firstActionAfterLogin);
 
         action.Should().NotBeNull("an enabled heartbeat sends a Ping once its interval elapses");
@@ -91,8 +91,8 @@ public sealed class AmiHeartbeatTests
             return peer;
         }, peerCts.Token);
 
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        var peer = await loggedIn.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var peer = await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var sentInWindow = await peer.ReadActionWithinAsync(SilenceWindow);
 
@@ -101,11 +101,11 @@ public sealed class AmiHeartbeatTests
 
         // Control: the same read path sees a Ping as soon as one is sent, so the silence above is the
         // heartbeat's and not a peer that could not have heard it.
-        var control = connection.SendActionAsync(new PingAction()).AsTask();
+        var control = connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask();
         var controlAction = await peer.ReadActionAsync(peerCts.Token);
         PipedSocket.IsPing(controlAction).Should().BeTrue();
         await peer.RespondAsync("Success", PipedSocket.ActionIdOf(controlAction!));
-        (await control.WaitAsync(Bound)).Response.Should().Be("Success");
+        (await control.WaitAsync(Bound, TestContext.Current.CancellationToken)).Response.Should().Be("Success");
 
         (await DisposeWithinBoundAsync(connection)).Should().BeTrue();
     }
@@ -139,8 +139,8 @@ public sealed class AmiHeartbeatTests
             await second.AnswerPingsAsync(peerCts.Token);
         }, peerCts.Token);
 
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        PipedSocket.IsPing(await unansweredPing.Task.WaitAsync(Bound)).Should().BeTrue("the first peer reads the Ping it leaves unanswered");
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        PipedSocket.IsPing(await unansweredPing.Task.WaitAsync(Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the first peer reads the Ping it leaves unanswered");
 
         var didReconnect = await CompletesWithinBoundAsync(reconnected.Task);
 
@@ -169,8 +169,8 @@ public sealed class AmiHeartbeatTests
         var ended = logger.Logged("[AMI] Disconnected");
 
         var unansweredPing = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        PipedSocket.IsPing(await unansweredPing.WaitAsync(Bound)).Should().BeTrue("the peer reads the Ping it leaves unanswered");
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        PipedSocket.IsPing(await unansweredPing.WaitAsync(Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the peer reads the Ping it leaves unanswered");
 
         var didEnd = await CompletesWithinBoundAsync(ended);
 
@@ -202,7 +202,7 @@ public sealed class AmiHeartbeatTests
         var timedOut = logger.Logged("[AMI] Heartbeat timed out");
 
         _ = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(timedOut)).Should().BeTrue("the heartbeat times out on the unanswered Ping");
 
         var disposed = await DisposeWithinBoundAsync(connection);
@@ -235,8 +235,8 @@ public sealed class AmiHeartbeatTests
             await peerSocket.CompleteLoginAsync(peerCts.Token);
             return await peerSocket.ReadActionAsync(peerCts.Token);
         }, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        PipedSocket.IsPing(await peer.WaitAsync(Bound)).Should().BeTrue("the peer reads the Ping it leaves unanswered");
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        PipedSocket.IsPing(await peer.WaitAsync(Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the peer reads the Ping it leaves unanswered");
 
         var dispose = await ResultWithinBoundAsync(disposeDuringRelease.Task);
 
@@ -262,7 +262,7 @@ public sealed class AmiHeartbeatTests
         var ended = logger.Logged("[AMI] Disconnected");
 
         _ = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(ended)).Should().BeTrue("the heartbeat timeout ends the connection");
         // The second socket's peer answers every Ping, so its heartbeat keeps the connection up.
         var secondPeer = Task.Run(async () =>

@@ -292,7 +292,7 @@ public sealed class WebSocketWriteAfterEndTests
         await pair.Session.DisposeAsync();
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => pair.Session.WriteFrameAsync(Frame).AsTask());
+        var thrown = await Record.ExceptionAsync(() => pair.Session.WriteFrameAsync(Frame, TestContext.Current.CancellationToken).AsTask());
 
         // Assert — the session's own exception, which says the stream ended, not one of a helper it released
         var disposed = thrown.Should().BeOfType<ObjectDisposedException>().Subject;
@@ -446,7 +446,7 @@ public sealed class WebSocketWriteAfterEndTests
         // Arrange — a socket whose send fails while the peer's close is still on its way to the read loop
         using var bound = new CancellationTokenSource(SignalTimeout);
         await using var scripted = ScriptedSession.Start();
-        var write = ExceptionAsync(scripted.Session.WriteFrameAsync(Frame).AsTask());
+        var write = ExceptionAsync(scripted.Session.WriteFrameAsync(Frame, TestContext.Current.CancellationToken).AsTask());
         await scripted.Socket.SendFailed.WaitAsync(bound.Token);
 
         // Act — the close arrives after the send failed, within the time the write waits for the ending
@@ -473,7 +473,7 @@ public sealed class WebSocketWriteAfterEndTests
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 
         // Act
-        var thrown = await ExceptionAsync(scripted.Session.WriteFrameAsync(Frame).AsTask()).WaitAsync(bound.Token);
+        var thrown = await ExceptionAsync(scripted.Session.WriteFrameAsync(Frame, TestContext.Current.CancellationToken).AsTask()).WaitAsync(bound.Token);
         var waited = System.Diagnostics.Stopwatch.GetElapsedTime(started);
 
         // Assert — the write waits VerdictBound for an ending, no less and not much more, then keeps the transport's

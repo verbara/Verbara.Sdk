@@ -66,9 +66,9 @@ public sealed partial class VerbaraServerConnectionLostTests
                 _ => Task.CompletedTask,
             });
         await using var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var trail = new ConcurrentQueue<string>();
         var statesSeen = new ConcurrentQueue<AmiConnectionState>();
         var losses = 0;
@@ -128,12 +128,12 @@ public sealed partial class VerbaraServerConnectionLostTests
         // The peer answers the login and the state load, and never a Ping: a PBX that is silent, not gone.
         var serving = ServeEverySocketAsync(sockets, answerPings: false, peerCts.Token);
         await using var connection = Create(sockets, heartbeat: true);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
         var lost = NewSignal<Exception?>();
         // Subscribed before the start: the heartbeat may end the session while the start's load is still running.
         server.ConnectionLost += ex => lost.TrySetResult(ex);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var raised = await CompletesWithinBoundAsync(lost.Task);
 
@@ -155,9 +155,9 @@ public sealed partial class VerbaraServerConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, answerPings: true, peerCts.Token);
         await using var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var second = NewSignal();
         var reconnected = NewSignal();
         server.ConnectionLost += _ => throw new InvalidOperationException("a consumer's handler that throws");
@@ -189,10 +189,10 @@ public sealed partial class VerbaraServerConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, answerPings: true, peerCts.Token);
         await using var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var logger = new ReportThrowingLogger<VerbaraServer>("[LIVE] ConnectionLost handler error");
         await using var server = new VerbaraServer(connection, logger);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var second = NewSignal();
         var reconnected = NewSignal();
         server.ConnectionLost += _ => throw new InvalidOperationException("a consumer's handler that throws");
@@ -226,10 +226,10 @@ public sealed partial class VerbaraServerConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, answerPings: true, peerCts.Token);
         await using var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var logger = new ReportThrowingLogger<VerbaraServer>(VerbaraServerLog.AmiConnectionLostLine);
         await using var server = new VerbaraServer(connection, logger);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var first = NewSignal();
         var second = NewSignal();
         var reconnected = NewSignal();
@@ -263,9 +263,9 @@ public sealed partial class VerbaraServerConnectionLostTests
         var connection = Create(sockets);
         try
         {
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
-            await server.StartAsync().WaitAsync(Bound);
+            await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
             var handled = NewSignal<DisposeSeen>();
             server.ConnectionLost += _ =>
             {
@@ -315,12 +315,12 @@ public sealed partial class VerbaraServerConnectionLostTests
                     reloaded.TrySetResult();
             });
         await using var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         // A consumer that subscribed before the live server started, for example from a hosted service registered
         // ahead of it, and whose handler throws.
         connection.Reconnected += () => throw new InvalidOperationException("a consumer's handler that throws");
         await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
-        await server.StartAsync().WaitAsync(Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
 

@@ -14,7 +14,7 @@ public sealed class AgiHealthCheckTests
         server.State.Returns(AgiServerState.Listening);
         var sut = new Verbara.Sdk.Agi.Diagnostics.AgiHealthCheck(server);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
     }
@@ -26,7 +26,7 @@ public sealed class AgiHealthCheckTests
         server.State.Returns(AgiServerState.Starting);
         var sut = new Verbara.Sdk.Agi.Diagnostics.AgiHealthCheck(server);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Degraded);
     }
@@ -41,7 +41,7 @@ public sealed class AgiHealthCheckTests
         server.State.Returns(state);
         var sut = new Verbara.Sdk.Agi.Diagnostics.AgiHealthCheck(server);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Unhealthy);
     }

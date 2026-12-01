@@ -1,8 +1,11 @@
 namespace Verbara.Sdk.FunctionalTests.Infrastructure.Attributes;
 
+using System.Runtime.CompilerServices;
+
 public sealed class AsteriskContainerFactAttribute : FactAttribute
 {
-    public AsteriskContainerFactAttribute()
+    public AsteriskContainerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!IsAsteriskReachable())
             Skip = "Asterisk container is not reachable";

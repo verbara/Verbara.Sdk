@@ -274,9 +274,9 @@ public sealed class SessionTestFixture : IAsyncLifetime
 
     // ---- IAsyncLifetime ----
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SessionManager.DisposeAsync();
         await Server.DisposeAsync();

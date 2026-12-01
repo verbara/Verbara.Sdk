@@ -29,10 +29,10 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Reconnected += () => reconnected.TrySetResult();
@@ -76,10 +76,10 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             opts.HeartbeatInterval = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Extension 100 of [test-functional] answers and waits 30 s, so the originate creates a
         // Local channel pair that stays up through the steps below.
@@ -89,7 +89,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             Application = "Wait",
             Data = "30",
             IsAsync = true
-        });
+        }, TestContext.Current.CancellationToken);
         originate.Response.Should().Be("Success", "the originate must be queued to create a channel");
 
         await WaitUntilAsync(() => server.Channels.ChannelCount > 0, TimeSpan.FromSeconds(10));
@@ -124,7 +124,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
         await reconnected.Task;
 
         // Give a moment for state reload to complete
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // The restarted Asterisk has no channels, so the reload adds none: only the clear on
         // reconnect can remove the channels tracked before the cut.
@@ -144,7 +144,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var eventsReceived = new List<ManagerEvent>();
         var observer = new TestEventObserver(eventsReceived);
@@ -165,7 +165,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
         await reconnected.Task;
 
         // After reconnect, send an action that generates events to verify event flow
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success",
             "connection should be functional after reconnect for event subscription to work");
     }
@@ -179,13 +179,13 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(5);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
         {
             await DockerControl.KillContainerAsync();
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Action should complete with an error (timeout or connection lost), not hang
             using var actionCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -214,7 +214,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         for (var i = 0; i < 3; i++)
@@ -238,7 +238,7 @@ public sealed class LiveStateRecoveryTests : FunctionalTestBase
             connection.State.Should().Be(AmiConnectionState.Connected,
                 $"reconnect iteration {i + 1} should succeed");
 
-            var response = await connection.SendActionAsync(new PingAction());
+            var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success",
                 $"ping after reconnect iteration {i + 1} should succeed");
 

@@ -38,8 +38,8 @@ public sealed class AudioSocketServerRefusalMetricsTests
             NullLogger<AudioSocketServer>.Instance,
             new FakeTimeProvider());
         using var holderPeer = await ConnectAndIdentifyAsync(listener);
-        using var holderEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         long accepted = 0, closed = 0;
         using var meters = new MeterListener();
@@ -58,8 +58,8 @@ public sealed class AudioSocketServerRefusalMetricsTests
 
         // Act
         using var refusedPeer = await ConnectAndIdentifyAsync(listener);
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         Interlocked.Read(ref accepted).Should().Be(
@@ -81,8 +81,8 @@ public sealed class AudioSocketServerRefusalMetricsTests
             NullLogger<AudioSocketServer>.Instance,
             time);
         using var holderPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var holderEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await NextTimerAsync(time); // the holder's UUID deadline
 
         long accepted = 0, closed = 0;
@@ -91,14 +91,14 @@ public sealed class AudioSocketServerRefusalMetricsTests
             onClosed: value => Interlocked.Add(ref closed, value));
 
         using var refusedPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var refusing = server.HandleConnectionAsync(refusedEnd, CancellationToken.None);
         await NextTimerAsync(time); // the second connection's UUID deadline
         var grace = await NextTimerAsync(time);
 
         // Act — the grace runs out with the holder still live
         time.Advance(grace.DueTime);
-        await refusing.WaitAsync(SignalTimeout);
+        await refusing.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         server.ActiveSessionCount.Should().Be(1, "the holder keeps X and the refused connection never held it");
@@ -130,13 +130,13 @@ public sealed class AudioSocketServerRefusalMetricsTests
             NullLogger<AudioSocketServer>.Instance,
             new FakeTimeProvider());
         using var holderPeer = await ConnectAndIdentifyAsync(listener, holderId);
-        using var holderEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — a connection with another id, over the limit
         using var refusedPeer = await ConnectAndIdentifyAsync(listener, refusedId);
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — each handler call has returned, so any activity it started has stopped
         stopped.Should().ContainSingle(

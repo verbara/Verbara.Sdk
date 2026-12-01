@@ -39,9 +39,9 @@ public sealed class RealtimeFakeServerTests
         // Act
         await client.ConnectAsync(
             new Uri($"ws://127.0.0.1:{fake.Port}/v1/realtime?model=gpt-realtime"),
-            CancellationToken.None).WaitAsync(SignalTimeout);
+            CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await SendTextAsync(client, SessionUpdate);
-        await fake.SessionUpdateReceived.WaitAsync(SignalTimeout);
+        await fake.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — lookups by any casing, because header names are case-insensitive (RFC 9110 §5.1)
         fake.UpgradeRequestUri.Should().Be("/v1/realtime?model=gpt-realtime");
@@ -84,7 +84,7 @@ public sealed class RealtimeFakeServerTests
         fake.Start();
 
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(IPAddress.Loopback, fake.Port).WaitAsync(SignalTimeout);
+        await tcp.ConnectAsync(IPAddress.Loopback, fake.Port, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var stream = tcp.GetStream();
 
         await stream.WriteAsync(Encoding.ASCII.GetBytes(
@@ -93,13 +93,13 @@ public sealed class RealtimeFakeServerTests
             "Upgrade: websocket\r\n" +
             "Connection: Upgrade\r\n" +
             "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
-            "Sec-WebSocket-Version: 13\r\n\r\n"));
+            "Sec-WebSocket-Version: 13\r\n\r\n"), TestContext.Current.CancellationToken);
         await ReadUpgradeResponseAsync(stream);
 
         var payload = Encoding.UTF8.GetBytes(SessionUpdate);
         byte[] maskedFrame = [0x81, (byte)(0x80 | payload.Length), 0, 0, 0, 0, .. payload];
-        await stream.WriteAsync(maskedFrame);
-        await fake.SessionUpdateReceived.WaitAsync(SignalTimeout);
+        await stream.WriteAsync(maskedFrame, TestContext.Current.CancellationToken);
+        await fake.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         var created = await ReadFrameAsync(stream);
         created[0].Should().Be(0x81, "the fake greets with session.created, one final text frame");
@@ -159,8 +159,8 @@ public sealed class RealtimeFakeServerTests
 
         // Act
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "caller hung up", CancellationToken.None)
-            .WaitAsync(SignalTimeout);
-        var clientClose = await fake.ClientCloseReceived.WaitAsync(SignalTimeout);
+            .WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var clientClose = await fake.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var received = await ReceiveAsync(client);
 
         // Assert
@@ -184,8 +184,8 @@ public sealed class RealtimeFakeServerTests
         using var client = await ConnectAsync(fake);
 
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None)
-            .WaitAsync(SignalTimeout);
-        (await fake.ClientCloseReceived.WaitAsync(SignalTimeout)).Should().Be(WebSocketCloseStatus.NormalClosure);
+            .WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        (await fake.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(WebSocketCloseStatus.NormalClosure);
 
         // Act — a vendor that keeps talking after the client's close
         await fake.SendEventAsync(TranscriptDelta);
@@ -224,9 +224,9 @@ public sealed class RealtimeFakeServerTests
         // Act
         await fake.SendFragmentsAsync([First, Second]);
         var buffer = new byte[4096];
-        var firstRead = await client.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(SignalTimeout);
+        var firstRead = await client.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var firstText = Encoding.UTF8.GetString(buffer, 0, firstRead.Count);
-        var secondRead = await client.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(SignalTimeout);
+        var secondRead = await client.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var secondText = Encoding.UTF8.GetString(buffer, 0, secondRead.Count);
 
         // Assert

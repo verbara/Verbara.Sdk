@@ -47,7 +47,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
     {
         var (session, client) = await CreateSessionAsync();
 
-        await session.HangupAsync();
+        await session.HangupAsync(TestContext.Current.CancellationToken);
 
         session.IsConnected.Should().BeFalse();
 
@@ -80,8 +80,8 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         int hangupCount = 0;
         session.OnHangup += () => Interlocked.Increment(ref hangupCount);
 
-        await client.SendHangupAsync();
-        await Task.Delay(500); // give time for read loop to process
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken); // give time for read loop to process
 
         hangupCount.Should().Be(1);
 
@@ -96,12 +96,12 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         int hangupCount = 0;
         session.OnHangup += () => Interlocked.Increment(ref hangupCount);
 
-        await client.SendHangupAsync();
-        await Task.Delay(500);
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         // Disposing again should not fire hangup a second time
         await session.DisposeAsync();
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
 
         hangupCount.Should().Be(1);
 
@@ -117,7 +117,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
 
         byte[] audio = new byte[160];
         Random.Shared.NextBytes(audio);
-        await session.WriteAudioAsync(audio);
+        await session.WriteAudioAsync(audio, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         ReadOnlyMemory<byte>? received = null;
@@ -142,7 +142,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         Random.Shared.NextBytes(audio);
 
         // Write with explicit Slin16 frame type
-        await session.WriteAudioAsync(audio, AudioSocketFrameType.AudioSlin16);
+        await session.WriteAudioAsync(audio, AudioSocketFrameType.AudioSlin16, TestContext.Current.CancellationToken);
 
         // Session should still be connected after writing
         session.IsConnected.Should().BeTrue();
@@ -194,7 +194,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
     {
         var (session, client) = await CreateSessionAsync();
 
-        await session.HangupAsync();
+        await session.HangupAsync(TestContext.Current.CancellationToken);
 
         session.IsConnected.Should().BeFalse();
 
@@ -217,9 +217,9 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
 
         var expectedId = Guid.NewGuid();
         var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, expectedId);
-        await client.ConnectAsync();
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
 
-        var session = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var session = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         session.ChannelId.Should().Be(expectedId);
         session.RemoteEndpoint.Should().NotBeNullOrEmpty();
@@ -259,13 +259,13 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         var payload = new byte[160];
         payload[0] = 0x42;
 
-        await client.SendAudioAsync(payload);   // lands in the 256-slot channel …
-        await client.SendHangupAsync();         // … and the hangup follows it on the same stream
+        await client.SendAudioAsync(payload, TestContext.Current.CancellationToken);   // lands in the 256-slot channel …
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);         // … and the hangup follows it on the same stream
 
         await foreach (var _ in client.ReadAudioAsync(CancellationToken.None)) { /* drain to EOF */ }
 
         var frames = new List<ReadOnlyMemory<byte>>();
-        await foreach (var frame in session.ReadAudioAsync())
+        await foreach (var frame in session.ReadAudioAsync(TestContext.Current.CancellationToken))
             frames.Add(frame);
 
         frames.Should().ContainSingle("audio received before the hangup is still the caller's audio")
@@ -290,14 +290,14 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
                 frames.Add(frame);
                 firstFrameSeen.TrySetResult();
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await client.SendAudioAsync(new byte[160]);
-        await firstFrameSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await client.SendAudioAsync(new byte[160], TestContext.Current.CancellationToken);
+        await firstFrameSeen.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         await session.DisposeAsync();
 
-        var fault = await Record.ExceptionAsync(() => consumer.WaitAsync(TimeSpan.FromSeconds(5)));
+        var fault = await Record.ExceptionAsync(() => consumer.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
 
         fault.Should().BeNull("disposing the session is how a host shuts it down, not a failure");
         frames.Should().ContainSingle();
@@ -353,7 +353,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
 
         await client.DisposeAsync();   // FIN, no hangup frame
 
-        await tornDown.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await tornDown.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         session.IsConnected.Should().BeFalse(
             "a session whose socket is gone is not connected, and its owner has already forgotten it");
@@ -370,8 +370,8 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         using var peer = new System.Net.Sockets.TcpClient();
-        await peer.ConnectAsync(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await peer.ConnectAsync(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var session = new AudioSocketSession(
             Guid.NewGuid(),
             accepted,
@@ -385,7 +385,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
 
         await session.DisposeAsync();
         session.StartReadLoop();
-        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5));
+        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         Volatile.Read(ref hangups).Should().Be(1, "the loop's ending raises the hangup once, even for a session already torn down");
         Volatile.Read(ref releases).Should().Be(1, "the release runs, so the server gives back the entry and the place");
@@ -401,7 +401,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         var (session, hangups, release) = await StartOnFailingReaderAsync(failure, logger);
         await using var _ = release;
 
-        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5));
+        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         Volatile.Read(ref hangups.Count).Should().Be(1, "the loop's ending raises the hangup once");
         logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning)
@@ -415,7 +415,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         var (session, hangups, release) = await StartOnFailingReaderAsync(OutOfMemory(), logger);
         await using var _ = release;
 
-        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5));
+        await session.HungUp.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         Volatile.Read(ref hangups.Count).Should().Be(1, "the session still ends and raises its hangup once");
@@ -545,7 +545,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
         Task? inFlight = null;
         for (var i = 0; i < 2_000 && inFlight is null; i++)
         {
-            var write = pair.Session.WriteAudioAsync(frame, AudioSocketFrameType.Audio);
+            var write = pair.Session.WriteAudioAsync(frame, AudioSocketFrameType.Audio, TestContext.Current.CancellationToken);
             if (write.IsCompleted)
                 await write;
             else
@@ -556,7 +556,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
             ?? throw new Xunit.Sdk.XunitException("the far end reads nothing, so a write eventually waits for the transport");
 
         await pair.Session.DisposeAsync();
-        var fault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -585,7 +585,7 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
 
         pair.ResetPeer();
         var fault = await WriteUntilItThrowsAsync(pair.Session);
-        var hungUp = await Record.ExceptionAsync(() => pair.Session.HungUp.WaitAsync(SignalTimeout));
+        var hungUp = await Record.ExceptionAsync(() => pair.Session.HungUp.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -668,9 +668,9 @@ public sealed class AudioSocketSessionTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

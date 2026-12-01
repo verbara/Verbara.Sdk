@@ -60,7 +60,7 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         PendingEventActions(connection)["h85-probe"] = probe;
 
         peer.CloseFromPeer();
-        var state = await stateAtAbandon.Task.WaitAsync(Bound);
+        var state = await stateAtAbandon.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

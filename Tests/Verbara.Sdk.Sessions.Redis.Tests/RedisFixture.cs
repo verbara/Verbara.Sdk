@@ -21,7 +21,7 @@ public sealed class RedisFixture : IAsyncLifetime
     public string ConnectionString =>
         $"{_container!.Hostname}:{_container.GetMappedPublicPort(6379)},allowAdmin=true";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _container = new ContainerBuilder("redis:7-alpine")
             .WithPortBinding(6379, true)
@@ -34,7 +34,7 @@ public sealed class RedisFixture : IAsyncLifetime
         _redis = await ConnectionMultiplexer.ConnectAsync(ConnectionString);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_redis is not null)
             await _redis.DisposeAsync();

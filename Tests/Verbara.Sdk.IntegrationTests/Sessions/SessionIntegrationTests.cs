@@ -25,7 +25,7 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
 
     public SessionIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _connection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _connection.ConnectAsync();
@@ -41,7 +41,7 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
         _sessionManager.AttachToServer(_server, "integration-test");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_sessionManager is not null)
             await _sessionManager.DisposeAsync();
@@ -70,10 +70,10 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert — session should be created within a reasonable time
-        var startedEvent = await created.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var startedEvent = await created.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         startedEvent.Should().NotBeNull();
         startedEvent.SessionId.Should().NotBeNullOrEmpty();
 
@@ -84,7 +84,7 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
             "session should be in an active state right after creation");
 
         // Wait for the call to end: the dialplan hangs it up 5 s after its answer
-        var endedEvent = await ended.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var endedEvent = await ended.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         endedEvent.Should().NotBeNull();
         endedEvent.SessionId.Should().Be(startedEvent.SessionId);
 
@@ -125,7 +125,7 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
         await _connection.SendActionAsync(new OriginateAction
         {
@@ -135,10 +135,10 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert — two distinct sessions should be created
-        await gate.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await gate.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
         createdSessions.Should().HaveCountGreaterOrEqualTo(2);
         createdSessions.Select(s => s.SessionId).Distinct().Should().HaveCountGreaterOrEqualTo(2,
@@ -180,9 +180,9 @@ public sealed class SessionIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await sessionCreated.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await sessionCreated.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
         // Force a flush
         listener.RecordObservableInstruments();

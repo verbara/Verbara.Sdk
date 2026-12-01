@@ -20,7 +20,7 @@ public class ResponseEventCollectorTests
         collector.Complete();
 
         var events = new List<ManagerEvent>();
-        await foreach (var evt in collector.ReadAllAsync())
+        await foreach (var evt in collector.ReadAllAsync(TestContext.Current.CancellationToken))
         {
             events.Add(evt);
         }
@@ -38,7 +38,7 @@ public class ResponseEventCollectorTests
         collector.Complete();
 
         var events = new List<ManagerEvent>();
-        await foreach (var evt in collector.ReadAllAsync())
+        await foreach (var evt in collector.ReadAllAsync(TestContext.Current.CancellationToken))
         {
             events.Add(evt);
         }
@@ -58,7 +58,7 @@ public class ResponseEventCollectorTests
         collector.Complete();
 
         var types = new List<string>();
-        await foreach (var evt in collector.ReadAllAsync())
+        await foreach (var evt in collector.ReadAllAsync(TestContext.Current.CancellationToken))
         {
             types.Add(evt.EventType!);
         }
@@ -84,7 +84,7 @@ public class ResponseEventCollectorTests
                 events.Add(evt);
                 firstEventRead.TrySetResult();
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait until the first event is consumed before cancelling (avoids timing-based flakiness)
         await firstEventRead.Task;

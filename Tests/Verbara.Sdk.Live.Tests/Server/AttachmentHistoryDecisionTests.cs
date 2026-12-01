@@ -30,7 +30,7 @@ public sealed class AttachmentHistoryDecisionTests
         await using var rig = await EndingBaselineRig.CreateAsync();
         await using var replacement = await Run.ConnectAsync(new BootingAsterisk { BootedAtLogin = true });
         if (completeAtAttach)
-            await replacement.Server.ReconcileChannelsAsync().AsTask().WaitAsync(EndingBaselineRig.Bound);
+            await replacement.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
         rig.Attach();
         rig.Add("X");
         var call = rig.Manager.GetByLinkedId("server", "L")!;

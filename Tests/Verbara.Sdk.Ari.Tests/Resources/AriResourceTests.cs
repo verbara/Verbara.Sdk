@@ -39,7 +39,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Id.Should().Be("ch-1");
@@ -56,7 +56,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.GetAsync("ch-42");
+        var result = await sut.GetAsync("ch-42", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-42");
         result.State.Should().Be(AriChannelState.Ring);
@@ -73,7 +73,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.CreateAsync("PJSIP/3000");
+        var result = await sut.CreateAsync("PJSIP/3000", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-new");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -87,7 +87,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.HangupAsync("ch-1");
+        await sut.HangupAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("channels/ch-1");
@@ -103,7 +103,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.OriginateAsync("PJSIP/4000", extension: "100", context: "default");
+        await sut.OriginateAsync("PJSIP/4000", extension: "100", context: "default", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("extension=100");
@@ -118,7 +118,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.OriginateAsync("PJSIP/4000", extension: "100", context: "default");
+        await sut.OriginateAsync("PJSIP/4000", extension: "100", context: "default", cancellationToken: TestContext.Current.CancellationToken);
 
         new Uri(handler.LastRequestUri!).Query.Should().Be(
             "?endpoint=PJSIP%2F4000&extension=100&context=default",
@@ -133,7 +133,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.OriginateAsync("PJSIP/4000");
+        await sut.OriginateAsync("PJSIP/4000", cancellationToken: TestContext.Current.CancellationToken);
 
         new Uri(handler.LastRequestUri!).Query.Should().Be($"?endpoint=PJSIP%2F4000&app={DefaultOptions.Application}");
     }
@@ -145,7 +145,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.RingAsync("ch-1");
+        await sut.RingAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/ring");
@@ -158,7 +158,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.ProgressAsync("ch-1");
+        await sut.ProgressAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/progress");
@@ -171,7 +171,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.AnswerAsync("ch-1");
+        await sut.AnswerAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/answer");
@@ -191,10 +191,7 @@ public class AriResourceTests
         // encapsulation and transport only, and the connection_type, direction and data appenders had
         // never executed across the whole Ari suite — an assertion about a parameter the test does not
         // send holds whatever the appender does, including nothing.
-        var result = await sut.CreateExternalMediaAsync("myapp", "127.0.0.1:8000", "slin16",
-            encapsulation: "rtp", transport: "udp", connectionType: "client", direction: "both",
-            data: "f9e8d7c6-b5a4-3928-1706-f5e4d3c2b1a0",
-            channelId: "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9");
+        var result = await sut.CreateExternalMediaAsync("myapp", "127.0.0.1:8000", "slin16", encapsulation: "rtp", transport: "udp", connectionType: "client", direction: "both", data: "f9e8d7c6-b5a4-3928-1706-f5e4d3c2b1a0", channelId: "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-ext");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -231,7 +228,7 @@ public class AriResourceTests
             Format = "slin16",
             Transport = "websocket",
             TransportData = "f(json)",
-        });
+        }, TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-ext");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -262,7 +259,7 @@ public class AriResourceTests
             ExternalHost = "media_connection1",
             Format = "slin16",
             Variables = variables,
-        });
+        }, TestContext.Current.CancellationToken);
 
         handler.LastRequestHadContent.Should().BeTrue();
         handler.LastContentType.Should().Be("application/json", "the measured create declared exactly this, with no charset");
@@ -291,7 +288,7 @@ public class AriResourceTests
             Format = "slin16",
             TransportData = "f(json)",
             Variables = new Dictionary<string, string> { ["LABVAR"] = "1" },
-        });
+        }, TestContext.Current.CancellationToken);
 
         QueryParameters(handler.LastRequestQuery).Should().Contain(("transport_data", "f(json)"));
         using var body = JsonDocument.Parse(handler.LastRequestBody!);
@@ -305,9 +302,7 @@ public class AriResourceTests
     {
         using var shippedHandler = new FakeHttpHandler(ExternalMediaChannelJson);
         using var shippedHttp = CreateHttpClient(shippedHandler);
-        await new AriChannelsResource(shippedHttp, DefaultOptions).CreateExternalMediaAsync("myapp", "127.0.0.1:8000", "slin16",
-            encapsulation: "rtp", transport: "udp", connectionType: "client", direction: "both",
-            data: "f9e8d7c6-b5a4-3928-1706-f5e4d3c2b1a0", channelId: "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9");
+        await new AriChannelsResource(shippedHttp, DefaultOptions).CreateExternalMediaAsync("myapp", "127.0.0.1:8000", "slin16", encapsulation: "rtp", transport: "udp", connectionType: "client", direction: "both", data: "f9e8d7c6-b5a4-3928-1706-f5e4d3c2b1a0", channelId: "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9", cancellationToken: TestContext.Current.CancellationToken);
 
         using var handler = new FakeHttpHandler(ExternalMediaChannelJson);
         using var http = CreateHttpClient(handler);
@@ -324,7 +319,7 @@ public class AriResourceTests
             Data = "f9e8d7c6-b5a4-3928-1706-f5e4d3c2b1a0",
             ChannelId = "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
             Variables = emptyVariables ? new Dictionary<string, string>() : null,
-        });
+        }, TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(shippedHandler.LastMethod);
         handler.LastRequestPath.Should().Be(shippedHandler.LastRequestPath);
@@ -372,8 +367,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.CreateWithoutDialAsync(CapturedCreateEndpoint, CapturedCreateApp, CapturedCreateChannelId,
-            variables: new Dictionary<string, string> { ["LABEMVAR"] = "cwd-a-0" });
+        await sut.CreateWithoutDialAsync(CapturedCreateEndpoint, CapturedCreateApp, CapturedCreateChannelId, variables: new Dictionary<string, string> { ["LABEMVAR"] = "cwd-a-0" }, cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestPath.Should().Be("/ari/channels/create");
@@ -396,9 +390,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.CreateWithoutDialAsync(CapturedCreateEndpoint, CapturedCreateApp, CapturedCreateChannelId,
-            otherChannelId: "other-1", originator: "orig-1",
-            variables: emptyVariables ? new Dictionary<string, string>() : null);
+        await sut.CreateWithoutDialAsync(CapturedCreateEndpoint, CapturedCreateApp, CapturedCreateChannelId, otherChannelId: "other-1", originator: "orig-1", variables: emptyVariables ? new Dictionary<string, string>() : null, cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestPath.Should().Be("/ari/channels/create");
@@ -509,7 +501,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.GetAsync("ch-full");
+        var result = await sut.GetAsync("ch-full", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-full");
         result.State.Should().Be(AriChannelState.Up);
@@ -540,7 +532,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.GetAsync("ch-min");
+        var result = await sut.GetAsync("ch-min", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-min");
         result.Caller.Should().BeNull();
@@ -559,7 +551,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.GetVariableAsync("ch-1", "foo");
+        var result = await sut.GetVariableAsync("ch-1", "foo", TestContext.Current.CancellationToken);
 
         result.Value.Should().Be("bar");
         handler.LastMethod.Should().Be(HttpMethod.Get);
@@ -574,7 +566,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.SetVariableAsync("ch-1", "foo", "bar");
+        await sut.SetVariableAsync("ch-1", "foo", "bar", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/variable");
@@ -589,7 +581,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.HoldAsync("ch-1");
+        await sut.HoldAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/hold");
@@ -602,7 +594,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.UnholdAsync("ch-1");
+        await sut.UnholdAsync("ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("channels/ch-1/hold");
@@ -615,7 +607,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.MuteAsync("ch-1", "in");
+        await sut.MuteAsync("ch-1", "in", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestPath.Should().EndWith("channels/ch-1/mute");
@@ -629,7 +621,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.UnmuteAsync("ch-1");
+        await sut.UnmuteAsync("ch-1", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestPath.Should().EndWith("channels/ch-1/mute");
@@ -643,7 +635,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.SendDtmfAsync("ch-1", "1234#", between: 100, duration: 200);
+        await sut.SendDtmfAsync("ch-1", "1234#", between: 100, duration: 200, cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/dtmf");
@@ -662,7 +654,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.PlayAsync("ch-1", "sound:hello", lang: "en");
+        var result = await sut.PlayAsync("ch-1", "sound:hello", lang: "en", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("pb-1");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -681,7 +673,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.RecordAsync("ch-1", "rec-1", "wav", maxDurationSeconds: 60, beep: true);
+        var result = await sut.RecordAsync("ch-1", "rec-1", "wav", maxDurationSeconds: 60, beep: true, cancellationToken: TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("rec-1");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -702,7 +694,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        var result = await sut.SnoopAsync("ch-1", "myapp", spy: "both");
+        var result = await sut.SnoopAsync("ch-1", "myapp", spy: "both", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("ch-snoop");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -718,7 +710,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.RedirectAsync("ch-1", "PJSIP/5000");
+        await sut.RedirectAsync("ch-1", "PJSIP/5000", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/redirect");
@@ -732,7 +724,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.ContinueAsync("ch-1", context: "from-internal", extension: "200", priority: 1);
+        await sut.ContinueAsync("ch-1", context: "from-internal", extension: "200", priority: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("channels/ch-1/continue");
@@ -789,7 +781,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Id.Should().Be("br-1");
@@ -805,7 +797,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.CreateAsync("mixing", "mybridge");
+        var result = await sut.CreateAsync("mixing", "mybridge", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("br-new");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -822,7 +814,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.GetAsync("br-42");
+        var result = await sut.GetAsync("br-42", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("br-42");
         handler.LastRequestUri.Should().Contain("bridges/br-42");
@@ -835,7 +827,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.DestroyAsync("br-1");
+        await sut.DestroyAsync("br-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("bridges/br-1");
@@ -848,7 +840,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.AddChannelAsync("br-1", "ch-1");
+        await sut.AddChannelAsync("br-1", "ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("addChannel");
@@ -862,7 +854,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.RemoveChannelAsync("br-1", "ch-1");
+        await sut.RemoveChannelAsync("br-1", "ch-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("removeChannel");
@@ -881,7 +873,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriPlaybacksResource(http);
 
-        var result = await sut.GetAsync("pb-1");
+        var result = await sut.GetAsync("pb-1", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("pb-1");
         result.State.Should().Be("playing");
@@ -894,7 +886,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriPlaybacksResource(http);
 
-        await sut.StopAsync("pb-1");
+        await sut.StopAsync("pb-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("playbacks/pb-1");
@@ -907,7 +899,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriPlaybacksResource(http);
 
-        await sut.ControlAsync("pb-1", "pause");
+        await sut.ControlAsync("pb-1", "pause", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("control");
@@ -926,7 +918,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriRecordingsResource(http);
 
-        var result = await sut.GetLiveAsync("rec-1");
+        var result = await sut.GetLiveAsync("rec-1", TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("rec-1");
         result.Format.Should().Be("wav");
@@ -939,7 +931,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriRecordingsResource(http);
 
-        await sut.StopAsync("rec-1");
+        await sut.StopAsync("rec-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("recordings/live/rec-1/stop");
@@ -952,7 +944,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriRecordingsResource(http);
 
-        await sut.DeleteStoredAsync("rec-stored");
+        await sut.DeleteStoredAsync("rec-stored", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("recordings/stored/rec-stored");
@@ -970,7 +962,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriDeviceStatesResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Name.Should().Be("PJSIP/2000");
@@ -988,7 +980,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriDeviceStatesResource(http);
 
-        var result = await sut.GetAsync("PJSIP/3000");
+        var result = await sut.GetAsync("PJSIP/3000", TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("PJSIP/3000");
         result.State.Should().Be("INUSE");
@@ -1002,7 +994,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriDeviceStatesResource(http);
 
-        await sut.UpdateAsync("Custom:lamp1", "INUSE");
+        await sut.UpdateAsync("Custom:lamp1", "INUSE", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("deviceStates/Custom%3Alamp1");
@@ -1016,7 +1008,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriDeviceStatesResource(http);
 
-        await sut.DeleteAsync("Custom:lamp1");
+        await sut.DeleteAsync("Custom:lamp1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("deviceStates/Custom%3Alamp1");
@@ -1034,7 +1026,7 @@ public class AriResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriEndpointsResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Technology.Should().Be("PJSIP");

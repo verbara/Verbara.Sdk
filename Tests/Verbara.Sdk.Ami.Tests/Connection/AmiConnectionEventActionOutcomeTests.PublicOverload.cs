@@ -54,10 +54,10 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         await using var connection = Create(factory, autoReconnect: false, LongBackoff);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new QueueStatusAction()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new QueueStatusAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Error", id, [new("Message", UnknownCommand)])).Should().BeTrue("the peer refuses the action");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -84,12 +84,12 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         await using var connection = Create(factory, autoReconnect, ShortBackoff);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new StatusAction()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: false, "1700000000.1", "1700000000.2"))
             .Should().BeTrue("the peer lists two channels");
         peer.CloseFromPeer();
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

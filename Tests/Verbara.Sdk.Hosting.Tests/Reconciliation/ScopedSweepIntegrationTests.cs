@@ -25,7 +25,7 @@ public sealed class ScopedSweepIntegrationTests
         rig.Manager.AttachToServer(run.Server, "a");
         if (legless)
             rig.Manager.RegisterReconstructedSession(new CallSession("admission-legless", "L", "a", CallDirection.Inbound)).Should().BeTrue();
-        await rig.Manager.AdmitExistingCalls("a");
+        await rig.Manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
         var call = rig.Manager.GetByLinkedId("a", "L")!;
         call.Should().NotBeNull();
         run.Server.LastStatusRefusal.Should().NotBeNull();
@@ -72,7 +72,7 @@ public sealed class ScopedSweepIntegrationTests
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
         if (priorRefusal)
         {
-            await rig.Manager.AdmitExistingCalls("a");
+            await rig.Manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
             run.Server.LastStatusRefusal.Should().NotBeNull();
         }
         else run.Server.LastStatusRefusal.Should().BeNull();
@@ -80,7 +80,7 @@ public sealed class ScopedSweepIntegrationTests
         using var gate = new DispatchGate();
         using var subscription = run.Connection.Subscribe(gate);
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         run.Server.FenceWaitObserved = (_, _) =>
         {
@@ -91,12 +91,12 @@ public sealed class ScopedSweepIntegrationTests
         Task admission = Task.CompletedTask;
         try
         {
-            await waiting.Task.WaitAsync(Run.Bound);
+            await waiting.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.LastStatusRefusal.Should().BeNull("the actual Status read completed before the held dispatch returned");
             ScopedSweepDecisionTests.Complete(run.Server).Should().BeFalse();
             var asked = peer.Asked("Status");
-            admission = rig.Manager.AdmitExistingCalls("a").AsTask();
-            await peer.AskedAtLeast("Status", asked + 1).WaitAsync(Run.Bound);
+            admission = rig.Manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken).AsTask();
+            await peer.AskedAtLeast("Status", asked + 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             admission.IsCompleted.Should().BeFalse("the real admission's successful snapshot still waits behind the held dispatch");
             await ScopedSweepDecisionTests.Pass(rig, run.Server, "a");
             ScopedSweepDecisionTests.Count(rig, "Unverifiable").Should().Be(0);
@@ -111,9 +111,9 @@ public sealed class ScopedSweepIntegrationTests
             rig.EndingsOf(call).Should().Be(0);
             gate.Release();
         }
-        finally { gate.Free(); await Task.WhenAll(load, admission).WaitAsync(Run.Bound); }
-        await run.Server.ScheduledReload.WaitAsync(Run.Bound);
-        await run.Server.ReconcileChannelsAsync();
+        finally { gate.Free(); await Task.WhenAll(load, admission).WaitAsync(Run.Bound, TestContext.Current.CancellationToken); }
+        await run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         rig.EndingsOf(call).Should().Be(1);
         call.Metadata["cause"].Should().Be("reload");
         await ScopedSweepDecisionTests.Pass(rig, run.Server, "a");
@@ -166,7 +166,7 @@ public sealed class ScopedSweepIntegrationTests
         var startsBeforeAdmission = published.Count;
         var sessionsBeforeAdmission = rig.Manager.InspectIndexes().Sessions.Count;
         var beforeOther = other is null ? null : SweepRig.Look(other);
-        if (admit) await rig.Manager.AdmitExistingCalls("a");
+        if (admit) await rig.Manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
         SweepRig.CreatedAtField.SetValue(call, DateTimeOffset.UtcNow - TimeSpan.FromDays(1));
         await ScopedSweepDecisionTests.Pass(rig, replacement.Server, "a");
         ScopedSweepDecisionTests.Count(rig, "Candidates").Should().Be(1);
@@ -227,7 +227,7 @@ public sealed class ScopedSweepIntegrationTests
         rig.Manager.AttachToServer(run.Server, "a");
         rig.EndingsOf(call).Should().Be(0);
         call.Participants.Should().BeEmpty("the attach decision does not perform admission");
-        if (admit) await rig.Manager.AdmitExistingCalls("a");
+        if (admit) await rig.Manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
         call.Participants.Select(p => p.UniqueId).Should().BeEquivalentTo(admit ? ["X", "Y"] : Array.Empty<string>());
         SweepRig.CreatedAtField.SetValue(call, DateTimeOffset.UtcNow - TimeSpan.FromDays(1));
         await ScopedSweepDecisionTests.Pass(rig, run.Server, "a");

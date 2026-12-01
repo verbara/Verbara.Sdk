@@ -13,14 +13,14 @@ namespace Verbara.Sdk.IntegrationTests.Ami;
 [Collection("Integration")]
 [Trait("Category", "Integration")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class AmiHeartbeatIntegrationTests : IAsyncLifetime
+public sealed class AmiHeartbeatIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private AmiConnection? _connection;
 
     public AmiHeartbeatIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var options = Options.Create(new AmiConnectionOptions
         {
@@ -40,7 +40,7 @@ public class AmiHeartbeatIntegrationTests : IAsyncLifetime
         await _connection.ConnectAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_connection is not null) await _connection.DisposeAsync();
     }
@@ -49,13 +49,13 @@ public class AmiHeartbeatIntegrationTests : IAsyncLifetime
     public async Task Heartbeat_ShouldKeepConnectionAlive()
     {
         // Wait longer than 2x heartbeat interval to ensure at least one heartbeat fires
-        await Task.Delay(TimeSpan.FromSeconds(8));
+        await Task.Delay(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken);
 
         _connection!.State.Should().Be(AmiConnectionState.Connected,
             "connection should remain alive after heartbeat interval");
 
         // Verify connection is functional by sending a Ping
-        var response = await _connection.SendActionAsync(new PingAction());
+        var response = await _connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 

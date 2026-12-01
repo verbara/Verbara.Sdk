@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Verbara.Sdk.Ari.Tests.Audio;
 
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class AudioSocketServerTests : IAsyncLifetime
+public sealed class AudioSocketServerTests : IAsyncLifetime
 {
     /// <summary>Upper bound on any single wait. Reaching it is a failure, never a pace.</summary>
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
@@ -162,7 +162,7 @@ public class AudioSocketServerTests : IAsyncLifetime
 
         server.IsRunning.Should().BeFalse();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         server.IsRunning.Should().BeTrue();
     }
@@ -172,10 +172,10 @@ public class AudioSocketServerTests : IAsyncLifetime
     {
         var server = CreateServer(PortTheOsPicks);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         server.IsRunning.Should().BeTrue();
 
-        await server.StopAsync();
+        await server.StopAsync(TestContext.Current.CancellationToken);
         server.IsRunning.Should().BeFalse();
     }
 
@@ -195,7 +195,7 @@ public class AudioSocketServerTests : IAsyncLifetime
     public async Task ActiveStreamCount_ShouldBeZero_WhenNoConnections()
     {
         var server = CreateServer(PortTheOsPicks);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         server.ActiveStreamCount.Should().Be(0);
         server.ActiveStreams.Should().BeEmpty();
@@ -205,7 +205,7 @@ public class AudioSocketServerTests : IAsyncLifetime
     public async Task GetStream_ShouldReturnNull_WhenNoStreams()
     {
         var server = CreateServer(PortTheOsPicks);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         server.GetStream("nonexistent-channel-id").Should().BeNull();
     }
@@ -275,7 +275,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         var uuid = Guid.NewGuid();
         using var client = await ConnectAndSendUuidAsync(port, uuid, server);
 
-        await streamReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await streamReceived.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         emittedStream.Should().NotBeNull();
         emittedStream!.ChannelId.Should().Be(uuid.ToString());
@@ -294,8 +294,8 @@ public class AudioSocketServerTests : IAsyncLifetime
 
         // Send hangup frame
         var stream = client.GetStream();
-        await stream.WriteAsync(BuildHangupFrame());
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildHangupFrame(), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Wait for server to remove the stream
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -315,7 +315,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var client = await ConnectAsync(port);
 
         // Wait longer than the idle timeout
-        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
 
         // No stream should have been registered
         server.ActiveStreamCount.Should().Be(0);
@@ -335,11 +335,11 @@ public class AudioSocketServerTests : IAsyncLifetime
         var uuid2 = Guid.NewGuid();
         using var client2 = await ConnectAsync(port);
         var stream2 = client2.GetStream();
-        await stream2.WriteAsync(BuildUuidFrame(uuid2));
-        await stream2.FlushAsync();
+        await stream2.WriteAsync(BuildUuidFrame(uuid2), TestContext.Current.CancellationToken);
+        await stream2.FlushAsync(TestContext.Current.CancellationToken);
 
         // Give the server time to process and drop
-        await Task.Delay(300);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         // Only the first stream should be registered
         server.ActiveStreamCount.Should().Be(1);
@@ -356,7 +356,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var client = await ConnectAndSendUuidAsync(port, uuid, server);
         server.ActiveStreamCount.Should().Be(1);
 
-        await server.StopAsync();
+        await server.StopAsync(TestContext.Current.CancellationToken);
 
         server.ActiveStreamCount.Should().Be(0);
         server.IsRunning.Should().BeFalse();
@@ -366,7 +366,7 @@ public class AudioSocketServerTests : IAsyncLifetime
     public async Task DisposeAsync_ShouldStopRunningServer()
     {
         var server = CreateServer(PortTheOsPicks);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         server.IsRunning.Should().BeTrue();
 
         await server.DisposeAsync();
@@ -391,7 +391,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             // on the port the first one already holds and overwrites _cts, _listener and
             // _acceptLoop with it, so the first loop is left running against a source nothing can
             // cancel.
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
 
             // Assert — the log is the observable these servers have. Neither carries a bound-port
             // property, so "no second listener" is read as "the start did not happen twice", and
@@ -419,7 +419,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             _server = null;
             try
             {
-                await server.DisposeAsync().AsTask().WaitAsync(SignalTimeout);
+                await server.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             }
             catch (TimeoutException)
             {
@@ -434,13 +434,13 @@ public class AudioSocketServerTests : IAsyncLifetime
         // Arrange
         var logger = new CapturingLogger();
         var server = CreateServer(PortTheOsPicks, logger: logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — the second stop finds the server already stopped. Without the guard it walks the
         // whole teardown again: Stop() on a listener that is already down, a second CancelAsync,
         // and a second pass over the session table.
-        await server.StopAsync();
-        await server.StopAsync();
+        await server.StopAsync(TestContext.Current.CancellationToken);
+        await server.StopAsync(TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().ContainSingle(
@@ -473,19 +473,19 @@ public class AudioSocketServerTests : IAsyncLifetime
         {
             using var client = await ConnectAsync(port);
             var stream = client.GetStream();
-            await stream.WriteAsync(BuildUuidFrame(Guid.NewGuid()));
-            await stream.FlushAsync();
-            await release.Held.WaitAsync(SignalTimeout);
+            await stream.WriteAsync(BuildUuidFrame(Guid.NewGuid()), TestContext.Current.CancellationToken);
+            await stream.FlushAsync(TestContext.Current.CancellationToken);
+            await release.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act — StopAsync runs synchronously as far as its first await, so by the time it
             // hands back its ValueTask the listener is already down: the stop has unambiguously
             // begun. Both reads are taken before anything is released, so neither waits on a clock.
-            var stop = server.StopAsync().AsTask();
+            var stop = server.StopAsync(TestContext.Current.CancellationToken).AsTask();
             stopWasStillRunningWhenRead = !stop.IsCompleted;
             runningWhileStopping = server.IsRunning;
 
             release.Release();
-            await stop.WaitAsync(SignalTimeout);
+            await stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -524,7 +524,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             return ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the loop reaches its backoff, which is what creates the only timer on this clock
@@ -548,7 +548,7 @@ public class AudioSocketServerTests : IAsyncLifetime
 
             // Act — the backoff is the only thing holding the loop, so moving the clock releases it
             time.Advance(AudioSocketServer.InitialAcceptBackoff);
-            await secondAttempt.Task.WaitAsync(SignalTimeout);
+            await secondAttempt.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             Volatile.Read(ref attempts).Should().Be(
@@ -572,7 +572,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         var server = CreateServer(PortTheOsPicks, logger: new CapturingLogger(), timeProvider: time);
         server.AcceptOverride = _ => throw new SocketException((int)SocketError.TooManyOpenSockets);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — read each wait as the loop asks for it, then release it to reach the next
@@ -618,8 +618,8 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         // The accepted connection's wait for its identification frame also runs on this clock, with a
         // deadline no backoff can equal, so the reads below skip its timer by its due time.
@@ -634,7 +634,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             _ => throw new SocketException((int)SocketError.TooManyOpenSockets)
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the first failure's wait, then the success, then the second failure's wait
@@ -682,12 +682,12 @@ public class AudioSocketServerTests : IAsyncLifetime
             return AbortOnCancellationAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         _server = null;
-        await accepting.Task.WaitAsync(SignalTimeout);
+        await accepting.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — StopAsync awaits the accept loop, so it returns only once the loop has ended
-        await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().NotContain(
@@ -718,7 +718,7 @@ public class AudioSocketServerTests : IAsyncLifetime
 
         // Act
         _server = null;
-        await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().NotContain(
@@ -749,13 +749,13 @@ public class AudioSocketServerTests : IAsyncLifetime
         server.AcceptOverride = token => Interlocked.Increment(ref attempts) == 1
             ? ValueTask.FromResult<TcpClient>(client)
             : AcceptedClients.ParkUntilCancelledAsync(token);
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(client.Released, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(client.Released, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -804,7 +804,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
@@ -812,7 +812,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             await nextAccept.Should().CompleteWithinAsync(
                 SignalTimeout,
                 "one connection's closed socket is not the server's stop, so the loop accepts again");
-            await client.Released.WaitAsync(SignalTimeout);
+            await client.Released.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -859,13 +859,13 @@ public class AudioSocketServerTests : IAsyncLifetime
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert — the loop requests a backoff timer before its next accept, never after it, so
             // at the moment of the next accept, no timer means none was requested
@@ -922,12 +922,12 @@ public class AudioSocketServerTests : IAsyncLifetime
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await secondAttempt.Task.WaitAsync(SignalTimeout);
-            await client.Released.WaitAsync(SignalTimeout);
+            await secondAttempt.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.Released.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             UnobservedServerFaults.CollectDiscardedTasks();
 
             // Assert
@@ -982,14 +982,14 @@ public class AudioSocketServerTests : IAsyncLifetime
         var stream = client.GetStream();
 
         // Act — a UUID frame is what takes the connection past the handler's wait and into the publish that throws
-        await stream.WriteAsync(BuildUuidFrame(uuid));
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildUuidFrame(uuid), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Assert — the observer after the throwing one is called only once the throw has been reported, so the wait is
         // on the announcement and not on a clock. Its audio then reaches the stream: the connection is open.
-        var seen = await announced.Task.WaitAsync(SignalTimeout);
-        await stream.WriteAsync(BuildFrame(AudioFrameType.Audio, new byte[320]));
-        var frame = await seen.ReadFrameAsync().AsTask().WaitAsync(SignalTimeout);
+        var seen = await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await stream.WriteAsync(BuildFrame(AudioFrameType.Audio, new byte[320]), TestContext.Current.CancellationToken);
+        var frame = await seen.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -1025,12 +1025,12 @@ public class AudioSocketServerTests : IAsyncLifetime
         var stream = client.GetStream();
 
         // Act
-        await stream.WriteAsync(BuildUuidFrame(uuid));
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildUuidFrame(uuid), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        var seen = await earlierSaw.Task.WaitAsync(SignalTimeout);
-        var laterSeen = await laterSaw.Task.WaitAsync(SignalTimeout);
+        var seen = await earlierSaw.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var laterSeen = await laterSaw.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -1068,12 +1068,12 @@ public class AudioSocketServerTests : IAsyncLifetime
         {
             using var client = await ConnectAsync(port);
             var stream = client.GetStream();
-            await stream.WriteAsync(BuildUuidFrame(uuid));
-            await stream.FlushAsync();
-            await release.Held.WaitAsync(SignalTimeout);
+            await stream.WriteAsync(BuildUuidFrame(uuid), TestContext.Current.CancellationToken);
+            await stream.FlushAsync(TestContext.Current.CancellationToken);
+            await release.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act — a stop with no token, bounded so a stop that waits for the observer fails here instead of hanging.
-            await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+            await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             stillParkedWhenStopped = !left.Task.IsCompleted;
             foundAfterStop = server.GetStream(uuid.ToString());
             release.Release();
@@ -1082,7 +1082,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         {
             release.Free();
             if (release.Held.IsCompleted)
-                await left.Task.WaitAsync(SignalTimeout);
+                await left.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
 
         // Assert
@@ -1117,13 +1117,13 @@ public class AudioSocketServerTests : IAsyncLifetime
 
         // Act — identify, then hang up in the same breath. The half-close keeps this end readable,
         // so the server's own release is still observable from here.
-        await stream.WriteAsync(BuildUuidFrame(Guid.NewGuid()));
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildUuidFrame(Guid.NewGuid()), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
         client.Client.Shutdown(SocketShutdown.Send);
 
         // Assert
         var buffer = new byte[1];
-        var read = await stream.ReadAsync(buffer).AsTask().WaitAsync(SignalTimeout);
+        var read = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         read.Should().Be(
             0,
@@ -1188,7 +1188,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             "hands X to it instead of leaving a live call that nothing can find");
         server.ActiveStreamCount.Should().Be(1, "the connection that took X over is counted");
 
-        await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         (await sharer.ReadAsync()).Should().Be(
             0,
             "the stop closes the connection that took X over, like any registered stream");
@@ -1288,7 +1288,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         {
             // Act — B hangs up and is parked before its release; then A ends
             await second.SendAsync(BuildHangupFrame());
-            await resume.Held.WaitAsync(SignalTimeout);
+            await resume.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await first.HangUpAsync();
             holderAfterFirstEnded = server.GetStream(x.ToString());
             resume.Release();
@@ -1298,7 +1298,7 @@ public class AudioSocketServerTests : IAsyncLifetime
             resume.Free();
         }
 
-        await second.Disposed.WaitAsync(SignalTimeout);
+        await second.Disposed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         holderAfterFirstEnded.Should().BeSameAs(
@@ -1324,9 +1324,9 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var secondWaiting = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
 
         // Act
-        await server.StopAsync().AsTask().WaitAsync(SignalTimeout);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await Task.WhenAll(holder.Disposed, firstWaiting.Disposed, secondWaiting.Disposed)
-            .WaitAsync(SignalTimeout);
+            .WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         server.GetStream(x.ToString()).Should().BeNull(
@@ -1392,11 +1392,11 @@ public class AudioSocketServerTests : IAsyncLifetime
         // Act — a third connection presents the same UUID
         using var third = await ConnectAsync(port);
         var stream = third.GetStream();
-        await stream.WriteAsync(BuildUuidFrame(x));
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildUuidFrame(x), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        (await stream.ReadAsync(new byte[1]).AsTask().WaitAsync(SignalTimeout)).Should().Be(
+        (await stream.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             0,
             "two live connections fill a limit of two whatever id they share, so the server closes the " +
             "third before reading it");
@@ -1416,11 +1416,11 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var late = await ConnectAsync(port);
         var stream = late.GetStream();
         var uuid = Guid.NewGuid();
-        await stream.WriteAsync(BuildUuidFrame(uuid));
-        await stream.FlushAsync();
+        await stream.WriteAsync(BuildUuidFrame(uuid), TestContext.Current.CancellationToken);
+        await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        (await stream.ReadAsync(new byte[1]).AsTask().WaitAsync(SignalTimeout)).Should().Be(
+        (await stream.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             0,
             "the silent connection holds the only place from its accept; a limit that counts only " +
             "registered sessions lets every accept that lands before a registration past it");
@@ -1449,8 +1449,8 @@ public class AudioSocketServerTests : IAsyncLifetime
                 ? ValueTask.FromResult<TcpClient>(broken)
                 : listener.AcceptTcpClientAsync(token);
             using var announcements = new Announcements(server);
-            await server.StartAsync();
-            await broken.Released.WaitAsync(SignalTimeout);
+            await server.StartAsync(TestContext.Current.CancellationToken);
+            await broken.Released.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act — the next call, admitted once the ended connection's place is back
             var uuid = Guid.NewGuid();
@@ -1487,7 +1487,7 @@ public class AudioSocketServerTests : IAsyncLifetime
         using var thirdCall = await ConnectUntilAdmittedAsync(port, third, announcements);
         using var fourthCall = await ConnectUntilAdmittedAsync(port, fourth, announcements);
         using var over = await ConnectAsync(port);
-        var overRead = await over.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(SignalTimeout);
+        var overRead = await over.GetStream().ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -1714,9 +1714,9 @@ public class AudioSocketServerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

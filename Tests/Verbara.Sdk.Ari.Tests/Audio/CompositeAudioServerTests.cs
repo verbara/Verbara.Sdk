@@ -30,14 +30,14 @@ public sealed class CompositeAudioServerTests
         var announced = new TaskCompletionSource<IAudioStream>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var announcement = audioSocket.OnStreamConnected.Subscribe(stream => announced.TrySetResult(stream));
         using var call = new System.Net.Sockets.TcpClient();
-        await call.ConnectAsync(System.Net.IPAddress.Loopback, audioSocketPort);
+        await call.ConnectAsync(System.Net.IPAddress.Loopback, audioSocketPort, TestContext.Current.CancellationToken);
         var uuid = Guid.NewGuid();
         var frame = new byte[19];
         frame[0] = (byte)AudioFrameType.Uuid;
         frame[2] = 16;
         uuid.TryWriteBytes(frame.AsSpan(3), bigEndian: true, out _);
-        await call.GetStream().WriteAsync(frame);
-        (await announced.Task.WaitAsync(TimeSpan.FromSeconds(10))).ChannelId.Should().Be(uuid.ToString());
+        await call.GetStream().WriteAsync(frame, TestContext.Current.CancellationToken);
+        (await announced.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).ChannelId.Should().Be(uuid.ToString());
 
         // Act — a WebSocket call arrives while the AudioSocket call is live
         using var second = new System.Net.WebSockets.ClientWebSocket();

@@ -56,9 +56,9 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -148,8 +148,8 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task ConnectAsync_ShouldTransitionToConnected_WhenLoginSucceeds()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         _sut.State.Should().Be(AmiConnectionState.Connected);
@@ -184,7 +184,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
             var loginAction = await ReadActionAsync(reader);
             var loginId = ExtractActionId(loginAction);
             await WriteResponseAsync(writer, "Error", loginId, [new("Message", "Authentication failed")]);
-        });
+        }, TestContext.Current.CancellationToken);
 
         var act = async () => await _sut.ConnectAsync();
         await act.Should().ThrowAsync<AmiAuthenticationException>();
@@ -216,7 +216,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
             // CoreSettings is on the wire; the caller gives up before Asterisk answers it.
             await ReadActionAsync(_clientToServer.Reader);
             await cts.CancelAsync();
-        });
+        }, TestContext.Current.CancellationToken);
 
         var act = async () => await _sut.ConnectAsync(cts.Token);
 
@@ -238,7 +238,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
             var fallback = await ReadActionAsync(_clientToServer.Reader);
             fallback.Should().Contain("core show version");
             await cts.CancelAsync();
-        });
+        }, TestContext.Current.CancellationToken);
 
         var act = async () => await sut.ConnectAsync(cts.Token);
 
@@ -255,25 +255,25 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task DisconnectAsync_ShouldTransitionToDisconnected()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
-        await _sut.DisconnectAsync();
+        await _sut.DisconnectAsync(TestContext.Current.CancellationToken);
         _sut.State.Should().Be(AmiConnectionState.Disconnected);
     }
 
     [Fact]
     public async Task DisconnectAsync_ShouldSendLogoffAction()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
-        await _sut.DisconnectAsync();
+        await _sut.DisconnectAsync(TestContext.Current.CancellationToken);
 
         // Read Logoff action from the client-to-server pipe
-        var result = await _clientToServer.Reader.ReadAsync();
+        var result = await _clientToServer.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var text = Encoding.UTF8.GetString(result.Buffer);
         _clientToServer.Reader.AdvanceTo(result.Buffer.End);
         text.Should().Contain("Logoff");
@@ -282,8 +282,8 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task Subscribe_ShouldAddObserver_AndUnsubscribeRemove()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         var observer = Substitute.For<IObserver<ManagerEvent>>();
@@ -296,8 +296,8 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task Subscribe_MultipleObservers_ShouldAllReceive()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         var observer1 = Substitute.For<IObserver<ManagerEvent>>();
@@ -309,7 +309,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
         await WriteBytesAsync(_serverToClient.Writer, "Event: Newchannel\r\nChannel: SIP/2000-00000001\r\n\r\n");
 
         // Give the reader loop and event pump time to process
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         observer1.Received().OnNext(Arg.Any<ManagerEvent>());
         observer2.Received().OnNext(Arg.Any<ManagerEvent>());
@@ -325,8 +325,8 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task NextActionId_ShouldGenerateUniqueIds()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         // 3 unique action IDs were generated during login (Challenge, Login, CoreSettings)
@@ -336,19 +336,19 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task CleanupAsync_ShouldCancelPendingActions()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
-        await _sut.DisconnectAsync();
+        await _sut.DisconnectAsync(TestContext.Current.CancellationToken);
         _sut.State.Should().Be(AmiConnectionState.Disconnected);
     }
 
     [Fact]
     public async Task DisposeAsync_ShouldDisconnect_WhenConnected()
     {
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         _sut.State.Should().Be(AmiConnectionState.Connected);
@@ -477,14 +477,14 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     public async Task ConnectAsync_ShouldNotRegisterDuplicateGauges_OnReconnect()
     {
         // First connect
-        var loginTask = SimulateSuccessfulLoginAsync();
-        await _sut.ConnectAsync();
+        var loginTask = SimulateSuccessfulLoginAsync(TestContext.Current.CancellationToken);
+        await _sut.ConnectAsync(TestContext.Current.CancellationToken);
         await loginTask;
 
         _sut.State.Should().Be(AmiConnectionState.Connected);
 
         // Disconnect
-        await _sut.DisconnectAsync();
+        await _sut.DisconnectAsync(TestContext.Current.CancellationToken);
         _sut.State.Should().Be(AmiConnectionState.Disconnected);
 
         // The guard flag (_gaugesRegistered) should prevent duplicate registration
@@ -589,7 +589,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
 
         try
         {
-            await connection.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -613,7 +613,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
         }
         finally
         {
-            await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         }
     }
 

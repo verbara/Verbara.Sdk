@@ -24,7 +24,7 @@ public sealed class QueueSnapshotBatchBoundaryTests
         run.Server.Queues.CallerJoined += (_, _) => joins++;
         run.Server.Queues.MemberAdded += (_, _) => members++;
         var load = run.StartServerAsync();
-        var retry = await run.Clock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var retry = await run.Clock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var queuesBeforeRetry = run.Server.Queues.QueueCount;
         peer.QueueParamsIncluded = false;
         peer.QueueMemberIncluded = false;
@@ -108,19 +108,19 @@ public sealed class QueueSnapshotBatchBoundaryTests
         };
         try
         {
-            var load = run.Server.StartAsync();
-            await first.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound);
+            var load = run.Server.StartAsync(TestContext.Current.CancellationToken);
+            await first.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             while (barrierClock.TimersCreated.TryRead(out _)) { }
             await first.SendEventAsync("UserEvent", DispatchGate.Frame());
-            await gate.Held.WaitAsync(Run.Bound);
+            await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             queueAnswer.TrySetResult();
-            var timer = await barrierClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+            var timer = await barrierClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             barrierClock.Advance(timer.DueTime);
-            await load.WaitAsync(Run.Bound);
-            await ownerEntered.Task.WaitAsync(Run.Bound);
+            await load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await ownerEntered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             gate.Release();
             await first.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", "old-fence-reached")]);
-            await tail.Task.WaitAsync(Run.Bound);
+            await tail.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             run.Connection.StateChanged += change =>
             {
@@ -128,13 +128,13 @@ public sealed class QueueSnapshotBatchBoundaryTests
                     disconnected.TrySetResult();
             };
             first.CloseSession();
-            await disconnected.Task.WaitAsync(Run.Bound);
-            var connect = run.Connection.ConnectAsync().AsTask();
+            await disconnected.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            var connect = run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
             run.ReleaseSecondPeer();
-            await connect.WaitAsync(Run.Bound);
+            await connect.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             releaseOwner.TrySetResult();
-            await run.Server.ScheduledReload.WaitAsync(Run.Bound);
-            await run.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(Run.Bound);
+            await run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await run.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using var scope = new AssertionScope();
             run.Connection.State.Should().Be(AmiConnectionState.Connected);

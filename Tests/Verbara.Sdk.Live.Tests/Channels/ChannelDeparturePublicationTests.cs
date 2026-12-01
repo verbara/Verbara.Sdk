@@ -30,18 +30,18 @@ public sealed class ChannelDeparturePublicationTests
                 using var window = manager.OpenReadWindow();
                 manager.ReconcileWithSnapshot([], window);
             }
-        });
+        }, TestContext.Current.CancellationToken);
         var heldOrDeparting = false;
         try
         {
-            await hold.Held.WaitAsync(Run.Bound);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             heldOrDeparting = manager.IsHeldOrDeparting("X");
             hold.Release();
         }
         finally
         {
             hold.Free();
-            await removal.WaitAsync(Run.Bound);
+            await removal.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         heldOrDeparting.Should().BeTrue("a table reader must never see a departing channel in neither state");
         manager.IsHeldOrDeparting("X").Should().BeFalse("the removal still finishes after the observer releases it");

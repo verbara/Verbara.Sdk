@@ -16,7 +16,7 @@ public sealed class FunctionalTestFixture : Xunit.IAsyncLifetime
     public PostgresContainer Postgres => _inner.Postgres;
     public ToxiproxyContainer Toxiproxy => _inner.Toxiproxy;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _inner.InitializeAsync().ConfigureAwait(false);
 
@@ -40,7 +40,7 @@ public sealed class FunctionalTestFixture : Xunit.IAsyncLifetime
         DockerControl.DefaultContainerName = _inner.Asterisk.ContainerName.TrimStart('/');
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         // Reset to defaults so DockerControl does not leak state into other collections.
         DockerControl.Container = null;

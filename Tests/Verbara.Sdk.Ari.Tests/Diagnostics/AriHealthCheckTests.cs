@@ -27,7 +27,7 @@ public sealed class AriHealthCheckTests
         client.State.Returns(AriConnectionState.Connected);
         var sut = new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(client);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
     }
@@ -39,7 +39,7 @@ public sealed class AriHealthCheckTests
         client.State.Returns(AriConnectionState.Reconnecting);
         var sut = new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(client);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Degraded);
     }
@@ -58,7 +58,7 @@ public sealed class AriHealthCheckTests
         client.State.Returns(state);
         var sut = new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(client);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Unhealthy);
     }
@@ -77,7 +77,7 @@ public sealed class AriHealthCheckTests
         client.State.Returns(state);
         var sut = new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(client);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(expected, $"{state} maps to {expected}");
     }
@@ -96,7 +96,7 @@ public sealed class AriHealthCheckTests
         client.State.Returns(state);
         var sut = new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(client);
 
-        var result = await sut.CheckHealthAsync(new HealthCheckContext());
+        var result = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Data.Should().ContainKey("ariState");
         if (result.Data.TryGetValue("ariState", out var value))
@@ -128,13 +128,13 @@ public sealed class AriHealthCheckTests
             using var held = await server.AcceptTcpClientAsync();
             accepted.SetResult();
             await release.Task;
-        });
+        }, TestContext.Current.CancellationToken);
 
         var connect = sut.ConnectAsync(caller.Token).AsTask();
         try
         {
-            await accepted.Task.WaitAsync(WaitLimit);
-            var result = await new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(sut).CheckHealthAsync(new HealthCheckContext());
+            await accepted.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var result = await new Verbara.Sdk.Ari.Diagnostics.AriHealthCheck(sut).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
             sut.State.Should().Be(AriConnectionState.Connecting, "the dial is held");
             result.Status.Should().Be(HealthStatus.Degraded, "a connect in progress is not a failure");
@@ -144,7 +144,7 @@ public sealed class AriHealthCheckTests
             await caller.CancelAsync();
             try
             {
-                await connect.WaitAsync(WaitLimit);
+                await connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -152,7 +152,7 @@ public sealed class AriHealthCheckTests
             }
 
             release.TrySetResult();
-            await silence.WaitAsync(WaitLimit).ConfigureAwait(
+            await silence.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(
                 ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         }
     }

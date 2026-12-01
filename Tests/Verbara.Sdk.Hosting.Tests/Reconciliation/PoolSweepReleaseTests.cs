@@ -22,9 +22,9 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
 {
     private readonly PoolSweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     private static bool HasEnded(CallSession call) =>
         call.State is CallSessionState.Completed or CallSessionState.Failed or CallSessionState.TimedOut;
@@ -39,13 +39,13 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
         removed.StatusReply = removed.Hang;
         healthy.LostCall(_rig.Manager, "on-healthy");
         healthy.AsteriskLists();
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         var ticks = _rig.Ticks;
         _rig.Clock.Advance(PoolSweepRig.Interval);
         var held = await _rig.WaitUntilAsync(() => removed.StatusRequests == 1);
         var released = _rig.Manager.DetachFromServer("a", DetachedCalls.Release);
-        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var tickCompleted = await _rig.WaitUntilAsync(() => _rig.Ticks > ticks);
         var nextTick = await _rig.TickAsync();
 
@@ -81,7 +81,7 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
         gone.AsteriskLists();
         var before = SweepRig.Look(call);
         var released = _rig.Manager.DetachFromServer("gone", DetachedCalls.Release);
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -104,10 +104,10 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
         var a = _rig.AddServer("a");
         var b = _rig.AddServer("b");
         var calls = new[] { a.LostCall(_rig.Manager, "r1"), a.LostCall(_rig.Manager, "r2"), a.LostCall(_rig.Manager, "r3") };
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         var released = _rig.Manager.DetachFromServer("a", DetachedCalls.Release);
-        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var tick = await _rig.TickAsync();
 
         new
@@ -131,10 +131,10 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
         var a = _rig.AddServer("a");
         _rig.AddServer("b");
         var calls = new[] { a.LostCall(_rig.Manager, "k1"), a.LostCall(_rig.Manager, "k2"), a.LostCall(_rig.Manager, "k3") };
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         var kept = _rig.Manager.DetachFromServer("a", DetachedCalls.Keep);
-        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var tick = await _rig.TickAsync();
 
         new { tick, Returned = kept.Count, Serverless = _rig.LastServerless, Asked = a.StatusRequests, Ended = calls.Count(HasEnded) }
@@ -151,9 +151,9 @@ public sealed class PoolSweepReleaseTests : IAsyncLifetime
         a.LostCall(_rig.Manager, "l1");
         a.LostCall(_rig.Manager, "l2");
         a.LostCall(_rig.Manager, "l3");
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
         _rig.Manager.DetachFromServer("a", DetachedCalls.Keep);
-        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await _rig.TickAsync();
         var countedWhileKept = _rig.LastServerless;
 

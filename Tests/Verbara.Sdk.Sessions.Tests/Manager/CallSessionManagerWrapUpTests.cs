@@ -517,8 +517,8 @@ public sealed class CallSessionManagerWrapUpTests
         var releasedWhenDisposed = -1;
         try
         {
-            releasedWhenDisposed = await disposal.WaitAsync(Bound);
-            await Task.WhenAll(fired).WaitAsync(Bound);
+            releasedWhenDisposed = await disposal.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await Task.WhenAll(fired).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -576,12 +576,12 @@ public sealed class CallSessionManagerWrapUpTests
         // The replacement, while the first callback is in flight; bounded, so a replacement that waits for that
         // callback reports instead of hanging the run.
         var replacedAt = clock.GetUtcNow();
-        var replacement = Task.Run(() => rig.Deliver(MemberHangsUp(Queue, "c2", "m2", Member)));
+        var replacement = Task.Run(() => rig.Deliver(MemberHangsUp(Queue, "c2", "m2", Member)), TestContext.Current.CancellationToken);
         var replacedInTime = await BoundedWait.WhenAnyAsync(replacement, token => Task.Delay(Bound, TimeProvider.System, token)) == replacement; // fence-allow: GUARD-TIMEOUT — failure bound on the replacement, never the winning arm of a green run
         hold.Release();
-        await Task.WhenAll(firstFired).WaitAsync(Bound);
+        await Task.WhenAll(firstFired).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var afterStaleCallback = rig.WrapUps.ToArray();
-        await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound);
+        await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var first = rig.Session("c1").SessionId;
         var second = rig.Session("c2").SessionId;
 
@@ -618,19 +618,19 @@ public sealed class CallSessionManagerWrapUpTests
         // handler and before its wrap-up is opened: an AMI handler already running when disposal starts, which
         // detaching the servers cannot stop. Disposal runs to its end while it is parked.
         var read = clock.HoldNextRead();
-        var delivery = Task.Run(() => rig.Deliver(hangup[2]));
+        var delivery = Task.Run(() => rig.Deliver(hangup[2]), TestContext.Current.CancellationToken);
         (await BoundedWait.WhenAnyAsync(read.Reached, token => Task.Delay(Bound, TimeProvider.System, token))) // fence-allow: GUARD-TIMEOUT — failure bound on the parked handler, never the winning arm of a green run
             .Should().BeSameAs(read.Reached, "premise: the AgentComplete's handler is parked at its clock read. "
                 + Describe(rig));
-        await rig.DisposeManagerAsync().AsTask().WaitAsync(Bound);
+        await rig.DisposeManagerAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var completedBeforeRelease = rig.Completed;
 
         read.Release();
         Exception? escaped = null;
         try
         {
-            await delivery.WaitAsync(Bound);
-            await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound);
+            await delivery.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

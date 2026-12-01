@@ -39,7 +39,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         await using var rig = await Rig.StartAsync(capacity: 2);
         var held = rig.HoldInHandler("HOLD/frame");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "HOLD/frame")]);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "PROBE")]);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "FILL/0")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-1"), new("Uniqueid", "7.1")]);
@@ -47,7 +47,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         var session = rig.Connection.EventLossMark.Session;
         var readerSide = rig.Connection.EventLossMark;
         held.Release();
-        var inside = await rig.ProbeSeen.WaitAsync(Bound);
+        var inside = await rig.ProbeSeen.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -66,7 +66,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         await using var rig = await Rig.StartAsync(capacity: 1);
         var held = rig.HoldInHandler("HOLD/ahead");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "HOLD/ahead")]);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "BUFFERED/B")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-x"), new("Uniqueid", "7.2")]);
         await rig.FenceAsync();
@@ -89,7 +89,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         await using var rig = await Rig.StartAsync(capacity: 1);
         var held = rig.HoldInHandler("HOLD/down");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "HOLD/down")]);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "BUFFERED/B")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-d"), new("Uniqueid", "7.3")]);
         await rig.FenceAsync();
@@ -98,13 +98,13 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         // full buffer refuses the probe too.
         await rig.HandledAsync("BUFFERED/B");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "PROBE")]);
-        var probe = await rig.ProbeHandled.WaitAsync(Bound);
+        var probe = await rig.ProbeHandled.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // A second drop the delivery never reaches: Q is buffered behind H2 and X2 is refused; once H2 is released Q is
         // dispatched with the probe's count, and X2 stays counted only on the reader side.
         var second = rig.HoldInHandler("HOLD/down/2");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "HOLD/down/2")]);
-        await second.Entered.WaitAsync(Bound);
+        await second.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "QUEUED/down")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-d2"), new("Uniqueid", "7.4")]);
         await rig.FenceAsync();
@@ -115,7 +115,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         rig.Connection.Lost += _ => lost.TrySetResult();
 
         rig.Peer.CloseFromPeer();
-        await lost.Task.WaitAsync(Bound);
+        await lost.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var delivered = rig.Connection.DeliveredLossMark;
 
         using (new AssertionScope())
@@ -144,8 +144,8 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
             await peer.CompleteLoginAsync(peerCts.Token);
             return peer;
         }, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await loggedIn.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var afterConnect = (connection.DeliveredLossMark, connection.AppliedLossMark);
 
         using (new AssertionScope())
@@ -181,7 +181,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         var after = before with { DroppedBefore = before.DroppedBefore + 1 };
         var parked = rig.ParkInObserver("OBSERVED/lag");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "OBSERVED/lag")]);
-        parked.Entered.Wait(Bound).Should().BeTrue("premise: the observer of the event after the drop has entered");
+        parked.Entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the observer of the event after the drop has entered");
         var delivered = rig.Connection.DeliveredLossMark;
         var applied = rig.Connection.AppliedLossMark;
         parked.Release();
@@ -200,7 +200,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         var (_, after) = await rig.DeliverAcrossADropAsync("equal");
         var parked = rig.ParkInObserver("OBSERVED/equal");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "OBSERVED/equal")]);
-        parked.Entered.Wait(Bound).Should().BeTrue("premise: the observer has entered");
+        parked.Entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the observer has entered");
         parked.Release();
         await rig.HandledAsync("OBSERVED/equal");
         var delivered = rig.Connection.DeliveredLossMark;
@@ -220,7 +220,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         var (before, after) = await rig.DeliverAcrossADropAsync("awaited");
         var held = rig.HoldInHandler("HOLD/awaited");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "HOLD/awaited")]);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "QUEUED/awaited")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-awaited-2"), new("Uniqueid", "8.2")]);
         await rig.FenceAsync();
@@ -247,7 +247,7 @@ public sealed class AmiConnectionDeliveredAndAppliedMarkTests
         await using var rig = await Rig.StartAsync(capacity: 1);
         var parked = rig.ParkInObserver("OBSERVED/parked");
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "OBSERVED/parked")]);
-        parked.Entered.Wait(Bound).Should().BeTrue("premise: the parked event's observer has entered");
+        parked.Entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the parked event's observer has entered");
         var session = rig.Connection.EventLossMark.Session;
         await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", "QUEUED/q")]);
         await rig.Peer.WriteEventAsync("Newstate", [new("Channel", "PJSIP/lost-p"), new("Uniqueid", "7.9")]);

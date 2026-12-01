@@ -165,11 +165,11 @@ public sealed class ReloadedCallOpeningStateTests
             new InMemorySessionStore());
         try
         {
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             manager.AttachToServer(server, ServerId);
             foreach (var frame in await FramesAsync(MemberCreatedLive))
                 connection.Observer.OnNext(frame);
-            await manager.AdmitExistingCalls(ServerId);
+            await manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken);
             var session = manager.GetByChannelId(Caller)
                 ?? throw new InvalidOperationException("premise: the admission admits the caller's leg");
             var opener = session.Participants[0].UniqueId;

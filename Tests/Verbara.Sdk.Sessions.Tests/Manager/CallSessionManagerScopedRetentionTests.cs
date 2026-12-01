@@ -115,7 +115,7 @@ public sealed class CallSessionManagerScopedRetentionTests
         finally
         {
             // The synchronous subscriber has unwound and released the call lock before cleanup waits for the helper.
-            if (arrival is not null) await arrival.WaitAsync(ReleaseRig.Bound);
+            if (arrival is not null) await arrival.WaitAsync(ReleaseRig.Bound, TestContext.Current.CancellationToken);
         }
         new { subscriberRan, callLockHeldInSubscriber, helperStartedInSubscriber, arrivalFinishedInSubscriber,
             HelperJoinedInCleanup = arrival?.IsCompletedSuccessfully, OldReleased = rig.Manager.GetById(call.SessionId) is null }

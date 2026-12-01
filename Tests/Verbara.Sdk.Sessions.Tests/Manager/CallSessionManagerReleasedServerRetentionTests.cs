@@ -144,7 +144,7 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
             }
         }) { IsBackground = true, Name = "call-lock holder" };
         holder.Start();
-        entered.Wait(Bound).Should().BeTrue("premise: the holder takes the call's lock");
+        entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the holder takes the call's lock");
 
         var first = manager.DetachFromServer("a", DetachedCalls.Release);
         exit.Set();

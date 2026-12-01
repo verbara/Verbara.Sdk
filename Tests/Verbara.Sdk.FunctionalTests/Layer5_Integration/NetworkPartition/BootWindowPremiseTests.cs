@@ -16,7 +16,6 @@ using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.NetworkPartition;
 
@@ -316,7 +315,7 @@ public sealed class BootWindowPremiseTests : IClassFixture<BootWindowPremiseTest
 
         private AsteriskContainer? Container { get; set; }
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
             var name = prefix + "boot-window-" + Guid.NewGuid().ToString("N")[..8];
@@ -347,7 +346,7 @@ public sealed class BootWindowPremiseTests : IClassFixture<BootWindowPremiseTest
                 cancellationToken.ThrowIfCancellationRequested();
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (Container is not null)
                 await Container.DisposeAsync();

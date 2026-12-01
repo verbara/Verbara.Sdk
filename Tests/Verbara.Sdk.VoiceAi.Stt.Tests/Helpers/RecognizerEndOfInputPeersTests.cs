@@ -35,13 +35,13 @@ public sealed class RecognizerEndOfInputPeersTests
             {
                 transcripts.Add(result.Transcript);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Act
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-        await peer.AnswerAsync().WaitAsync(SignalTimeout);
-        await run.WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await peer.AnswerAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())

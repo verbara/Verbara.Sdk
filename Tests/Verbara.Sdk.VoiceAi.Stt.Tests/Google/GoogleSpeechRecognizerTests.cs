@@ -73,7 +73,7 @@ public class GoogleSpeechRecognizerTests
         server.StubRecordedJson(RecognizeRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server);
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Method.Should().Be("POST");
@@ -88,7 +88,7 @@ public class GoogleSpeechRecognizerTests
         server.StubRecordedJson(RecognizeRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server, languageCode: "en-US");
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var body = server.ReceivedRequests.Should().ContainSingle().Subject.BodyAsString;
         body.Should().Contain("en-US");
@@ -106,7 +106,7 @@ public class GoogleSpeechRecognizerTests
         var recognizer = RecognizerFor(server);
 
         var results = await recognizer
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var expected = RecordedAlternative();
         expected.Transcript.Should().NotBeNullOrWhiteSpace("a capture that transcribes to nothing asserts nothing");
@@ -145,7 +145,7 @@ public class GoogleSpeechRecognizerTests
         root.TryGetProperty("requestId", out _).Should().BeTrue();
 
         var results = await recognizer
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var expected = RecordedAlternative().Transcript;
         results.Should().ContainSingle(r => r.Transcript == expected && r.IsFinal);
@@ -158,7 +158,7 @@ public class GoogleSpeechRecognizerTests
         server.StubRecordedJson(RecognizeRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server);
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Path.Should().Be(RecognizePath);
@@ -175,7 +175,7 @@ public class GoogleSpeechRecognizerTests
         var recognizer = RecognizerFor(server);
 
         var results = await recognizer
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -244,7 +244,7 @@ public class GoogleSpeechRecognizerTests
         await using var server = HttpProviderMockServer.Start();
         server.Stub(RecognizeRequest(), HttpProviderResponse.Json(frame.ToJsonString()));
 
-        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().BeEmpty(
             "Discovery does not establish nullability, and the public result represents absent text as empty");
@@ -259,7 +259,7 @@ public class GoogleSpeechRecognizerTests
         await using var server = HttpProviderMockServer.Start();
         server.Stub(RecognizeRequest(), HttpProviderResponse.Json(frame));
 
-        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }

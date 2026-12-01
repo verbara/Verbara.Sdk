@@ -132,7 +132,7 @@ public sealed class LateReconnectedHandlerTests
         const string OtherId = "loss-other";
         await using var rig = await LossRig.StartAsync(attach: false, autoReconnect: true);
         await using var other = new VerbaraServer(rig.Connection, NullLogger<VerbaraServer>.Instance) { TimeProvider = rig.LiveClock };
-        await other.StartAsync().WaitAsync(LossRig.Bound);
+        await other.StartAsync(TestContext.Current.CancellationToken).WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         await rig.NewChannelAsync("X", "L");
         await rig.NewChannelAsync("Y", "L");
         rig.Attach();
@@ -181,10 +181,10 @@ public sealed class LateReconnectedHandlerTests
         try
         {
             rig.Release();
-            var pending = await pendingAtReloads.Task.WaitAsync(LossRig.Bound);
+            var pending = await pendingAtReloads.Task.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
             var statusAtTheReloads = rig.StatusAsked;
             var spansAtTheReloads = rig.SpanMark;
-            var first = await atFirstSettle.Task.WaitAsync(LossRig.Bound);
+            var first = await atFirstSettle.Task.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
             var decidedOther = await EndsWithinBoundAsync(otherDecided.Task);
             using (others.SyncRoot.EnterScope())
             {

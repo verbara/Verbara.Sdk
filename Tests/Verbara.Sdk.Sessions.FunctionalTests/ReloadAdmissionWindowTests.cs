@@ -368,7 +368,7 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
         await WhenTheConnectionReconnectsWhile(
             () => _server.Channels.OnHangup(ivrUid, HangupCause.NormalClearing),
             Leg(ivrUid, ivrName, ivrLinkedId));
-        await ending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await ending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var afterTheReload = Outcome(call);
 
         await WhenTheConnectionReconnectsWhile(whileTheSnapshotIsRead: null);
@@ -426,7 +426,7 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
         await GivenAStartedServer();
         GivenAnAnsweredCall();
 
-        var (recordedWhileOpen, outcome) = await WhenAStateLoadEndsAfter(static () => { });
+        var (recordedWhileOpen, outcome) = await WhenAStateLoadEndsAfter(static () => { }, TestContext.Current.CancellationToken);
 
         new
         {
@@ -446,7 +446,7 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
         GivenAnAnsweredCall();
 
         var (recordedWhileOpen, outcome) = await WhenAStateLoadEndsAfter(
-            static () => throw new InvalidOperationException("the connection failed while Status was read"));
+            static () => throw new InvalidOperationException("the connection failed while Status was read"), TestContext.Current.CancellationToken);
 
         new
         {
@@ -497,9 +497,9 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

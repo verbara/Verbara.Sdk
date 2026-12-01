@@ -17,7 +17,7 @@ namespace Verbara.Sdk.VoiceAi.Tts.Tests.Cartesia;
 /// frames (D4), not from a different server.
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
+public sealed class CartesiaSpeechSynthesizerTests : IAsyncLifetime
 {
     private readonly CartesiaFakeServer _server;
 
@@ -50,7 +50,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendRequestJson_WithModelAndVoice()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedJsonMessages.Should().NotBeEmpty();
         var request = _server.ReceivedJsonMessages[0];
@@ -66,7 +66,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         // answered {"type":"error","status_code":400,"done":true,"error":"context_id is invalid: …"}
         // with zero audio — so this field is the difference between a synthesis and a silence.
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         using var request = JsonDocument.Parse(_server.ReceivedJsonMessages[0]);
         request.RootElement.TryGetProperty("context_id", out var contextId).Should().BeTrue();
@@ -79,8 +79,8 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         // The field exists to correlate the frames of one synthesis; a constant would defeat the
         // only thing it does, and no test on a single request could tell the two apart.
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("uno", AudioFormat.Slin16Mono8kHz).ToListAsync();
-        await synth.SynthesizeAsync("dos", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("uno", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await synth.SynthesizeAsync("dos", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var ids = _server.ReceivedJsonMessages
             .Select(m => JsonElement.Parse(m).GetProperty("context_id").GetString())
@@ -98,7 +98,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         // 7 chunks and 32 694 B for a control differing only in that step. The fake records the
         // close instead of reacting to it, so this asserts on what the client did.
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ClientSentCloseFrame.Should().BeFalse(
             "a Close frame before the server answers costs the caller every byte of audio");
@@ -121,7 +121,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         var expected = RecordedAudio;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % CartesiaFakeServer.AudioFrameSize).Should()
             .NotBe(0, "the recording must not be chunk-aligned");
@@ -141,7 +141,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         // the JSON envelope, so this one checks the audio is PCM and not UTF-8 JSON.
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var all = frames.SelectMany(f => f.ToArray()).ToArray();
         all.Should().NotContain((byte)'{');
@@ -157,7 +157,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio);
     }
@@ -171,7 +171,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         _server.SendRecordedChunkFrame = true;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should()
             .Equal(RecordedAudio.Take(CartesiaFakeServer.AudioFrameSize),
@@ -187,7 +187,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         _server.Transport = CartesiaAudioTransport.Binary;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio);
     }
@@ -201,7 +201,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
         _server.SendDoneTerminator = true;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio);
     }
@@ -394,7 +394,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("   \t\n ", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("   \t\n ", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Should().BeEmpty();
         _server.ReceivedApiKey.Should().BeNull("no session should have been opened at all");
@@ -545,7 +545,7 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldAuthenticateTheUpgrade_WhenOpeningASession()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // The header name is asserted by asking for it by name: a client that sent the key under any
         // other field leaves this null, which is the defect the whole suite was blind to.
@@ -566,9 +566,9 @@ public class CartesiaSpeechSynthesizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

@@ -70,7 +70,7 @@ public sealed class SessionCollisionAdmissionTests
         var aAsks = a.FirstPeer.Asked("Status");
         var bAsks = b.FirstPeer.Asked("Status");
 
-        await manager.AdmitExistingCalls("a");
+        await manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
         log.CollisionCount.Should().Be(0, "the other index still holds no call");
         var bPublicationCollisionCount = -1;
         var lookupAtDiagnostic = new ConcurrentQueue<(CallSession? ChannelOwner, CallSession? LinkedOwner)>();
@@ -81,7 +81,7 @@ public sealed class SessionCollisionAdmissionTests
             if (e is CallStartedEvent started && started.ServerId == "b")
                 bPublicationCollisionCount = log.CollisionCount;
         }));
-        await manager.AdmitExistingCalls("b");
+        await manager.AdmitExistingCalls("b", TestContext.Current.CancellationToken);
 
         var warnings = log.Collisions(1);
         warnings.Should().ContainSingle("the first collision must be reported by the cold admission itself");
@@ -157,8 +157,8 @@ public sealed class SessionCollisionAdmissionTests
         manager.AttachToServer(a.Server, "a");
         if (attachOtherServer) manager.AttachToServer(b.Server, "b");
 
-        await manager.AdmitExistingCalls("a");
-        if (attachOtherServer) await manager.AdmitExistingCalls("b");
+        await manager.AdmitExistingCalls("a", TestContext.Current.CancellationToken);
+        if (attachOtherServer) await manager.AdmitExistingCalls("b", TestContext.Current.CancellationToken);
 
         log.CollisionCount.Should().Be(0);
         manager.ActiveSessions.Should().HaveCount(attachOtherServer ? 2 : 1);

@@ -9,7 +9,6 @@ using Verbara.Sdk.Ami.Tests.Connection;
 using Verbara.Sdk.Live.Queues;
 using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Live.Tests.Harness;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Queues;
 
@@ -223,25 +222,25 @@ public sealed class QueueCountersAcrossReloadsTests(ITestOutputHelper output)
         await run.StartServerAsync();
         var joined = Signal<AsteriskQueueEntry>(h => run.Server.Queues.CallerJoined += (_, e) => h(e));
         await first.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(Uid(0), Chan(0), Queue, 1, 1));
-        await joined.WaitAsync(Run.Bound);
+        await joined.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var leaveReported = Signal<QueueCallerLeaveReport>(h => run.Server.Queues.CallerLeaveReported += h);
         using var counters = new LiveCounters();
 
         // Asterisk no longer lists the caller: its leave was sent before QueueStatus was asked for.
         second.QueueEntries = [];
         first.CloseSession();
-        await run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await second.SendEventAsync("UserEvent", DispatchGate.Frame());
         await second.SendEventAsync("QueueCallerLeave", AsteriskFrames.QueueCallerLeave(Uid(0), Chan(0), Queue, 1, 0));
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         statusAnswer.TrySetResult();
 
         await ReloadEndsOrWaitsOnItsBarrierAsync(run);
         gate.Release();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
-        await leaveReported.WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await leaveReported.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {
@@ -277,18 +276,18 @@ public sealed class QueueCountersAcrossReloadsTests(ITestOutputHelper output)
         // Asterisk lists the caller: its join was sent before QueueStatus was asked for.
         second.QueueEntries = [new QueueCaller(Chan(0), Uid(0), Position: 1)];
         first.CloseSession();
-        await run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await second.SendEventAsync("UserEvent", DispatchGate.Frame());
         await second.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(Uid(0), Chan(0), Queue, 1, 1));
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         statusAnswer.TrySetResult();
 
         await ReloadEndsOrWaitsOnItsBarrierAsync(run);
         gate.Release();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
-        await liveJoined.WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await liveJoined.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {

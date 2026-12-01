@@ -10,20 +10,20 @@ namespace Verbara.Sdk.IntegrationTests.Ami;
 
 [Collection("Integration")]
 [Trait("Category", "Integration")]
-public class AmiHealthCheckIntegrationTests : IAsyncLifetime
+public sealed class AmiHealthCheckIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private AmiConnection? _connection;
 
     public AmiHealthCheckIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _connection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _connection.ConnectAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_connection is not null) await _connection.DisposeAsync();
     }
@@ -32,7 +32,7 @@ public class AmiHealthCheckIntegrationTests : IAsyncLifetime
     public async Task AmiHealthCheck_ShouldReturnHealthy_WhenConnected()
     {
         var healthCheck = new AmiHealthCheck(_connection!);
-        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
     }
@@ -40,10 +40,10 @@ public class AmiHealthCheckIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task AmiHealthCheck_ShouldReturnUnhealthy_WhenDisconnected()
     {
-        await _connection!.DisconnectAsync();
+        await _connection!.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var healthCheck = new AmiHealthCheck(_connection);
-        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Unhealthy);
         _connection = null; // Prevent DisposeAsync from double-disconnecting

@@ -1,5 +1,6 @@
 namespace Verbara.Sdk.FunctionalTests.Infrastructure.Attributes;
 
+using System.Runtime.CompilerServices;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 
 /// <summary>
@@ -7,7 +8,8 @@ using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 /// </summary>
 public sealed class AriContainerFactAttribute : FactAttribute
 {
-    public AriContainerFactAttribute()
+    public AriContainerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!IsAriReachable())
         {

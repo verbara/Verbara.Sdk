@@ -281,7 +281,7 @@ public sealed class SessionStoreMaintenanceServiceTests
         using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => Held("a")), time, NullLoggerFactory.Instance);
         await sut.StartingAsync(CancellationToken.None);
         await NextRunAsync(store);
-        await time.TimersCreated.ReadAsync().AsTask().WaitAsync(Bound);
+        await time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         await sut.StopAsync(CancellationToken.None);
         time.Advance(Interval * 10);
@@ -331,7 +331,7 @@ public sealed class SessionStoreMaintenanceServiceTests
 
         await sut.StartingAsync(CancellationToken.None);
         await NextRunAsync(store);
-        var wait = await time.TimersCreated.ReadAsync().AsTask().WaitAsync(Bound);
+        var wait = await time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         wait.DueTime.Should().BeLessThanOrEqualTo(DelayLimit);
         time.Advance(wait.DueTime);
         await NextRunAsync(store);
@@ -381,7 +381,7 @@ public sealed class SessionStoreMaintenanceServiceTests
         // The injected clock never moves in this test, so only the system clock can space run 2 from run 1.
         var between = store.SystemTimeBetweenRuns(1, 2);
         // The loop goes on on the injected clock after the failed wait.
-        await fake.TimersCreated.ReadAsync().AsTask().WaitAsync(Bound);
+        await fake.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var stop = () => sut.StopAsync(CancellationToken.None);
 
         await stop.Should().NotThrowAsync();
@@ -426,7 +426,7 @@ public sealed class SessionStoreMaintenanceServiceTests
         using var sut = new SessionStoreMaintenanceService(store, ManagerHolding(() => held), time, NullLoggerFactory.Instance);
 
         await sut.StartingAsync(CancellationToken.None);
-        var read = await store.Reads.ReadAsync().AsTask().WaitAsync(Bound);
+        var read = await store.Reads.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await sut.StopAsync(CancellationToken.None);
 
         read.Select(s => s.SessionId).Should().Equal(

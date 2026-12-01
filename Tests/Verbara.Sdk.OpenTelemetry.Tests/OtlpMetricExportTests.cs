@@ -39,7 +39,7 @@ public sealed class OtlpMetricExportTests
             bodies.Enqueue(buffer.ToArray());
             context.Response.StatusCode = StatusCodes.Status200OK;
         });
-        await receiver.StartAsync();
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
         var endpoint = new Uri(receiver.Urls.First() + "/v1/metrics");
 
         var services = new ServiceCollection();
@@ -66,6 +66,6 @@ public sealed class OtlpMetricExportTests
             delivered.Should().Contain("otlp_probe_seconds", "the histogram is in the batch");
         }
 
-        await receiver.StopAsync();
+        await receiver.StopAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -55,8 +55,8 @@ public sealed class SessionsHostStartTests
             .Build();
 
         var hosted = host.Services.GetServices<IHostedService>().Select(s => s.GetType().Name).ToList();
-        var start = await Record.ExceptionAsync(() => host.StartAsync().WaitAsync(Bound));
-        var stop = await Record.ExceptionAsync(() => host.StopAsync().WaitAsync(Bound));
+        var start = await Record.ExceptionAsync(() => host.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken));
+        var stop = await Record.ExceptionAsync(() => host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         hosted.Should().Contain(
             ["SessionManagerHostedService", "SessionReconciliationService"],

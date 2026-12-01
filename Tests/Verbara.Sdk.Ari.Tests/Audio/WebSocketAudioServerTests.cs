@@ -110,11 +110,11 @@ public class WebSocketAudioServerTests
 
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ChannelUri(port, "ch-close"), CancellationToken.None);
-        var disposed = await disposedSignal.Task.WaitAsync(WaitLimit);
+        var disposed = await disposedSignal.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         server.ActiveStreamCount.Should().Be(1);
 
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
-        await disposed.WaitAsync(WaitLimit);
+        await disposed.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         server.ActiveStreamCount.Should().Be(0);
         server.GetStream("ch-close").Should().BeNull();
@@ -133,11 +133,11 @@ public class WebSocketAudioServerTests
 
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ChannelUri(port, "ch-throw"), CancellationToken.None);
-        var session = await announced.Task.WaitAsync(WaitLimit);
+        var session = await announced.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // The session's audio still flows from the client: the connection was not closed under it.
         await client.SendAsync(new byte[320], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var frame = await session.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        var frame = await session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -162,14 +162,14 @@ public class WebSocketAudioServerTests
 
         using var firstClient = new ClientWebSocket();
         await firstClient.ConnectAsync(ChannelUri(port, "ch-shared"), CancellationToken.None);
-        var first = await firstSignal.Task.WaitAsync(WaitLimit);
+        var first = await firstSignal.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Same channel id: this session waits, unregistered, while the first session is live.
         using var secondClient = new ClientWebSocket();
         await secondClient.ConnectAsync(ChannelUri(port, "ch-shared"), CancellationToken.None);
-        var secondDisposed = await secondDisposedSignal.Task.WaitAsync(WaitLimit);
+        var secondDisposed = await secondDisposedSignal.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         await secondClient.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
-        await secondDisposed.WaitAsync(WaitLimit);
+        await secondDisposed.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         server.ActiveStreamCount.Should().Be(1);
         server.GetStream("ch-shared").Should().BeSameAs(first);
@@ -182,12 +182,12 @@ public class WebSocketAudioServerTests
         await using var server = started;
 
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port);
+        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
         var stream = client.GetStream();
-        await stream.WriteAsync(Encoding.ASCII.GetBytes("GET /ws/ch-nokey HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        await stream.WriteAsync(Encoding.ASCII.GetBytes("GET /ws/ch-nokey HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"), TestContext.Current.CancellationToken);
 
         // No Sec-WebSocket-Key: the server answers nothing and closes the connection.
-        var read = await stream.ReadAsync(new byte[64]).AsTask().WaitAsync(WaitLimit);
+        var read = await stream.ReadAsync(new byte[64], TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         read.Should().Be(0);
         server.ActiveStreamCount.Should().Be(0);
@@ -203,12 +203,12 @@ public class WebSocketAudioServerTests
 
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ChannelUri(port, "ch-stop"), CancellationToken.None);
-        var disposed = await disposedSignal.Task.WaitAsync(WaitLimit);
+        var disposed = await disposedSignal.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // The client stays open, so the session's own connection handler disposes it once
         // cancellation reaches the handler. StopAsync has to wait for that handler, so the
         // session is already disposed when StopAsync returns, not merely on its way there.
-        await server.StopAsync();
+        await server.StopAsync(TestContext.Current.CancellationToken);
 
         disposed.IsCompleted.Should().BeTrue("StopAsync returns only after the connected session is disposed");
         server.ActiveStreamCount.Should().Be(0);
@@ -242,14 +242,14 @@ public class WebSocketAudioServerTests
         {
             using var client = new ClientWebSocket();
             await client.ConnectAsync(ChannelUri(port, "ch-blocked"), CancellationToken.None);
-            await release.Held.WaitAsync(WaitLimit);
-            var disposed = await disposedSignal.Task.WaitAsync(WaitLimit);
+            await release.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var disposed = await disposedSignal.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using var stopToken = new CancellationTokenSource();
             var stop = server.StopAsync(stopToken.Token).AsTask();
             await stopToken.CancelAsync();
             // Bounded, so a StopAsync that ignores its token fails here instead of hanging the run.
-            await stop.WaitAsync(WaitLimit);
+            await stop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             subscriberLeft.Task.IsCompleted.Should().BeFalse("the subscriber is still blocked when StopAsync returns");
             disposed.IsCompleted.Should().BeTrue("StopAsync disposes the registered session once its wait is cancelled");
@@ -261,7 +261,7 @@ public class WebSocketAudioServerTests
         {
             release.Free();
             if (release.Held.IsCompleted)
-                await subscriberLeft.Task.WaitAsync(WaitLimit);
+                await subscriberLeft.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
     }
 
@@ -282,7 +282,7 @@ public class WebSocketAudioServerTests
             // on the port the first one already holds and overwrites _cts, _listener and
             // _acceptLoop with it, so the first loop is left running against a source nothing can
             // cancel.
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
 
             // Assert — the log is the observable these servers have. Neither carries a bound-port
             // property, so "no second listener" is read as "the start did not happen twice", and
@@ -295,7 +295,7 @@ public class WebSocketAudioServerTests
 
             using var client = new ClientWebSocket();
             await client.ConnectAsync(ChannelUri(port, "ch-restart"), CancellationToken.None);
-            var stream = await connected.Task.WaitAsync(WaitLimit);
+            var stream = await connected.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             stream.ChannelId.Should().Be(
                 "ch-restart",
@@ -311,7 +311,7 @@ public class WebSocketAudioServerTests
             // already failed.
             try
             {
-                await server.DisposeAsync().AsTask().WaitAsync(WaitLimit);
+                await server.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             }
             catch (TimeoutException)
             {
@@ -326,13 +326,13 @@ public class WebSocketAudioServerTests
         // Arrange
         var logger = new CapturingLogger();
         await using var server = CreateServer(PortTheOsPicks, logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — the second stop finds the server already stopped. Without the guard it walks the
         // whole teardown again: Stop() on a listener that is already down, a second CancelAsync,
         // and a second pass over the connection and session tables.
-        await server.StopAsync();
-        await server.StopAsync();
+        await server.StopAsync(TestContext.Current.CancellationToken);
+        await server.StopAsync(TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().ContainSingle(
@@ -363,17 +363,17 @@ public class WebSocketAudioServerTests
         {
             using var client = new ClientWebSocket();
             await client.ConnectAsync(ChannelUri(port, "ch-stopping"), CancellationToken.None);
-            await release.Held.WaitAsync(WaitLimit);
+            await release.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             // Act — StopAsync runs synchronously as far as its first await, so by the time it
             // hands back its ValueTask the listener is already down: the stop has unambiguously
             // begun. Both reads are taken before anything is released, so neither waits on a clock.
-            var stop = server.StopAsync().AsTask();
+            var stop = server.StopAsync(TestContext.Current.CancellationToken).AsTask();
             stopWasStillRunningWhenRead = !stop.IsCompleted;
             runningWhileStopping = server.IsRunning;
 
             release.Release();
-            await stop.WaitAsync(WaitLimit);
+            await stop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -425,7 +425,7 @@ public class WebSocketAudioServerTests
                 firstLeft.TrySetResult();
             }
         });
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         using var bound = new CancellationTokenSource(ParkLimit);
 
         bool announcedInTime;
@@ -436,7 +436,7 @@ public class WebSocketAudioServerTests
             // those bytes are readable on the server's side.
             using var first = await RawWebSocketPeer.ConnectAsync(accepts.Port, bound.Token);
             _ = first.UpgradeAsync("ch-first", bound.Token);
-            await release.Held.WaitAsync(WaitLimit);
+            await release.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             // Act — an ordinary second connection while the first observer is parked.
             using var second = await RawWebSocketPeer.ConnectAsync(accepts.Port, bound.Token);
@@ -449,7 +449,7 @@ public class WebSocketAudioServerTests
         {
             release.Free();
             if (release.Held.IsCompleted)
-                await firstLeft.Task.WaitAsync(WaitLimit);
+                await firstLeft.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
 
         // Assert
@@ -478,8 +478,8 @@ public class WebSocketAudioServerTests
         // Act
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ChannelUri(port, "ch-throw-order"), CancellationToken.None);
-        var seen = await earlierSaw.Task.WaitAsync(WaitLimit);
-        var laterSeen = await laterSaw.Task.WaitAsync(WaitLimit);
+        var seen = await earlierSaw.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        var laterSeen = await laterSaw.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -523,7 +523,7 @@ public class WebSocketAudioServerTests
                 firstLeft.TrySetResult();
             }
         });
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         await accepts.NextAskAsync();
         using var bound = new CancellationTokenSource(ParkLimit);
 
@@ -535,29 +535,29 @@ public class WebSocketAudioServerTests
             await accepts.NextAskAsync();
             first.AnswerCloseWhenReceived();
             await first.UpgradeAsync("ch-held", bound.Token);
-            await release.Held.WaitAsync(WaitLimit);
+            await release.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using var second = await RawWebSocketPeer.ConnectAsync(accepts.Port, bound.Token);
             await accepts.NextAskAsync();
             second.AnswerCloseWhenReceived();
             await second.UpgradeAsync("ch-meanwhile", bound.Token);
-            await secondAnnounced.Task.WaitAsync(WaitLimit);
+            await secondAnnounced.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             // Act — a stop with no token. It is read after a window and not at once: its first wait is for the
             // accept loop to end, which happens off this thread, so a read taken as the stop returns its task
             // would find it incomplete even if it did not wait for the observer at all.
-            var stop = server.StopAsync().AsTask();
+            var stop = server.StopAsync(TestContext.Current.CancellationToken).AsTask();
             stopFinishedWhileParked = await BoundedWait.WhenAnyAsync(stop, token => Task.Delay(StopObservationWindow, token)) == stop; // fence-allow: SETTLE — the negative "has not finished while the observer is parked" needs a bounded window; the release below decides the positive
             parkedWhenRead = !firstLeft.Task.IsCompleted;
 
             release.Release();
-            await stop.WaitAsync(WaitLimit);
+            await stop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
         finally
         {
             release.Free();
             if (release.Held.IsCompleted)
-                await firstLeft.Task.WaitAsync(WaitLimit);
+                await firstLeft.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
 
         // Assert
@@ -594,7 +594,7 @@ public class WebSocketAudioServerTests
             return ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — the loop reaches its backoff, which is what creates the only timer on this clock
         var backoff = await NextTimerAsync(time);
@@ -617,7 +617,7 @@ public class WebSocketAudioServerTests
 
         // Act — the backoff is the only thing holding the loop, so moving the clock releases it
         time.Advance(WebSocketAudioServer.InitialAcceptBackoff);
-        await secondAttempt.Task.WaitAsync(WaitLimit);
+        await secondAttempt.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         Volatile.Read(ref attempts).Should().Be(
@@ -635,7 +635,7 @@ public class WebSocketAudioServerTests
         await using var server = CreateServer(PortTheOsPicks, new CapturingLogger(), time);
         server.AcceptOverride = _ => throw new SocketException((int)SocketError.TooManyOpenSockets);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — read each wait as the loop asks for it, then release it to reach the next
         var waits = new List<TimeSpan>();
@@ -674,8 +674,8 @@ public class WebSocketAudioServerTests
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         await using var server = CreateServer(PortTheOsPicks, new CapturingLogger(), time);
@@ -687,7 +687,7 @@ public class WebSocketAudioServerTests
             _ => throw new SocketException((int)SocketError.TooManyOpenSockets)
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — the first failure's wait, then the success, then the second failure's wait. The
         // success is a real connection whose handler bounds its upgrade read by IdleTimeout on the
@@ -730,11 +730,11 @@ public class WebSocketAudioServerTests
             return AbortOnCancellationAsync(token);
         };
 
-        await server.StartAsync();
-        await accepting.Task.WaitAsync(WaitLimit);
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        await accepting.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Act — StopAsync awaits the accept loop, so it returns only once the loop has ended
-        await server.StopAsync().AsTask().WaitAsync(WaitLimit);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().NotContain(
@@ -764,10 +764,10 @@ public class WebSocketAudioServerTests
 
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ChannelUri(port, "ch-quiet-stop"), CancellationToken.None);
-        await connected.Task.WaitAsync(WaitLimit);
+        await connected.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Act
-        await server.StopAsync().AsTask().WaitAsync(WaitLimit);
+        await server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().NotContain(
@@ -802,12 +802,12 @@ public class WebSocketAudioServerTests
         server.AcceptOverride = token => Interlocked.Increment(ref attempts) == 1
             ? ValueTask.FromResult<TcpClient>(client)
             : AcceptedClients.ParkUntilCancelledAsync(token);
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
-        await Task.WhenAny(client.Released, backoffRequested).WaitAsync(WaitLimit);
+        await Task.WhenAny(client.Released, backoffRequested).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -850,14 +850,14 @@ public class WebSocketAudioServerTests
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         var nextAccept = () => secondAttempt.Task;
         await nextAccept.Should().CompleteWithinAsync(
             WaitLimit,
             "one connection's closed socket is not the server's stop, so the loop accepts again");
-        await client.Released.WaitAsync(WaitLimit);
+        await client.Released.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -898,12 +898,12 @@ public class WebSocketAudioServerTests
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
-        await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(WaitLimit);
+        await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert — the loop requests a backoff timer before its next accept, never after it, so at the
         // moment of the next accept, no timer means none was requested
@@ -951,10 +951,10 @@ public class WebSocketAudioServerTests
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
-        await secondAttempt.Task.WaitAsync(WaitLimit);
+        await secondAttempt.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -1082,7 +1082,7 @@ public class WebSocketAudioServerTests
         {
             // Act — the second client closes and is parked before its release; then the first closes
             await second.SendCloseAsync();
-            await resume.Held.WaitAsync(WaitLimit);
+            await resume.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await first.CloseAsync();
             holderAfterFirstClosed = server.GetStream("ch-skip");
             resume.Release();
@@ -1092,7 +1092,7 @@ public class WebSocketAudioServerTests
             resume.Free();
         }
 
-        await second.Disposed.WaitAsync(WaitLimit);
+        await second.Disposed.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         holderAfterFirstClosed.Should().BeSameAs(
@@ -1180,7 +1180,7 @@ public class WebSocketAudioServerTests
         var (started, port) = await StartOnLoopbackAsync(maxStreams: 1);
         await using var server = started;
         using var silent = new TcpClient();
-        await silent.ConnectAsync(IPAddress.Loopback, port);
+        await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
 
         // Act
         using var late = new ClientWebSocket();
@@ -1204,9 +1204,9 @@ public class WebSocketAudioServerTests
         await using var server = started;
         using var announcements = new Announcements(server);
         using var silent = new TcpClient();
-        await silent.ConnectAsync(IPAddress.Loopback, port);
+        await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
 
-        var upgradeBound = await time.TimersCreated.ReadAsync().AsTask().WaitAsync(WaitLimit);
+        var upgradeBound = await time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         upgradeBound.DueTime.Should().Be(
             new AudioServerOptions().IdleTimeout, "the wait for the upgrade is bounded by IdleTimeout");
 
@@ -1214,7 +1214,7 @@ public class WebSocketAudioServerTests
         time.Advance(upgradeBound.DueTime);
 
         // Assert — the silent connection is closed, and its place serves the next call
-        (await silent.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(WaitLimit)).Should().Be(
+        (await silent.GetStream().ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken)).Should().Be(
             0, "a connection that sent no upgrade within IdleTimeout is closed");
         using var call = await ConnectUntilAdmittedAsync(port, "ch-after-idle", announcements);
         server.GetStream("ch-after-idle").Should().BeSameAs(
@@ -1294,10 +1294,10 @@ public class WebSocketAudioServerTests
         using var announcements = new Announcements(server);
         using (var invalid = new TcpClient())
         {
-            await invalid.ConnectAsync(IPAddress.Loopback, port);
+            await invalid.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
             var network = invalid.GetStream();
-            await network.WriteAsync(Encoding.ASCII.GetBytes("GET /ws/ch-invalid HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
-            (await network.ReadAsync(new byte[64]).AsTask().WaitAsync(WaitLimit)).Should().Be(
+            await network.WriteAsync(Encoding.ASCII.GetBytes("GET /ws/ch-invalid HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"), TestContext.Current.CancellationToken);
+            (await network.ReadAsync(new byte[64], TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken)).Should().Be(
                 0, "an invalid upgrade is closed unanswered");
         }
 
@@ -1469,7 +1469,7 @@ public class WebSocketAudioServerTests
         var port = bound.Port;
 
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port);
+        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
 
         client.Connected.Should().BeTrue("the delegated construction produced a bound listener");
         server.IsRunning.Should().BeTrue("and a running server");

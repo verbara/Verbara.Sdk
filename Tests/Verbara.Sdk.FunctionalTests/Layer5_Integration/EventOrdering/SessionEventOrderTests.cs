@@ -42,10 +42,10 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sessionManager = CreateSessionManager();
         sessionManager.AttachToServer(server, "test");
@@ -65,9 +65,9 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
             Data = "10",
             IsAsync = true,
             ActionId = "quick-hangup-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
 
         foreach (var channelName in createdChannelNames)
         {
@@ -77,7 +77,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
                 {
                     Channel = channelName,
                     Cause = 16
-                });
+                }, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -86,7 +86,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
         }
 
         // Wait for all AMI events to propagate to the session manager
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // At least one session must have been created and completed
         var started = domainEvents.OfType<CallStartedEvent>().ToList();
@@ -117,10 +117,10 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sessionManager = CreateSessionManager();
         sessionManager.AttachToServer(server, "test");
@@ -149,7 +149,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
         await Task.WhenAll(tasks);
 
         // Allow sessions to form
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Each active session must have at least one participant
         var activeSessions = sessionManager.ActiveSessions.ToList();
@@ -193,10 +193,10 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sessionManager = CreateSessionManager();
         sessionManager.AttachToServer(server, "test");
@@ -221,7 +221,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
             IsAsync = true,
             ChannelId = callId,
             ActionId = "causal-order-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // The session the call belongs to, read while the call is up (it lasts the 2 s Wait).
         string? sessionId = null;
@@ -230,7 +230,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
         {
             sessionId = sessionManager.GetByChannelId(callId)?.SessionId;
             if (sessionId is null)
-                await Task.Delay(TimeSpan.FromMilliseconds(50)); // fence-allow: GUARD-TIMEOUT — polls for the observed session; a green run leaves as soon as it exists
+                await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken); // fence-allow: GUARD-TIMEOUT — polls for the observed session; a green run leaves as soon as it exists
         }
 
         (sessionId is not null).Should().BeTrue("the originated call {0} must belong to a session within 3 s", callId);
@@ -238,7 +238,7 @@ public sealed class SessionEventOrderTests : FunctionalTestBase
         // Wait for the full lifecycle: the 2 s Wait, the hangup and its propagation.
         var endDeadline = DateTime.UtcNow.AddSeconds(8);
         while (!eventLog.Any(x => x.Event.SessionId == sessionId && x.Event is CallEndedEvent) && DateTime.UtcNow < endDeadline)
-            await Task.Delay(TimeSpan.FromMilliseconds(50)); // fence-allow: GUARD-TIMEOUT — polls for the observed CallEnded; a green run leaves as soon as it arrives
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken); // fence-allow: GUARD-TIMEOUT — polls for the observed CallEnded; a green run leaves as soon as it arrives
 
         var ordered = eventLog.Where(x => x.Event.SessionId == sessionId).OrderBy(x => x.Index).ToList();
         var eventTypes = string.Join(" → ", ordered.Select(x => x.Event.GetType().Name));

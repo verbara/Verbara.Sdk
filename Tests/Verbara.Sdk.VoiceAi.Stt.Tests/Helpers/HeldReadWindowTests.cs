@@ -27,16 +27,16 @@ public sealed class HeldReadWindowTests
         var reader = window.Wrap(channel.Reader);
 
         // Act
-        var first = await reader.WaitToReadAsync().AsTask().WaitAsync(SignalTimeout);
+        var first = await reader.WaitToReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         reader.TryRead(out var item).Should().BeTrue();
-        var held = reader.WaitToReadAsync().AsTask();
-        await window.WindowEntered.WaitAsync(SignalTimeout);
+        var held = reader.WaitToReadAsync(TestContext.Current.CancellationToken).AsTask();
+        await window.WindowEntered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var completedBeforeRelease = held.IsCompleted;
         window.Release();
-        var second = await held.WaitAsync(SignalTimeout);
+        var second = await held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         reader.TryRead(out var next).Should().BeTrue();
         channel.Writer.TryComplete();
-        var third = await reader.WaitToReadAsync().AsTask().WaitAsync(SignalTimeout);
+        var third = await reader.WaitToReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -60,12 +60,12 @@ public sealed class HeldReadWindowTests
         var reader = window.Wrap(channel.Reader);
 
         // Act
-        var held = reader.WaitToReadAsync().AsTask();
-        await window.WindowEntered.WaitAsync(SignalTimeout);
+        var held = reader.WaitToReadAsync(TestContext.Current.CancellationToken).AsTask();
+        await window.WindowEntered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var completedBeforeRelease = held.IsCompleted;
         channel.Writer.TryWrite(7);
         window.Release();
-        var result = await held.WaitAsync(SignalTimeout);
+        var result = await held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -88,11 +88,11 @@ public sealed class HeldReadWindowTests
 
         // Act
         var cancelled = reader.WaitToReadAsync(cts.Token);
-        var heldAfterwards = reader.WaitToReadAsync().AsTask();
-        await window.WindowEntered.WaitAsync(SignalTimeout);
+        var heldAfterwards = reader.WaitToReadAsync(TestContext.Current.CancellationToken).AsTask();
+        await window.WindowEntered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         window.Release();
         channel.Writer.TryComplete();
-        var result = await heldAfterwards.WaitAsync(SignalTimeout);
+        var result = await heldAfterwards.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -114,11 +114,11 @@ public sealed class HeldReadWindowTests
 
         // Act
         var held = reader.WaitToReadAsync(cts.Token).AsTask();
-        await window.WindowEntered.WaitAsync(SignalTimeout);
+        await window.WindowEntered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
         channel.Writer.TryComplete();
         window.Release();
-        var result = await held.WaitAsync(SignalTimeout);
+        var result = await held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeFalse("past its token check the read reports the completed channel, not the cancel");
@@ -133,7 +133,7 @@ public sealed class HeldReadWindowTests
 
         // Act
         var reader = window.Wrap(channel.Reader);
-        var inner = await window.Inner.WaitAsync(SignalTimeout);
+        var inner = await window.Inner.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         channel.Writer.TryWrite(1);
         channel.Writer.TryComplete();
 

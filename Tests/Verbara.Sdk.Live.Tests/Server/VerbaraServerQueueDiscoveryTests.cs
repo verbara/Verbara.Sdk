@@ -348,7 +348,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         }
 
         // A completed listing of every queue clears the marker: the next event asks again.
-        await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await peer.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin("1790633900.23", "PJSIP/far-00000023", "ghost", 2, 2));
         var askedAgain = await CompletesWithinBoundAsync(peer.AskedAtLeast("QueueStatus", 4))
             && await CompletesWithinBoundAsync(run.Server.PendingQueueDiscovery("ghost"));
@@ -370,7 +370,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
 
         var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 2);
         first.CloseSession();
-        await run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
         var loaded = await CompletesWithinBoundAsync(reloaded);
         await second.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin("1790633900.24", "PJSIP/far-00000024", "ghost", 1, 1));
@@ -556,7 +556,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         {
             // The first load is held on its Status, before it asks QueueStatus: the table holds no queue yet.
             var start = run.StartServerAsync();
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             foreach (var queue in new[] { BootingAsterisk.QueueName, "q1", "q2", "q3" })
                 await peer.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember(queue, "PJSIP/2001", status: 2));
             await DispatchedAsync(run, peer, "during-load");
@@ -599,7 +599,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
         try
         {
-            var refresh = run.Server.ReconcileQueuesAsync().AsTask();
+            var refresh = run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask();
             (await CompletesWithinBoundAsync(peer.AskedAtLeast("QueueStatus", 2))).Should().BeTrue("the refresh asked");
 
             // Both named while the refresh's listing of every queue is read: sales is in it, ghost is not.
@@ -609,16 +609,16 @@ public sealed class VerbaraServerQueueDiscoveryTests
             var askedDuringRefresh = peer.Asked("QueueStatus");
             var pendingDuringRefresh = run.Server.PendingQueueDiscoveryCount;
             answer.SetResult();
-            await refresh.WaitAsync(Run.Bound);
+            await refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var askedAfter = await CompletesWithinBoundAsync(peer.AskedAtLeast("QueueStatus", 3))
                 && await CompletesWithinBoundAsync(run.Server.PendingQueueDiscovery("ghost"));
             await DispatchedAsync(run, peer, "after-refresh");
             var afterFirstRefresh = peer.QueueStatusFilters;
 
             // A second refresh lists every queue again: a name the first one's wait handed on is not asked for again.
-            await run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+            await run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var pendingAfterSecondRefresh = run.Server.PendingQueueDiscoveryCount;
-            await run.Server.PendingQueueDiscovery("ghost").WaitAsync(Run.Bound);
+            await run.Server.PendingQueueDiscovery("ghost").WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -658,10 +658,10 @@ public sealed class VerbaraServerQueueDiscoveryTests
         try
         {
             await peer.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(CallerUid, CallerChannel, Sales, 1, 1));
-            await hold.Held.WaitAsync(Run.Bound);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             (await CompletesWithinBoundAsync(peer.AskedAtLeast("QueueStatus", 2))).Should().BeTrue("the discovery asked");
             var pending = run.Server.PendingQueueDiscovery(Sales);
-            var first = await Task.WhenAny(fenceWait.Task, pending).WaitAsync(Run.Bound);
+            var first = await Task.WhenAny(fenceWait.Task, pending).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var finishedWhileHeld = pending.IsCompleted;
             var waitedWhileHeld = fenceWait.Task.IsCompleted;
 
@@ -710,15 +710,15 @@ public sealed class VerbaraServerQueueDiscoveryTests
             };
             first.OtherQueues = [.. first.OtherQueues, new ListedQueue(Sales, ["Agent/1001"], [])];
             await first.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember(Sales, "Agent/1001"));
-            await oldSettling.Held.WaitAsync(Run.Bound);
+            await oldSettling.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var old = run.Server.PendingQueueDiscovery(Sales);
 
             // The session ends; the new one's reload lists neither sales nor support, so both leave the table.
             var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 2);
             first.CloseSession();
-            await run.SecondSocketCreated.WaitAsync(Run.Bound);
+            await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await reloaded.WaitAsync(Run.Bound);
+            await reloaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.Queues.GetByName(Sales).Should().BeNull("the new session's reload did not list sales");
 
             second.OtherQueues = [new ListedQueue(Sales, ["Agent/1001"], [])];
@@ -773,7 +773,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         try
         {
             var start = run.StartServerAsync();
-            await peer.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             // Named while the start's listing is read; that listing does not list it.
             await peer.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember("ghost", "PJSIP/2008", status: 2));
             await DispatchedAsync(run, peer, "during-listing");
@@ -822,7 +822,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         var loaded = run.ServerLog.Logged("[LIVE] State loaded", 2);
 
         first.CloseSession();
-        await run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
         var reloadLoaded = await CompletesWithinBoundAsync(loaded);
         second.OtherQueues = [.. second.OtherQueues, new ListedQueue("later", ["PJSIP/2009"], [])];
@@ -858,7 +858,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
         try
         {
             var start = run.StartServerAsync();
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peer.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember("named", "PJSIP/2001", status: 2));
             await DispatchedAsync(run, peer, "before-queue-step");
             var pendingBefore = run.Server.PendingQueueDiscoveryCount;
@@ -912,15 +912,15 @@ public sealed class VerbaraServerQueueDiscoveryTests
         };
         try
         {
-            var start = run.Server.StartAsync();
-            await hold.Held.WaitAsync(Run.Bound);
-            var refreshFault = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+            var start = run.Server.StartAsync(TestContext.Current.CancellationToken);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            var refreshFault = await Record.ExceptionAsync(() => run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             peer.OtherQueues = [.. peer.OtherQueues, new ListedQueue("later", ["PJSIP/2009"], [])];
             await peer.SendEventAsync("QueueMemberAdded", AsteriskFrames.QueueMember("later", "PJSIP/2009"));
             var discovered = await DiscoveredAsync(run, peer, "later");
             hold.Release();
-            await start.WaitAsync(Run.Bound);
+            await start.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -948,9 +948,9 @@ public sealed class VerbaraServerQueueDiscoveryTests
         try
         {
             var start = run.Server.StartAsync(cancel.Token);
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await cancel.CancelAsync();
-            var startFault = await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound));
+            var startFault = await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
             // The peer answers in order: the abandoned Status goes out before anything asked after it.
             peer.AnsweredAfter = new Dictionary<string, Task>();
             status.SetResult();
@@ -991,18 +991,18 @@ public sealed class VerbaraServerQueueDiscoveryTests
             await run.StartServerAsync();
             var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 2);
             first.CloseSession();
-            await run.SecondSocketCreated.WaitAsync(Run.Bound);
+            await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
 
             // The new session's reload is held on its Status: the old session's discovery state no longer applies.
-            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             foreach (var queue in new[] { BootingAsterisk.QueueName, "q1" })
                 await second.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember(queue, "PJSIP/2001", status: 2));
             await DispatchedAsync(run, second, "before-reload-queues");
             var pendingBeforeReload = run.Server.PendingQueueDiscoveryCount;
             second.AnsweredAfter = new Dictionary<string, Task>();
             status.SetResult();
-            await reloaded.WaitAsync(Run.Bound);
+            await reloaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DispatchedAsync(run, second, "after-reload");
 
             using (new AssertionScope())
@@ -1031,19 +1031,19 @@ public sealed class VerbaraServerQueueDiscoveryTests
         await using var run = await Run.ConnectAsync(first, second, autoReconnect: true);
         try
         {
-            var start = run.Server.StartAsync();
-            await first.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound);
+            var start = run.Server.StartAsync(TestContext.Current.CancellationToken);
+            await first.AskedAtLeast("QueueStatus", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             // Named on the old session while its listing is read: it waits for that listing, which never ends answered.
             await first.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember("ghost", "PJSIP/2001", status: 2));
             await DispatchedAsync(run, first, "old-session");
             var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 1);
             first.CloseSession();
-            await run.SecondSocketCreated.WaitAsync(Run.Bound);
+            await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound));
-            await reloaded.WaitAsync(Run.Bound);
+            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
+            await reloaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var pendingAfterReload = run.Server.PendingQueueDiscoveryCount;
-            await run.Server.PendingQueueDiscovery("ghost").WaitAsync(Run.Bound);
+            await run.Server.PendingQueueDiscovery("ghost").WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DispatchedAsync(run, second, "after-reload");
 
             using (new AssertionScope())
@@ -1075,13 +1075,13 @@ public sealed class VerbaraServerQueueDiscoveryTests
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            var start = run.Server.StartAsync();
-            await hold.Held.WaitAsync(Run.Bound);
+            var start = run.Server.StartAsync(TestContext.Current.CancellationToken);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 1);
             first.CloseSession();
-            await run.SecondSocketCreated.WaitAsync(Run.Bound);
+            await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await reloaded.WaitAsync(Run.Bound);
+            await reloaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             // The new session's reload has ended while the old session's listing is still open.
             second.OtherQueues = [new ListedQueue("later", ["PJSIP/2009"], [])];
@@ -1089,11 +1089,11 @@ public sealed class VerbaraServerQueueDiscoveryTests
             var laterAsked = await DiscoveredAsync(run, second, "later");
 
             hold.Release();
-            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound));
+            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             // The old listing has ended; a refresh on the new session still holds discovery back while it is read.
             second.AnsweredAfter = new Dictionary<string, Task> { ["QueueStatus"] = answer.Task };
-            var refresh = run.Server.ReconcileQueuesAsync().AsTask();
+            var refresh = run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask();
             (await CompletesWithinBoundAsync(second.AskedAtLeast("QueueStatus", 3))).Should().BeTrue("the refresh asked");
             await second.SendEventAsync("QueueMemberStatus", AsteriskFrames.QueueMember("ghost", "PJSIP/2008", status: 2));
             await DispatchedAsync(run, second, "during-refresh");
@@ -1101,7 +1101,7 @@ public sealed class VerbaraServerQueueDiscoveryTests
             var pendingDuringRefresh = run.Server.PendingQueueDiscoveryCount;
             second.AnsweredAfter = new Dictionary<string, Task>();
             answer.SetResult();
-            await refresh.WaitAsync(Run.Bound);
+            await refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var ghostAsked = await CompletesWithinBoundAsync(second.AskedAtLeast("QueueStatus", 4))
                 && await CompletesWithinBoundAsync(run.Server.PendingQueueDiscovery("ghost"));
 
@@ -1138,17 +1138,17 @@ public sealed class VerbaraServerQueueDiscoveryTests
         };
         try
         {
-            var start = run.Server.StartAsync();
-            await hold.Held.WaitAsync(Run.Bound);
+            var start = run.Server.StartAsync(TestContext.Current.CancellationToken);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var reloaded = run.ServerLog.Logged("[LIVE] State loaded", 1);
             first.CloseSession();
-            await run.SecondSocketCreated.WaitAsync(Run.Bound);
+            await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await reloaded.WaitAsync(Run.Bound);
+            await reloaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             // The old session's load ends, before its queue step, after the new session's reload opened that session.
             hold.Release();
-            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound));
+            await Record.ExceptionAsync(() => start.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             second.OtherQueues = [new ListedQueue("later", ["PJSIP/2009"], [])];
             await second.SendEventAsync("QueueMemberAdded", AsteriskFrames.QueueMember("later", "PJSIP/2009"));

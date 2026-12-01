@@ -43,8 +43,8 @@ public sealed class AmiConnectionTruncatedEventTests
             await peer.CompleteLoginAsync(peerCts.Token);
             return peer;
         }, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        var socket = await loggedIn.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var socket = await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.StateChanged += _ =>
         {
@@ -55,7 +55,7 @@ public sealed class AmiConnectionTruncatedEventTests
         (await socket.WriteEventAsync("Newstate", [new("Channel", "PJSIP/whole-1"), new("Uniqueid", "1.1")])).Should().BeTrue();
         (await socket.WriteAsync("Event: Hangup\r\nChannel: PJSIP/cut-1\r\n")).Should().BeTrue();
         socket.CloseFromPeer();
-        await disconnected.Task.WaitAsync(Bound);
+        await disconnected.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

@@ -532,7 +532,7 @@ services.AddOpenAiRealtimeBridge(o => { o.ApiKey = "..."; o.Model = "gpt-realtim
 - **Private fields.** `_camelCase` prefix (enforced by `.editorconfig`).
 - **File-scoped namespaces.** Warning-level enforcement across all projects.
 - **Test naming.** `Method_ShouldExpected_WhenCondition` (CA1707 suppressed in test projects).
-- **Test stack.** xunit, FluentAssertions, NSubstitute.
+- **Test stack.** xunit v3 (run on VSTest), FluentAssertions, NSubstitute.
 - **AOT constraint.** No reflection at runtime. Source generators, `[JsonSerializable]`, `[OptionsValidator]`, and static dispatch only.
 
 ---

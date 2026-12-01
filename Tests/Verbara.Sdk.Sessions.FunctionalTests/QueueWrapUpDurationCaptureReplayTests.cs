@@ -3,7 +3,6 @@ using FluentAssertions;
 using FluentAssertions.Execution;
 using Verbara.Sdk.Sessions.FunctionalTests.Infrastructure;
 using Verbara.Sdk.Sessions.Manager;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Sessions.FunctionalTests;
 

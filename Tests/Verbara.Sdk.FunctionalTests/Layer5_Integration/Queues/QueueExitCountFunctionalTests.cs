@@ -39,7 +39,7 @@ public sealed class QueueExitCountFunctionalTests : FunctionalTestBase
             && f.RawFields.GetValueOrDefault("Channel")?.StartsWith("Local/510@test-functional", StringComparison.Ordinal) == true);
 
         await rig.OriginateAsync("Local/510@test-functional", application: "Wait", data: "40");
-        var status = await queueStatus.WaitAsync(StepBound);
+        var status = await queueStatus.WaitAsync(StepBound, TestContext.Current.CancellationToken);
         var beforeHangup = rig.Tally("test-queue-timeout");
         await rig.HangUpAndWaitForTheCallToEndAsync(status.RawFields!["Channel"], StepBound);
 
@@ -61,7 +61,7 @@ public sealed class QueueExitCountFunctionalTests : FunctionalTestBase
             && f.RawFields?.GetValueOrDefault("Queue") == "test-queue-key");
 
         await rig.OriginateAsync("Local/520@test-functional", context: "test-functional", exten: "521");
-        var left = await leave.WaitAsync(StepBound);
+        var left = await leave.WaitAsync(StepBound, TestContext.Current.CancellationToken);
         var beforeHangup = rig.Tally("test-queue-key");
         await rig.HangUpAndWaitForTheCallToEndAsync(left.RawFields!["Channel"], StepBound);
 

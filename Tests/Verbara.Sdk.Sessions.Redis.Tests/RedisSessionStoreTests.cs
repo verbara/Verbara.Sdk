@@ -22,8 +22,8 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         };
     }
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private RedisSessionStore CreateStore() => new(_fixture.Redis, _options);
 
@@ -176,7 +176,7 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         var immediate = await store.GetAsync("expire-1", CancellationToken.None);
         immediate.Should().NotBeNull();
 
-        await Task.Delay(TimeSpan.FromSeconds(6));
+        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
 
         var expired = await store.GetAsync("expire-1", CancellationToken.None);
 
@@ -192,7 +192,7 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         session.Transition(CallSessionState.Connected);
 
         session.StartHold();
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         session.EndHold();
 
         await store.SaveAsync(session, CancellationToken.None);
@@ -216,7 +216,7 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
                 var session = CreateSession("concurrent-1");
                 session.SetMetadata("writer", $"task-{index}");
                 await store.SaveAsync(session, CancellationToken.None);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(tasks);

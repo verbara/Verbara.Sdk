@@ -89,7 +89,7 @@ public sealed class VerbaraServerSessionLossMarkTests
         var beforeRequest = run.Server.ReadSessionLossMark();
 
         peer.StatusChannels = OneCallTwoLegs();
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var origins = added.Select(c => c.AdmittedFrom).ToList();
 
         using (new AssertionScope())
@@ -115,7 +115,7 @@ public sealed class VerbaraServerSessionLossMarkTests
         run.Server.Channels.ChannelAdded += channel => added.TrySetResult(channel);
 
         await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel("1700000000.9", "PJSIP/1009-00000009", "1700000000.9"));
-        var channel = await added.Task.WaitAsync(Run.Bound);
+        var channel = await added.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -136,7 +136,7 @@ public sealed class VerbaraServerSessionLossMarkTests
         var added = new ConcurrentQueue<AsteriskChannel>();
         server.Channels.ChannelAdded += added.Enqueue;
 
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

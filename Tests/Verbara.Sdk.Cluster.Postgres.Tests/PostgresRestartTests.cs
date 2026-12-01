@@ -26,7 +26,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         $"Host={_container!.Hostname};Port={_container.GetMappedPublicPort(5432)};" +
         $"Database={DbName};Username={DbUser};Password={DbPassword};SSL Mode=Disable";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _container = new ContainerBuilder(PostgresFixture.Image)
             .WithPortBinding(5432, true)
@@ -40,7 +40,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         await _container.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_container is not null)
             await _container.DisposeAsync();
@@ -58,21 +58,21 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         LockRow beforeRestart;
         await using (var first = await OpenAsync())
         {
-            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance);
-            (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromMinutes(2))).Should().BeTrue();
+            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance, TestContext.Current.CancellationToken);
+            (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken)).Should().BeTrue();
             beforeRestart = await LockRows.ReadAsync(first, resource);
         }
 
-        await _container!.StopAsync();
-        await _container.StartAsync(); // same data directory; the mapped port may change
+        await _container!.StopAsync(TestContext.Current.CancellationToken);
+        await _container.StartAsync(TestContext.Current.CancellationToken); // same data directory; the mapped port may change
 
         await using var second = await OpenAsync();
         (await LockRows.ReadAsync(second, resource)).Should().Be(beforeRestart, "the row is durable, not session-scoped");
 
         var lk = CreateLock(second);
-        (await lk.TryAcquireAsync(resource, "node-2", TimeSpan.FromMinutes(2)))
+        (await lk.TryAcquireAsync(resource, "node-2", TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken))
             .Should().BeFalse("the lock is still held until its expiry, whatever happened to the server");
-        (await lk.TryAcquireAsync(resource, "node-1", TimeSpan.FromMinutes(2))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "node-1", TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken)).Should().BeTrue();
         (await LockRows.ReadAsync(second, resource)).AcquiredAt
             .Should().Be(beforeRestart.AcquiredAt, "the same owner's tenure goes on across the restart");
     }
@@ -83,18 +83,18 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         const string resource = "leader";
         await using (var first = await OpenAsync())
         {
-            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance);
-            (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(1))).Should().BeTrue();
+            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance, TestContext.Current.CancellationToken);
+            (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)).Should().BeTrue();
         }
 
-        await _container!.StopAsync();
-        await Task.Delay(TimeSpan.FromSeconds(1.5)); // fence-allow: SIMULATED-WORK — Postgres stays down past the 1 s expiry; the check after restart waits on the server clock
-        await _container.StartAsync();
+        await _container!.StopAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken); // fence-allow: SIMULATED-WORK — Postgres stays down past the 1 s expiry; the check after restart waits on the server clock
+        await _container.StartAsync(TestContext.Current.CancellationToken);
 
         await using var second = await OpenAsync();
         await LockRows.WaitPastExpiryAsync(second, resource);
         var before = await LockRows.ServerClockAsync(second);
-        (await CreateLock(second).TryAcquireAsync(resource, "node-2", TimeSpan.FromSeconds(30)))
+        (await CreateLock(second).TryAcquireAsync(resource, "node-2", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))
             .Should().BeTrue("the expiry is server time in the row, and it passed");
 
         var taken = await LockRows.ReadAsync(second, resource);

@@ -73,8 +73,8 @@ public sealed class AudioSocketServerStartTokenTests
         stream.Should().NotBeNull("premise: the connection is served before the start token is cancelled");
 
         await start.CancelAsync();
-        await peer.GetStream().WriteAsync(BuildFrame(AudioFrameType.Audio, new byte[AudioPayloadLength]));
-        await peer.GetStream().FlushAsync();
+        await peer.GetStream().WriteAsync(BuildFrame(AudioFrameType.Audio, new byte[AudioPayloadLength]), TestContext.Current.CancellationToken);
+        await peer.GetStream().FlushAsync(TestContext.Current.CancellationToken);
         var frame = await ReadFrameWithinBoundAsync(stream!);
 
         frame.Length.Should().Be(

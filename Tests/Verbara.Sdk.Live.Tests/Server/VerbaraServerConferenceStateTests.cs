@@ -44,9 +44,9 @@ public sealed class VerbaraServerConferenceStateTests : IAsyncLifetime
         _sut = new VerbaraServer(_connection, NullLogger<VerbaraServer>.Instance);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _sut.DisposeAsync().AsTask().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(_sut.DisposeAsync().AsTask().WaitAsync(CleanupBound));
 
     private static async IAsyncEnumerable<ManagerEvent> EmptyAsyncEnumerable()
     {

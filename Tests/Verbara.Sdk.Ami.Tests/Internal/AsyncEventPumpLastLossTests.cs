@@ -54,17 +54,17 @@ public sealed class AsyncEventPumpLastLossTests
         });
 
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false).Should().BeTrue();
-        await entered[0].Task.WaitAsync(Bound);
+        await entered[0].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false).Should().BeTrue();
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         var whileBuffered = pump.DeliveredThroughLastLoss;
 
         open[0].TrySetResult();
-        await entered[1].Task.WaitAsync(Bound);
+        await entered[1].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var whileInItsHandler = pump.DeliveredThroughLastLoss;
 
         open[1].TrySetResult();
-        var reached = await pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System);
+        var reached = await pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System, TestContext.Current.CancellationToken);
         var once = pump.DeliveredThroughLastLoss;
 
         using (new AssertionScope())

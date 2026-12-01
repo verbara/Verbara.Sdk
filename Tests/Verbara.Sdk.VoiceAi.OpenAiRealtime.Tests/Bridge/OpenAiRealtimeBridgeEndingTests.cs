@@ -99,13 +99,13 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller hangs up once both loops run, and nothing more reaches the bridge
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
-            await client.SendHangupAsync();
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
 
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
-            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             using (new AssertionScope())
             {
                 sessionTask.Status.Should().Be(
@@ -311,13 +311,13 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the caller hangs up once both loops run; the vendor drops the TCP connection, with
             // no close frame, the moment the bridge's close reaches it
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
-            await client.SendHangupAsync();
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
 
-            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             fakeOpenAi.Abort();
 
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -368,11 +368,11 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller hangs up once both loops run; the whole bound passes on the clock
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             clock.Advance(CloseAnswerBound);
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -427,9 +427,9 @@ public sealed class OpenAiRealtimeBridgeEndingTests
                 bridge.Events, e => e.OfType<RealtimeSpeechStartedEvent>().Any());
 
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
+            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await fakeOpenAi.SendEventAsync(LoopsRunningMarkerEvent);
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act: the caller hangs up; then, five times, the vendor sends a frame, the bridge
             // forwards it, and two seconds pass
@@ -443,11 +443,11 @@ public sealed class OpenAiRealtimeBridgeEndingTests
                     e => e.OfType<RealtimeTranscriptEvent>().Any(t => t.Transcript == text));
                 await fakeOpenAi.SendEventAsync(
                     $$"""{"type":"response.output_audio_transcript.delta","delta":"{{text}}"}""");
-                await forwarded.Satisfied.WaitAsync(SignalTimeout);
+                await forwarded.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
                 clock.Advance(TimeSpan.FromSeconds(2));
             }
 
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -527,9 +527,9 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             var sessionTask = receive.Watch(
                 () => bridge.HandleSessionAsync(session, CancellationToken.None).AsTask());
-            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
+            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await fakeOpenAi.SendEventAsync(LoopsRunningMarkerEvent);
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             // Act: the vendor sends one more frame, and the whole bound passes inside the read that
@@ -538,9 +538,9 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             receive.Arm(() => clock.Advance(CloseAnswerBound));
             await fakeOpenAi.SendEventAsync(
                 $$"""{"type":"response.output_audio_transcript.delta","delta":"{{lateFrame}}"}""");
-            await receive.Fired.WaitAsync(SignalTimeout);
+            await receive.Fired.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -612,16 +612,16 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             var sessionTask = receive.Watch(
                 () => bridge.HandleSessionAsync(session, CancellationToken.None).AsTask());
-            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
+            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await fakeOpenAi.SendEventAsync(LoopsRunningMarkerEvent);
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             // Act: the whole bound passes inside the read that returns the message's first part
             receive.Arm(() => clock.Advance(CloseAnswerBound));
             await SendPartOfAMessageAsync(fakeOpenAi, shape);
-            await receive.Fired.WaitAsync(SignalTimeout);
-            var ending = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            await receive.Fired.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var ending = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -674,16 +674,16 @@ public sealed class OpenAiRealtimeBridgeEndingTests
                 bridge.Events, e => e.OfType<RealtimeSpeechStartedEvent>().Any());
 
             var sessionTask = receive.Watch(() => bridge.HandleSessionAsync(session, host.Token).AsTask());
-            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
+            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await fakeOpenAi.SendEventAsync(LoopsRunningMarkerEvent);
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             // Act: the host cancels inside the read that returns the first 64 KiB of a 70,000-character frame
             receive.Arm(host.Cancel);
             await SendPartOfAMessageAsync(fakeOpenAi, "one 70,000-character frame");
-            await receive.Fired.WaitAsync(SignalTimeout);
-            var ending = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            await receive.Fired.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var ending = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -742,7 +742,7 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller hangs up; 9.9 s pass; then the vendor answers
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             clock.Advance(TimeSpan.FromMilliseconds(9_900));
@@ -750,7 +750,7 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // may be gone, and the assertions below say why better than a failed send does.
             var answerFault = await Record.ExceptionAsync(
                 () => fakeOpenAi.AnswerClientCloseAsync(WebSocketCloseStatus.NormalClosure, ""));
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -800,12 +800,12 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller hangs up; 7 s into the bound, the host cancels the session
             var sessionTask = bridge.HandleSessionAsync(session, host.Token).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             clock.Advance(TimeSpan.FromSeconds(7));
             await host.CancelAsync();
-            await sessionTask.WaitAsync(SignalTimeout);
+            await sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -864,15 +864,15 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the caller hangs up while the function runs; the vendor answers the close at once;
             // fifteen seconds pass; then the function returns
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await function.Started.WaitAsync(SignalTimeout);
-            await client.SendHangupAsync();
-            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            await function.Started.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
+            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             await fakeOpenAi.AnswerClientCloseAsync(WebSocketCloseStatus.NormalClosure, "");
             clock.Advance(TimeSpan.FromSeconds(15));
             function.Release();
 
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -928,17 +928,17 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the caller hangs up while the function runs; the function returns; the bound it
             // restarts passes on the clock
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await function.Started.WaitAsync(SignalTimeout);
-            await client.SendHangupAsync();
-            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            await function.Started.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
+            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             function.Release();
             PassOverTheConnectArm(clock);
             PassOverTheFunctionArm(clock);
-            var armedDue = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+            var armedDue = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             clock.Advance(CloseAnswerBound);
 
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -1000,13 +1000,13 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the bridge's close reaches the vendor and arms the bound; the whole bound passes on
             // the clock
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             PassOverTheConnectArm(clock);
-            var armedDue = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+            var armedDue = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var endedBeforeTheBound = sessionTask.IsCompleted;
 
             clock.Advance(CloseAnswerBound);
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -1062,8 +1062,8 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: nothing moves the clock; the vendor's answer is the only thing that can end the wait
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var clientClose = await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
             PassOverTheConnectArm(clock);
 
             // Assert
@@ -1128,9 +1128,9 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the vendor sends an error frame and closes; after the close, the caller hangs up
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
             await VendorRefusesTheSessionAsync(fakeOpenAi, errors, (WebSocketCloseStatus)code, reason);
-            await client.SendHangupAsync();
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
 
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             var failure = fault as SpeechProviderFailureException;
@@ -1201,9 +1201,9 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // Act: the vendor sends an error frame and closes; after the close, the caller hangs up
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
             await VendorRefusesTheSessionAsync(fakeOpenAi, errors, status, reason);
-            await client.SendHangupAsync();
+            await client.SendHangupAsync(TestContext.Current.CancellationToken);
 
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             using (new AssertionScope())
@@ -1249,12 +1249,12 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller speaks, and the bridge forwards it to the vendor; then the vendor closes
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout);
-            await client.SendAudioAsync(new byte[320]);
-            await fakeOpenAi.WaitForClientFrameAsync("\"input_audio_buffer.append\"").WaitAsync(SignalTimeout);
+            await fakeOpenAi.SessionUpdateReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await client.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+            await fakeOpenAi.WaitForClientFrameAsync("\"input_audio_buffer.append\"").WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             await fakeOpenAi.SendCloseAsync(status, reason);
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             var outcome = fault switch
@@ -1307,7 +1307,7 @@ public sealed class OpenAiRealtimeBridgeEndingTests
 
             // Act: the caller hangs up; 6 s pass; then the vendor answers the close with 4000
             var sessionTask = bridge.HandleSessionAsync(session, CancellationToken.None).AsTask();
-            await loopsRunning.Satisfied.WaitAsync(SignalTimeout);
+            await loopsRunning.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var armedDue = await HangUpAndWaitForTheArmAsync(client, fakeOpenAi, clock);
 
             clock.Advance(TimeSpan.FromSeconds(6));
@@ -1315,7 +1315,7 @@ public sealed class OpenAiRealtimeBridgeEndingTests
             // better than a failed send does.
             var answerFault = await Record.ExceptionAsync(
                 () => fakeOpenAi.AnswerClientCloseAsync((WebSocketCloseStatus)4000, "probe_error"));
-            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             // Assert
             var failure = fault as SpeechProviderFailureException;

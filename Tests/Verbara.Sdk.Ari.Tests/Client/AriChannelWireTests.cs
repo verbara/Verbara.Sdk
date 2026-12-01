@@ -240,7 +240,7 @@ public sealed class AriChannelWireTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088/ari/") };
         var sut = new AriChannelsResource(http, Options);
 
-        var channels = await sut.ListAsync();
+        var channels = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         channels.Select(c => (c.Id, c.State)).Should().Equal(
             ("lab-rtp-0", AriChannelState.Up), ("lab-rtp-1", AriChannelState.Unknown));
@@ -284,7 +284,7 @@ public sealed class AriChannelWireTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088/ari/") };
         var sut = new AriAsteriskResource(http);
 
-        var info = await sut.GetInfoAsync();
+        var info = await sut.GetInfoAsync(TestContext.Current.CancellationToken);
 
         info.Config.Should().NotBeNull();
         info.Config!.DefaultLanguage.Should().Be("en");

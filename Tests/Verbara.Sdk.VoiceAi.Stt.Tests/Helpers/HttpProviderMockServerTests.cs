@@ -42,10 +42,10 @@ public class HttpProviderMockServerTests
         server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync()).Should().Be(TranscriptionJson);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(TranscriptionJson);
         server.ReceivedRequests.Should().ContainSingle()
             .Which.Header("Authorization").Should().Be("Bearer test-key");
     }
@@ -58,7 +58,7 @@ public class HttpProviderMockServerTests
         using var client = server.CreateClient();
 
         using var content = new StringContent("audio");
-        var response = await client.PostAsync(TranscriptionPath, content);
+        var response = await client.PostAsync(TranscriptionPath, content, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         server.UnmatchedRequests.Should().ContainSingle().Which.Path.Should().Be(TranscriptionPath);
@@ -71,7 +71,7 @@ public class HttpProviderMockServerTests
         server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        var response = await client.SendAsync(Authenticated(HttpMethod.Post, "/v1/audio/translations"));
+        var response = await client.SendAsync(Authenticated(HttpMethod.Post, "/v1/audio/translations"), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -83,7 +83,7 @@ public class HttpProviderMockServerTests
         server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        var response = await client.SendAsync(Authenticated(HttpMethod.Put, TranscriptionPath));
+        var response = await client.SendAsync(Authenticated(HttpMethod.Put, TranscriptionPath), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -98,7 +98,7 @@ public class HttpProviderMockServerTests
         using var client = server.CreateClient();
 
         using var content = new StringContent("{}");
-        var response = await client.PostAsync("/v1/speech:recognize?key=other", content);
+        var response = await client.PostAsync("/v1/speech:recognize?key=other", content, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -110,7 +110,7 @@ public class HttpProviderMockServerTests
         server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath + "?debug=1"));
+        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath + "?debug=1"), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -124,7 +124,7 @@ public class HttpProviderMockServerTests
             HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath + "?debug=1"));
+        var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath + "?debug=1"), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -143,7 +143,7 @@ public class HttpProviderMockServerTests
         var statuses = new List<HttpStatusCode>();
         for (var call = 0; call < 4; call++)
         {
-            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken);
             statuses.Add(response.StatusCode);
         }
 
@@ -161,15 +161,15 @@ public class HttpProviderMockServerTests
         try
         {
             Directory.CreateDirectory(Path.Join(folder, "whisper"));
-            await File.WriteAllTextAsync(Path.Join(folder, "whisper", "transcription.json"), TranscriptionJson);
+            await File.WriteAllTextAsync(Path.Join(folder, "whisper", "transcription.json"), TranscriptionJson, TestContext.Current.CancellationToken);
 
             await using var server = HttpProviderMockServer.Start(ProviderRecordings.At(folder));
             server.StubRecordedJson(AuthenticatedTranscription(), "whisper/transcription.json");
             using var client = server.CreateClient();
 
-            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken);
 
-            (await response.Content.ReadAsStringAsync()).Should().Be(TranscriptionJson);
+            (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(TranscriptionJson);
         }
         finally
         {
@@ -185,15 +185,15 @@ public class HttpProviderMockServerTests
         var folder = CreateTemporaryRecordingsFolder();
         try
         {
-            await File.WriteAllBytesAsync(Path.Join(folder, "azure-tts.wav"), audio);
+            await File.WriteAllBytesAsync(Path.Join(folder, "azure-tts.wav"), audio, TestContext.Current.CancellationToken);
 
             await using var server = HttpProviderMockServer.Start(ProviderRecordings.At(folder));
             server.StubRecordedBytes(AuthenticatedTranscription(), "azure-tts.wav", "audio/wav");
             using var client = server.CreateClient();
 
-            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+            var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken);
 
-            (await response.Content.ReadAsByteArrayAsync()).Should().Equal(audio);
+            (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Should().Equal(audio);
             response.Content.Headers.ContentType!.MediaType.Should().Be("audio/wav");
         }
         finally
@@ -214,10 +214,11 @@ public class HttpProviderMockServerTests
 
         var response = await client.SendAsync(
             Authenticated(HttpMethod.Post, TranscriptionPath),
-            HttpCompletionOption.ResponseHeadersRead);
+            HttpCompletionOption.ResponseHeadersRead,
+            TestContext.Current.CancellationToken);
 
         response.Content.Headers.ContentLength.Should().BeNull("a streamed body has no known length");
-        (await response.Content.ReadAsByteArrayAsync()).Should().Equal([.. chunks[0], .. chunks[1]]);
+        (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Should().Equal([.. chunks[0], .. chunks[1]]);
     }
 
     [Fact]
@@ -242,7 +243,7 @@ public class HttpProviderMockServerTests
         server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
         using var client = server.CreateClient();
 
-        using (var live = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath)))
+        using (var live = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken))
             live.StatusCode.Should().Be(HttpStatusCode.OK, "the server serves before dispose");
 
         await server.DisposeAsync();
@@ -267,7 +268,7 @@ public class HttpProviderMockServerTests
 
         foreach (var client in new[] { first, second })
         {
-            using var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+            using var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath), TestContext.Current.CancellationToken);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 

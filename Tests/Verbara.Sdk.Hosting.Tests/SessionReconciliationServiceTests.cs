@@ -16,9 +16,9 @@ public sealed class SessionReconciliationServiceTests : IAsyncLifetime
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public async Task Sweep_ShouldNotTouch_WhenSessionConnected()
@@ -55,7 +55,7 @@ public sealed class SessionReconciliationServiceTests : IAsyncLifetime
     [Fact]
     public async Task StopAsync_ShouldStopGracefully()
     {
-        var loop = await _rig.StartLoopAsync(_rig.BuildSweep());
+        var loop = await _rig.StartLoopAsync(_rig.BuildSweep(), TestContext.Current.CancellationToken);
 
         var error = await Record.ExceptionAsync(loop.StopAsync);
 

@@ -21,7 +21,7 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
     public async Task Bridge_ShouldPublishToNats_WhenPushEventOccurs()
     {
         using var host = BuildHost(prefix: "asterisk.sdk");
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = await fixture.CreateClientAsync();
         var received = new TaskCompletionSource<NatsMsg<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -33,13 +33,13 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
                 received.TrySetResult(msg);
                 break;
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(SubscriptionWarmup);
+        await Task.Delay(SubscriptionWarmup, TestContext.Current.CancellationToken);
 
         await PublishAsync(host, topic: "calls.inbound.started");
 
-        var msg = await received.Task.WaitAsync(ReceiveTimeout);
+        var msg = await received.Task.WaitAsync(ReceiveTimeout, TestContext.Current.CancellationToken);
         msg.Subject.Should().Be("asterisk.sdk.calls.inbound.started");
         msg.Data.Should().NotBeNullOrEmpty();
     }
@@ -50,7 +50,7 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
         const string customPrefix = "tenant42.events";
 
         using var host = BuildHost(prefix: customPrefix);
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = await fixture.CreateClientAsync();
         var received = new TaskCompletionSource<NatsMsg<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -62,13 +62,13 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
                 received.TrySetResult(msg);
                 break;
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(SubscriptionWarmup);
+        await Task.Delay(SubscriptionWarmup, TestContext.Current.CancellationToken);
 
         await PublishAsync(host, topic: "agents.42.state");
 
-        var msg = await received.Task.WaitAsync(ReceiveTimeout);
+        var msg = await received.Task.WaitAsync(ReceiveTimeout, TestContext.Current.CancellationToken);
         msg.Subject.Should().Be($"{customPrefix}.agents.42.state");
     }
 
@@ -78,7 +78,7 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
         const int eventCount = 25;
 
         using var host = BuildHost(prefix: "asterisk.sdk");
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = await fixture.CreateClientAsync();
         var received = new List<string>();
@@ -98,14 +98,14 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
                     }
                 }
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(SubscriptionWarmup);
+        await Task.Delay(SubscriptionWarmup, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < eventCount; i++)
             await PublishAsync(host, topic: $"queues.sales.event.{i}");
 
-        await allDone.Task.WaitAsync(ReceiveTimeout);
+        await allDone.Task.WaitAsync(ReceiveTimeout, TestContext.Current.CancellationToken);
         lock (received) { received.Should().HaveCount(eventCount); }
     }
 
@@ -113,7 +113,7 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
     public async Task Bridge_ShouldDispatchPayloadAsBytes_WithJsonEnvelope()
     {
         using var host = BuildHost(prefix: "asterisk.sdk");
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = await fixture.CreateClientAsync();
         var received = new TaskCompletionSource<NatsMsg<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -125,12 +125,12 @@ public sealed class NatsBridgeIntegrationTests(NatsContainerFixture fixture)
                 received.TrySetResult(msg);
                 break;
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(SubscriptionWarmup);
+        await Task.Delay(SubscriptionWarmup, TestContext.Current.CancellationToken);
         await PublishAsync(host, topic: "demo.payload");
 
-        var msg = await received.Task.WaitAsync(ReceiveTimeout);
+        var msg = await received.Task.WaitAsync(ReceiveTimeout, TestContext.Current.CancellationToken);
         var body = System.Text.Encoding.UTF8.GetString(msg.Data!);
         body.Should().StartWith("{").And.EndWith("}");
         body.Should().Contain("demo.payload");

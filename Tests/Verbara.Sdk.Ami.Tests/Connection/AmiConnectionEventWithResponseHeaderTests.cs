@@ -47,10 +47,10 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         await using var connection = Create(factory);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await AnswerOriginateAsync(peer, id, "Success")).Should().BeTrue("the peer answers the originate as Asterisk does");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var originate = result.Events.OfType<OriginateResponseEvent>().ToList();
         using (new AssertionScope())
@@ -70,10 +70,10 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         await using var connection = Create(factory);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await AnswerOriginateAsync(peer, id, "Failure")).Should().BeTrue("the peer answers the originate as Asterisk does");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -101,12 +101,12 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         };
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await AnswerOriginateAsync(peer, id, "Success")).Should().BeTrue("the peer answers the originate as Asterisk does");
         (await WriteSentinelAsync(peer)).Should().BeTrue("the peer sends an event after the OriginateResponse");
         (await CompletesWithinBoundAsync(received.Sentinel)).Should().BeTrue("the handler receives the sentinel");
-        await ended.WaitAsync(Bound);
+        await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         received.TypesBeforeSentinel().Should().Equal(["OriginateResponse"],
             "OnEvent is raised for every event the connection read, in order, and the OriginateResponse came before the sentinel");
@@ -122,12 +122,12 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         using var subscription = connection.Subscribe(received);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await AnswerOriginateAsync(peer, id, "Success")).Should().BeTrue("the peer answers the originate as Asterisk does");
         (await WriteSentinelAsync(peer)).Should().BeTrue("the peer sends an event after the OriginateResponse");
         (await CompletesWithinBoundAsync(received.Sentinel)).Should().BeTrue("the observer receives the sentinel");
-        await ended.WaitAsync(Bound);
+        await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         received.TypesBeforeSentinel().Should().Equal(["OriginateResponse"],
             "an observer receives every event the connection read, in order, and the OriginateResponse came before the sentinel");
@@ -189,12 +189,12 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         await using var connection = Create(factory);
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var sent = connection.SendActionAsync(NewOriginate()).AsTask();
+        var sent = connection.SendActionAsync(NewOriginate(), TestContext.Current.CancellationToken).AsTask();
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteOriginateResponseAsync(peer, id, "Failure")).Should().BeTrue("the peer reports the originate's outcome first");
         (await peer.RespondAsync("Success", id, [new("Message", "Originate successfully queued")]))
             .Should().BeTrue("then the peer answers the action");
-        var response = await sent.WaitAsync(Bound);
+        var response = await sent.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -217,11 +217,11 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         };
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var sent = connection.SendActionAsync(NewOriginate()).AsTask();
+        var sent = connection.SendActionAsync(NewOriginate(), TestContext.Current.CancellationToken).AsTask();
         var id = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Success", id, [new("Message", "Originate successfully queued")]))
             .Should().BeTrue("the peer answers the action");
-        var response = await sent.WaitAsync(Bound);
+        var response = await sent.WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await WriteSentinelAsync(peer)).Should().BeTrue("the peer sends an event after the response");
         (await CompletesWithinBoundAsync(received.Sentinel)).Should().BeTrue("the handler receives the sentinel");
 
@@ -246,17 +246,17 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         var peer = await ConnectAsync(connection, factory, peerCts);
         const string reused = "t3c-reused";
 
-        var first = connection.SendActionAsync(new PingAction { ActionId = reused }).AsTask();
+        var first = connection.SendActionAsync(new PingAction { ActionId = reused }, TestContext.Current.CancellationToken).AsTask();
         (await ReadActionIdAsync(peer, peerCts)).Should().Be(reused);
         (await peer.RespondAsync("Success", reused, [new("Ping", "Pong")])).Should().BeTrue();
-        var firstResponse = await first.WaitAsync(Bound);
+        var firstResponse = await first.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        var second = connection.SendActionAsync(new PingAction { ActionId = reused }).AsTask();
+        var second = connection.SendActionAsync(new PingAction { ActionId = reused }, TestContext.Current.CancellationToken).AsTask();
         (await ReadActionIdAsync(peer, peerCts)).Should().Be(reused);
         (await peer.WriteEventAsync("UserEvent", [new("UserEvent", "late"), new("ActionID", reused)]))
             .Should().BeTrue("an event that carries the ActionID arrives before the second answer");
         (await peer.RespondAsync("Success", reused, [new("Ping", "Pong"), new("Message", "second")])).Should().BeTrue();
-        var secondResponse = await second.WaitAsync(Bound);
+        var secondResponse = await second.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -296,14 +296,14 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
         (await CompletesWithinBoundAsync(before.Sentinel)).Should().BeTrue("the handler receives the first sentinel");
         var (eventsBefore, responsesBefore) = counts.Read();
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate()));
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(NewOriginate(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await AnswerOriginateAsync(peer, id, "Success")).Should().BeTrue("the peer answers the originate as Asterisk does");
         (await peer.WriteEventAsync("PeerStatus", [new("Peer", SecondSentinelPeer)]))
             .Should().BeTrue("the peer sends the second sentinel");
         (await CompletesWithinBoundAsync(after.Sentinel)).Should().BeTrue("the handler receives the second sentinel");
         var (eventsAfter, responsesAfter) = counts.Read();
-        await ended.WaitAsync(Bound);
+        await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

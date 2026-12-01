@@ -57,7 +57,7 @@ public class WhisperSpeechRecognizerTests
         server.StubRecordedJson(TranscriptionRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server);
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Method.Should().Be("POST");
@@ -73,7 +73,7 @@ public class WhisperSpeechRecognizerTests
         server.StubRecordedJson(TranscriptionRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server);
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var body = server.ReceivedRequests.Should().ContainSingle().Subject.BodyAsBytes;
         body.Should().NotBeNull();
@@ -90,7 +90,7 @@ public class WhisperSpeechRecognizerTests
         var recognizer = RecognizerFor(server);
 
         var results = await recognizer
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var expected = RecordedTranscript();
         expected.Should().NotBeNullOrWhiteSpace("a capture that transcribes to nothing asserts nothing");
@@ -104,7 +104,7 @@ public class WhisperSpeechRecognizerTests
         server.StubRecordedJson(TranscriptionRequest(), RecordedResponse);
         var recognizer = RecognizerFor(server);
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         server.ReceivedRequests.Should().ContainSingle().Subject
             .Header("Authorization").Should().Be("Bearer " + ApiKey);
@@ -185,7 +185,7 @@ public class WhisperSpeechRecognizerTests
         await using var server = HttpProviderMockServer.Start();
         server.Stub(TranscriptionRequest(), HttpProviderResponse.Json("null"));
 
-        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await RecognizerFor(server).StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -216,7 +216,7 @@ public class WhisperSpeechRecognizerTests
         server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(frame));
 
         var results = await RecognizerFor(server)
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(RecordedTranscript());
     }

@@ -9,7 +9,6 @@ using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Ari.Tests.Client;
 
@@ -28,13 +27,13 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         var log = new ClosingLogger<AriClient>();
         var sut = Create(peer.Port, log, true, heldUpgrade ? TimeSpan.Zero : TimeSpan.FromMinutes(1));
         sut.TimeProvider = clock;
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         while (clock.TimersCreated.TryRead(out _)) { }
         var first = await peer.NextAsync();
         first.Drop();
         if (heldUpgrade) await peer.NextAsync();
-        else await log.Reconnecting.Task.WaitAsync(Limit);
-        await sut.DisposeAsync().AsTask().WaitAsync(Limit);
+        else await log.Reconnecting.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        await sut.DisposeAsync().AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
         using (new AssertionScope())
         {
             sut.EventLoop!.IsCompleted.Should().BeTrue();
@@ -50,10 +49,10 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         var sut = Create(peer.Port, new ClosingLogger<AriClient>(), true);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             (await peer.NextAsync()).Drop();
             await peer.NextAsync();
-            await sut.DisconnectAsync().AsTask().WaitAsync(Limit);
+            await sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
             sut.State.Should().Be(AriConnectionState.Disconnected);
             sut.EventLoop!.IsCompleted.Should().BeTrue();
             peer.Dials.Should().Be(2);
@@ -74,12 +73,12 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         {
             await receive.Watch(() => sut.ConnectAsync().AsTask());
             var connection = await peer.NextAsync();
-            await receive.Started.WaitAsync(Limit);
+            await receive.Started.WaitAsync(Limit, TestContext.Current.CancellationToken);
             var socket = (ClientWebSocket)SocketField.GetValue(sut)!;
             using var caller = new CancellationTokenSource();
             if (cancelledToken) caller.Cancel();
-            await sut.DisconnectAsync(caller.Token).AsTask().WaitAsync(Limit);
-            var sawClose = await connection.Ended.WaitAsync(Limit);
+            await sut.DisconnectAsync(caller.Token).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
+            var sawClose = await connection.Ended.WaitAsync(Limit, TestContext.Current.CancellationToken);
             using (new AssertionScope())
             {
                 sawClose.Should().BeTrue("the far end must receive a close frame, not an aborted connection");
@@ -101,10 +100,10 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         var sut = Create(peer.Port, new ClosingLogger<AriClient>(), true);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await peer.NextAsync();
-            await sut.DisconnectAsync().AsTask().WaitAsync(Limit);
-            await sut.EventLoop!.WaitAsync(Limit);
+            await sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
+            await sut.EventLoop!.WaitAsync(Limit, TestContext.Current.CancellationToken);
             peer.Dials.Should().Be(1, "a requested ending suppresses reconnect");
             sut.State.Should().Be(AriConnectionState.Disconnected);
         }
@@ -128,19 +127,19 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
             var first = await peer.NextAsync();
             await first.CloseAsync();
             if (autoReconnect) await peer.NextAsync();
-            else await sut.EventLoop!.WaitAsync(Limit);
+            else await sut.EventLoop!.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
             // Client completion does not publish the peer's receipt. Hold that publication on
             // purpose, then join it explicitly. An accept on another socket supplies no order.
             var observationFault = await Record.ExceptionAsync(() =>
-                Task.WhenAny(first.CloseObservationPending, first.Ended).WaitAsync(Limit));
+                Task.WhenAny(first.CloseObservationPending, first.Ended).WaitAsync(Limit, TestContext.Current.CancellationToken));
             if (first.CloseObservationPending.IsCompletedSuccessfully)
             {
                 first.CloseCount.Should().Be(0, "the observation gate is still held after the client finished closing");
                 first.Ended.IsCompleted.Should().BeFalse();
             }
             first.ReleaseCloseObservation();
-            if (observationFault is null) await first.Ended.WaitAsync(Limit);
+            if (observationFault is null) await first.Ended.WaitAsync(Limit, TestContext.Current.CancellationToken);
             output.WriteLine($"autoReconnect={autoReconnect}; clientCloseFrames={first.CloseCount}; " +
                 $"dials={peer.Dials}; closeReadBeforePublication={first.CloseObservationPending.IsCompletedSuccessfully}; " +
                 $"peerReadEnded={first.Ended.IsCompleted}; closeSendsBeforeReconnect={closeSendsBeforeReconnect}; " +
@@ -172,9 +171,9 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         var sut = Create(peer.Port, new ClosingLogger<AriClient>());
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await (await peer.NextAsync()).CloseAsync();
-            await sut.EventLoop!.WaitAsync(Limit);
+            await sut.EventLoop!.WaitAsync(Limit, TestContext.Current.CancellationToken);
             output.WriteLine($"eventLoopCompleted={sut.EventLoop.IsCompleted}; state={sut.State}; dials={peer.Dials}");
             sut.State.Should().Be(AriConnectionState.Disconnected, "the peer close ended the events loop without caller cleanup");
             peer.Dials.Should().Be(1);
@@ -191,7 +190,7 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         var answerStarted = false;
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var socket = (ClientWebSocket)SocketField.GetValue(sut)!;
             sut.TimeProvider = new CloseAnswerTimeProvider(() =>
             {
@@ -199,7 +198,7 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
                 socket.Abort();
             });
             await (await peer.NextAsync()).CloseAsync();
-            var fault = await Record.ExceptionAsync(() => sut.EventLoop!.WaitAsync(Limit));
+            var fault = await Record.ExceptionAsync(() => sut.EventLoop!.WaitAsync(Limit, TestContext.Current.CancellationToken));
             output.WriteLine($"answerStarted={answerStarted}; eventLoopCompleted={sut.EventLoop!.IsCompleted}; " +
                 $"state={sut.State}; dials={peer.Dials}; socketState={socket.State}; answerFailure={fault?.GetType().Name}");
             using (new AssertionScope())
@@ -242,8 +241,8 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
                 disconnect = sut.DisconnectAsync().AsTask();
             });
             await connection.SendAsync("{\"type\":\"StasisStart\",", end: false);
-            await receive.Fired.WaitAsync(Limit);
-            await disconnect!.WaitAsync(Limit);
+            await receive.Fired.WaitAsync(Limit, TestContext.Current.CancellationToken);
+            await disconnect!.WaitAsync(Limit, TestContext.Current.CancellationToken);
             log.Entries.Should().NotContain(e => e.Level == LogLevel.Error, "the reader's requested disconnect caused the socket-state failure");
         }
         finally { await sut.DisposeAsync(); }
@@ -262,13 +261,13 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         {
             await receive.Watch(() => sut.ConnectAsync().AsTask());
             var first = await peer.NextAsync();
-            await receive.Started.WaitAsync(Limit);
+            await receive.Started.WaitAsync(Limit, TestContext.Current.CancellationToken);
             while (clock.TimersCreated.TryRead(out _)) { }
-            var disconnect = sut.DisconnectAsync().AsTask();
-            var sawClose = await first.Ended.WaitAsync(Limit);
+            var disconnect = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            var sawClose = await first.Ended.WaitAsync(Limit, TestContext.Current.CancellationToken);
             var returnedBeforeBound = disconnect.IsCompleted;
             clock.Advance(TimeSpan.FromSeconds(5));
-            await disconnect.WaitAsync(Limit);
+            await disconnect.WaitAsync(Limit, TestContext.Current.CancellationToken);
             using (new AssertionScope())
             {
                 sawClose.Should().BeTrue("the peer must see the frame even when it never answers");

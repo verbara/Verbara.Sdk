@@ -73,11 +73,11 @@ public sealed class AsyncEventPumpAllocationTests
                 await gate.Task;
             }
         });
-        await drained.Task.WaitAsync(Bound);
+        await drained.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // The consumer is held in a handler, so no write below wakes it: the writer's bytes are its own.
         pump.TryEnqueue(new ManagerEvent { EventType = "held" }).Should().BeTrue();
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var accepted = Fill(pump);

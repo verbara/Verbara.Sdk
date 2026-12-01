@@ -16,7 +16,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [InlineData(true)]
     public async Task Reload_ShouldOpenExactlyOneSessionVisit_WhenALiveJoinWaitsAtTheQueueSnapshotFence(bool expire)
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         var timer = await rig.HoldQueueAsync();
         rig.Run.Clock.Advance(TimeSpan.FromSeconds(8));
         rig.Peer.QueueEntries = [new QueueCaller(QueueAdmissionRun.Caller, QueueAdmissionRun.Uid, Position: 7, Wait: 50)];
@@ -30,8 +30,8 @@ public sealed class QueueSnapshotAdmissionOrderingTests
         await rig.FinishAsync();
         if (expire)
         {
-            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound);
-            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         using var scope = new AssertionScope();
@@ -53,7 +53,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [Fact]
     public async Task Reload_ShouldOpenOneVisit_WhenOnlyTheLiveJoinReportsTheCaller()
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         rig.Peer.QueueEntries = [];
         await rig.HoldQueueAsync();
         await rig.FinishAsync();
@@ -67,7 +67,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [InlineData(true)]
     public async Task Reload_ShouldKeepTheRowsReadInstantForTheEntryAndVisit_WhenOnlyTheSnapshotReportsTheCaller(bool expire)
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         var timer = await rig.HoldQueueAsync(liveJoin: false);
         rig.Run.Clock.Advance(TimeSpan.FromSeconds(8));
         // A later fresh snapshot must report the same visit eight seconds older, rather than manufacture a rejoin.
@@ -77,8 +77,8 @@ public sealed class QueueSnapshotAdmissionOrderingTests
         await rig.FinishAsync(liveJoin: false);
         if (expire)
         {
-            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound);
-            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var entry = rig.Run.Server.Queues.GetByName(QueueAdmissionRun.Queue)!.Entries[QueueAdmissionRun.Caller];
@@ -97,7 +97,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [InlineData(true)]
     public async Task Reload_ShouldPreserveTheLivePosition_WhenARejoinAfterTheRequestHasANewerPosition(bool expire)
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         // The existing visit is live. Its next live join is a genuine new visit, not snapshot deduplication.
         // Seed through the public table with the existing channel; the rejoin itself travels over AMI.
         rig.Run.Server.Queues.OnCallerJoined(QueueAdmissionRun.Queue, QueueAdmissionRun.Caller, "5552101", 4);
@@ -108,8 +108,8 @@ public sealed class QueueSnapshotAdmissionOrderingTests
         await rig.FinishAsync();
         if (expire)
         {
-            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound);
-            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         rig.Run.Server.Queues.GetByName(QueueAdmissionRun.Queue)!.Entries[QueueAdmissionRun.Caller].Position.Should().Be(7,
@@ -123,7 +123,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [InlineData(true)]
     public async Task Reload_ShouldRejectAWaitBeforeTheRowsEpoch_WhenDeliveryAdvancesBeyondThatWait(bool expire)
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false);
+        await using var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false, ct: TestContext.Current.CancellationToken);
         var rowClock = new FakeTimeProvider(DateTimeOffset.MinValue + TimeSpan.FromSeconds(10));
         rig.Run.Server.TimeProvider = rowClock;
         rig.Peer.QueueEntries = [new QueueCaller(QueueAdmissionRun.Caller, QueueAdmissionRun.Uid, 1, 15)];
@@ -134,7 +134,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
             await rig.ExpireAsync(timer);
         await rig.FinishAsync(liveJoin: false);
         if (expire)
-            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         rig.Queued.Should().ContainSingle().Which.Timestamp.Should().Be(rig.Run.Clock.GetUtcNow(),
             "Wait=15 predates the captured epoch+10, even though later delivery would make it arithmetically valid");
@@ -144,7 +144,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
     [Fact]
     public async Task Reload_ShouldKeepTheAlreadyDispatchedPosition_WhenTimeoutReplayWaitsBeforeItsCallerRow()
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         var timer = await rig.HoldQueueAsync(livePosition: 7);
         rig.Peer.QueueEntries = [new QueueCaller(QueueAdmissionRun.Caller, QueueAdmissionRun.Uid, 7, 42)];
         var agents = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -161,7 +161,7 @@ public sealed class QueueSnapshotAdmissionOrderingTests
         try
         {
             rig.BarrierClock.Advance(timer.DueTime);
-            await rig.Peer.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound);
+            await rig.Peer.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             positionAfterReplay = rig.Run.Server.Queues.GetByName(QueueAdmissionRun.Queue)!
                 .Entries[QueueAdmissionRun.Caller].Position;
         }
@@ -170,8 +170,8 @@ public sealed class QueueSnapshotAdmissionOrderingTests
             rig.Run.Server.Queues.SnapshotMemberApplying = null;
             agents.TrySetResult();
         }
-        await rig.ActiveLoad.WaitAsync(Run.Bound);
-        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+        await rig.ActiveLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         positionAfterReplay.Should().Be(7,
             "the live join dispatched during timeout replay and is newer than the buffered caller row");
     }

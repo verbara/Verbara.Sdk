@@ -51,7 +51,7 @@ public sealed class AriOutboundSubscriberIsolationTests
             events.Add(connection.Events.Subscribe(evt => received.TrySetResult(evt)));
             told.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");
@@ -96,7 +96,7 @@ public sealed class AriOutboundSubscriberIsolationTests
                 throw new InvalidOperationException("the observer failed on the first connection");
             secondTold.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var firstPeer = await ConnectAsync(listener.BoundPort, "first-app");
@@ -127,10 +127,10 @@ public sealed class AriOutboundSubscriberIsolationTests
             static () => throw new InvalidOperationException("the first observer failed on the completion"));
         var completed = 0;
         using var second = listener.OnConnectionAccepted.Subscribe(static _ => { }, () => Interlocked.Increment(ref completed));
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var thrown = await Record.ExceptionAsync(async () => await listener.DisposeAsync().AsTask().WaitAsync(WaitLimit));
+        var thrown = await Record.ExceptionAsync(async () => await listener.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -156,7 +156,7 @@ public sealed class AriOutboundSubscriberIsolationTests
             _ => throw new InvalidOperationException("the first observer failed"));
         var told = new TaskCompletionSource<AriOutboundConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var second = listener.OnConnectionAccepted.Subscribe(connection => told.TrySetResult(connection));
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");
@@ -200,7 +200,7 @@ public sealed class AriOutboundSubscriberIsolationTests
             }));
             told.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");
@@ -243,12 +243,12 @@ public sealed class AriOutboundSubscriberIsolationTests
             subscriptions.Add(connection.Events.Subscribe(static _ => { }, () => completed.TrySetResult()));
             told.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act — the peer closes, the read pump ends and the connection completes its events
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");
         await WithinLimitAsync(told.Task, "the connection is announced");
-        await peer.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).WaitAsync(WaitLimit);
+        await peer.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var ended = await EndsWithinLimitAsync(completed.Task);
         await WithinLimitAsync(
             logger.WhenLogged(e => e.EventName == "ConnectionClosed"),
@@ -292,7 +292,7 @@ public sealed class AriOutboundSubscriberIsolationTests
             }));
             told.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");
@@ -332,7 +332,7 @@ public sealed class AriOutboundSubscriberIsolationTests
             }));
             told.TrySetResult(connection);
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         // Act
         using var peer = await ConnectAsync(listener.BoundPort, "first-app");

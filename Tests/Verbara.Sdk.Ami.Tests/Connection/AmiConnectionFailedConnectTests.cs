@@ -40,7 +40,7 @@ public sealed class AmiConnectionFailedConnectTests
         var peer = PlayAsync(sockets, RejectLoginAsync, peerCts.Token);
 
         var (thrown, stateInCatch) = await ConnectAndCatchAsync(connection, CancellationToken.None);
-        await peer.WaitAsync(Bound);
+        await peer.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -82,7 +82,7 @@ public sealed class AmiConnectionFailedConnectTests
         var peer = PlayAsync(sockets, static (socket, _) => socket.RespondAsync("Error", "1"), peerCts.Token);
 
         var (thrown, stateInCatch) = await ConnectAndCatchAsync(connection, CancellationToken.None);
-        await peer.WaitAsync(Bound);
+        await peer.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -103,9 +103,9 @@ public sealed class AmiConnectionFailedConnectTests
 
         // The peer accepts the dial and never sends a banner, so the attempt waits for it until the caller cancels.
         var connect = ConnectAndCatchAsync(connection, callerCts.Token);
-        await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await callerCts.CancelAsync();
-        var (thrown, stateInCatch) = await connect.WaitAsync(Bound);
+        var (thrown, stateInCatch) = await connect.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -128,8 +128,8 @@ public sealed class AmiConnectionFailedConnectTests
         var peer = PlayAsync(sockets, RejectLoginAsync, peerCts.Token);
 
         var (thrown, _) = await ConnectAndCatchAsync(connection, CancellationToken.None);
-        await peer.WaitAsync(Bound);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await peer.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -152,10 +152,10 @@ public sealed class AmiConnectionFailedConnectTests
         using var callerCts = new CancellationTokenSource();
 
         var connect = ConnectAndCatchAsync(connection, callerCts.Token);
-        await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await callerCts.CancelAsync();
-        await connect.WaitAsync(Bound);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connect.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -174,11 +174,11 @@ public sealed class AmiConnectionFailedConnectTests
         await using var connection = Create(sockets);
         var rejected = PlayAsync(sockets, RejectLoginAsync, peerCts.Token);
         var (firstThrown, _) = await ConnectAndCatchAsync(connection, CancellationToken.None);
-        await rejected.WaitAsync(Bound);
+        await rejected.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var accepted = PlayAsync(sockets, static (socket, ct) => socket.CompleteLoginAsync(ct), peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await accepted.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await accepted.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -208,12 +208,12 @@ public sealed class AmiConnectionFailedConnectTests
             ReconnectMaxDelay = TimeSpan.FromMinutes(1),
         }), sockets, logger);
         var served = PlayAsync(sockets, static (socket, ct) => socket.CompleteLoginAsync(ct), peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await served.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var attemptFailed = logger.Logged("[AMI] Reconnect attempt failed");
 
         sockets.Created[0].CloseFromPeer();
-        await attemptFailed.WaitAsync(Bound);
+        await attemptFailed.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

@@ -31,10 +31,10 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, channelId);
-        await client.ConnectAsync();
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Give server time to process the UUID frame
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         receivedSession.Should().NotBeNull();
         receivedSession!.ChannelId.Should().Be(channelId);
@@ -54,14 +54,14 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, channelId);
-        await client.ConnectAsync();
-        await Task.Delay(200);
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         capturedSession.Should().NotBeNull();
 
         byte[] audioData = new byte[320];
         Random.Shared.NextBytes(audioData);
-        await client.SendAudioAsync(audioData);
+        await client.SendAudioAsync(audioData, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         ReadOnlyMemory<byte>? received = null;
@@ -91,14 +91,14 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, channelId);
-        await client.ConnectAsync();
-        await Task.Delay(200);
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         bool hangupFired = false;
         capturedSession!.OnHangup += () => hangupFired = true;
 
-        await client.SendHangupAsync();
-        await Task.Delay(300);
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         hangupFired.Should().BeTrue();
     }
@@ -111,9 +111,9 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await using var client1 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
         await using var client2 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
 
-        await client1.ConnectAsync();
-        await client2.ConnectAsync();
-        await Task.Delay(300);
+        await client1.ConnectAsync(TestContext.Current.CancellationToken);
+        await client2.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         _server.ActiveSessionCount.Should().Be(2);
     }
@@ -132,13 +132,13 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, channelId);
-        await client.ConnectAsync();
-        await Task.Delay(200);
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         byte[] responseAudio = new byte[160];
         for (int i = 0; i < responseAudio.Length; i++) responseAudio[i] = (byte)(i % 256);
 
-        await capturedSession!.WriteAudioAsync(responseAudio);
+        await capturedSession!.WriteAudioAsync(responseAudio, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         ReadOnlyMemory<byte>? received = null;
@@ -180,19 +180,19 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await _server.StartAsync(CancellationToken.None);
         var channelId = Guid.NewGuid();
         using var peer = await FrameCountingPeer.ConnectAsync(_server.BoundPort, channelId);
-        var session = await probe.Started(channelId).WaitAsync(SignalTimeout);
+        var session = await probe.Started(channelId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var hangups = 0;
         session.OnHangup += () => Interlocked.Increment(ref hangups);
 
         if (ending == ServerEnding.Stop)
-            await _server.StopAsync(CancellationToken.None).WaitAsync(SignalTimeout);
+            await _server.StopAsync(CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         else
-            await _server.DisposeAsync().AsTask().WaitAsync(SignalTimeout);
+            await _server.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         var read = await peer.ReadToEndAsync(SignalTimeout);
         // The stop returns once the session is closed; its hangup is raised afterwards, by the read loop's
         // ending. HungUp completes after every OnHangup handler has returned, so the count below is final.
-        await session.HungUp.WaitAsync(SignalTimeout);
+        await session.HungUp.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         using (new AssertionScope())
         {
             read.ReachedEnd.Should().BeTrue($"the {ending} closes the connection (read: {read.Describe()})");
@@ -216,13 +216,13 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await _server.StartAsync(CancellationToken.None);
         var channelId = Guid.NewGuid();
         using var peer = await FrameCountingPeer.ConnectAsync(_server.BoundPort, channelId);
-        var session = await probe.Started(channelId).WaitAsync(SignalTimeout);
+        var session = await probe.Started(channelId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.OnHangup += () => ended.TrySetResult();
 
         await peer.SendHangupAsync();
-        await ended.Task.WaitAsync(SignalTimeout);
-        await _server.StopAsync(CancellationToken.None).WaitAsync(SignalTimeout);
+        await ended.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await _server.StopAsync(CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         var read = await peer.ReadToEndAsync(SignalTimeout);
         using (new AssertionScope())
@@ -250,7 +250,7 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await server.StartAsync(CancellationToken.None);
         var channelId = Guid.NewGuid();
         using var peer = await FrameCountingPeer.ConnectAsync(server.BoundPort, channelId, startReading: false);
-        var session = await probe.Started(channelId).WaitAsync(SignalTimeout);
+        var session = await probe.Started(channelId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var hungUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.OnHangup += () => hungUp.TrySetResult();
 
@@ -260,7 +260,7 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         Task? inFlight = null;
         for (var i = 0; i < 2_000 && inFlight is null; i++)
         {
-            var write = session.WriteAudioAsync(frame, AudioSocketFrameType.Audio);
+            var write = session.WriteAudioAsync(frame, AudioSocketFrameType.Audio, TestContext.Current.CancellationToken);
             if (write.IsCompleted)
                 await write;
             else
@@ -274,9 +274,9 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         var armed = await NextTimerAsync(clock, AudioSocketServer.StopEndingBound);
         var heldBeforeTheBound = !stop.IsCompleted;
         clock.Advance(AudioSocketServer.StopEndingBound);
-        var stopFault = await Record.ExceptionAsync(() => stop.WaitAsync(SignalTimeout));
-        var writeFault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout));
-        var hangupRaised = await Record.ExceptionAsync(() => hungUp.Task.WaitAsync(SignalTimeout));
+        var stopFault = await Record.ExceptionAsync(() => stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+        var writeFault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+        var hangupRaised = await Record.ExceptionAsync(() => hungUp.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
         var read = await peer.ReadToEndAsync(SignalTimeout);
 
         using (new AssertionScope())
@@ -318,9 +318,9 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

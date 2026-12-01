@@ -77,14 +77,14 @@ public sealed class AsyncEventPumpBackpressureTests : IAsyncLifetime
         _pump.TryEnqueue(new ManagerEvent { EventType = "evt-2" });
         _pump.TryEnqueue(new ManagerEvent { EventType = "evt-3" });
 
-        await processed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await processed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         _pump.ProcessedEvents.Should().BeGreaterThanOrEqualTo(3);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync() => await _pump.DisposeAsync();
 }

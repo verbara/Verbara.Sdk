@@ -148,7 +148,7 @@ public sealed class SnapshotLegProvenanceTests
         }
         try
         {
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             server.Channels.ChannelAdded += OnAdded;
             manager.AttachToServer(server, ServerId);
             foreach (var f in await F(NewChannel(A, ACh, 4, A) + NewState(A, ACh, 6, A)))
@@ -192,7 +192,7 @@ public sealed class SnapshotLegProvenanceTests
         try
         {
             manager.AttachToServer(server, ServerId);
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             foreach (var f in await F(NewChannel(A, ACh, 4, A) + NewState(A, ACh, 6, A)))
                 connection.Observer.OnNext(f);
             var session = manager.GetByChannelId(A) ?? throw new InvalidOperationException("premise: A opens the call");
@@ -247,13 +247,13 @@ public sealed class SnapshotLegProvenanceTests
                 NullLogger<CallSessionManager>.Instance, new InMemorySessionStore());
             try
             {
-                await server.StartAsync();
+                await server.StartAsync(TestContext.Current.CancellationToken);
                 for (var i = 0; i < calls; i++)
                     foreach (var f in await F(NewState(CallerId(i, set), CallerCh(i), 6, CallerId(i, set))))
                         connection.Observer.OnNext(f);
                 server.Channels.GetByUniqueId(CallerId(0, set))!.State.Should().Be(ChannelState.Up, "premise");
                 manager.AttachToServer(server, ServerId);
-                await manager.AdmitExistingCalls(ServerId);
+                await manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken);
                 var sessions = Enumerable.Range(0, calls).Select(i => manager.GetByChannelId(CallerId(i, set))!).ToList();
                 var admitted = sessions.Select(s => s.State).ToList();
                 for (var i = 0; i < calls; i++)
@@ -292,11 +292,11 @@ public sealed class SnapshotLegProvenanceTests
             new InMemorySessionStore());
         try
         {
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             foreach (var f in await F(NewState(c, cch, 6, c))) connection.Observer.OnNext(f);
             manager.AttachToServer(server, ServerId);
             foreach (var f in await F(NewChannel(m, mch, 0, c))) connection.Observer.OnNext(f);
-            await manager.AdmitExistingCalls(ServerId);
+            await manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken);
             var session = manager.GetByChannelId(c)!;
             var admitted = session.State;
             var opener = session.Participants[0].UniqueId;

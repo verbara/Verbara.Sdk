@@ -50,7 +50,7 @@ public sealed class AmiConnectionConnectAfterLossTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var connect = await started.Task.WaitAsync(Bound);
+        var connect = await started.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         rig.Connection.State.Should().Be(AmiConnectionState.Disconnecting,
             "the loss's release is still held when the handler's connect has started");
 
@@ -67,7 +67,7 @@ public sealed class AmiConnectionConnectAfterLossTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var connect = await started.Task.WaitAsync(Bound);
+        var connect = await started.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         rig.Connection.State.Should().Be(AmiConnectionState.Disconnecting,
             "the loss's release is still held when the handler's connect has started");
 
@@ -95,7 +95,7 @@ public sealed class AmiConnectionConnectAfterLossTests
         poller.Start();
 
         await rig.LoseTheFirstSessionAsync();
-        var connect = await started.Task.WaitAsync(Bound);
+        var connect = await started.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         poller.Join(Bound).Should().BeTrue("the poller returns once it has started its connect");
 
         await AssertWaitsThenConnectsAsync(rig, connect, "a thread polling State");
@@ -140,8 +140,8 @@ public sealed class AmiConnectionConnectAfterLossTests
             await rig.ConnectFirstAsync();
             rig.Sockets.RefuseConnects = true;
             rig.First.CloseFromPeer();
-            var connect = await started.Task.WaitAsync(Bound);
-            var change = await giveUp.Task.WaitAsync(Bound);
+            var connect = await started.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            var change = await giveUp.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             var parked = await rig.ParkedAsync(connect);
             var completedBeforeTheRelease = connect.IsCompleted;
@@ -192,7 +192,7 @@ public sealed class AmiConnectionConnectAfterLossTests
 
             await rig.ConnectFirstAsync();
             await rig.LoseTheFirstSessionAsync();
-            var connect = await started.Task.WaitAsync(Bound);
+            var connect = await started.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             var outcome = await LostSessionRig.OutcomeAsync(connect);
             var state = rig.Connection.State;
             await rig.EndAndDrainAsync();

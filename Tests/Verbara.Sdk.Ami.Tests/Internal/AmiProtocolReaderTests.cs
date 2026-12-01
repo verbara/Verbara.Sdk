@@ -77,14 +77,14 @@ public class AmiProtocolReaderTests
 
         var data = "Response: Success\r\nActionID: 1\r\n\r\n"
             + "Event: FullyBooted\r\nStatus: Fully Booted\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var msg1 = await reader.ReadMessageAsync();
+        var msg1 = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         msg1.Should().NotBeNull();
         msg1!.IsResponse.Should().BeTrue();
 
-        var msg2 = await reader.ReadMessageAsync();
+        var msg2 = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         msg2.Should().NotBeNull();
         msg2!.IsEvent.Should().BeTrue();
         msg2.EventType.Should().Be("FullyBooted");
@@ -97,7 +97,7 @@ public class AmiProtocolReaderTests
         var reader = new AmiProtocolReader(pipe.Reader);
         await pipe.Writer.CompleteAsync();
 
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
         msg.Should().BeNull();
     }
 
@@ -133,7 +133,7 @@ public class AmiProtocolReaderTests
 
         var data = "Response: Success\r\nActionID: 1\r\n\r\n"
             + "Event: FullyBooted\r\nStatus: Fully Booted\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
         // Writer NOT completed — simulates live TCP stream
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -160,7 +160,7 @@ public class AmiProtocolReaderTests
         var data = "Response: Success\r\nActionID: 1\r\n\r\n"
             + "Event: Newchannel\r\nChannel: SIP/2000\r\n\r\n"
             + "Event: Hangup\r\nChannel: SIP/2000\r\nCause: 16\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
 
@@ -190,7 +190,7 @@ public class AmiProtocolReaderTests
 
         var data = "Asterisk Call Manager/6.0.0\r\n"
             + "Response: Success\r\nActionID: 1\r\nMessage: OK\r\n\r\n";
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(data), TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
 
@@ -214,17 +214,17 @@ public class AmiProtocolReaderTests
         var reader = new AmiProtocolReader(pipe.Reader);
 
         // Write only the first half of a message (no terminating \r\n\r\n)
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("Event: Newchannel\r\nChannel: SIP/2000\r\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("Event: Newchannel\r\nChannel: SIP/2000\r\n"), TestContext.Current.CancellationToken);
 
         // Read should NOT complete yet — message is incomplete.
         // Use a generous delay for slow CI runners.
         var readTask = reader.ReadMessageAsync(CancellationToken.None).AsTask();
-        var delayTask = Task.Delay(TimeSpan.FromSeconds(1));
+        var delayTask = Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         var winner = await Task.WhenAny(readTask, delayTask);
         winner.Should().Be(delayTask, "reader should block waiting for more data");
 
         // Now write the terminating blank line
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("\r\n"));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("\r\n"), TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var msg = await readTask.WaitAsync(cts.Token);

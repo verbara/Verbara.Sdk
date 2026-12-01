@@ -42,7 +42,7 @@ public sealed class AmiConnectionCollectedDropTests
         await using var rig = await DropRig.StartAsync();
         await rig.HoldAndFillAsync(HeldPeer);
 
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction()));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         for (var i = 0; i < 3; i++)
@@ -56,7 +56,7 @@ public sealed class AmiConnectionCollectedDropTests
         await rig.CountReachedAsync(1 + Capacity);
         await rig.Peer.WriteEventAsync("Hangup", [new("Channel", "PJSIP/after-1"), new("Uniqueid", "8.1"), new("Cause", "16")]);
         await rig.Peer.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "3")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.FenceAsync();
         await rig.CountReachedAsync(1 + Capacity + 2);
 
@@ -111,7 +111,7 @@ public sealed class AmiConnectionCollectedDropTests
         await using var rig = await DropRig.StartAsync();
         await rig.HoldAndFillAsync(HeldPeer);
 
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction()));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         await rig.Peer.WriteEventAsync("Status", [new("ActionID", id), new("Channel", "PJSIP/m-0"), new("Uniqueid", "6.0")]);
@@ -127,7 +127,7 @@ public sealed class AmiConnectionCollectedDropTests
         rig.Open(HeldPeer);
         await rig.CountReachedAsync(1 + Capacity);
         await rig.Peer.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "3")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -149,7 +149,7 @@ public sealed class AmiConnectionCollectedDropTests
         await using var rig = await DropRig.StartAsync();
         await rig.HoldAndFillAsync(HeldPeer);
 
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction()));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         for (var i = 0; i < 2; i++)
@@ -162,7 +162,7 @@ public sealed class AmiConnectionCollectedDropTests
         rig.Open(HeldPeer);
         await rig.CountReachedAsync(1 + Capacity);
         await rig.Peer.WriteEventAsync("PresenceStateListComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "2")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

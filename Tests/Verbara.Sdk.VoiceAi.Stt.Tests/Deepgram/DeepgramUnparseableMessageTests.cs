@@ -65,7 +65,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo desde muy lejos");
@@ -84,7 +84,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(message);
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be(transcript);
@@ -104,7 +104,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -161,7 +161,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -201,7 +201,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("hola mundo", 0.95f, isFinal: true));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Select(r => r.Transcript).Should().Equal("hola", "hola mundo");
@@ -239,12 +239,12 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
 
         var sessionTask = pipeline.HandleSessionAsync(call.Session, CancellationToken.None).AsTask();
         for (var i = 0; i < 3; i++)
-            await call.Caller.SendAudioAsync(new byte[320]);
+            await call.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
 
         // Act — the turn settles one way or the other: answered, or lost to a recognition error.
-        var outcome = await settled.Task.WaitAsync(SignalTimeout);
+        var outcome = await settled.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await call.HangUpAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -323,7 +323,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
                 wholeSeen.TrySetResult();
                 await callerHolds.Task;            // the iterator stays parked at its yield until the loop's ending is read
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         Exception? loopEnding;
         try
@@ -342,15 +342,15 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
                 default: throw new ArgumentOutOfRangeException(nameof(ending), ending, null);
             }
 
-            var reader = await channel.Task.WaitAsync(SignalTimeout);
-            loopEnding = await Record.ExceptionAsync(() => reader.Completion.WaitAsync(SignalTimeout));
+            var reader = await channel.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            loopEnding = await Record.ExceptionAsync(() => reader.Completion.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
         }
         finally
         {
             callerHolds.TrySetResult();
         }
 
-        var fault = await Record.ExceptionAsync(() => stream.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => stream.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -395,7 +395,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         var withheld = new WithheldFinalFragment(DeepgramFakeServer.BuildResultJson("hola mundo", 0.95f, isFinal: true));
         _server.ResultMessages.Clear();
         _server.WithholdFinalFragment = withheld;
-        var stream = BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync().AsTask();
+        var stream = BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
         await NextArmAsync(EndOfInputBound);   // the terminator is out and the bound armed
         withheld.SendFirstFragment();
@@ -403,7 +403,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
 
         // Act
         withheld.Close();
-        var fault = await Record.ExceptionAsync(() => stream.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => stream.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         fault.Should().BeOfType<SpeechProviderEmptyResultException>(
@@ -425,7 +425,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(frame.ToJsonString());
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("survived", 0.95f, isFinal: true));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Deepgram.Should().Be(1, "the null contract member costs a counted frame, never the session");
@@ -440,7 +440,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(frame);
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("survived", 0.95f, isFinal: true));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Deepgram.Should().Be(0, "root and element nulls are explicitly ignored outside the member fence");
@@ -463,7 +463,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(frame);
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("survived", 0.95f, isFinal: true));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Deepgram.Should().Be(1, "missing nested contract members cost a counted frame");
@@ -482,7 +482,7 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add("""{"type":"SpeechStarted"}""");
         _server.ResultMessages.Add(frame.ToJsonString());
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var result = results.Should().ContainSingle().Subject;
         result.Transcript.Should().Be("survived");
@@ -528,9 +528,9 @@ public sealed class DeepgramUnparseableMessageTests : IAsyncLifetime
         await until.WaitAsync(SignalTimeout);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _unparseable.Dispose();
         await _server.DisposeAsync();

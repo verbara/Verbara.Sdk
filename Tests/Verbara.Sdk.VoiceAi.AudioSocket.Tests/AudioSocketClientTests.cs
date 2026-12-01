@@ -68,7 +68,7 @@ public sealed class AudioSocketClientTests
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", server.BoundPort, channelId);
-        await client.ConnectAsync();
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
 
         // After connect, send should not throw
         Func<Task> act = async () =>
@@ -102,16 +102,16 @@ public sealed class AudioSocketClientTests
 
         // First connection should succeed
         await using var client1 = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
-        await client1.ConnectAsync();
-        await Task.Delay(200);
+        await client1.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         sessions.Should().HaveCount(1);
         server.ActiveSessionCount.Should().Be(1);
 
         // Second connection should be rejected (session limit = 1)
         await using var client2 = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
-        await client2.ConnectAsync();
-        await Task.Delay(300);
+        await client2.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         // Session limit reached: second session should not be tracked
         server.ActiveSessionCount.Should().Be(1);
@@ -130,8 +130,8 @@ public sealed class AudioSocketClientTests
         await server.StartAsync(CancellationToken.None);
 
         await using var client = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
-        await client.ConnectAsync();
-        await Task.Delay(200);
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         server.ActiveSessionCount.Should().Be(1);
 

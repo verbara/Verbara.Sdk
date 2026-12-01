@@ -15,7 +15,7 @@ public class PushHealthCheckTests
         registry.ActiveCount.Returns(0);
         var check = new PushHealthCheck(registry);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
         result.Data.Should().ContainKey("activeSubscribers").WhoseValue.Should().Be(0);
@@ -28,7 +28,7 @@ public class PushHealthCheckTests
         registry.ActiveCount.Returns(5);
         var check = new PushHealthCheck(registry);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
         result.Data.Should().ContainKey("activeSubscribers").WhoseValue.Should().Be(5);

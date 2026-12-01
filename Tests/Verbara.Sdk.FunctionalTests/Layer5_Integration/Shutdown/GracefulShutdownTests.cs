@@ -45,12 +45,12 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             }))
             .Build();
 
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         var connection = host.Services.GetRequiredService<IAmiConnection>();
         connection.State.Should().Be(AmiConnectionState.Connected);
 
-        await host.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
 
         connection.State.Should().BeOneOf(
             AmiConnectionState.Disconnected,
@@ -89,17 +89,17 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             .GetRequiredService<ILoggerFactory>()
             .CreateLogger<FastAgiServer>();
         var agiServer = new FastAgiServer(agiPort, new SimpleMappingStrategy(), logger);
-        await agiServer.StartAsync();
+        await agiServer.StartAsync(TestContext.Current.CancellationToken);
 
         agiServer.IsRunning.Should().BeTrue("AGI server should be listening before shutdown");
 
-        await agiServer.StopAsync();
+        await agiServer.StopAsync(TestContext.Current.CancellationToken);
 
         agiServer.IsRunning.Should().BeFalse("AGI server must stop accepting connections after StopAsync");
         agiServer.State.Should().Be(AgiServerState.Stopped);
 
         await agiServer.DisposeAsync();
-        await host.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // -----------------------------------------------------------------------
@@ -131,7 +131,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
         try
         {
             using var probe = new TcpClient();
-            await probe.ConnectAsync("127.0.0.1", options.Port);
+            await probe.ConnectAsync("127.0.0.1", options.Port, TestContext.Current.CancellationToken);
             portAccepting = true;
         }
         catch (SocketException) { /* expected — port should be released */ }
@@ -163,7 +163,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             }))
             .Build();
 
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         var sw = Stopwatch.StartNew();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -186,7 +186,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         // Use a per-action CancellationToken that we control.
@@ -201,7 +201,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
                     new Verbara.Sdk.Ami.Actions.PingAction(), actionCts.Token)))
             .ToList();
 
-        await connection.DisconnectAsync();
+        await connection.DisconnectAsync(TestContext.Current.CancellationToken);
 
         // All pending tasks must complete (throw) quickly — must not hang
         Func<Task> waitAll = () => Task.WhenAll(pendingTasks).WaitAsync(TimeSpan.FromSeconds(5));
@@ -222,7 +222,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
         {
             var conn = AmiConnectionFactory.Create(LoggerFactory, opts =>
                 opts.AutoReconnect = false);
-            await conn.ConnectAsync();
+            await conn.ConnectAsync(TestContext.Current.CancellationToken);
             connections.Add(conn);
         }
 
@@ -251,7 +251,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
         var connection = AmiConnectionFactory.Create(LoggerFactory, opts =>
             opts.AutoReconnect = false);
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // First dispose
         await connection.DisposeAsync();
@@ -275,7 +275,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             opts.MaxReconnectAttempts = 0; // unlimited
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -284,7 +284,7 @@ public sealed class GracefulShutdownTests : FunctionalTestBase
             await DockerControl.KillContainerAsync();
 
             // Wait briefly so the connection notices the disconnect and starts reconnecting
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Now call DisconnectAsync while the reconnect loop is running
             // Must complete within 5 seconds — must not hang

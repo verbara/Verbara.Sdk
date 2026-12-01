@@ -28,7 +28,7 @@ public sealed class CelSequenceTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var collectedEvents = new ConcurrentBag<CelEvent>();
         var chanEndReceived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -45,14 +45,14 @@ public sealed class CelSequenceTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "cel-timeline-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for CHAN_END which is the final CEL event in a call
         var result = await BoundedWait.WhenAnyAsync(chanEndReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(30), token));
         result.Should().Be(chanEndReceived.Task, "ext 101 answers, waits 5 s and hangs up, so the CEL stream must report CHAN_END within 30 s");
 
         // Allow a brief moment for any trailing events to arrive
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         var eventNames = collectedEvents
             .Select(e => e.EventName ?? string.Empty)
@@ -72,7 +72,7 @@ public sealed class CelSequenceTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var collectedEvents = new ConcurrentBag<CelEvent>();
         var chanEndReceived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -88,12 +88,12 @@ public sealed class CelSequenceTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "cel-linkedid-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(chanEndReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(30), token));
         result.Should().Be(chanEndReceived.Task, "ext 101 answers, waits 5 s and hangs up, so the CEL stream must report CHAN_END within 30 s");
 
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         var events = collectedEvents.ToList();
         events.Should().NotBeEmpty("at least one CEL event must have been received");
@@ -126,7 +126,7 @@ public sealed class CelSequenceTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The originate names its ;1 half, which is also the LinkedID of every CEL event of this call.
         var callId = $"cel-monotonic-{Guid.NewGuid():N}";
@@ -145,7 +145,7 @@ public sealed class CelSequenceTests : FunctionalTestBase
             Timeout = 15000,
             ChannelId = callId,
             ActionId = "cel-monotonic-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(chanEndReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(30), token));
         result.Should().Be(chanEndReceived.Task, "ext 101 answers, waits 5 s and hangs up, so the CEL stream must report this call's LINKEDID_END within 30 s");
@@ -181,7 +181,7 @@ public sealed class CelSequenceTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var collectedEvents = new ConcurrentBag<CelEvent>();
         var chanStartReceived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -198,8 +198,8 @@ public sealed class CelSequenceTests : FunctionalTestBase
             {
                 Queue = testQueue,
                 Interface = testInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Originate to ext 500 = Queue(test-queue)
             await connection.SendActionAsync(new OriginateAction
@@ -211,14 +211,14 @@ public sealed class CelSequenceTests : FunctionalTestBase
                 IsAsync = true,
                 Timeout = 15000,
                 ActionId = "cel-queue-01"
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Wait for at least one CEL event to confirm CEL is firing
             var result = await BoundedWait.WhenAnyAsync(chanStartReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(15), token));
             result.Should().Be(chanStartReceived.Task, "an originate into the queue must make the CEL stream report CHAN_START within 15 s");
 
             // Allow events to accumulate for a moment
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             var events = collectedEvents.ToList();
             events.Should().NotBeEmpty("queue call must produce at least one CEL event");
@@ -232,13 +232,13 @@ public sealed class CelSequenceTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             await BestEffort.SendAsync(connection, new QueueRemoveAction
             {
                 Queue = testQueue,
                 Interface = testInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 

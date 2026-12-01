@@ -11,7 +11,7 @@ public sealed class InMemoryWebhookSubscriptionStoreTests
     {
         var store = new InMemoryWebhookSubscriptionStore();
 
-        var all = await store.GetAllAsync();
+        var all = await store.GetAllAsync(TestContext.Current.CancellationToken);
 
         all.Should().BeEmpty();
     }
@@ -22,9 +22,9 @@ public sealed class InMemoryWebhookSubscriptionStoreTests
         var store = new InMemoryWebhookSubscriptionStore();
         var sub = BuildSubscription("sub-1");
 
-        await store.AddAsync(sub);
+        await store.AddAsync(sub, TestContext.Current.CancellationToken);
 
-        var all = await store.GetAllAsync();
+        var all = await store.GetAllAsync(TestContext.Current.CancellationToken);
         all.Should().ContainSingle(s => s.Id == "sub-1");
     }
 
@@ -33,10 +33,10 @@ public sealed class InMemoryWebhookSubscriptionStoreTests
     {
         var store = new InMemoryWebhookSubscriptionStore();
 
-        await store.AddAsync(BuildSubscription("sub-1", url: "https://a.example.com"));
-        await store.AddAsync(BuildSubscription("sub-1", url: "https://b.example.com"));
+        await store.AddAsync(BuildSubscription("sub-1", url: "https://a.example.com"), TestContext.Current.CancellationToken);
+        await store.AddAsync(BuildSubscription("sub-1", url: "https://b.example.com"), TestContext.Current.CancellationToken);
 
-        var all = await store.GetAllAsync();
+        var all = await store.GetAllAsync(TestContext.Current.CancellationToken);
         all.Should().ContainSingle(s => s.TargetUrl.Host == "b.example.com");
     }
 
@@ -44,11 +44,11 @@ public sealed class InMemoryWebhookSubscriptionStoreTests
     public async Task RemoveAsync_ShouldRemove_WhenIdExists()
     {
         var store = new InMemoryWebhookSubscriptionStore();
-        await store.AddAsync(BuildSubscription("sub-1"));
+        await store.AddAsync(BuildSubscription("sub-1"), TestContext.Current.CancellationToken);
 
-        await store.RemoveAsync("sub-1");
+        await store.RemoveAsync("sub-1", TestContext.Current.CancellationToken);
 
-        var all = await store.GetAllAsync();
+        var all = await store.GetAllAsync(TestContext.Current.CancellationToken);
         all.Should().BeEmpty();
     }
 

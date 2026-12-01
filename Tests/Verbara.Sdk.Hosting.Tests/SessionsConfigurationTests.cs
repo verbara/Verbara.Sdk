@@ -175,8 +175,8 @@ public sealed class SessionsConfigurationTests
         using var configured = Host(registration, configuration);
         using var inline = Host(registration, configure: options => options.MaxCompletedSessions = 0);
 
-        var configuredFailure = await Record.ExceptionAsync(() => configured.StartAsync());
-        var inlineFailure = await Record.ExceptionAsync(() => inline.StartAsync());
+        var configuredFailure = await Record.ExceptionAsync(() => configured.StartAsync(TestContext.Current.CancellationToken));
+        var inlineFailure = await Record.ExceptionAsync(() => inline.StartAsync(TestContext.Current.CancellationToken));
 
         configuredFailure.Should().BeOfType<OptionsValidationException>().Which.Failures
             .Should().Equal(((OptionsValidationException)inlineFailure!).Failures);
@@ -192,8 +192,8 @@ public sealed class SessionsConfigurationTests
         var clock = Substitute.For<TimeProvider>();
         using var host = Host(registration, configuration, clock: clock);
 
-        await host.StartAsync();
-        await host.StopAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
 
         host.Services.GetRequiredService<IOptions<SessionOptions>>().Value.ReconciliationInterval.Should().Be(Timeout.InfiniteTimeSpan);
         clock.DidNotReceive().CreateTimer(Arg.Any<TimerCallback>(), Arg.Any<object?>(), Arg.Any<TimeSpan>(), Arg.Any<TimeSpan>());

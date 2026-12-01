@@ -25,7 +25,7 @@ public class ActivityTests
             Timeout = TimeSpan.FromSeconds(30)
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Dial", Arg.Is<string>(s => s!.Contains("PJSIP/2000")), Arg.Any<CancellationToken>());
         activity.Status.Should().Be(ActivityStatus.Completed);
@@ -45,7 +45,7 @@ public class ActivityTests
             Timeout = TimeSpan.FromSeconds(30)
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         activity.DialStatus.Should().Be("ANSWER");
     }
@@ -55,7 +55,7 @@ public class ActivityTests
     {
         var activity = new HoldActivity(_channel) { MusicOnHoldClass = "jazz" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("MusicOnHold", "jazz", Arg.Any<CancellationToken>());
     }
@@ -65,7 +65,7 @@ public class ActivityTests
     {
         var activity = new BridgeActivity(_channel) { TargetChannel = "PJSIP/3000-002" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Bridge", "PJSIP/3000-002", Arg.Any<CancellationToken>());
     }
@@ -75,7 +75,7 @@ public class ActivityTests
     {
         var activity = new HangupActivity(_channel);
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).HangupAsync(Arg.Any<CancellationToken>());
     }
@@ -84,7 +84,7 @@ public class ActivityTests
     public async Task HangupActivity_ShouldPassCauseCode_WhenProvided()
     {
         var activity = new HangupActivity(_channel) { CauseCode = 16 };
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Hangup", "16", Arg.Any<CancellationToken>());
         await _channel.DidNotReceive().HangupAsync(Arg.Any<CancellationToken>());
@@ -95,7 +95,7 @@ public class ActivityTests
     {
         var activity = new PlayMessageActivity(_channel) { FileName = "welcome" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).StreamFileAsync("welcome", "", Arg.Any<CancellationToken>());
     }
@@ -105,7 +105,7 @@ public class ActivityTests
     {
         var activity = new QueueActivity(_channel) { QueueName = "sales" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Queue", "sales", Arg.Any<CancellationToken>());
     }
@@ -124,7 +124,7 @@ public class ActivityTests
             Options = "t",
             Timeout = TimeSpan.FromSeconds(60)
         };
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         // Queue(queuename,options,URL,announceoverride,timeout)
         await _channel.Received(1).ExecAsync("Queue", "sales,t,,,60", Arg.Any<CancellationToken>());
@@ -150,7 +150,7 @@ public class ActivityTests
     {
         var activity = new MeetmeActivity(_channel) { RoomNumber = "100", Options = "q" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         // Unchanged until removal: ConfBridge reads "q" as a bridge profile name, not as an option letter.
         await _channel.Received(1).ExecAsync("ConfBridge", "100,q", Arg.Any<CancellationToken>());
@@ -161,7 +161,7 @@ public class ActivityTests
     {
         var activity = new MeetmeActivity(_channel) { RoomNumber = "100" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ConfBridge", "100", Arg.Any<CancellationToken>());
     }
@@ -181,7 +181,7 @@ public class ActivityTests
     {
         var activity = new VoicemailActivity(_channel) { Mailbox = "2000", Context = "default" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("VoiceMail", "2000@default,", Arg.Any<CancellationToken>());
     }
@@ -193,7 +193,7 @@ public class ActivityTests
         var destination = new DialPlanExtension("from-internal", "2000", 1);
         var activity = new BlindTransferActivity(channel) { Destination = destination };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await channel.Received(1).ExecAsync("BlindTransfer", "2000@from-internal", Arg.Any<CancellationToken>());
         await channel.DidNotReceive().ExecAsync("Goto", Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -206,7 +206,7 @@ public class ActivityTests
         var destination = new DialPlanExtension("sales-queue", "3500", 1);
         var activity = new BlindTransferActivity(channel) { Destination = destination };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await channel.Received(1).ExecAsync("BlindTransfer", "3500@sales-queue", Arg.Any<CancellationToken>());
     }
@@ -215,7 +215,7 @@ public class ActivityTests
     public async Task ParkActivity_ShouldUseCorrectParkArgs()
     {
         var activity = new ParkActivity(_channel) { ParkingLot = "premium" };
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Park", "premium", Arg.Any<CancellationToken>());
     }
@@ -224,7 +224,7 @@ public class ActivityTests
     public async Task ParkActivity_ShouldUseEmptyArgs_WhenNoParkingLot()
     {
         var activity = new ParkActivity(_channel);
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("Park", "", Arg.Any<CancellationToken>());
     }
@@ -236,7 +236,7 @@ public class ActivityTests
         var activity = new HangupActivity(_channel);
         activity.StatusChanges.Subscribe(s => statuses.Add(s));
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
         await activity.DisposeAsync();
 
         statuses.Should().ContainInOrder(
@@ -267,14 +267,14 @@ public class ActivityTests
             Timeout = TimeSpan.FromSeconds(30)
         };
 
-        var startTask = activity.StartAsync().AsTask();
+        var startTask = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         // Wait for InProgress
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         activity.Status.Should().Be(ActivityStatus.InProgress);
 
         // Cancel
-        await activity.CancelAsync();
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
 
         // Should complete (not hang)
         await startTask;
@@ -308,11 +308,11 @@ public class ActivityTests
                 ctsWasCancelledWhenStatusChanged = capturedToken.IsCancellationRequested;
         });
 
-        var startTask = activity.StartAsync().AsTask();
+        var startTask = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         // Act — wait for InProgress, then cancel
-        await Task.Delay(50);
-        await activity.CancelAsync();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
         await startTask;
 
         // Assert — the CTS must have been cancelled BEFORE the status was set
@@ -325,7 +325,7 @@ public class ActivityTests
     public async Task StartAsync_ShouldThrow_WhenCalledTwice()
     {
         var activity = new HangupActivity(_channel);
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         var act = () => activity.StartAsync().AsTask();
         await act.Should().ThrowAsync<InvalidOperationException>()
@@ -404,14 +404,14 @@ public class ActivityTests
             Timeout = TimeSpan.FromSeconds(30)
         };
 
-        var startTask = activity.StartAsync().AsTask();
+        var startTask = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         // Wait for InProgress
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         activity.Status.Should().Be(ActivityStatus.InProgress);
 
         // Cancel twice — second call should be a no-op
-        await activity.CancelAsync();
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
         var secondCancel = async () => await activity.CancelAsync();
         await secondCancel.Should().NotThrowAsync("calling CancelAsync a second time should be idempotent");
 
@@ -450,14 +450,14 @@ public class ActivityTests
             ConnectionTimeout = TimeSpan.FromSeconds(30)
         };
 
-        var startTask = activity.StartAsync().AsTask();
+        var startTask = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         // Wait for InProgress (the activity should be polling for audio connection)
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
         activity.Status.Should().Be(ActivityStatus.InProgress);
 
         // Cancel — should trigger OnCancellingAsync which calls HangupAsync
-        await activity.CancelAsync();
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
 
         // The start task should complete (cancelled)
         await startTask;
@@ -973,14 +973,14 @@ public class ActivityTests
             ConnectionTimeout = TimeSpan.FromSeconds(10),
         };
 
-        var start = activity.StartAsync().AsTask();
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         using var client = new ClientWebSocket();
         await client.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/media/cmedia"), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(10));
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await client.SendAsync(frame.Payload(), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
 
-        await start.WaitAsync(TimeSpan.FromSeconds(15));
+        await start.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
         activity.Status.Should().Be(ActivityStatus.Completed);
         activity.AudioStream.Should().NotBeNull();
@@ -994,7 +994,7 @@ public class ActivityTests
     public async Task CancelAsync_ShouldNotThrow_WhenActivityAlreadyCompleted()
     {
         var activity = new HangupActivity(_channel);
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         activity.Status.Should().Be(ActivityStatus.Completed);
 

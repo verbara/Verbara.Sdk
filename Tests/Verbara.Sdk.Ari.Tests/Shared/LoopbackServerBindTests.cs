@@ -43,7 +43,7 @@ public sealed class LoopbackServerBindTests
         server.Inner.IsRunning.Should().BeTrue();
 
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, ports[0]);
+        await client.ConnectAsync(IPAddress.Loopback, ports[0], TestContext.Current.CancellationToken);
         client.Connected.Should().BeTrue("the returned port is the one the running server bound");
     }
 
@@ -132,7 +132,7 @@ public sealed class LoopbackServerBindTests
         single.IsRunning.Should().BeTrue();
         audioSocketPort.Should().NotBe(webSocketPort, "the two ports of a pair are probed while both are held");
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port);
+        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
         client.Connected.Should().BeTrue();
     }
 

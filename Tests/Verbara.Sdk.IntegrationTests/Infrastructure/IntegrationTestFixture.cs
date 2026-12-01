@@ -16,6 +16,6 @@ public sealed class IntegrationTestFixture : Xunit.IAsyncLifetime
     public AsteriskContainer Asterisk => _inner.Asterisk;
     public PostgresContainer Postgres => _inner.Postgres;
 
-    public Task InitializeAsync() => _inner.InitializeAsync();
-    public Task DisposeAsync() => _inner.DisposeAsync();
+    public ValueTask InitializeAsync() => new(_inner.InitializeAsync());
+    public ValueTask DisposeAsync() => new(_inner.DisposeAsync());
 }

@@ -39,8 +39,8 @@ public class AmiLiveHealthParityTests
         // One channel loaded, so a live check that skipped the connection would answer Healthy.
         server.Channels.OnNewChannel("uid-1", "PJSIP/100-0001", ChannelState.Up, "100");
 
-        var ami = await new AmiHealthCheck(connection).CheckHealthAsync(new HealthCheckContext());
-        var live = await new LiveHealthCheck(server).CheckHealthAsync(new HealthCheckContext());
+        var ami = await new AmiHealthCheck(connection).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+        var live = await new LiveHealthCheck(server).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

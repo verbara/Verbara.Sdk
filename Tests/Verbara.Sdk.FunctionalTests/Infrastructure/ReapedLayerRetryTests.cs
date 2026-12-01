@@ -20,7 +20,7 @@ public sealed class ReapedLayerRetryTests
         var attempts = 0;
 
         var image = await ReapedLayerRetry.BuildAsync(_ =>
-            ++attempts == 1 ? throw Failed(Reaped) : Task.FromResult("built"));
+            ++attempts == 1 ? throw Failed(Reaped) : Task.FromResult("built"), TestContext.Current.CancellationToken);
 
         (image, attempts).Should().Be(("built", 2), "the removed image took its layers out of the cache, so the second build starts clean");
     }

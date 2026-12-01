@@ -82,7 +82,7 @@ public sealed class AudioSocketWireFunctionalTests : FunctionalTestBase
             LoggerFactory.CreateLogger<AriAudioSocketServer>());
 
         using var subscription = server.OnStreamConnected.Subscribe(stream => identified.TrySetResult(stream));
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await OriginateAsync("710", "ari-audiosocket-wire-01");
 

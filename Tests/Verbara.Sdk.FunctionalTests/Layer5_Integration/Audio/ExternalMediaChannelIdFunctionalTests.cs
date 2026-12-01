@@ -122,12 +122,12 @@ public sealed class ExternalMediaChannelIdFunctionalTests : FunctionalTestBase
         // Bound before the create, because chan_audiosocket connects during the create call: a
         // create against a port nothing is listening on is HTTP 500, not a channel that connects
         // later (probe-capture.txt, PART 3).
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Subscribes the Stasis application. See the class remarks — without this the create still
         // succeeds and the channel is then hung up under the poll.
         await using var ariClient = AriClientFactory.Create(LoggerFactory, application: StasisApp);
-        await ariClient.ConnectAsync();
+        await ariClient.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var activity = new ExternalMediaActivity(ariClient, server)
         {
@@ -144,7 +144,7 @@ public sealed class ExternalMediaChannelIdFunctionalTests : FunctionalTestBase
         // Recorded rather than thrown so the assertions below all run and each one carries its own
         // reason. A bare await would end the test on Asterisk's exception with no statement of what
         // was expected of it.
-        var failure = await Record.ExceptionAsync(async () => await activity.StartAsync());
+        var failure = await Record.ExceptionAsync(async () => await activity.StartAsync(TestContext.Current.CancellationToken));
 
         // Read off the server, not off the activity, and reported in the first assertion's reason.
         // A timeout here has two very different causes — Asterisk never connected, or it connected

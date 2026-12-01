@@ -22,10 +22,10 @@ public sealed class AmiProtocolReaderDiscardedFragmentTests
     {
         var pipe = new Pipe();
         var reader = new AmiProtocolReader(pipe.Reader);
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(fragment));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(fragment), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -44,11 +44,11 @@ public sealed class AmiProtocolReaderDiscardedFragmentTests
     {
         var pipe = new Pipe();
         var reader = new AmiProtocolReader(pipe.Reader);
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(text));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(text), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         var complete = 0;
-        while (await reader.ReadMessageAsync() is not null)
+        while (await reader.ReadMessageAsync(TestContext.Current.CancellationToken) is not null)
             complete++;
 
         using (new AssertionScope())

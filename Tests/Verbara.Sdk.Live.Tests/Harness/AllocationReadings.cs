@@ -18,7 +18,9 @@ internal static class AllocationReadings
     public static long Measure(Action round) => MeasureAfter(static () => { }, round);
 
     /// <summary>As <see cref="Measure"/>, with the state each round consumes put back, unmeasured, before it.</summary>
-    public static long MeasureAfter(Action setUp, Action round)
+    public static long MeasureAfter(Action setUp, Action round) => OnEmptyExecutionContext(() => MeasureAfterHere(setUp, round));
+
+    private static long MeasureAfterHere(Action setUp, Action round)
     {
         for (var i = 0; i < WarmUpRounds; i++)
         {
@@ -56,7 +58,9 @@ internal static class AllocationReadings
     /// capturing factory per report), 3 000 in-process repetitions under CPU load read the compared difference right
     /// every time, where the same rounds read one after the other got it wrong 9 times in 3 000.
     /// </remarks>
-    public static long[] MeasureTogether(params Action[] rounds)
+    public static long[] MeasureTogether(params Action[] rounds) => OnEmptyExecutionContext(() => MeasureTogetherHere(rounds));
+
+    private static long[] MeasureTogetherHere(Action[] rounds)
     {
         for (var i = 0; i < WarmUpRounds; i++)
         {
@@ -82,5 +86,42 @@ internal static class AllocationReadings
 
         throw new Xunit.Sdk.XunitException(string.Create(CultureInfo.InvariantCulture,
             $"no two of {MaxReadings} passes over the same rounds agreed; the last read {string.Join(", ", previous!)}"));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="measure"/> on a thread of its own that starts with an empty execution context, and returns
+    /// what it read.
+    /// </summary>
+    /// <remarks>
+    /// A drain's frame switch copies the execution context it runs in, and the copy grows with every async-local value
+    /// the context already holds. The test runner puts its own values there (xunit v3 keeps the current test context in
+    /// one), so a round read on the test's thread would count bytes that depend on the runner, not on the code under
+    /// test. Measured on one observed channel state change: 176 bytes per report on xunit 2, 264 on xunit v3's test
+    /// thread, and 176 under either on a thread started with the flow suppressed, whose context holds only what the
+    /// round itself sets.
+    /// </remarks>
+    public static T OnEmptyExecutionContext<T>(Func<T> measure)
+    {
+        T result = default!;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = measure();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                failure = ex;
+            }
+        }) { IsBackground = true, Name = "allocation-reading" };
+
+        using (ExecutionContext.SuppressFlow())
+            thread.Start();
+        thread.Join();
+
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        return result;
     }
 }

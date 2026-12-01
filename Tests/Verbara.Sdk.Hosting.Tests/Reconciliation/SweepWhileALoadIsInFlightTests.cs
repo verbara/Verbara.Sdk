@@ -23,9 +23,9 @@ public sealed class SweepWhileALoadIsInFlightTests : IAsyncLifetime
     private readonly SweepRig _rig = new();
     private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         // Released on every way out, so no load the test began outlives it.
         _held.TrySetResult();
@@ -41,13 +41,13 @@ public sealed class SweepWhileALoadIsInFlightTests : IAsyncLifetime
         _rig.StatusReply = (number, token) => number == 1
             ? ListedOnceReleased(["old"], token)
             : _rig.ListedNow(["old"], token);
-        var load = _rig.Server.RequestInitialStateAsync().AsTask();
+        var load = _rig.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 1)).Should().BeTrue(
             $"premise: the load sent its Status and is held reading it. Measured: {_rig.Describe()}");
         var before = SweepRig.Look(old);
         var sweep = _rig.BuildSweep();
 
-        var sweepError = await Record.ExceptionAsync(() => SweepRig.SweepOnceAsync(sweep).WaitAsync(SweepRig.Bound));
+        var sweepError = await Record.ExceptionAsync(() => SweepRig.SweepOnceAsync(sweep).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
         var measured = new
         {
             LoadStillInFlight = !load.IsCompleted,
@@ -57,8 +57,8 @@ public sealed class SweepWhileALoadIsInFlightTests : IAsyncLifetime
         };
         var described = _rig.Describe();
         _held.TrySetResult();
-        await load.WaitAsync(SweepRig.Bound);
-        await SweepRig.SweepOnceAsync(sweep).WaitAsync(SweepRig.Bound);
+        await load.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+        await SweepRig.SweepOnceAsync(sweep).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var later = new { Status = _rig.StatusRequests, CallEndedEvents = _rig.Endings.Count, Call = SweepRig.Look(old) };
 
         using var scope = new AssertionScope();
@@ -88,7 +88,7 @@ public sealed class SweepWhileALoadIsInFlightTests : IAsyncLifetime
         var older = ReconcileChannelsAsync();
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 1)).Should().BeTrue(
             $"premise: the first reconciliation is reading its snapshot. Measured: {_rig.Describe()}");
-        await ReconcileChannelsAsync().WaitAsync(SweepRig.Bound);
+        await ReconcileChannelsAsync().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var afterTheNewer = new
         {
             Held = _rig.UniqueIdsOf("call").Count(id => _rig.Server.Channels.GetByUniqueId(id) is not null),
@@ -96,7 +96,7 @@ public sealed class SweepWhileALoadIsInFlightTests : IAsyncLifetime
         };
 
         _held.TrySetResult();
-        await older.WaitAsync(SweepRig.Bound);
+        await older.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         afterTheNewer.Should().BeEquivalentTo(
             new { Held = 0, Ended = 1 },

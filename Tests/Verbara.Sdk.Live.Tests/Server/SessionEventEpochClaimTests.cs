@@ -50,10 +50,10 @@ public sealed class SessionEventEpochClaimTests
         using var park = new PosterPark(c => c is { UniqueId: Caller, AdmittedFromSnapshot: true });
         run.Server.Channels.Events.Posted = park.OnPosted;
         peer.StatusChannels = [new StatusChannel(Caller, CallerChannel, Caller)];
-        var reconciliation = Task.Run(() => run.Server.ReconcileChannelsAsync().AsTask());
+        var reconciliation = Task.Run(() => run.Server.ReconcileChannelsAsync().AsTask(), TestContext.Current.CancellationToken);
         try
         {
-            await park.Entered.WaitAsync(Run.Bound);
+            await park.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await EpochRig.DropOneEventAsync(run, peer);
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Other, OtherChannel, Other));
             var other = await recorder.WaitAsync<CallStartedEvent>(
@@ -62,7 +62,7 @@ public sealed class SessionEventEpochClaimTests
                 .Single(e => e.SessionId != other.SessionId);
             var parkedWhenAdopted = park.IsParked;
             park.Release();
-            await reconciliation.WaitAsync(Run.Bound);
+            await reconciliation.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -81,7 +81,7 @@ public sealed class SessionEventEpochClaimTests
         {
             run.Server.Channels.Events.Posted = null;
             park.Free();
-            await reconciliation.WaitAsync(Run.Bound);
+            await reconciliation.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -106,11 +106,11 @@ public sealed class SessionEventEpochClaimTests
         try
         {
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Caller, CallerChannel, Caller));
-            await park.Entered.WaitAsync(Run.Bound);
+            await park.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", "queued-behind-parked")]);
             await peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", "dropped")]);
             // Answered after both, so the connection has read them: one buffered behind the parked dispatch, one refused.
-            await run.Connection.SendActionAsync(new PingAction()).AsTask().WaitAsync(Run.Bound);
+            await run.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var readerSide = run.Server.ReadCurrentEventLossEpoch();
 
             // The reload thread's role: a drain that is not a dispatch. It runs out the turn wait and adopts the parked
@@ -161,16 +161,16 @@ public sealed class SessionEventEpochClaimTests
         var adoption = new EndingProbe(park);
         manager.Events.Subscribe(adoption);
         // The call hung up unseen: the reload's Status no longer lists it.
-        var reconciliation = Task.Run(() => run.Server.ReconcileChannelsAsync().AsTask());
+        var reconciliation = Task.Run(() => run.Server.ReconcileChannelsAsync().AsTask(), TestContext.Current.CancellationToken);
         try
         {
-            await park.Entered.WaitAsync(Run.Bound);
+            await park.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await EpochRig.DropOneEventAsync(run, peer);
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Other, OtherChannel, Other));
             var ended = await recorder.WaitAsync<CallEndedEvent>();
             var claiming = await recorder.WaitAsync<CallStartedEvent>(e => e.SessionId != started.SessionId);
             park.Release();
-            await reconciliation.WaitAsync(Run.Bound);
+            await reconciliation.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -188,7 +188,7 @@ public sealed class SessionEventEpochClaimTests
         {
             run.Server.Channels.Events.Posted = null;
             park.Free();
-            await reconciliation.WaitAsync(Run.Bound);
+            await reconciliation.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 

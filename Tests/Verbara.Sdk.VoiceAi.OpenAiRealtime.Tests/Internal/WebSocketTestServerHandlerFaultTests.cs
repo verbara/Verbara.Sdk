@@ -30,7 +30,7 @@ public sealed class WebSocketTestServerHandlerFaultTests
         // Act
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ServerUri(server, "/"), CancellationToken.None);
-        await server.SessionCompleted.WaitAsync(SignalTimeout);
+        await server.SessionCompleted.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         server.HandlerFault.Should().BeSameAs(thrown);
@@ -49,7 +49,7 @@ public sealed class WebSocketTestServerHandlerFaultTests
         using (var firstClient = new ClientWebSocket())
         {
             await firstClient.ConnectAsync(ServerUri(server, "/first"), CancellationToken.None);
-            await server.SessionCompleted.WaitAsync(SignalTimeout);
+            await server.SessionCompleted.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
 
         server.HandlerFault.Should().BeSameAs(first, "the first session has ended and its fault is recorded");
@@ -60,7 +60,7 @@ public sealed class WebSocketTestServerHandlerFaultTests
         using var secondClient = new ClientWebSocket();
         await secondClient.ConnectAsync(ServerUri(server, "/second"), CancellationToken.None);
         var dropped = await Record.ExceptionAsync(
-            () => secondClient.ReceiveAsync(new byte[1], CancellationToken.None).WaitAsync(SignalTimeout));
+            () => secondClient.ReceiveAsync(new byte[1], CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         dropped.Should().BeOfType<WebSocketException>(
@@ -80,8 +80,8 @@ public sealed class WebSocketTestServerHandlerFaultTests
         // Act
         using var client = new ClientWebSocket();
         await client.ConnectAsync(ServerUri(server, "/"), CancellationToken.None);
-        var received = await client.ReceiveAsync(new byte[16], CancellationToken.None).WaitAsync(SignalTimeout);
-        await server.SessionCompleted.WaitAsync(SignalTimeout);
+        var received = await client.ReceiveAsync(new byte[16], CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await server.SessionCompleted.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         received.MessageType.Should().Be(WebSocketMessageType.Close, "the handler ran to its own close");

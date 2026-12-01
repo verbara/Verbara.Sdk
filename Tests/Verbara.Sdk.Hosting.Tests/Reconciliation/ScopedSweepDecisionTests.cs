@@ -38,7 +38,7 @@ public sealed class ScopedSweepDecisionTests
             server.AsteriskLists("ordinary");
         }
         using var parked = StepParker.Install(rig.Manager, HandlerStep.RemovalFound, "a", "X");
-        var removal = Task.Run(() => server.Server.Channels.OnHangup("X", HangupCause.NormalClearing));
+        var removal = Task.Run(() => server.Server.Channels.OnHangup("X", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
         try
         {
             parked.WaitUntilParked();
@@ -51,7 +51,7 @@ public sealed class ScopedSweepDecisionTests
             call.Participants.Single().LeftAt.Should().BeNull();
             call.Unverified.Should().BeFalse();
         }
-        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound); }
+        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         rig.EndingsOf(call).Should().Be(1);
         call.HangupCause.Should().Be(HangupCause.NormalClearing);
         call.Metadata.Should().NotContainKey("cause");
@@ -87,25 +87,25 @@ public sealed class ScopedSweepDecisionTests
     {
         await using var rig = new PoolSweepRig();
         var first = rig.AddServer("a");
-        await first.Server.ReconcileChannelsAsync();
+        await first.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         first.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L");
         var call = rig.Manager.GetByLinkedId("a", "L")!;
         call.State = CallSessionState.Connected;
         await using var replacement = new VerbaraServer(first.Server.Connection, Microsoft.Extensions.Logging.Abstractions.NullLogger<VerbaraServer>.Instance);
-        await replacement.ReconcileChannelsAsync();
+        await replacement.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         using var parked = new SweepDecisionGate();
         using var subscription = rig.Manager.Events.OfType<CallHeldEvent>().Subscribe(_ => parked.Hold());
-        var held = Task.Run(() => first.Server.Channels.OnHold("X", null));
+        var held = Task.Run(() => first.Server.Channels.OnHold("X", null), TestContext.Current.CancellationToken);
         try
         {
-            await parked.Entered.Task.WaitAsync(SweepRig.Bound);
+            await parked.Entered.Task.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             rig.Manager.DetachFromServer("a");
-            await Task.Run(() => rig.Manager.AttachToServer(replacement, "a")).WaitAsync(SweepRig.Bound);
+            await Task.Run(() => rig.Manager.AttachToServer(replacement, "a"), TestContext.Current.CancellationToken).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             rig.Log.Entries.Count(e => e.Level == LogLevel.Error && e.Values.TryGetValue("SessionId", out var id)
                 && Equals(id, call.SessionId)).Should().Be(1);
             parked.Release();
         }
-        finally { parked.Free(); await held.WaitAsync(SweepRig.Bound); }
+        finally { parked.Free(); await held.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         rig.Manager.IsPendingDecision(call).Should().BeTrue();
         if (disconnected) first.ConnectionState = AmiConnectionState.Disconnected;
         if (unreported)
@@ -184,7 +184,7 @@ public sealed class ScopedSweepDecisionTests
         rig.Manager.AttachToServer(run.Server, "a");
         var call = new CallSession("refused", "L", "a", CallDirection.Inbound);
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
-        await run.Server.ReconcileChannelsAsync();
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         run.Server.LastStatusRefusal.Should().NotBeNull();
         await Pass(rig, run.Server, "a");
         Count(rig, "Unverifiable").Should().Be(1, "real refusal state makes even this young waiting call visible");

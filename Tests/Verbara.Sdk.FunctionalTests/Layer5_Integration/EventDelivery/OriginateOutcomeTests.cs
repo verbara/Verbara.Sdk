@@ -43,15 +43,15 @@ public sealed class OriginateOutcomeTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
 
         try
         {
             OriginateResult? result = null;
             var error = await Record.ExceptionAsync(async () => result = await server
-                .OriginateAsync(AnsweringDestination, "test-functional", "100", timeout: TimeSpan.FromSeconds(20))
-                .AsTask().WaitAsync(Bound));
+                .OriginateAsync(AnsweringDestination, "test-functional", "100", timeout: TimeSpan.FromSeconds(20), cancellationToken: TestContext.Current.CancellationToken)
+                .AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -63,7 +63,7 @@ public sealed class OriginateOutcomeTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -82,15 +82,15 @@ public sealed class OriginateOutcomeTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
 
         try
         {
             OriginateResult? result = null;
             var error = await Record.ExceptionAsync(async () => result = await server
-                .OriginateAsync(LateAnsweringDestination, "test-functional", "120", timeout: TimeSpan.FromSeconds(20))
-                .AsTask().WaitAsync(Bound));
+                .OriginateAsync(LateAnsweringDestination, "test-functional", "120", timeout: TimeSpan.FromSeconds(20), cancellationToken: TestContext.Current.CancellationToken)
+                .AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -103,7 +103,7 @@ public sealed class OriginateOutcomeTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -115,13 +115,13 @@ public sealed class OriginateOutcomeTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
 
         OriginateResult? result = null;
         var error = await Record.ExceptionAsync(async () => result = await server
-            .OriginateAsync("Nosuchtech/x", "test-functional", "100", timeout: TimeSpan.FromSeconds(20))
-            .AsTask().WaitAsync(Bound));
+            .OriginateAsync("Nosuchtech/x", "test-functional", "100", timeout: TimeSpan.FromSeconds(20), cancellationToken: TestContext.Current.CancellationToken)
+            .AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

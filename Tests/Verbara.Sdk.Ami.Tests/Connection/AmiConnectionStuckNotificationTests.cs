@@ -53,10 +53,10 @@ public sealed class AmiConnectionStuckNotificationTests
                 stuck.Hold(Bound * 3);
             };
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
             sockets.Created[0].CloseFromPeer();
-            await stuck.Held.WaitAsync(Bound);
+            await stuck.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             clock.Advance(StuckBound - TimeSpan.FromMilliseconds(1));
             var belowTheBound = StuckWarnings(logger);
@@ -77,7 +77,7 @@ public sealed class AmiConnectionStuckNotificationTests
         finally
         {
             stuck.Free();
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -94,11 +94,11 @@ public sealed class AmiConnectionStuckNotificationTests
             var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             connection.Lost += _ => delivered.TrySetResult();
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
             sockets.Created[0].CloseFromPeer();
-            await delivered.Task.WaitAsync(Bound);
-            await connection.PendingNotifications.WaitAsync(Bound);
+            await delivered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             clock.Advance(StuckBound * 10);
 
@@ -106,7 +106,7 @@ public sealed class AmiConnectionStuckNotificationTests
         }
         finally
         {
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -131,14 +131,14 @@ public sealed class AmiConnectionStuckNotificationTests
                 stuck.Hold(Bound * 3);
             };
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
             sockets.Created[0].CloseFromPeer();
-            await stuck.Held.WaitAsync(Bound);
+            await stuck.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             var advance = Record.Exception(() => clock.Advance(StuckBound));
             stuck.Release();
-            var drained = await Record.ExceptionAsync(() => connection.PendingNotifications.WaitAsync(Bound));
+            var drained = await Record.ExceptionAsync(() => connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -150,7 +150,7 @@ public sealed class AmiConnectionStuckNotificationTests
         finally
         {
             stuck.Free();
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
     }
 

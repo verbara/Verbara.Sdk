@@ -205,7 +205,7 @@ public sealed partial class AmiConnectionTokenHandlerTests
         first.CloseFromPeer();
         release.TrySetResult();
         var back = await CompletesWithinBoundAsync(reconnected.Task);
-        var second = await next.WaitAsync(Bound);
+        var second = await next.WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await second.WriteEventAsync("PeerStatus", [new("Peer", "SIP/after")])).Should().BeTrue();
         var deliveredAfter = await CompletesWithinBoundAsync(afterReconnect.Task);
 

@@ -34,7 +34,7 @@ public sealed class ChannelTableSettledTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        var pending = await pendingAtReload.WaitAsync(Run.Bound);
+        var pending = await pendingAtReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var raised = await CompletesWithinBoundAsync(watched.SettledOnce);
         await PendingNotificationsAsync(run.Connection);
 
@@ -75,10 +75,10 @@ public sealed class ChannelTableSettledTests
             .GetAddMethod(nonPublic: true)!.Invoke(run.Connection, [late]);
 
         first.CloseSession();
-        await lost.Task.WaitAsync(Run.Bound);
+        await lost.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
-        await run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
-        var pending = await pendingAtReload.Task.WaitAsync(Run.Bound);
+        await run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        var pending = await pendingAtReload.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var raised = await CompletesWithinBoundAsync(watched.SettledOnce);
         await PendingNotificationsAsync(run.Connection);
 
@@ -105,11 +105,11 @@ public sealed class ChannelTableSettledTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(run.Connection);
         var pendingBeforeTheAnswer = run.Server.IsReconnectPending;
         answer.SetResult();
-        await completed.Task.WaitAsync(Run.Bound);
+        await completed.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -126,14 +126,14 @@ public sealed class ChannelTableSettledTests
         var second = new BootingAsterisk { BootedAtLogin = true };
         await using var run = await Run.StartAsync(first, second, autoReconnect: true);
         await using var other = new VerbaraServer(run.Connection, NullLogger<VerbaraServer>.Instance) { TimeProvider = run.Clock };
-        await other.StartAsync().WaitAsync(Run.Bound);
+        await other.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var watchedFirst = Watch(run.Server);
         var watchedOther = Watch(other);
         var pendingAtReload = LateHandlerWaitingFor(run.Connection, run.Server, other);
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        var pending = await pendingAtReload.WaitAsync(Run.Bound);
+        var pending = await pendingAtReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var raisedFirst = await CompletesWithinBoundAsync(watchedFirst.SettledOnce);
         var raisedOther = await CompletesWithinBoundAsync(watchedOther.SettledOnce);
         await PendingNotificationsAsync(run.Connection);
@@ -167,9 +167,9 @@ public sealed class ChannelTableSettledTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        var finished = await reloaded.Task.WaitAsync(Run.Bound);
-        await hold.Held.WaitAsync(Run.Bound);
-        await run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
+        var finished = await reloaded.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         hold.Release();
         await PendingNotificationsAsync(run.Connection);
 
@@ -204,11 +204,11 @@ public sealed class ChannelTableSettledTests
 
         var b = await StartDeferredAsync(run, peer, gate, bWritten);
         gate.Release();
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var completeWhileBCounted = run.Server.ChannelTableComplete;
         var settledWhileBCounted = watched.Settled.Count;
         bGo.TrySetResult();
-        await b.WaitAsync(Run.Bound);
+        await b.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -251,13 +251,13 @@ public sealed class ChannelTableSettledTests
         var b = await StartDeferredAsync(run, peer, gate, bWritten);
         gate.Release();
         peer.StatusChannels = [new StatusChannel("a", "PJSIP/a", LinkedId: "call")];
-        var a = Task.Run(async () => await run.Server.ReconcileChannelsAsync());
-        aApplying.Wait(Run.Bound).Should().BeTrue("premise: A began to apply while B was held");
+        var a = Task.Run(async () => await run.Server.ReconcileChannelsAsync(), TestContext.Current.CancellationToken);
+        aApplying.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: A began to apply while B was held");
         bGo.TrySetResult();
-        await b.WaitAsync(Run.Bound);
+        await b.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var settledAfterB = watched.Settled.Count;
         aGo.Set();
-        await a.WaitAsync(Run.Bound);
+        await a.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -284,7 +284,7 @@ public sealed class ChannelTableSettledTests
         };
 
         var b = await StartDeferredAsync(run, peer, gate, written);
-        await b.WaitAsync(Run.Bound);
+        await b.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         gate.Release();
 
         using (new AssertionScope())

@@ -31,7 +31,7 @@ namespace Verbara.Sdk.VoiceAi.Stt.Tests.Speechmatics;
 /// migrate (§4.5).
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
+public sealed class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
 {
     private readonly SpeechmaticsFakeServer _server;
 
@@ -116,7 +116,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
     {
         // The default seed is the two recorded frames verbatim: partial then final.
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var partial = RecordedVendorTranscript(SpeechmaticsFakeServer.PartialTranscriptFrame);
         var final = RecordedVendorTranscript(SpeechmaticsFakeServer.FinalTranscriptFrame);
@@ -179,7 +179,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.ReadFrame(SpeechmaticsFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var yielded = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var yielded = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         yielded.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedVendorTranscript(SpeechmaticsFakeServer.FinalTranscriptFrame));
@@ -211,7 +211,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.ReadFrame(SpeechmaticsFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(vendorText);
     }
@@ -239,7 +239,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(FrameWithoutMetadata(SpeechmaticsFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(tokens);
     }
@@ -258,7 +258,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(FrameWithoutMetadata(SpeechmaticsFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(vendorText);
     }
@@ -302,7 +302,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(node.ToJsonString());
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be(VendorRewrote);
     }
@@ -326,7 +326,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.ReadFrame(SpeechmaticsFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Confidence.Should().BeApproximately(expected, 0.0001f);
     }
@@ -344,7 +344,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
             o.SampleRate = 16000;
         });
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedStartRecognitionJson.Should().NotBeNullOrEmpty();
         var json = _server.ReceivedStartRecognitionJson!;
@@ -368,7 +368,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         var recognizer = BuildRecognizer();
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedAuthorizationHeader.Should().Be("Bearer test-key");
     }
@@ -382,7 +382,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         var recognizer = BuildRecognizer(o => o.ApiKey = "sk-not-a-real-key");
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedRequestUri.Should().NotBeNullOrEmpty();
         _server.ReceivedRequestUri!.Should().NotContain("jwt");
@@ -397,7 +397,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildPartialTranscriptJson("hola", 0.80f));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle();
         results[0].Transcript.Should().Be("hola");
@@ -412,7 +412,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("hola mundo", 0.99f));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle();
         results[0].Transcript.Should().Be("hola mundo");
@@ -439,7 +439,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildEndOfTranscriptJson());
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -654,7 +654,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendEndOfStreamNumberedWithTheAudioChunkCount_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         using var terminator = JsonDocument.Parse(_server.ReceivedEndOfStreamJson!);
@@ -675,7 +675,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldNotHalfCloseTheOutputSide_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedClientCloseFrame.Should().BeFalse();
@@ -761,7 +761,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo desde muy lejos");
@@ -782,7 +782,7 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(message);
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be(transcript);
@@ -818,9 +818,9 @@ public class SpeechmaticsSpeechRecognizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

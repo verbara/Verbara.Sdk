@@ -118,9 +118,9 @@ public sealed class AudioServerRefusalReportTests
         {
             var call = await ConnectAsync(audioSocketPort);
             clients.Add(call);
-            await call.GetStream().WriteAsync(UuidFrame(Guid.NewGuid()));
+            await call.GetStream().WriteAsync(UuidFrame(Guid.NewGuid()), TestContext.Current.CancellationToken);
         }
-        await bothAnnounced.Task.WaitAsync(SignalTimeout);
+        await bothAnnounced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — 3 connections arrive at the WebSocket server
         for (var i = 0; i < 3; i++)
@@ -161,8 +161,8 @@ public sealed class AudioServerRefusalReportTests
         using var side = new TcpListener(IPAddress.Loopback, 0);
         side.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)side.LocalEndpoint).Port);
-        var handedOver = await side.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)side.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        var handedOver = await side.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
@@ -188,7 +188,7 @@ public sealed class AudioServerRefusalReportTests
         var stop = server.StopAsync();
         server.IsRunning.Should().BeFalse("the stop has begun");
         release.SetResult();
-        await stop.WaitAsync(SignalTimeout);
+        await stop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -221,10 +221,10 @@ public sealed class AudioServerRefusalReportTests
         using var tcp = transport == Transport.AudioSocket ? await ConnectAsync(port) : null;
         using var ws = transport == Transport.WebSocket ? new ClientWebSocket() : null;
         if (tcp is not null)
-            await tcp.GetStream().WriteAsync(UuidFrame(Guid.NewGuid()));
+            await tcp.GetStream().WriteAsync(UuidFrame(Guid.NewGuid()), TestContext.Current.CancellationToken);
         else
-            await ws!.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/ws/ch-admitted"), CancellationToken.None).WaitAsync(SignalTimeout);
-        await announced.Task.WaitAsync(SignalTimeout);
+            await ws!.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/ws/ch-admitted"), CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -266,9 +266,9 @@ public sealed class AudioServerRefusalReportTests
 
         // Act
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)seam.LocalEndpoint).Port);
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)seam.LocalEndpoint).Port, TestContext.Current.CancellationToken);
         var closedByServer = await ReadsToEndAsync(client);
-        await secondAccept.Task.WaitAsync(SignalTimeout);
+        await secondAccept.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())

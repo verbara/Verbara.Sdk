@@ -116,8 +116,8 @@ public sealed class AmiInternalsUsedByLiveTests
             await peer.CompleteLoginAsync(peerCts.Token);
             return peer;
         }, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        var peer = await loggedIn.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var peer = await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // AmiConnection.FullyBooted: its getter, returning exactly Task.
         var fullyBooted = connection.FullyBooted;
@@ -203,12 +203,11 @@ public sealed class AmiInternalsUsedByLiveTests
         Exactly<IAsyncEnumerable<ManagerEvent>>(ref events);
 
         var read = ReadAllAsync(events);
-        var action = await peer.ReadActionAsync(peerCts.Token).WaitAsync(Bound)
-            ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
+        var action = await peer.ReadActionAsync(peerCts.Token).WaitAsync(Bound, TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
         var id = PipedSocket.ActionIdOf(action);
         await peer.RespondAsync("Success", id, [new("EventList", "start")]);
         await peer.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "0")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // EventActionOutcome.Rejection and EventActionOutcome.SessionEnded: their getters, by their exact types.
         var rejection = outcome.Rejection;

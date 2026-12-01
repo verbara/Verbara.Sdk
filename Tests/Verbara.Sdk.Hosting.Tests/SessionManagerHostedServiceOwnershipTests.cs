@@ -28,9 +28,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
     private readonly VerbaraServer _server = NewServer();
     private readonly VerbaraServer _other = NewServer();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.DisposeAsync().AsTask().WaitAsync(Bound);
         await _other.DisposeAsync().AsTask().WaitAsync(Bound);
@@ -46,9 +46,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_server, "default");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var inFlight = OpenCall(_server, "uid-1", "linked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
         _server.Channels.OnHangup("uid-1");
 
@@ -68,9 +68,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_server, "default");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var inFlight = OpenCall(_server, "uid-1", "linked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
         _server.Channels.OnHangup("uid-1");
 
@@ -90,9 +90,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_other, "default");
 
-        var threw = await Record.ExceptionAsync(() => host.StartAsync(CancellationToken.None).WaitAsync(Bound));
+        var threw = await Record.ExceptionAsync(() => host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken));
         var inFlight = OpenCall(_other, "o-1", "olinked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _other.Channels.OnNewChannel("o-2", "PJSIP/900-002", ChannelState.Up, linkedId: "olinked-2");
         _other.Channels.OnHangup("o-1");
 
@@ -112,9 +112,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_server, "default");
 
-        var threw = await Record.ExceptionAsync(() => host.StartAsync(CancellationToken.None).WaitAsync(Bound));
+        var threw = await Record.ExceptionAsync(() => host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken));
         var inFlight = OpenCall(_server, "uid-1", "linked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
         _server.Channels.OnHangup("uid-1");
 
@@ -136,9 +136,9 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         await using var disposal = (IAsyncDisposable)host;
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         OpenCall(_server, "uid-1", "linked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         manager.GetByLinkedId("linked-2").Should().BeNull("the SDK installed the attachment, so its stop releases it");
@@ -153,10 +153,10 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         await using var disposal = (IAsyncDisposable)host;
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         manager.AttachToServer(_server, "default");
         OpenCall(_server, "uid-1", "linked-1", manager);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         manager.GetByLinkedId("linked-2").Should().BeNull(
@@ -172,8 +172,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_server, "mine");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         decorator!.Calls.Should().Equal(["attach:mine", "attach:default", "detach:default"],
@@ -189,8 +189,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var host = BuildOwnManagerHost(registerEngine: false, onOwn: o => own = o);
         await using var disposal = (IAsyncDisposable)host;
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         own!.Calls.Should().Equal(["attach:default", "detach:default"],
             "no engine is reachable, so the SDK's attach is its own and its stop releases it");
@@ -206,8 +206,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         engine.AttachToServer(_server, "default");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         own!.Calls.Should().Equal(["attach:default", "detach:default"],
@@ -247,8 +247,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         engine.AttachToServer(_server, "default");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         if (otherAttach == "another server under default")
@@ -291,8 +291,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         }) { IsBackground = true };
         other.Start();
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         other.Join(Bound).Should().BeTrue();
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
@@ -325,8 +325,8 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var manager = host.Services.GetRequiredService<ICallSessionManager>();
         manager.AttachToServer(_server, "default");
 
-        await host.StartAsync(CancellationToken.None).WaitAsync(Bound);
-        await host.StopAsync(CancellationToken.None).WaitAsync(Bound);
+        await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await host.StopAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
         _server.Channels.OnNewChannel("uid-2", "PJSIP/100-002", ChannelState.Up, linkedId: "linked-2");
 
         forwardedOnAnotherThread.Should().NotBeEmpty().And.OnlyContain(other => other,

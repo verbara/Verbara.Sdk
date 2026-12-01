@@ -25,7 +25,7 @@ namespace Verbara.Sdk.VoiceAi.Stt.Tests.AssemblyAi;
 /// than being captured. That closes the field-set half of the D4 gap and not the drift half.
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
+public sealed class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
 {
     /// <summary>
     /// The vendor's stated floor and ceiling in bytes of the audio this suite streams, derived through
@@ -81,7 +81,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
     {
         // The default seed is the two recorded frames verbatim: interim then final.
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var interim = RecordedTranscript(AssemblyAiFakeServer.InterimTurnFrame);
         var final = RecordedTranscript(AssemblyAiFakeServer.FinalTurnFrame);
@@ -144,7 +144,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(AssemblyAiFakeServer.ReadFrame(AssemblyAiFakeServer.FinalTurnFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedTranscript(AssemblyAiFakeServer.FinalTurnFrame));
@@ -168,7 +168,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(AssemblyAiFakeServer.ReadFrame(AssemblyAiFakeServer.FinalTurnFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Confidence.Should().Be(0f);
     }
@@ -190,7 +190,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
             o.EndOfTurnConfidenceThreshold = 800;
         });
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedRequestUri.Should().NotBeNullOrEmpty();
         _server.ReceivedRequestUri!.Should().Contain(
@@ -218,7 +218,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
 
         await recognizer.StreamAsync(
             Frames(count: 1, bytesEach: 320),
-            new AudioFormat(0, 1, 16, AudioEncoding.LinearPcm)).ToListAsync();
+            new AudioFormat(0, 1, 16, AudioEncoding.LinearPcm), TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         var fallbackFloor = AudioFormat.Slin16Mono16kHz.BytesPerFrame(TimeSpan.FromMilliseconds(50));
@@ -243,7 +243,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
 
         await recognizer.StreamAsync(
             Frames(count: 2, bytesEach: 320),
-            new AudioFormat(8000, 1, 0, AudioEncoding.LinearPcm)).ToListAsync();
+            new AudioFormat(8000, 1, 0, AudioEncoding.LinearPcm), TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.AudioMessageByteCounts.Should().Equal([320, 320]);
@@ -270,7 +270,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
 
         // Eight 20 ms frames: 160 ms of audio that the shipped client turned into eight rejections.
         await recognizer.StreamAsync(
-            Frames(count: 8, bytesEach: 320), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            Frames(count: 8, bytesEach: 320), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         var messages = _server.AudioMessageByteCounts;
@@ -298,7 +298,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         var recognizer = BuildRecognizer();
 
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.AudioMessageByteCounts.Should().Equal([FloorBytes]);
@@ -318,7 +318,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
 
         // One frame carrying 2000 ms of audio — twice the ceiling, and rejected whole.
         await recognizer.StreamAsync(
-            Frames(count: 1, bytesEach: 2 * CeilingBytes), AudioFormat.Slin16Mono8kHz).ToListAsync();
+            Frames(count: 1, bytesEach: 2 * CeilingBytes), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         var messages = _server.AudioMessageByteCounts;
@@ -333,7 +333,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(AssemblyAiFakeServer.BuildTurnJson("hola mundo", endOfTurn: true));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle();
         results[0].Transcript.Should().Be("hola mundo");
@@ -347,7 +347,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(AssemblyAiFakeServer.BuildTurnJson("hola", endOfTurn: false));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle();
         results[0].Transcript.Should().Be("hola");
@@ -370,7 +370,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(AssemblyAiFakeServer.BuildTerminationJson());
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -575,7 +575,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendTheTerminateTerminator_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedTerminatorText.Should().Be("""{"type":"Terminate"}""");
@@ -592,7 +592,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldNotHalfCloseTheOutputSide_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedClientCloseFrame.Should().BeFalse();
@@ -670,7 +670,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo desde muy lejos");
@@ -691,7 +691,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(message);
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be(transcript);
@@ -729,7 +729,7 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldAuthenticateWithTheRawKey_WhenOpeningASession()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Exactly the key: AssemblyAI takes no scheme prefix, so this also fails a client that
         // helpfully adds one.
@@ -745,9 +745,9 @@ public class AssemblyAiSpeechRecognizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

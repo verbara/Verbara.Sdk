@@ -34,7 +34,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The originate names both halves: the digit is played on the ;1 half and arrives on the ;2 half.
         var playedOnId = $"dtmf-begin-end-{Guid.NewGuid():N}";
@@ -77,14 +77,14 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             ChannelId = playedOnId,
             OtherChannelId = receivedOnId,
             ActionId = "dtmf-begin-end-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for channel to be answered
         var channelResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(channelUp.Task, "ext 100 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromMilliseconds(500)); // fence-allow: SETTLE — lets ext 152 start its tone before the digit is played
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets ext 152 start its tone before the digit is played
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -92,7 +92,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             Digit = "5",
             Duration = 250,
             Receive = false
-        });
+        }, TestContext.Current.CancellationToken);
 
         var beginResult = await BoundedWait.WhenAnyAsync(beginReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         beginResult.Should().Be(beginReceived.Task, "the digit PlayDtmf sends on the ;1 half must arrive on the ;2 half as a DtmfBegin within 10 s; DTMF events seen: {0}", string.Join("; ", seen));
@@ -116,7 +116,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(30);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var dtmfDigits = new ConcurrentBag<string>();
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,13 +139,13 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "dtmf-all-digits-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(channelUp.Task, "ext 100 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         var allDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#", "A", "B", "C", "D" };
         foreach (var digit in allDigits)
@@ -156,13 +156,13 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
                 Digit = digit,
                 Duration = 100,
                 Receive = true
-            });
+            }, TestContext.Current.CancellationToken);
             // Small delay between digits to avoid overlap
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         }
 
         // Wait for all events to propagate
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         dtmfDigits.Should().HaveCountGreaterThanOrEqualTo(allDigits.Length,
             "all 16 DTMF digits must produce DtmfEndEvent");
@@ -185,7 +185,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var endReceived = new TaskCompletionSource<DtmfEndEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -203,13 +203,13 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "dtmf-dir-recv-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(channelUp.Task, "ext 100 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -217,7 +217,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             Digit = "3",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(endReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(endReceived.Task, "PlayDtmf with Receive=true on an Up channel must produce a DtmfEnd within 10 s");
@@ -242,7 +242,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // callId names the caller of the bridge; the party it dialled is the one the digit is written to.
         var callId = $"dtmf-dir-sent-{Guid.NewGuid():N}";
@@ -269,7 +269,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             IsAsync = true,
             ChannelId = callId,
             ActionId = "dtmf-dir-sent-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var bridged = await BoundedWait.WhenAnyAsync(callerEnter.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         bridged.Should().Be(callerEnter.Task, "ext 170 dials ext 171, which answers, so the caller must enter a bridge within 10 s");
@@ -283,7 +283,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             Digit = "8",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var deadline = DateTime.UtcNow.AddSeconds(10);
         DtmfEndEvent? written = null;
@@ -291,7 +291,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
         {
             written = ends.FirstOrDefault(e => e.UniqueId == other!.UniqueId);
             if (written is null)
-                await Task.Delay(TimeSpan.FromMilliseconds(50)); // fence-allow: GUARD-TIMEOUT — polls for the observed DtmfEnd; a green run leaves as soon as it arrives
+                await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken); // fence-allow: GUARD-TIMEOUT — polls for the observed DtmfEnd; a green run leaves as soon as it arrives
         }
 
         // Assert.True, not Should().NotBeNull(): its [DoesNotReturnIf(false)] carries "not null past this line" to flow
@@ -302,7 +302,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
         (written.RawFields?.GetValueOrDefault("Direction")).Should().Be("Sent",
             "a digit written to a channel must be reported with Direction 'Sent'");
 
-        await BestEffort.SendAsync(connection, new HangupAction { Channel = caller.Channel!, Cause = 16 });
+        await BestEffort.SendAsync(connection, new HangupAction { Channel = caller.Channel!, Cause = 16 }, TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -319,7 +319,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The originate names both halves, so the test reads only its own call's digits.
         var firstHalfId = $"dtmf-multi-{Guid.NewGuid():N}";
@@ -352,7 +352,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             ChannelId = firstHalfId,
             OtherChannelId = secondHalfId,
             ActionId = "dtmf-multi-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // The last digit arrives about 6.3 s after the originate; 15 s bounds the failure.
         var result = await BoundedWait.WhenAnyAsync(allDigitsReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(15), token));
@@ -380,7 +380,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             opts.Username = "dialplanflow";
             opts.Password = "dialplanflowpass";
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The originate names the ;1 half, the channel this test plays the digit on and reads every event from.
         var callId = $"dtmf-read-{Guid.NewGuid():N}";
@@ -416,7 +416,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             Timeout = 15000,
             ChannelId = callId,
             ActionId = "dtmf-read-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(channelUp.Task, "ext 155 answers, so the originated channel must report Up within 10 s");
@@ -424,7 +424,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
         var channelName = await channelUp.Task;
 
         // Read() runs right after Answer; its 5 s window outlasts this pause.
-        await Task.Delay(TimeSpan.FromSeconds(1)); // fence-allow: SETTLE — lets the channel enter Read() before the digit is queued; Read waits 5 s for it
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets the channel enter Read() before the digit is queued; Read waits 5 s for it
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -432,7 +432,7 @@ public sealed class DtmfDetectionTests : FunctionalTestBase
             Digit = "7",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(dtmfEnd.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(dtmfEnd.Task, "PlayDtmf with Receive=true into the channel running Read must produce a DtmfEnd on that channel within 10 s");

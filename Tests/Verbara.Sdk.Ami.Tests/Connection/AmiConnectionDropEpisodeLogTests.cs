@@ -124,10 +124,10 @@ public sealed class AmiConnectionDropEpisodeLogTests
         {
             var end = rig.Connection.DisposeAsync().AsTask();
             rig.Open("HOLD/1");
-            await end.WaitAsync(Bound);
+            await end.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
 
-        await rig.Connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await rig.Connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var warnings = rig.Logger.DropLines(LogLevel.Warning);
         using (new AssertionScope())

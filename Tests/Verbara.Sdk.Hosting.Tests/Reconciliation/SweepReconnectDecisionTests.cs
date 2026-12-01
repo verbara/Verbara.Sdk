@@ -23,22 +23,22 @@ public sealed class SweepReconnectDecisionTests
         {
             if (e.SessionId == call.SessionId) parked.Hold();
         });
-        var hold = Task.Run(() => rig.Server.Channels.OnHold("ghost", null));
+        var hold = Task.Run(() => rig.Server.Channels.OnHold("ghost", null), TestContext.Current.CancellationToken);
         rig.HoldFirstLoss();
         try
         {
-            await parked.Entered.Task.WaitAsync(SweepRig.Bound);
+            await parked.Entered.Task.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             rig.Manager.DetachFromServer(SweepRig.ServerId);
             rig.Server.Channels.OnHangup("ghost", HangupCause.UserBusy);
             rig.Peers[0].CloseSession();
-            await rig.LoggedIn(2).WaitAsync(SweepRig.Bound);
-            await rig.Server.ReconcileChannelsAsync().AsTask().WaitAsync(SweepRig.Bound);
+            await rig.LoggedIn(2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+            await rig.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             ScopedSweepDecisionTests.Complete(rig.Server).Should().BeTrue("the new fully-booted AMI session supplied this complete table");
             Flag(rig.Server, "IsReconnectPending").Should().BeTrue();
-            await Task.Run(() => rig.Manager.AttachToServer(rig.Server, SweepRig.ServerId)).WaitAsync(SweepRig.Bound);
+            await Task.Run(() => rig.Manager.AttachToServer(rig.Server, SweepRig.ServerId), TestContext.Current.CancellationToken).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             parked.Release();
         }
-        finally { parked.Free(); await hold.WaitAsync(SweepRig.Bound); }
+        finally { parked.Free(); await hold.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         try
         {
             rig.Manager.IsPendingDecision(call).Should().BeTrue("the bounded iii was genuinely busy");
@@ -50,7 +50,7 @@ public sealed class SweepReconnectDecisionTests
             call.Participants.Single().LeftAt.Should().BeNull();
         }
         finally { rig.ReleaseLoss(); }
-        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound);
+        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectHandled();
         call.EndingDelivered.Should().BeTrue();
         call.Metadata["cause"].Should().Be("reload");

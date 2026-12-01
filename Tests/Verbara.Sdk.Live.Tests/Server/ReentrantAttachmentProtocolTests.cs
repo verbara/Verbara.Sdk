@@ -3,7 +3,6 @@ using FluentAssertions;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Server;
 
@@ -32,7 +31,7 @@ public sealed class ReentrantAttachmentProtocolTests(ITestOutputHelper output)
             var detach = Task.Run(() => rig.Manager.DetachFromServer("server", DetachedCalls.Keep));
             workers.Add(detach);
             // fence-allow: GUARD-TIMEOUT — detects eager Keep waiting while the subscriber deliberately holds the call lock.
-            var error = await Record.ExceptionAsync(() => detach.WaitAsync(TimeSpan.FromSeconds(2)));
+            var error = await Record.ExceptionAsync(() => detach.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
             returnedBeforeRelease = error is null;
             output.WriteLine("Keep returned before releasing subscriber: " + returnedBeforeRelease);
             // RunAsync's finally releases the subscriber and joins BOTH producers even when this observation is red.

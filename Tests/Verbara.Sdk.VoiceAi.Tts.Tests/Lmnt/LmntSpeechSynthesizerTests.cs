@@ -89,7 +89,7 @@ public class LmntTtsOptionsTests
 /// </summary>
 [Collection(TtsProcessWideCounters.Name)]
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
+public sealed class LmntSpeechSynthesizerWsTests : IAsyncLifetime
 {
     private readonly LmntWsFakeServer _server;
 
@@ -132,7 +132,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendInitMessage_WithApiKeyVoiceAndFormat()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hello world", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello world", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedJsonMessages.Should().NotBeEmpty();
         var init = _server.ReceivedJsonMessages[0];
@@ -155,7 +155,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         // a single byte. No fake caught it because this one replies with audio regardless of what
         // the init message says.
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var init = _server.ReceivedJsonMessages[0];
         init.Should().NotContain("\"model\"");
@@ -167,7 +167,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     {
         // The other half: omitting null must not degrade into omitting the field altogether.
         var synth = BuildSynthesizer(o => o.Model = "blizzard");
-        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var init = _server.ReceivedJsonMessages[0];
         init.Should().Contain("\"model\":\"blizzard\"");
@@ -190,7 +190,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         // until the server closes, the server closes only after sending audio, and a client Close
         // would necessarily precede that audio.
         var synth = BuildSynthesizer();
-        var audio = await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var audio = await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ClientSentCloseFrame.Should().BeFalse(
             "a Close frame after eof makes the live endpoint tear the session down with zero audio");
@@ -201,7 +201,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendTextMessage_WithCorrectText()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hello lmnt", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello lmnt", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // At least one message after init should contain the synthesized text.
         var textMessages = _server.ReceivedJsonMessages.Skip(1).ToList();
@@ -222,7 +222,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         var expected = RecordedAudio;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % LmntWsFakeServer.AudioFrameSize).Should()
             .NotBe(0, "the recording must not be chunk-aligned");
@@ -244,7 +244,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         _server.SendFinishTerminator = true;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio);
     }
@@ -407,7 +407,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         var synth = BuildSynthesizer();
 
         // Act
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
@@ -429,7 +429,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
         var synth = BuildSynthesizer();
 
         // Act
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
@@ -541,7 +541,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync(" \t ", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync(" \t ", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Should().BeEmpty();
         _server.ReceivedJsonMessages.Should().BeEmpty("no session should have been opened at all");
@@ -694,7 +694,7 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     public async Task SynthesizeAsync_WsInit_ShouldIncludeFlushAndEof_InSubsequentMessages()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("flush test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("flush test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // The synthesizer must send flush and eof after the text message.
         var allMessages = string.Concat(_server.ReceivedJsonMessages);
@@ -705,9 +705,9 @@ public class LmntSpeechSynthesizerWsTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -827,7 +827,7 @@ public class LmntSpeechSynthesizerHttpTests
         StubRecordedEnvelope(server);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         server.ReceivedRequests.Should().ContainSingle().Subject
             .Header("X-API-Key").Should().Be(ApiKey);
@@ -875,7 +875,7 @@ public class LmntSpeechSynthesizerHttpTests
         StubRecordedEnvelope(server);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Method.Should().Be("POST");
@@ -928,7 +928,7 @@ public class LmntSpeechSynthesizerHttpTests
         StubRecordedEnvelope(server);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         server.ReceivedRequests.Should().ContainSingle().Subject
             .Header("lmnt-version").Should().Be("1.0");
@@ -941,7 +941,7 @@ public class LmntSpeechSynthesizerHttpTests
         StubRecordedEnvelope(server);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("form body test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("form body test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Header("Content-Type").Should().StartWith("application/x-www-form-urlencoded");
@@ -962,7 +962,7 @@ public class LmntSpeechSynthesizerHttpTests
         var expected = Body;
         var synth = SynthesizerFor(server);
 
-        var chunks = await synth.SynthesizeAsync("large", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var chunks = await synth.SynthesizeAsync("large", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % HttpChunkSize).Should().NotBe(0, "the body must not be buffer-aligned");
         chunks.Should().HaveCountGreaterThan(1, "the response must actually be chunked");
@@ -1043,7 +1043,7 @@ public class LmntSpeechSynthesizerHttpTests
         StubRecordedEnvelope(server);
         var synth = SynthesizerFor(server);
 
-        var chunks = await synth.SynthesizeAsync("   ", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        var chunks = await synth.SynthesizeAsync("   ", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         chunks.Should().BeEmpty();
         server.ReceivedRequests.Should().BeEmpty("no request should have been issued at all");

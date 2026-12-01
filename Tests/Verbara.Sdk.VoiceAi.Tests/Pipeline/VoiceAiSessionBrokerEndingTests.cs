@@ -63,7 +63,7 @@ public sealed class VoiceAiSessionBrokerEndingTests
 
         using var peer = await RawPeer.ConnectAsync(rig.Server.BoundPort);
         var read = await peer.ReadToEndAsync(SignalTimeout);
-        await rig.Logger.FirstError.WaitAsync(SignalTimeout);
+        await rig.Logger.FirstError.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.StopBrokerAsync();
 
         using (new AssertionScope())
@@ -84,7 +84,7 @@ public sealed class VoiceAiSessionBrokerEndingTests
 
         using var peer = await RawPeer.ConnectAsync(rig.Server.BoundPort);
         var read = await peer.ReadToEndAsync(SignalTimeout);
-        await handler.Returned.WaitAsync(SignalTimeout);
+        await handler.Returned.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.StopBrokerAsync();
 
         using (new AssertionScope())
@@ -103,10 +103,10 @@ public sealed class VoiceAiSessionBrokerEndingTests
         await using var rig = await EndingRig.StartAsync(handler);
 
         using var peer = await RawPeer.ConnectAsync(rig.Server.BoundPort);
-        await handler.Watching.WaitAsync(SignalTimeout);
+        await handler.Watching.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await peer.SendHangupAsync();
         var read = await peer.ReadToEndAsync(SignalTimeout);
-        await handler.Returned.WaitAsync(SignalTimeout);
+        await handler.Returned.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.StopBrokerAsync();
 
         using (new AssertionScope())
@@ -154,7 +154,7 @@ public sealed class VoiceAiSessionBrokerEndingTests
         using var peer = await RawPeer.ConnectAsync(rig.Server.BoundPort);
         if (handler is WaitForCallerHandler waiting)
         {
-            await waiting.Watching.WaitAsync(SignalTimeout);
+            await waiting.Watching.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await peer.SendHangupAsync();
         }
 

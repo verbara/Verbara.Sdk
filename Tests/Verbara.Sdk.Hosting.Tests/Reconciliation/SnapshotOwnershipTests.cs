@@ -9,7 +9,6 @@ using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.Tests.Shared.Sessions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Hosting.Tests.Reconciliation;
 
@@ -65,9 +64,9 @@ public sealed class SnapshotOwnershipTests(ITestOutputHelper output)
         var sessionsBefore = rig.Manager.InspectIndexes().Sessions.Count;
         peer.StatusRefusedFromAsk = 0;
         if (refusedFirstLoad)
-            await replacement.Server.ReconcileChannelsAsync().AsTask().WaitAsync(_snapshotBound);
+            await replacement.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(_snapshotBound, TestContext.Current.CancellationToken);
         else
-            await replacement.StartServerAsync().WaitAsync(_snapshotBound);
+            await replacement.StartServerAsync().WaitAsync(_snapshotBound, TestContext.Current.CancellationToken);
         ScopedSweepDecisionTests.Complete(replacement.Server).Should().BeTrue();
         replacement.Server.Channels.GetByUniqueId("X")!.LinkedId.Should().Be("L-prime");
         replacement.Server.Channels.GetByUniqueId("Y")!.LinkedId.Should().Be("L-prime");
@@ -94,7 +93,7 @@ public sealed class SnapshotOwnershipTests(ITestOutputHelper output)
         (rig.Clock.GetUtcNow() - call.CreatedAt > rig.Options.DialingTimeout).Should().BeTrue();
         rig.Pool!.AddExistingServer("a", replacement.Server);
         rig.Pool.GetServer("a").Should().BeSameAs(replacement.Server);
-        await rig.StartAsync();
+        await rig.StartAsync(TestContext.Current.CancellationToken);
         var requests = peer.Asked("Status");
         (await rig.TickAsync()).Should().BeTrue();
         var unverifiable = ScopedSweepDecisionTests.Count(rig, "Unverifiable");
@@ -149,7 +148,7 @@ public sealed class SnapshotOwnershipTests(ITestOutputHelper output)
                 target = rig.Manager.GetByChannelId("a", "Z")!;
             }
             using var parked = StepParker.Install(rig.Manager, step, "a", "X");
-            var arrival = Task.Run(() => run.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"));
+            var arrival = Task.Run(() => run.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"), TestContext.Current.CancellationToken);
             var winner = new CallSession("winner", "R", "a", CallDirection.Inbound);
             winner.AddParticipant(new SessionParticipant { UniqueId = "X", Channel = "PJSIP/X", Technology = "PJSIP", Role = ParticipantRole.Caller });
             var candidateId = "";
@@ -177,7 +176,7 @@ public sealed class SnapshotOwnershipTests(ITestOutputHelper output)
             finally
             {
                 parked.LetGo();
-                await arrival.WaitAsync(SweepRig.Bound);
+                await arrival.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             }
             parked.ThrowIfFaulted();
             var owner = ReferenceEquals(rig.Manager.GetByChannelId("a", "X"), winner);
@@ -200,7 +199,7 @@ public sealed class SnapshotOwnershipTests(ITestOutputHelper output)
             (rig.Clock.GetUtcNow() - winner.CreatedAt > rig.Options.DialingTimeout).Should().BeTrue();
             rig.Pool!.AddExistingServer("a", run.Server);
             rig.Pool.GetServer("a").Should().BeSameAs(run.Server);
-            await rig.StartAsync();
+            await rig.StartAsync(TestContext.Current.CancellationToken);
             (await rig.TickAsync()).Should().BeTrue();
             var unverifiable = ScopedSweepDecisionTests.Count(rig, "Unverifiable");
             results.Add(new RaceResult(step, owner, noWinnerChange, noTargetChange, noCandidate, noExtraStart, noExtraIndex, invariant, unverifiable));

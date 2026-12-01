@@ -29,7 +29,7 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
             connection.SendEventGeneratingActionAsync(new QueueStatusAction(), outcome, CancellationToken.None));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Error", id, [new("Message", UnknownCommand)])).Should().BeTrue("the peer refuses the action");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -62,7 +62,7 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: false, "1700000000.1")).Should().BeTrue("the peer lists one channel");
         peer.CloseFromPeer();
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var stateWhenEnded = connection.State;
 
         using (new AssertionScope())
@@ -104,11 +104,11 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: false, "1700000000.1")).Should().BeTrue("the peer lists one channel");
         // A Ping answered after the listed channel: once its answer is in, the connection has read that channel too.
-        var ping = connection.SendActionAsync(new PingAction()).AsTask();
+        var ping = connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask();
         (await peer.RespondAsync("Success", await ReadActionIdAsync(peer, peerCts))).Should().BeTrue();
-        await ping.WaitAsync(Bound);
-        await connection.DisposeAsync().AsTask().WaitAsync(Bound);
-        var result = await ended.WaitAsync(Bound);
+        await ping.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -134,7 +134,7 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: true, "1700000000.1", "1700000000.2"))
             .Should().BeTrue("the peer lists two channels and completes the list");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

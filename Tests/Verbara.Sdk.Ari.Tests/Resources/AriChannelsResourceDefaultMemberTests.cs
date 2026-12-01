@@ -57,7 +57,7 @@ public sealed class AriChannelsResourceDefaultMemberTests
         };
 
         // Act
-        await channels.CreateExternalMediaAsync(request);
+        await channels.CreateExternalMediaAsync(request, TestContext.Current.CancellationToken);
 
         // Assert — an empty set of variables is no option: nothing would be sent for it
         resource.Calls.Should().ContainSingle().Which.Should().Be(

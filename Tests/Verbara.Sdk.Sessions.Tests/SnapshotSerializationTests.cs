@@ -243,7 +243,7 @@ public class SnapshotSerializationTests
         // First hold cycle
         session.StartHold();
         session.Transition(CallSessionState.OnHold);
-        await Task.Delay(15);
+        await Task.Delay(15, TestContext.Current.CancellationToken);
         session.EndHold();
         session.Transition(CallSessionState.Connected);
 

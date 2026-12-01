@@ -94,12 +94,12 @@ public sealed class FastAgiRequestAdmissionTests
         };
         var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, N);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
             await RunPeersAsync(server.BoundPort, peer);
-            await fence.WaitAsync(SignalTimeout);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             var seen = Describe(counters, spans, logger, script);
@@ -142,12 +142,12 @@ public sealed class FastAgiRequestAdmissionTests
         };
         var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, N);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
             await Task.WhenAll(Enumerable.Range(0, N).Select(i => WellFormedPeerAsync(server.BoundPort, ScriptName, i)));
-            await fence.WaitAsync(SignalTimeout);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             var seen = Describe(counters, spans, logger, script);
@@ -189,12 +189,12 @@ public sealed class FastAgiRequestAdmissionTests
         };
         var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, 1);
 
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
             await WellFormedPeerAsync(server.BoundPort, "other", 0);
-            await fence.WaitAsync(SignalTimeout);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             var seen = Describe(counters, spans, logger, script);

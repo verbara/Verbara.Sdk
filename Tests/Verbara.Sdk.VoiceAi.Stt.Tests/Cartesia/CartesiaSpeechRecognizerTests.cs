@@ -25,7 +25,7 @@ namespace Verbara.Sdk.VoiceAi.Stt.Tests.Cartesia;
 /// That closes the field-set half of the D4 gap and not the drift half.
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class CartesiaSpeechRecognizerTests : IAsyncLifetime
+public sealed class CartesiaSpeechRecognizerTests : IAsyncLifetime
 {
     private readonly CartesiaFakeServer _server;
 
@@ -71,7 +71,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     {
         // The default seed is the two recorded frames verbatim: interim then final.
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var interim = RecordedText(CartesiaFakeServer.InterimTranscriptFrame);
         var final = RecordedText(CartesiaFakeServer.FinalTranscriptFrame);
@@ -114,7 +114,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.ReadFrame(CartesiaFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedText(CartesiaFakeServer.FinalTranscriptFrame));
@@ -137,7 +137,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.ReadFrame(CartesiaFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Confidence.Should().Be(0f);
     }
@@ -158,7 +158,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.ReadFrame(CartesiaFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedText(CartesiaFakeServer.FinalTranscriptFrame));
@@ -176,7 +176,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendSessionParametersInTheQuery_WhenConnectionOpens()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         var query = new Uri($"ws://localhost{_server.RequestUri}").Query;
@@ -196,7 +196,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendNoConfigurationFrame_WhenConnectionOpens()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedJsonMessages.Should().BeEmpty(
@@ -211,7 +211,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("hola mundo", 0.95f, isFinal: true));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(2);
         results[0].IsFinal.Should().BeFalse();
@@ -227,7 +227,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.BuildTranscriptJson("prueba", 0.88f, isFinal: true));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle(r => r.IsFinal && Math.Abs(r.Confidence - 0.88f) < 0.001f);
     }
@@ -339,7 +339,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(CartesiaFakeServer.ReadFrame(CartesiaFakeServer.FinalTranscriptFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedTerminatorText.Should().Be("done", "the acknowledgement only follows the terminator");
         results.Should().ContainSingle()
@@ -403,7 +403,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
 
         var recognizer = BuildRecognizer();
 
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -510,7 +510,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendTheDoneTerminator_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedTerminatorText.Should().Be("done");
@@ -520,7 +520,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldNotHalfCloseTheOutputSide_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedClientCloseFrame.Should().BeFalse();
@@ -596,7 +596,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldAuthenticateTheUpgrade_WhenOpeningASession()
     {
         var sut = BuildRecognizer();
-        await sut.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await sut.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         // Asking for the header by name is what makes a renamed field a failure rather than a
@@ -621,7 +621,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo desde muy lejos");
@@ -642,7 +642,7 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(message);
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be(transcript);
@@ -665,9 +665,9 @@ public class CartesiaSpeechRecognizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

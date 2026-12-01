@@ -25,12 +25,9 @@ updates:
       # with the SDK's MIT licensing. Pin to 7.x until a license strategy is decided.
       - dependency-name: "FluentAssertions"
         update-types: ["version-update:semver-major"]
-      # xunit.runner.visualstudio 3.x requires xunit v3; we're on xunit 2.9.x.
-      # Revisit when migrating the test stack to xunit v3.
-      - dependency-name: "xunit.runner.visualstudio"
-        update-types: ["version-update:semver-major"]
-      # Microsoft.NET.Test.Sdk major bumps typically track xunit major bumps;
-      # pin to 17.x until the xunit v3 migration is scheduled.
+      # Every test project runs xunit.v3 on the VSTest path (xunit.runner.visualstudio,
+      # coverlet.collector, the CI Category filter). A Microsoft.NET.Test.Sdk major moves
+      # the VSTest host the whole unit lane runs on, so it stays a reviewed, hand-made bump.
       - dependency-name: "Microsoft.NET.Test.Sdk"
         update-types: ["version-update:semver-major"]
       # .NET 10 is the LTS line this repo targets (net10.0). A new .NET major (11.0.x is

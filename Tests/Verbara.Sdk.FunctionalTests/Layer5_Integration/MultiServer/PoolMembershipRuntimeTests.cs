@@ -6,7 +6,6 @@ using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Live.Agents;
 using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.TestInfrastructure.Stacks;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.MultiServer;
 
@@ -25,17 +24,17 @@ public sealed class PoolMembershipRuntimeTests(ITestOutputHelper output)
         {
             lab.WriteConfiguration();
             var directory = Path.Join(lab.ConfigDirectory, "b");
-            await File.WriteAllTextAsync(Path.Join(directory, "agents.conf"), "[general]\n\n[" + AgentId + "]\nfullname = Runtime Agent\n");
+            await File.WriteAllTextAsync(Path.Join(directory, "agents.conf"), "[general]\n\n[" + AgentId + "]\nfullname = Runtime Agent\n", TestContext.Current.CancellationToken);
             await File.AppendAllTextAsync(Path.Join(directory, "extensions.conf"),
-                "\n[pool-membership]\nexten => login,1,Answer()\n same => n,AgentLogin(" + AgentId + ")\n same => n,Hangup()\n");
+                "\n[pool-membership]\nexten => login,1,Answer()\n same => n,AgentLogin(" + AgentId + ")\n same => n,Hangup()\n", TestContext.Current.CancellationToken);
             await lab.InitializeAsync();
             await using var services = new ServiceCollection().AddLogging().AddVerbaraMultiServer().BuildServiceProvider();
             var pool = services.GetRequiredService<VerbaraServerPool>();
-            await pool.AddServerAsync("a", Options(lab, false));
+            await pool.AddServerAsync("a", Options(lab, false), TestContext.Current.CancellationToken);
             using var follower = new Follower(pool);
             follower.Walk();
             follower.OwnedCount.Should().Be(1, "the follower finished its initial walk before B joins");
-            var b = await pool.AddServerAsync("b", Options(lab, true));
+            var b = await pool.AddServerAsync("b", Options(lab, true), TestContext.Current.CancellationToken);
             follower.OwnedCount.Should().Be(2, "the runtime Added callback installed B synchronously");
             var response = await b.Connection.SendActionAsync(new OriginateAction
             {
@@ -43,11 +42,11 @@ public sealed class PoolMembershipRuntimeTests(ITestOutputHelper output)
                 Application = "Wait",
                 Data = "60",
                 IsAsync = true,
-            });
+            }, TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success");
             try
             {
-                var seen = await follower.LoggedIn.Task.WaitAsync(Bound);
+                var seen = await follower.LoggedIn.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
                 seen.Server.Should().BeSameAs(b);
                 seen.Agent.AgentId.Should().Be(AgentId);
                 output.WriteLine("Lab A runtime add: B's first AgentLogin reached the exact-instance pool follower. "
@@ -56,7 +55,7 @@ public sealed class PoolMembershipRuntimeTests(ITestOutputHelper output)
             finally
             {
                 if (b.Agents.GetById(AgentId)?.Channel is { } channel)
-                    await b.Connection.SendActionAsync(new HangupAction { Channel = channel });
+                    await b.Connection.SendActionAsync(new HangupAction { Channel = channel }, TestContext.Current.CancellationToken);
             }
             await pool.RemoveServerAsync("b");
             follower.OwnedCount.Should().Be(1, "the removal uninstalled only B before its disposal");

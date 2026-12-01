@@ -47,23 +47,23 @@ public sealed class AmiConnectionStateAndWriterTests
         }
 
         // The caller's connect, parked on its banner, then logged in.
-        var connect = connection.ConnectAsync().AsTask();
-        var first = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+        var connect = connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+        var first = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         Read("caller connecting");
-        await first.CompleteLoginAsync(peerCts.Token).WaitAsync(Bound);
-        await connect.WaitAsync(Bound);
+        await first.CompleteLoginAsync(peerCts.Token).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connect.WaitAsync(Bound, TestContext.Current.CancellationToken);
         Read("caller connected");
 
         // The peer ends the session; the reconnect loop's attempt is parked on its banner, then logged in.
         first.CloseFromPeer();
-        var second = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+        var second = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         Read("loop connecting");
-        await second.CompleteLoginAsync(peerCts.Token).WaitAsync(Bound);
-        await reconnected.Task.WaitAsync(Bound);
+        await second.CompleteLoginAsync(peerCts.Token).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await reconnected.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         Read("loop connected");
 
         // The caller ends the connection.
-        await connection.DisconnectAsync().AsTask().WaitAsync(Bound);
+        await connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         Read("caller disconnected");
 
         reads.Should().Equal(

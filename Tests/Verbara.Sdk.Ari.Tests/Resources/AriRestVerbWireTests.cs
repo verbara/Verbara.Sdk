@@ -145,7 +145,7 @@ public sealed class AriRestVerbWireTests
         using var http = CreateClient(handler);
         var sut = new AriChannelsResource(http, DefaultOptions);
 
-        await sut.UnmuteAsync("1793924058.0", "in");
+        await sut.UnmuteAsync("1793924058.0", "in", TestContext.Current.CancellationToken);
 
         var request = handler.Requests.Should().ContainSingle().Subject;
         QueryPairs(request.Uri).Select(p => p.Key + "=" + p.Value).Should().Equal("direction=in");

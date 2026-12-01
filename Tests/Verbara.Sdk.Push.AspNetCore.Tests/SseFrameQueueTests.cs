@@ -23,11 +23,11 @@ public sealed class SseFrameQueueTests
         results.Select(static r => r.EpisodeStarted).Should().Equal([false, false, false, true, false], "one episode until the drops are reported");
         queue.QueuedBytes.Should().Be(300);
 
-        var first = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        var first = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         first.Dropped.Should().Be(2, "the two dropped event frames are reported before the next frame");
         Sequence(first.Frame).Should().Be(2, "every frame after the gap is newer than every dropped one");
 
-        var second = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        var second = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         second.Dropped.Should().Be(0, "a drop is reported once");
         Sequence(second.Frame).Should().Be(3);
     }
@@ -44,7 +44,7 @@ public sealed class SseFrameQueueTests
         queue.QueuedBytes.Should().Be(150, "the drop also removed the queued heartbeat, which is never counted");
         queue.TryEnqueueHeartbeat(Heartbeat).Should().BeFalse("a heartbeat is not queued while a drop is unreported");
 
-        var next = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        var next = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         next.Dropped.Should().Be(1, "heartbeats are not counted in the gap");
         Sequence(next.Frame).Should().Be(1, "the gap is followed by an event frame, never a heartbeat");
         queue.TryEnqueueHeartbeat(Heartbeat).Should().BeTrue("once the drop is reported and there is room, heartbeats resume");
@@ -73,7 +73,7 @@ public sealed class SseFrameQueueTests
         result.Dropped.Should().Be(2, "everything queued before it is dropped and counted");
         result.EpisodeStarted.Should().BeTrue();
         observed.Should().Equal([40, 80, 500], "the hook sees the bytes queued after every frame; the large frame is queued alone");
-        var next = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
+        var next = await queue.DequeueAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         next.Dropped.Should().Be(2);
         next.Frame.Should().HaveCount(500, "the frame larger than the bound is still delivered, whole");
     }
@@ -86,11 +86,11 @@ public sealed class SseFrameQueueTests
         pending.IsCompleted.Should().BeFalse("nothing is queued yet");
 
         queue.EnqueueEvent(Frame(7, 10));
-        Sequence((await pending.WaitAsync(Bound)).Frame).Should().Be(7);
+        Sequence((await pending.WaitAsync(Bound, TestContext.Current.CancellationToken)).Frame).Should().Be(7);
 
         var ending = queue.DequeueAsync(CancellationToken.None).AsTask();
         queue.Complete();
-        (await ending.WaitAsync(Bound)).Frame.Should().BeNull("a completed queue ends its reader");
+        (await ending.WaitAsync(Bound, TestContext.Current.CancellationToken)).Frame.Should().BeNull("a completed queue ends its reader");
         queue.EnqueueEvent(Frame(8, 10)).Should().Be(default(SseEnqueueResult), "nothing is queued after completion");
         queue.QueuedBytes.Should().Be(0);
     }

@@ -78,7 +78,7 @@ public class SpeechmaticsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, RecordedMediaType);
         var synth = SynthesizerFor(server, o => o.Language = "es");
 
-        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.BodyAsString.Should().Contain("\"text\":\"hola mundo\"");
@@ -95,7 +95,7 @@ public class SpeechmaticsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, RecordedMediaType);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         server.ReceivedRequests.Should().ContainSingle().Subject
             .Header("Authorization").Should().Be("Bearer " + ApiKey);
@@ -142,7 +142,7 @@ public class SpeechmaticsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, RecordedMediaType);
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Matching is the assertion: the stub declares POST /generate/jack and nothing else, so a
         // request that put the voice anywhere but the path would land in UnmatchedRequests.
@@ -230,7 +230,7 @@ public class SpeechmaticsSpeechSynthesizerTests
         var expected = ProviderRecordings.Locate().ReadBytes(RecordedResponse);
         var synth = SynthesizerFor(server);
 
-        var chunks = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var chunks = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % ChunkSize).Should().NotBe(0, "the capture must not be chunk-aligned");
         chunks.Should().HaveCountGreaterThan(1, "the response must actually be chunked");
@@ -331,7 +331,7 @@ public class SpeechmaticsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, RecordedMediaType);
         var synth = SynthesizerFor(server);
 
-        var chunks = await synth.SynthesizeAsync("   ", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var chunks = await synth.SynthesizeAsync("   ", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         chunks.Should().BeEmpty();
         server.ReceivedRequests.Should().BeEmpty("no request should have been issued at all");

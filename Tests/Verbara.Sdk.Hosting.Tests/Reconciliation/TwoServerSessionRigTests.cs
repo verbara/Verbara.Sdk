@@ -14,8 +14,8 @@ public sealed class TwoServerSessionRigTests : IAsyncLifetime
 {
     private readonly TwoServerSessionRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public void Rig_ShouldObserveEveryActualIndex_WhenAReconstructedCallCarriesABridgeAndTwoLegs()
@@ -43,7 +43,7 @@ public sealed class TwoServerSessionRigTests : IAsyncLifetime
         _rig.Open(_rig.B, "other", "z");
         _rig.A.StatusReply = _ => OnlyY();
 
-        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync().AsTask());
+        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask());
 
         call.Participants.Single(p => p.UniqueId == "x").LeftAt.Should().NotBeNull();
         call.Participants.Single(p => p.UniqueId == "x").HangupCause.Should().BeNull();
@@ -96,13 +96,13 @@ public sealed class TwoServerSessionRigTests : IAsyncLifetime
         {
             await permit.Task;
             _rig.Open(_rig.A, "gated", "x");
-        }));
+        }, TestContext.Current.CancellationToken));
         var check = _rig.AssertIndexesAsync();
         check.IsCompleted.Should().BeFalse("the scenario has not released its causal gate");
 
         permit.SetResult();
-        await driver.WaitAsync(SweepRig.Bound);
-        await check.WaitAsync(SweepRig.Bound);
+        await driver.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+        await check.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         started.Task.IsCompletedSuccessfully.Should().BeTrue();
     }

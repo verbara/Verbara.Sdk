@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Verbara.Sdk.VoiceAi.Tts.Tests.VoiceCatalog;
@@ -18,7 +19,13 @@ public sealed class RequiresVendorCredentialFactAttribute : FactAttribute
     /// Skips the decorated test when <paramref name="environmentVariable"/> is unset or blank.
     /// </summary>
     /// <param name="environmentVariable">Name of the environment variable holding the key.</param>
-    public RequiresVendorCredentialFactAttribute(string environmentVariable)
+    /// <param name="sourceFilePath">Supplied by the compiler; xunit v3 reports it as the test's source file.</param>
+    /// <param name="sourceLineNumber">Supplied by the compiler; xunit v3 reports it as the test's source line.</param>
+    public RequiresVendorCredentialFactAttribute(
+        string environmentVariable,
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(environmentVariable)))
         {

@@ -30,7 +30,7 @@ public class ContactCenterActivityTests
             Destination = new DialPlanExtension("internal", "2001"),
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _ami.Received(1).SendActionAsync(
             Arg.Is<AtxferAction>(a =>
@@ -52,7 +52,7 @@ public class ContactCenterActivityTests
             Priority = 3,
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _ami.Received(1).SendActionAsync(
             Arg.Is<AtxferAction>(a => a!.Priority == 3),
@@ -136,7 +136,7 @@ public class ContactCenterActivityTests
             TargetChannel = "PJSIP/alice",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice", Arg.Any<CancellationToken>());
     }
@@ -150,7 +150,7 @@ public class ContactCenterActivityTests
             Mode = ChanSpyMode.WhisperOnly,
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice,w", Arg.Any<CancellationToken>());
     }
@@ -164,7 +164,7 @@ public class ContactCenterActivityTests
             Mode = ChanSpyMode.Coach,
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice,W", Arg.Any<CancellationToken>());
     }
@@ -179,7 +179,7 @@ public class ContactCenterActivityTests
             Options = "qE",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice,oqE", Arg.Any<CancellationToken>());
     }
@@ -189,7 +189,7 @@ public class ContactCenterActivityTests
     {
         var activity = new ChanSpyActivity(_channel);
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", string.Empty, Arg.Any<CancellationToken>());
     }
@@ -204,7 +204,7 @@ public class ContactCenterActivityTests
             TargetChannel = "PJSIP/alice",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice,B", Arg.Any<CancellationToken>());
     }
@@ -218,7 +218,7 @@ public class ContactCenterActivityTests
             Options = "qE",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ChanSpy", "PJSIP/alice,BqE", Arg.Any<CancellationToken>());
     }
@@ -246,7 +246,7 @@ public class ContactCenterActivityTests
             App = "my-stasis",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await channels.Received(1).SnoopAsync(
             "target-001",
@@ -281,7 +281,7 @@ public class ContactCenterActivityTests
             SnoopId = "custom-snoop-id",
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await channels.Received(1).SnoopAsync(
             "target-001",

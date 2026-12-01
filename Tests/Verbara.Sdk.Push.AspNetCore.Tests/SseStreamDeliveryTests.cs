@@ -212,7 +212,7 @@ public sealed class SseFrameTests
         {
             await host.PublishAsync(LoadFrames.Topic(i), correlationId: LoadFrames.Correlation(i, pad));
             if (i % 10 == 9)
-                await Task.Delay(20); // fence-allow: SIMULATED-WORK — publishes in bursts of ten so heartbeats fall due between them
+                await Task.Delay(20, TestContext.Current.CancellationToken); // fence-allow: SIMULATED-WORK — publishes in bursts of ten so heartbeats fall due between them
         }
 
         var (frames, sawLast, heartbeatAfter) = await readTask;
@@ -350,7 +350,7 @@ public sealed class SseAbortTests
             {
                 for (var i = 0; i < m; i++)
                     await host.PublishAsync(LoadFrames.Topic(i), correlationId: LoadFrames.Correlation(i, pad));
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Read a few frames of the burst, then abort while frames are still being written.
             var readSome = false;
@@ -591,7 +591,7 @@ public sealed class SseStreamBoundTests
             && await host.Bus.Subscribers.WaitUntilAsync(static c => c >= 1, Bound);
 
         // No topic path: today's frame names it by its EventType, ".gap".
-        await host.Bus.PublishAsync(new ReservedNameEvent { Metadata = new PushEventMetadata("T1", null, DateTimeOffset.UtcNow, null) });
+        await host.Bus.PublishAsync(new ReservedNameEvent { Metadata = new PushEventMetadata("T1", null, DateTimeOffset.UtcNow, null) }, TestContext.Current.CancellationToken);
         await host.PublishAsync(sentinel);
 
         IReadOnlyList<SseFrame> frames = [];

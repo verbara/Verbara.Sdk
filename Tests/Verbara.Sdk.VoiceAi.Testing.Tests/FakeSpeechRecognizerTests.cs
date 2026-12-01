@@ -9,7 +9,7 @@ public class FakeSpeechRecognizerTests
     public async Task StreamAsync_ShouldReturnConfiguredTranscript()
     {
         var fake = new FakeSpeechRecognizer().WithTranscript("hola mundo");
-        var results = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         results.Should().ContainSingle(r => r.Transcript == "hola mundo" && r.IsFinal);
     }
 
@@ -17,9 +17,9 @@ public class FakeSpeechRecognizerTests
     public async Task StreamAsync_ShouldCycleTranscripts_WhenCalledMultipleTimes()
     {
         var fake = new FakeSpeechRecognizer().WithTranscripts(["uno", "dos"]);
-        var r1 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
-        var r2 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
-        var r3 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var r1 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var r2 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var r3 = await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         r1[0].Transcript.Should().Be("uno");
         r2[0].Transcript.Should().Be("dos");
         r3[0].Transcript.Should().Be("uno"); // cycles
@@ -29,8 +29,8 @@ public class FakeSpeechRecognizerTests
     public async Task StreamAsync_ShouldTrackCallCount()
     {
         var fake = new FakeSpeechRecognizer().WithTranscript("test");
-        await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
-        await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await fake.StreamAsync(EmptyFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         fake.CallCount.Should().Be(2);
     }
 

@@ -27,7 +27,7 @@ public sealed class AriOnlyHostStartTests
 
         var start = () => host.StartAsync().WaitAsync(Bound);
         await start.Should().NotThrowAsync("an ARI-only client with events off needs no reachable Asterisk to start");
-        var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync().WaitAsync(Bound);
+        var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         var client = host.Services.GetRequiredService<IAriClient>();
         var stateWhileUp = client.State;
         var stop = () => host.StopAsync().WaitAsync(Bound);

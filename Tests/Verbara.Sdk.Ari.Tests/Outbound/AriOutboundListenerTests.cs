@@ -74,7 +74,7 @@ public sealed class AriOutboundListenerTests
     public async Task StartAsync_ShouldAcceptHandshake_WhenAllHeadersValid()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var client = await ConnectClientAsync(listener.BoundPort);
@@ -93,7 +93,7 @@ public sealed class AriOutboundListenerTests
     public async Task StartAsync_ShouldRejectHandshake_WhenPathMismatch()
     {
         var (listener, _) = CreateListener(o => o.Path = "/ari/events");
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Wrong path — client upgrade should fail.
@@ -118,7 +118,7 @@ public sealed class AriOutboundListenerTests
             o.ExpectedUsername = "alice";
             o.ExpectedPassword = "secret";
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             var badAuth = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("alice:wrong"));
@@ -141,7 +141,7 @@ public sealed class AriOutboundListenerTests
     public async Task StartAsync_ShouldRejectHandshake_WhenAppNotAllowed()
     {
         var (listener, _) = CreateListener(o => o.AllowedApplications.Add("only-this-one"));
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var client = new ClientWebSocket();
@@ -162,7 +162,7 @@ public sealed class AriOutboundListenerTests
     public async Task StartAsync_ShouldAcceptHandshake_WhenAllowedListEmpty()
     {
         var (listener, _) = CreateListener(); // empty AllowedApplications
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var client = await ConnectClientAsync(listener.BoundPort, app: "anything");
@@ -180,7 +180,7 @@ public sealed class AriOutboundListenerTests
     public async Task EventDispatch_ShouldEmitTypedEvent_WhenAsteriskSendsJson()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             AriOutboundConnection? accepted = null;
@@ -214,7 +214,7 @@ public sealed class AriOutboundListenerTests
     public async Task MultipleConnections_ShouldCoexist_ForSameApplication()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var a = await ConnectClientAsync(listener.BoundPort, app: "app1");
@@ -235,7 +235,7 @@ public sealed class AriOutboundListenerTests
     public async Task MultipleApps_ShouldBeIndexedSeparately()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var a = await ConnectClientAsync(listener.BoundPort, app: "app1");
@@ -276,14 +276,14 @@ public sealed class AriOutboundListenerTests
             eventsSubscription = connection.Events.Subscribe(_ => { }, () => eventsCompleted.TrySetResult());
         });
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var eventsRelease = Disposable.Create(() => eventsSubscription?.Dispose());
 
             // Act — the client connects and sends nothing.
-            using var client = await ConnectClientAsync(listener.BoundPort).WaitAsync(SignalTimeout);
-            await eventsCompleted.Task.WaitAsync(SignalTimeout);
+            using var client = await ConnectClientAsync(listener.BoundPort).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await eventsCompleted.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             announced.Should().NotBeNull("the listener announces every connection it accepts");
@@ -311,7 +311,7 @@ public sealed class AriOutboundListenerTests
     public async Task ActiveConnectionCount_ShouldReflectReality()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             listener.ActiveConnectionCount.Should().Be(0);
@@ -346,7 +346,7 @@ public sealed class AriOutboundListenerTests
     public async Task DisconnectAsync_ShouldRemoveConnectionFromActiveSet()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             AriOutboundConnection? accepted = null;
@@ -355,7 +355,7 @@ public sealed class AriOutboundListenerTests
             using var client = await ConnectClientAsync(listener.BoundPort);
             (await WaitForAsync(() => accepted is not null, TimeSpan.FromSeconds(2))).Should().BeTrue();
 
-            await accepted!.DisconnectAsync();
+            await accepted!.DisconnectAsync(TestContext.Current.CancellationToken);
 
             (await WaitForAsync(() => listener.ActiveConnectionCount == 0, TimeSpan.FromSeconds(2)))
                 .Should().BeTrue();
@@ -371,7 +371,7 @@ public sealed class AriOutboundListenerTests
     public async Task DisposeAsync_ShouldCloseAllActiveSessions()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         using var a = await ConnectClientAsync(listener.BoundPort, app: "app1");
         using var b = await ConnectClientAsync(listener.BoundPort, app: "app2");
@@ -388,11 +388,11 @@ public sealed class AriOutboundListenerTests
     public async Task StartAsync_ShouldBeIdempotent()
     {
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Second Start should be a no-op and not throw.
-            await listener.StartAsync();
+            await listener.StartAsync(TestContext.Current.CancellationToken);
             listener.IsRunning.Should().BeTrue();
         }
         finally
@@ -409,7 +409,7 @@ public sealed class AriOutboundListenerTests
             o.ExpectedUsername = "alice";
             o.ExpectedPassword = "secret";
         });
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             var auth = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("alice:secret"));
@@ -434,22 +434,22 @@ public sealed class AriOutboundListenerTests
         // enclosing `using (client)` — unverified by the suite.
         var logger = new CapturingLogger();
         var (listener, _) = CreateListener(logger: logger);
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var raw = new TcpClient();
-            await raw.ConnectAsync(IPAddress.Parse("127.0.0.1"), listener.BoundPort);
+            await raw.ConnectAsync(IPAddress.Parse("127.0.0.1"), listener.BoundPort, TestContext.Current.CancellationToken);
             var stream = raw.GetStream();
 
             // Act — a request line of one token, so ReadUpgradeRequestAsync returns null. The
             // trailing CRLFCRLF is what ends its read, so the listener never waits for more.
-            await stream.WriteAsync(Encoding.ASCII.GetBytes("GARBAGE\r\n\r\n"));
-            await stream.FlushAsync();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("GARBAGE\r\n\r\n"), TestContext.Current.CancellationToken);
+            await stream.FlushAsync(TestContext.Current.CancellationToken);
 
             // Assert — the read returns 0 only once the listener has closed its end, so the wait is
             // on that close and not on a clock. The close is the `using (client)` block itself.
             var buffer = new byte[1];
-            var read = await stream.ReadAsync(buffer).AsTask().WaitAsync(SignalTimeout);
+            var read = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             read.Should().Be(
                 0,
@@ -490,7 +490,7 @@ public sealed class AriOutboundListenerTests
             return ParkUntilCancelledAsync(token);
         };
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the loop reaches its backoff, which is what creates the only timer on this clock
@@ -514,7 +514,7 @@ public sealed class AriOutboundListenerTests
 
             // Act — the backoff is the only thing holding the loop, so moving the clock releases it
             time.Advance(AriOutboundListener.InitialAcceptBackoff);
-            await secondAttempt.Task.WaitAsync(SignalTimeout);
+            await secondAttempt.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             Volatile.Read(ref attempts).Should().Be(
@@ -537,7 +537,7 @@ public sealed class AriOutboundListenerTests
         var (listener, _) = CreateListener(logger: new CapturingLogger(), timeProvider: time);
         listener.AcceptOverride = _ => throw new SocketException((int)SocketError.TooManyOpenSockets);
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — read each wait as the loop asks for it, then release it to reach the next
@@ -582,8 +582,8 @@ public sealed class AriOutboundListenerTests
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var (listener, _) = CreateListener(logger: new CapturingLogger(), timeProvider: time);
@@ -595,7 +595,7 @@ public sealed class AriOutboundListenerTests
             _ => throw new SocketException((int)SocketError.TooManyOpenSockets)
         };
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the first failure's wait, then the success, then the second failure's wait
@@ -627,7 +627,7 @@ public sealed class AriOutboundListenerTests
         var time = new FakeTimeProvider();
         var logger = new CapturingLogger();
         var (listener, _) = CreateListener(logger: logger, timeProvider: time);
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         using var client = await ConnectClientAsync(listener.BoundPort);
         (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
@@ -637,8 +637,8 @@ public sealed class AriOutboundListenerTests
         // so this guard need not advance the listener's shared close deadline.
         var answer = AnswerStopAsync();
         // Act — StopAsync awaits the accept loop, so it returns only once the loop has ended
-        await listener.StopAsync().AsTask().WaitAsync(SignalTimeout);
-        await answer.WaitAsync(SignalTimeout);
+        await listener.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await answer.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         async Task AnswerStopAsync()
         {
@@ -691,13 +691,13 @@ public sealed class AriOutboundListenerTests
         listener.AcceptOverride = token => Interlocked.Increment(ref attempts) == 1
             ? ValueTask.FromResult<TcpClient>(client)
             : AcceptedClients.ParkUntilCancelledAsync(token);
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(client.Released, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(client.Released, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -745,7 +745,7 @@ public sealed class AriOutboundListenerTests
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
@@ -753,7 +753,7 @@ public sealed class AriOutboundListenerTests
             await nextAccept.Should().CompleteWithinAsync(
                 SignalTimeout,
                 "one connection's closed socket is not the listener's stop, so the loop accepts again");
-            await client.Released.WaitAsync(SignalTimeout);
+            await client.Released.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -799,13 +799,13 @@ public sealed class AriOutboundListenerTests
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
-        var backoffRequested = time.TimersCreated.ReadAsync().AsTask();
+        var backoffRequested = time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask();
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout);
+            await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert — the loop requests a backoff timer before its next accept, never after it, so
             // at the moment of the next accept, no timer means none was requested
@@ -844,8 +844,8 @@ public sealed class AriOutboundListenerTests
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         // A raw Socket rather than a TcpClient, and the reason is the whole point of the test:
         // TcpClient.Dispose shuts the socket down before it closes it, which puts a FIN on the wire
@@ -867,7 +867,7 @@ public sealed class AriOutboundListenerTests
             ? ValueTask.FromResult(accepted)
             : ParkUntilCancelledAsync(token);
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act — the handler reads the upgrade request that is never coming and meets the reset
@@ -918,7 +918,7 @@ public sealed class AriOutboundListenerTests
                 throw new InvalidOperationException("the consumer's handler failed");
         });
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
@@ -968,8 +968,8 @@ public sealed class AriOutboundListenerTests
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port);
-        using var accepted = await pair.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)pair.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await pair.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var logger = new CapturingLogger();
         var (listener, _) = CreateListener(logger: logger);
@@ -984,7 +984,7 @@ public sealed class AriOutboundListenerTests
             return ValueTask.FromResult(accepted);
         };
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // The hand-off is awaited rather than assumed: StartAsync only queues the accept loop, so
@@ -992,15 +992,15 @@ public sealed class AriOutboundListenerTests
             // queued work item, and nothing would ever be handed to a handler. Measured — without
             // this wait the test fails under a loaded run roughly half the time, on the connection
             // never being served at all rather than on anything it asserts.
-            await handedOver.Task.WaitAsync(SignalTimeout);
+            await handedOver.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act
-            await listener.StopAsync().AsTask().WaitAsync(SignalTimeout);
+            await listener.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert — the peer's read returns 0 only once the handler has released its end, so the
             // wait is on that release and not on a clock. The release is the `using (client)` block.
             var buffer = new byte[1];
-            var read = await peer.GetStream().ReadAsync(buffer).AsTask().WaitAsync(SignalTimeout);
+            var read = await peer.GetStream().ReadAsync(buffer, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             read.Should().Be(
                 0,
@@ -1054,7 +1054,7 @@ public sealed class AriOutboundListenerTests
             throw new InvalidOperationException("the consumer's handler failed");
         });
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // The observer takes the subscription, so it cannot be the resource of a using itself;
@@ -1062,11 +1062,11 @@ public sealed class AriOutboundListenerTests
             using var eventsRelease = Disposable.Create(() => eventsSubscription?.Dispose());
 
             // Act
-            using var peer = await ConnectClientAsync(seam.Port, app: "first").WaitAsync(SignalTimeout);
+            using var peer = await ConnectClientAsync(seam.Port, app: "first").WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var served = await seam.NextHandedOverAsync();
             const string json = """{"type":"StasisStart","application":"first","timestamp":"2026-04-19T10:00:00Z","args":[],"channel":{"id":"ch-1","name":"PJSIP/test","state":"Up"}}""";
             await peer.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-            var delivered = await eventReceived.Task.WaitAsync(SignalTimeout);
+            var delivered = await eventReceived.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             announced.Should().NotBeNull("the handler announced the connection before the observer threw");
@@ -1116,14 +1116,14 @@ public sealed class AriOutboundListenerTests
             throw new InvalidOperationException("the consumer's handler failed");
         });
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             using var peer = new TcpClient();
-            await peer.ConnectAsync(IPAddress.Loopback, seam.Port);
-            await peer.GetStream().WriteAsync(UpgradeRequest(app: "first"));
+            await peer.ConnectAsync(IPAddress.Loopback, seam.Port, TestContext.Current.CancellationToken);
+            await peer.GetStream().WriteAsync(UpgradeRequest(app: "first"), TestContext.Current.CancellationToken);
             var served = await seam.NextHandedOverAsync();
-            await announcing.Task.WaitAsync(SignalTimeout);
+            await announcing.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Act
             var reported = await WaitForAsync(
@@ -1172,10 +1172,10 @@ public sealed class AriOutboundListenerTests
             secondAnnounced.TrySetResult(connection);
         });
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
-            using var first = await ConnectClientAsync(seam.Port, app: "first").WaitAsync(SignalTimeout);
+            using var first = await ConnectClientAsync(seam.Port, app: "first").WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var firstServed = await seam.NextHandedOverAsync();
             (await WaitForAsync(
                     () => logger.Entries.Any(entry => entry.EventName is "AcceptedObserverFault" or "ConnectionError"),
@@ -1189,7 +1189,7 @@ public sealed class AriOutboundListenerTests
                 SignalTimeout,
                 "an observer that threw stays subscribed and costs no connection, so the listener goes on " +
                 "accepting and announcing")).Which;
-            using var second = await connecting.WaitAsync(SignalTimeout);
+            using var second = await connecting.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var received = new TaskCompletionSource<AriEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var events = connection.Events.Subscribe(evt => received.TrySetResult(evt));
             const string json = """{"type":"StasisStart","application":"second","timestamp":"2026-04-19T10:00:00Z","args":[],"channel":{"id":"ch-2","name":"PJSIP/test","state":"Up"}}""";
@@ -1198,7 +1198,7 @@ public sealed class AriOutboundListenerTests
                 WebSocketMessageType.Text,
                 endOfMessage: true,
                 CancellationToken.None);
-            var delivered = await received.Task.WaitAsync(SignalTimeout);
+            var delivered = await received.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -1235,12 +1235,12 @@ public sealed class AriOutboundListenerTests
         using var sub = listener.OnConnectionAccepted.Subscribe(connection =>
             lookedUp.TrySetResult((connection, listener.GetByApplication(connection.ApplicationName).ToArray())));
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         try
         {
             // Act
-            using var peer = await ConnectClientAsync(listener.BoundPort, app: "myapp").WaitAsync(SignalTimeout);
-            var (told, found) = await lookedUp.Task.WaitAsync(SignalTimeout);
+            using var peer = await ConnectClientAsync(listener.BoundPort, app: "myapp").WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var (told, found) = await lookedUp.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
             found.Should().ContainSingle(
@@ -1276,7 +1276,7 @@ public sealed class AriOutboundListenerTests
             Options.Create(options),
             NullLogger<AriOutboundListener>.Instance);
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         using var client = await ConnectClientAsync(listener.BoundPort);
 
@@ -1408,7 +1408,7 @@ public sealed class AriOutboundListenerTests
     {
         // Arrange
         var (listener, _) = CreateListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
         var completions = 0;
         using var subscription = listener.OnConnectionAccepted.Subscribe(static _ => { }, () => Interlocked.Increment(ref completions));
         await listener.DisposeAsync();
@@ -1453,10 +1453,10 @@ public sealed class AriOutboundListenerTests
         try
         {
             // Act
-            first = await Record.ExceptionAsync(async () => await listener.StartAsync());
+            first = await Record.ExceptionAsync(async () => await listener.StartAsync(TestContext.Current.CancellationToken));
             runningAfterFailure = listener.IsRunning;
             busy.Stop();
-            second = await Record.ExceptionAsync(async () => await listener.StartAsync());
+            second = await Record.ExceptionAsync(async () => await listener.StartAsync(TestContext.Current.CancellationToken));
             accepts = await AcceptsAsync(port);
         }
         finally
@@ -1486,10 +1486,10 @@ public sealed class AriOutboundListenerTests
         try
         {
             // Act
-            first = await Record.ExceptionAsync(async () => await listener.StartAsync());
+            first = await Record.ExceptionAsync(async () => await listener.StartAsync(TestContext.Current.CancellationToken));
             runningAfterFailure = listener.IsRunning;
             options.ListenAddress = "127.0.0.1";
-            second = await Record.ExceptionAsync(async () => await listener.StartAsync());
+            second = await Record.ExceptionAsync(async () => await listener.StartAsync(TestContext.Current.CancellationToken));
             accepts = listener.IsRunning && await AcceptsAsync(listener.BoundPort);
         }
         finally

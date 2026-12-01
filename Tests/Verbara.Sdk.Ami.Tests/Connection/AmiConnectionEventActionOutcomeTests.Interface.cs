@@ -32,10 +32,10 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         IAmiConnection through = connection;
         var outcome = new EventActionOutcome();
 
-        var ended = ReadToEndAsync(through.SendEventGeneratingActionAsync(new QueueStatusAction(), outcome));
+        var ended = ReadToEndAsync(through.SendEventGeneratingActionAsync(new QueueStatusAction(), outcome, cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Error", id, [new("Message", UnknownCommand)])).Should().BeTrue("the peer refuses the action");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -57,10 +57,10 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         IAmiConnection through = connection;
         var outcome = new EventActionOutcome();
 
-        var ended = ReadToEndAsync(through.SendEventGeneratingActionAsync(new StatusAction(), outcome));
+        var ended = ReadToEndAsync(through.SendEventGeneratingActionAsync(new StatusAction(), outcome, cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: true, "1700000000.1")).Should().BeTrue("the peer lists one channel");
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -81,10 +81,10 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         IAmiConnection wrapper = new ForwardingWrapper(connection);
         var outcome = new EventActionOutcome();
 
-        var ended = ReadToEndAsync(wrapper.SendEventGeneratingActionAsync(new QueueStatusAction(), outcome));
+        var ended = ReadToEndAsync(wrapper.SendEventGeneratingActionAsync(new QueueStatusAction(), outcome, cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Error", id, [new("Message", UnknownCommand)])).Should().BeTrue("the peer refuses the action");
-        await ended.WaitAsync(Bound);
+        await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -104,10 +104,10 @@ public sealed partial class AmiConnectionEventActionOutcomeTests
         IAmiConnection wrapper = new PlainWrapper(connection);
         var outcome = new EventActionOutcome();
 
-        var ended = ReadToEndAsync(wrapper.SendEventGeneratingActionAsync(new StatusAction(), outcome));
+        var ended = ReadToEndAsync(wrapper.SendEventGeneratingActionAsync(new StatusAction(), outcome, cancellationToken: TestContext.Current.CancellationToken));
         var id = await ReadActionIdAsync(peer, peerCts);
         (await WriteStatusListAsync(peer, id, complete: true, "1700000000.1", "1700000000.2")).Should().BeTrue();
-        var result = await ended.WaitAsync(Bound);
+        var result = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

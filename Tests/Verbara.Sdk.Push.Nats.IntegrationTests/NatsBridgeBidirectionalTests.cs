@@ -34,11 +34,11 @@ public sealed class NatsBridgeBidirectionalTests(NatsContainerFixture fixture)
         using var hostA = BuildHost(nodeA, prefix);
         using var hostB = BuildHost(nodeB, prefix);
 
-        await hostA.StartAsync();
-        await hostB.StartAsync();
+        await hostA.StartAsync(TestContext.Current.CancellationToken);
+        await hostB.StartAsync(TestContext.Current.CancellationToken);
 
         // Give both subscribe loops time to establish NATS interest before we publish.
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         var busA = hostA.Services.GetRequiredService<IPushEventBus>();
         var busB = hostB.Services.GetRequiredService<IPushEventBus>();
@@ -61,20 +61,20 @@ public sealed class NatsBridgeBidirectionalTests(NatsContainerFixture fixture)
                 CorrelationId: Guid.NewGuid().ToString("N"),
                 TopicPath: "bidir.hello"),
         };
-        await busA.PublishAsync(published);
+        await busA.PublishAsync(published, TestContext.Current.CancellationToken);
 
-        var seen = await remoteSignal.Task.WaitAsync(ReceiveTimeout);
+        var seen = await remoteSignal.Task.WaitAsync(ReceiveTimeout, TestContext.Current.CancellationToken);
         seen.OriginalEventType.Should().Be("bidir.integration.test");
         seen.SourceNodeId.Should().Be(nodeA);
 
         // Loop-prevention: node A must not see the event it published re-emerge as a
         // RemotePushEvent — its subscribe loop should have dropped it as self-originated.
         // Allow a small grace window for any in-flight delivery.
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
         Volatile.Read(ref selfReceived).Should().Be(0);
 
-        await hostA.StopAsync();
-        await hostB.StopAsync();
+        await hostA.StopAsync(TestContext.Current.CancellationToken);
+        await hostB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -84,8 +84,8 @@ public sealed class NatsBridgeBidirectionalTests(NatsContainerFixture fixture)
         const string nodeA = "nodeA";
 
         using var hostA = BuildHost(nodeA, prefix);
-        await hostA.StartAsync();
-        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        await hostA.StartAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(400), TestContext.Current.CancellationToken);
 
         var busA = hostA.Services.GetRequiredService<IPushEventBus>();
 
@@ -104,16 +104,16 @@ public sealed class NatsBridgeBidirectionalTests(NatsContainerFixture fixture)
                     CorrelationId: null,
                     TopicPath: $"noloop.{i}"),
             };
-            await busA.PublishAsync(evt);
+            await busA.PublishAsync(evt, TestContext.Current.CancellationToken);
         }
 
         // Wait long enough for NATS round trip — if the skip-self guard were broken the
         // counter would grow during this window.
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         Volatile.Read(ref remoteCount).Should().Be(0);
 
-        await hostA.StopAsync();
+        await hostA.StopAsync(TestContext.Current.CancellationToken);
     }
 
     private IHost BuildHost(string nodeId, string prefix)

@@ -64,8 +64,8 @@ public sealed class AudioSocketServerConnectionTimeoutTests
         try
         {
             foreach (var id in ids)
-                peers.Add(await AudioSocketPeer.ConnectAsync(server, id));
-            var served = await Task.WhenAll(ids.Select(id => probe.Started(id))).WaitAsync(SignalTimeout);
+                peers.Add(await AudioSocketPeer.ConnectAsync(server, id, TestContext.Current.CancellationToken));
+            var served = await Task.WhenAll(ids.Select(id => probe.Started(id))).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             served.Should().HaveCount(5, $"a ConnectionTimeout of {timeout} serves every identified peer");
         }
@@ -86,8 +86,8 @@ public sealed class AudioSocketServerConnectionTimeoutTests
             logger);
         await server.StartAsync(CancellationToken.None);
         using var silent = new TcpClient();
-        await silent.ConnectAsync(IPAddress.Loopback, server.BoundPort);
-        var read = silent.GetStream().ReadAsync(new byte[1]).AsTask();
+        await silent.ConnectAsync(IPAddress.Loopback, server.BoundPort, TestContext.Current.CancellationToken);
+        var read = silent.GetStream().ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask();
 
         var closedBeforeStop = await Signalled(read, TimeSpan.FromSeconds(1));
         await server.StopAsync(CancellationToken.None);

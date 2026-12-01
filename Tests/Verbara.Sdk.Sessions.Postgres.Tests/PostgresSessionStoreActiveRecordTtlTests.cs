@@ -25,7 +25,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     public PostgresSessionStoreActiveRecordTtlTests(PostgresFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _fixture.FlushAsync();
         foreach (var file in new[] { "001_create_sessions_table.sql", "002_add_session_owners.sql" })
@@ -41,7 +41,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await DropFailingBeatsAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// The statements of a shipped migration, for <paramref name="table"/>, each run on its own as psql runs a file:
@@ -498,10 +498,10 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
             await ExecAsync(statement);
 
         const string insert = "INSERT INTO mig_sessions (session_id, linked_id, server_id, state, direction, created_at, updated_at, snapshot) VALUES ";
-        await using var open = await _fixture.DataSource.OpenConnectionAsync();
-        await using var tx = await open.BeginTransactionAsync();
+        await using var open = await _fixture.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var tx = await open.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await using (var cmd = new NpgsqlCommand(insert + "('open', 'L1', 'a', 1, 0, now(), now(), '{}')", open, tx))
-            await cmd.ExecuteNonQueryAsync();
+            await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
         var build = ExecAsync(index);
         try
@@ -520,7 +520,7 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         }
         finally
         {
-            await tx.CommitAsync();
+            await tx.CommitAsync(TestContext.Current.CancellationToken);
             await build;
         }
 
@@ -1469,8 +1469,8 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
             .GetMethod(method)!
             .GetCustomAttributes(typeof(InlineDataAttribute), false)
             .Cast<InlineDataAttribute>()
-            .Select(static a => a.GetData(null!).Single())
-            .Select(static row => ((string)row[0], (string)row[1]))
+            .Select(static a => a.Data)
+            .Select(static row => ((string)row[0]!, (string)row[1]!))
             .ToList();
 
         var every = Permutations(["R", "S", "H", "U"])
@@ -1648,15 +1648,15 @@ public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await ExecAsync($"UPDATE {Table} SET completed_at = now() - interval '2 hours' WHERE session_id = 'old-ended'");
 
         // Another connection writes the old ended row again and holds its row lock, uncommitted.
-        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await using (var cmd = new NpgsqlCommand($"UPDATE {Table} SET {write} WHERE session_id = 'old-ended'", conn, tx))
-            (await cmd.ExecuteNonQueryAsync()).Should().Be(1);
+            (await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
 
         // The retention's delete selected the row's committed, ended version and now waits on that lock.
         var retention = store.MaintainAsync([], CancellationToken.None).AsTask();
         await WaitForAStatementOnARowLockAsync($"DELETE FROM \"public\".\"{Table}\"");
-        await tx.CommitAsync();
+        await tx.CommitAsync(TestContext.Current.CancellationToken);
         await retention;
 
         (await ScalarAsync<long>($"SELECT count(*) FROM {Table} WHERE session_id = 'old-ended'")).Should().Be(1, because);

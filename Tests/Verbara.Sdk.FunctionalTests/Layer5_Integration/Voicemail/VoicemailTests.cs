@@ -36,13 +36,13 @@ public sealed class VoicemailTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var before = await connection.SendActionAsync<MailboxCountResponse>(new MailboxCountAction
         {
             Mailbox = "9002@default",
             ActionId = "voicemail-mwi-count-before"
-        });
+        }, TestContext.Current.CancellationToken);
         before.Response.Should().Be("Success", "MailboxCount for a configured mailbox must succeed");
         before.NewMessages.Should().NotBeNull("MailboxCount must report the new-message count");
         var newBefore = before.NewMessages!.Value;
@@ -65,7 +65,7 @@ public sealed class VoicemailTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             ActionId = "voicemail-mwi-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // The caller hangs up after 3 s; the message is saved and announced right after.
         var result = await BoundedWait.WhenAnyAsync(messageWaiting.Task, token => Task.Delay(TimeSpan.FromSeconds(15), token)); // fence-allow: GUARD-TIMEOUT — failure bound on an observed condition; a green run leaves on the condition
@@ -80,7 +80,7 @@ public sealed class VoicemailTests : FunctionalTestBase
         {
             Mailbox = "9002@default",
             ActionId = "voicemail-mwi-count-after"
-        });
+        }, TestContext.Current.CancellationToken);
         after.NewMessages.Should().Be(newBefore + 1, "MailboxCount must count the message this test left");
     }
 
@@ -96,7 +96,7 @@ public sealed class VoicemailTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Originate a channel to leave a voicemail (may or may not succeed with silent channel)
         await connection.SendActionAsync(new OriginateAction
@@ -107,17 +107,17 @@ public sealed class VoicemailTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             ActionId = "voicemail-show-users-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for VoiceMail app to process
-        await Task.Delay(TimeSpan.FromSeconds(8));
+        await Task.Delay(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken);
 
         // Query voicemail users via CLI command
         var response = await connection.SendActionAsync<CommandResponse>(new CommandAction
         {
             Command = "voicemail show users",
             ActionId = "voicemail-show-users-cmd"
-        });
+        }, TestContext.Current.CancellationToken);
 
         response.Should().NotBeNull("Command action must return a response");
         response.Response.Should().Be("Success", "voicemail show users command must succeed");
@@ -139,13 +139,13 @@ public sealed class VoicemailTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var response = await connection.SendActionAsync<MailboxCountResponse>(new MailboxCountAction
         {
             Mailbox = "9003@default",
             ActionId = "mailbox-count-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         response.Should().NotBeNull("MailboxCountAction must return a response");
         response.Response.Should().Be("Success",

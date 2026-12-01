@@ -33,7 +33,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var createEvents = new ConcurrentBag<BridgeCreateEvent>();
         var enterEvents = new ConcurrentBag<BridgeEnterEvent>();
@@ -49,7 +49,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-01",
             IsAsync = true,
             ActionId = "bridge-create-enter-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new OriginateAction
         {
@@ -58,12 +58,12 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-01",
             IsAsync = true,
             ActionId = "bridge-create-enter-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             // Allow time for bridge creation and channel entry
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             createEvents.Should().NotBeEmpty("ConfBridge must fire at least one BridgeCreateEvent");
             enterEvents.Should().NotBeEmpty("ConfBridge must fire at least one BridgeEnterEvent");
@@ -85,8 +85,8 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 
@@ -102,7 +102,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var createEvents = new ConcurrentBag<BridgeCreateEvent>();
         var enterEvents = new ConcurrentBag<BridgeEnterEvent>();
@@ -123,7 +123,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-02",
             IsAsync = true,
             ActionId = "bridge-leave-destroy-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new OriginateAction
         {
@@ -132,10 +132,10 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-02",
             IsAsync = true,
             ActionId = "bridge-leave-destroy-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for both channels to enter the bridge
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // Hang up all entered channels
         foreach (var enter in enterEvents.Where(e => e.Channel is not null))
@@ -146,7 +146,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 {
                     Channel = enter.Channel,
                     Cause = 16
-                });
+                }, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -155,7 +155,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
 
         // Allow time for leave + destroy events
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         leaveEvents.Should().NotBeEmpty("hanging up bridged channels must fire BridgeLeaveEvent(s)");
         destroyEvents.Should().NotBeEmpty("bridge with no channels must fire BridgeDestroyEvent");
@@ -172,10 +172,10 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -187,7 +187,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-03",
                 IsAsync = true,
                 ActionId = "bridge-manager-track-ch1"
-            });
+            }, TestContext.Current.CancellationToken);
 
             await connection.SendActionAsync(new OriginateAction
             {
@@ -196,10 +196,10 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-03",
                 IsAsync = true,
                 ActionId = "bridge-manager-track-ch2"
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Wait for bridge lifecycle events to propagate
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             server.Bridges.BridgeCount.Should().BeGreaterThan(0,
                 "BridgeManager must track at least one bridge after ConfBridge origination");
@@ -214,8 +214,8 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 
@@ -230,7 +230,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var createEvents = new ConcurrentBag<BridgeCreateEvent>();
 
@@ -247,7 +247,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-04a",
                 IsAsync = true,
                 ActionId = "bridge-multi-a-ch1"
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new OriginateAction
             {
                 Channel = "Local/600@test-functional/n",
@@ -255,7 +255,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-04a",
                 IsAsync = true,
                 ActionId = "bridge-multi-a-ch2"
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Second ConfBridge pair (different conference name)
             await connection.SendActionAsync(new OriginateAction
@@ -265,7 +265,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-04b",
                 IsAsync = true,
                 ActionId = "bridge-multi-b-ch1"
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new OriginateAction
             {
                 Channel = "Local/600@test-functional/n",
@@ -273,10 +273,10 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 Data = "test-bridge-04b",
                 IsAsync = true,
                 ActionId = "bridge-multi-b-ch2"
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Allow bridges to form
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             createEvents.Count.Should().BeGreaterThanOrEqualTo(2,
                 "two separate ConfBridges must produce at least 2 BridgeCreateEvents");
@@ -287,8 +287,8 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 
@@ -303,7 +303,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // ConfbridgeJoinEvent carries the stable Conference name regardless of any internal
         // bridge UUID transitions (e.g. native→softmix switch when 3rd participant joins).
@@ -329,8 +329,8 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                     Data = "test-bridge-05",
                     IsAsync = true,
                     ActionId = $"bridge-three-ch{i}"
-                });
-                await Task.Delay(TimeSpan.FromMilliseconds(800));
+                }, TestContext.Current.CancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(800), TestContext.Current.CancellationToken);
             }
 
             // Wait (event-driven) for all 3 channels to join — up to 15 s.
@@ -342,8 +342,8 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 
@@ -359,7 +359,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var createEvents = new ConcurrentBag<BridgeCreateEvent>();
         var enterEvents = new ConcurrentBag<BridgeEnterEvent>();
@@ -380,7 +380,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-06",
             IsAsync = true,
             ActionId = "bridge-id-check-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
         await connection.SendActionAsync(new OriginateAction
         {
             Channel = "Local/600@test-functional/n",
@@ -388,10 +388,10 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
             Data = "test-bridge-06",
             IsAsync = true,
             ActionId = "bridge-id-check-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for channels to enter
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // Hang up all entered channels to trigger leave + destroy
         foreach (var enter in enterEvents.Where(e => e.Channel is not null))
@@ -402,7 +402,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
                 {
                     Channel = enter.Channel,
                     Cause = 16
-                });
+                }, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -411,7 +411,7 @@ public sealed class BridgeLifecycleTests : FunctionalTestBase
         }
 
         // Wait for leave and destroy events
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         createEvents.Should().NotBeEmpty("BridgeCreateEvent must fire");
         var bridgeId = createEvents.First().BridgeUniqueid;

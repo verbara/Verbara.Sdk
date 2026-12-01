@@ -14,9 +14,9 @@ public sealed class PoolSweepLifetimeTests : IAsyncLifetime
 {
     private readonly PoolSweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public async Task PoolSweep_ShouldStillEndALostHangup_WhenItsStartTokenIsCancelledAfterTheStart()
@@ -47,7 +47,7 @@ public sealed class PoolSweepLifetimeTests : IAsyncLifetime
         await sweep!.StartAsync(CancellationToken.None);
         ((IDisposable)sweep).Dispose();
 
-        var stop = await Record.ExceptionAsync(() => sweep.StopAsync(CancellationToken.None).WaitAsync(SweepRig.Bound));
+        var stop = await Record.ExceptionAsync(() => sweep.StopAsync(CancellationToken.None).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
         var secondDisposal = Record.Exception(((IDisposable)sweep).Dispose);
 
         new { stop, secondDisposal }.Should().BeEquivalentTo(

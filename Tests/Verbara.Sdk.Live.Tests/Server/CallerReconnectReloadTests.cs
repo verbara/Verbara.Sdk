@@ -190,7 +190,7 @@ public sealed class CallerReconnectReloadTests
         await using var rig = await Rig.StartAsync(PeerBefore(), second, Route.Caller);
 
         await rig.LoseAndComeBackAsync(Route.Caller);
-        await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.SettleAsync();
 
         new { Tables = rig.Tables(), rig.Counters.Left, PeerFault = second.Fault?.Message }.Should().BeEquivalentTo(
@@ -209,7 +209,7 @@ public sealed class CallerReconnectReloadTests
         rig.Run.Server.ConnectionLost += _ => hold.Block();
 
         first.CloseSession();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
         await rig.PingAsync();
@@ -245,7 +245,7 @@ public sealed class CallerReconnectReloadTests
         {
             // Holds the notification queue for as long as the connect runs: the connect must not wait for that queue.
 #pragma warning disable VSTHRD002 // a handler that blocks is the case under test
-            connectOutcome = Record.Exception(() => rig.Run.Connection.ConnectAsync().AsTask().Wait(Run.Bound));
+            connectOutcome = Record.Exception(() => rig.Run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().Wait(Run.Bound, TestContext.Current.CancellationToken));
 #pragma warning restore VSTHRD002
         };
 
@@ -284,7 +284,7 @@ public sealed class CallerReconnectReloadTests
         first.CloseSession();
         AwaitState(run, s => s != AmiConnectionState.Connected);
         run.ReleaseSecondPeer();
-        await run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await run.StartServerAsync();
         await SettleAsync(run);
 
@@ -301,7 +301,7 @@ public sealed class CallerReconnectReloadTests
         await using var run = Run.Unconnected(peer);
 
         var startOutcome = await Record.ExceptionAsync(run.StartServerAsync);
-        await run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await SettleAsync(run);
 
         new { Start = startOutcome?.GetType(), StatusAsked = peer.Asked("Status"), Loaded = Lines(run, StateLoaded) }
@@ -420,10 +420,10 @@ public sealed class CallerReconnectReloadTests
         await using var rig = await Rig.StartAsync(first, second, Route.Loop);
 
         first.CloseSession();
-        await rig.Run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await rig.Run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var whileConnecting = await rig.CallerConnectsCapturingAsync();
         rig.Run.ReleaseSecondPeer();
-        await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+        await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var onceConnected = await rig.CallerConnectsCapturingAsync();
         await rig.SettleAsync();
 
@@ -485,9 +485,9 @@ public sealed class CallerReconnectReloadTests
         // The loop's session logs in behind the held loss, so its Reconnected waits on the queue while that session ends
         // and the next loop gives up.
         first.CloseSession();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
-        await rig.Run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound);
+        await rig.Run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         loops.CloseSession();
         AwaitState(rig.Run, s => s == AmiConnectionState.Disconnected);
         await rig.CallerConnectsAsync();
@@ -520,10 +520,10 @@ public sealed class CallerReconnectReloadTests
         rig.Run.Server.ConnectionLost += _ => hold.Block();
 
         first.CloseSession();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
-        await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         hold.Release();
         await rig.SettleAsync();
 
@@ -549,7 +549,7 @@ public sealed class CallerReconnectReloadTests
         {
             await rig.LoseAndComeBackAsync(Route.Caller);
             var asked = await CompletesWithinBoundAsync(second.AskedAtLeast("Status", 1));
-            await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
+            await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             answer.TrySetResult();
             await rig.SettleAsync();
 
@@ -575,7 +575,7 @@ public sealed class CallerReconnectReloadTests
         rig.Run.Server.ConnectionLost += _ => hold.Block();
 
         first.CloseSession();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
         retired.CloseSession();
@@ -620,7 +620,7 @@ public sealed class CallerReconnectReloadTests
                 await rig.CallerConnectsAsync();
             }
 
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         hold.Release();
@@ -668,14 +668,14 @@ public sealed class CallerReconnectReloadTests
         if (explicitLoad)
         {
             await rig.LoseAndComeBackAsync(route);
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await rig.SettleAsync();
             loadedAtTheLoss = 2;
         }
 
         // The list was read to its end on the session; what stands before applying it is the fence, and here the loss.
         rig.Run.Server.FenceWaitObserved = (name, _) => name == list ? hold.BlockAsync() : default;
-        var load = explicitLoad ? rig.Run.Server.RequestInitialStateAsync().AsTask() : Task.CompletedTask;
+        var load = explicitLoad ? rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask() : Task.CompletedTask;
         if (!explicitLoad)
             await rig.LoseAndComeBackAsync(route);
 
@@ -686,11 +686,11 @@ public sealed class CallerReconnectReloadTests
             if (route == Route.Caller)
                 await rig.CallerConnectsAsync();
 
-            await rig.Run.ServerLog.Logged(StateLoaded, loadedAtTheLoss + 1).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, loadedAtTheLoss + 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         hold.Release();
-        var stopped = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+        var stopped = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         await rig.SettleAsync();
 
         new
@@ -742,7 +742,7 @@ public sealed class CallerReconnectReloadTests
         {
             retired.CloseSession();
             await rig.CallerConnectsAsync();
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         hold.Release();
@@ -760,7 +760,7 @@ public sealed class CallerReconnectReloadTests
         var third = PeerAfter();
         await using var rig = await Rig.StartAsync(PeerBefore(), retired, Route.Loop, laterPeers: [third]);
         await rig.LoseAndComeBackAsync(Route.Loop);
-        await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+        await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.SettleAsync();
         var joinedBefore = rig.Counters.Joined;
 
@@ -774,7 +774,7 @@ public sealed class CallerReconnectReloadTests
             if (e is NewChannelEvent)
             {
 #pragma warning disable VSTHRD002 // a handler that holds its dispatch is the case under test
-                stopped.TrySetResult(Record.Exception(() => rig.Run.Server.RequestInitialStateAsync().AsTask().Wait(Run.Bound)));
+                stopped.TrySetResult(Record.Exception(() => rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().Wait(Run.Bound, TestContext.Current.CancellationToken)));
 #pragma warning restore VSTHRD002
             }
         }));
@@ -784,12 +784,12 @@ public sealed class CallerReconnectReloadTests
         if (held)
         {
             retired.CloseSession();
-            await rig.Run.ConnectionLog.Logged(Connected, 3).WaitAsync(Run.Bound);
+            await rig.Run.ConnectionLog.Logged(Connected, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         hold.Release();
-        var ended = await stopped.Task.WaitAsync(Run.Bound);
-        await rig.Run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound);
+        var ended = await stopped.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.SettleAsync();
 
         new
@@ -871,7 +871,7 @@ public sealed class CallerReconnectReloadTests
         first.CloseSession();
         AwaitState(run, s => s != AmiConnectionState.Connected);
         run.ReleaseSecondPeer();
-        await run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await SettleAsync(run);
 
         new { StatusAsked = second.Asked("Status"), ReloadsStarted = Lines(run, ReloadStarted) }.Should().BeEquivalentTo(
@@ -914,10 +914,10 @@ public sealed class CallerReconnectReloadTests
 
         // Whichever load reaches its queue listing first is held there, and the other runs to its end past it.
         await rig.LoseAndComeBackAsync(route);
-        var explicitLoad = rig.Run.Server.RequestInitialStateAsync().AsTask();
+        var explicitLoad = rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         var overlapped = await CompletesWithinBoundAsync(rig.Run.ServerLog.Logged(StateLoaded, 2));
         hold.Release();
-        await explicitLoad.WaitAsync(Run.Bound);
+        await explicitLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var bothEnded = await CompletesWithinBoundAsync(rig.Run.ServerLog.Logged(StateLoaded, overlapped ? 3 : 2));
         await rig.SettleAsync();
         await rig.ObservedCallAsync(second);
@@ -939,18 +939,18 @@ public sealed class CallerReconnectReloadTests
 
         // The host's connect returned, and its request runs, while a slow handler still keeps the reload's notice queued.
         first.CloseSession();
-        await notice.Held.WaitAsync(Run.Bound);
+        await notice.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
         rig.Run.Server.QueueRowBuffered = rows.BlockAsync;
-        var explicitLoad = rig.Run.Server.RequestInitialStateAsync().AsTask();
+        var explicitLoad = rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         var explicitHeld = await CompletesWithinBoundAsync(rows.Held);
 
         // So the reload reads its snapshots after the request read its own, and applies them first.
         notice.Release();
         var reloaded = await CompletesWithinBoundAsync(rig.Run.ServerLog.Logged(StateLoaded, 2));
         rows.Release();
-        await explicitLoad.WaitAsync(Run.Bound);
+        await explicitLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var bothEnded = await CompletesWithinBoundAsync(rig.Run.ServerLog.Logged(StateLoaded, 3));
         await rig.SettleAsync();
         await rig.ObservedCallAsync(second);
@@ -1021,11 +1021,11 @@ public sealed class CallerReconnectReloadTests
             // The host's request reads first, and stays at its fence, while a slow handler keeps the reload's notice queued.
             rig.Run.Server.ConnectionLost += _ => notice.Block();
             first.CloseSession();
-            await notice.Held.WaitAsync(Run.Bound);
+            await notice.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             rig.Run.ReleaseSecondPeer();
             await rig.CallerConnectsAsync();
             rig.Run.Server.FenceWaitObserved = (name, _) => name == list ? fence.BlockAsync() : default;
-            explicitLoad = rig.Run.Server.RequestInitialStateAsync().AsTask();
+            explicitLoad = rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         }
         else
         {
@@ -1051,15 +1051,15 @@ public sealed class CallerReconnectReloadTests
         if (older == OlderLoad.Explicit)
         {
             notice.Release();
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         else
         {
-            await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+            await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         fence.Release();
-        await explicitLoad.WaitAsync(Run.Bound);
+        await explicitLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var bothEnded = await CompletesWithinBoundAsync(rig.Run.ServerLog.Logged(StateLoaded, 3));
         await rig.SettleAsync();
         await rig.ObservedCallAsync(second);
@@ -1112,7 +1112,7 @@ public sealed class CallerReconnectReloadTests
         // The reload waits behind a slow loss handler while the new session is up, so it starts as the pump dispatches
         // the Hangup that session reports: the connection keeps the start's observer, and the reload must not take it away.
         first.CloseSession();
-        await notice.Held.WaitAsync(Run.Bound);
+        await notice.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
         second.StatusChannels = [.. second.StatusChannels.Where(s => s.UniqueId != Stayed.Uid)];
@@ -1279,7 +1279,7 @@ public sealed class CallerReconnectReloadTests
         if (explicitLoad)
         {
             await rig.LoseAndComeBackAsync(route);
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await rig.SettleAsync();
             loadedAtTheLoss = 2;
         }
@@ -1289,11 +1289,11 @@ public sealed class CallerReconnectReloadTests
         // driver nor the queue that must deliver the successor's reload.
         rig.Run.Server.AgentsListFenced = applying.BlockAsync;
         rig.Run.Server.Agents.AgentLoggedIn += _ => hold.Block();
-        var load = explicitLoad ? rig.Run.Server.RequestInitialStateAsync().AsTask() : Task.CompletedTask;
+        var load = explicitLoad ? rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask() : Task.CompletedTask;
         if (!explicitLoad)
             await rig.LoseAndComeBackAsync(route);
 
-        await applying.Held.WaitAsync(Run.Bound);
+        await applying.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(rig.Run);
         rig.Run.Server.AgentsListFenced = null;
         applying.Release();
@@ -1304,12 +1304,12 @@ public sealed class CallerReconnectReloadTests
             if (route == Route.Caller)
                 await rig.CallerConnectsAsync();
 
-            await rig.Run.ServerLog.Logged(StateLoaded, loadedAtTheLoss + 1).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, loadedAtTheLoss + 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var loginsAtTheRelease = rig.AgentLogins.Length;
         hold.Release();
-        var stopped = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+        var stopped = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         await rig.SettleAsync();
 
         new
@@ -1356,7 +1356,7 @@ public sealed class CallerReconnectReloadTests
             if (route == Route.Caller)
                 await rig.CallerConnectsAsync();
 
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var loginsAtTheRelease = rig.AgentLogins.Length;
@@ -1475,16 +1475,16 @@ public sealed class CallerReconnectReloadTests
         {
             using var stop = new CancellationTokenSource();
             var next = barrierClock.TimersCreated.ReadAsync(stop.Token).AsTask();
-            var first = await Task.WhenAny(firstLoaded, next).WaitAsync(Run.Bound);
+            var first = await Task.WhenAny(firstLoaded, next).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await stop.CancelAsync();
             if (first == next && next.IsCompletedSuccessfully) barrierClock.Advance((await next).DueTime);
         }
 
-        await firstLoaded.WaitAsync(Run.Bound);
+        await firstLoaded.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var afterTheDeferredLoad = rig.AgentIds();
         gate.Release();
-        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
-        await rig.Run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound);
+        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.SettleAsync();
 
         new { Fenced = fenced, AfterTheDeferredLoad = afterTheDeferredLoad, Agents = rig.AgentIds(), rig.AgentLogoffs }
@@ -1545,11 +1545,11 @@ public sealed class CallerReconnectReloadTests
         await rig.LoseAndComeBackAsync(route);
         if (moment == LiveEventMoment.BeforeItIsApplied)
         {
-            await fence.Held.WaitAsync(Run.Bound);
+            await fence.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             foreach (var (eventType, fields) in live)
                 await after.SendEventAsync(eventType, fields);
 
-            await lastDelivered.Task.WaitAsync(Run.Bound);
+            await lastDelivered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             fence.Release();
         }
 
@@ -1598,16 +1598,16 @@ public sealed class CallerReconnectReloadTests
             rig.Run.Server.FenceWaitObserved = (name, _) => name == "Agents" ? fence.BlockAsync() : default;
         }
 
-        var load = rig.Run.Server.RequestInitialStateAsync().AsTask();
+        var load = rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         if (moment == LiveEventMoment.BeforeItIsApplied)
         {
-            await fence.Held.WaitAsync(Run.Bound);
+            await fence.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peer.SendEventAsync("AgentLogoff", logoff);
-            await delivered.Task.WaitAsync(Run.Bound);
+            await delivered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             fence.Release();
         }
 
-        await load.WaitAsync(Run.Bound);
+        await load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.SettleAsync();
 
         new { Agents = rig.AgentStates(), rig.AgentLogoffs, rig.AgentLogins }.Should().BeEquivalentTo(
@@ -1632,7 +1632,7 @@ public sealed class CallerReconnectReloadTests
         await using var rig = await Rig.StartAsync(peer, PeerAfter(), Route.Caller);
         peer.Agents = [new ListedAgent("4001")];
 
-        await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         rig.AgentIds().Should().Equal(Sorted([.. HeldAgents, "4001"]),
             "only a reload after a reconnect replaces the table: an explicit load adds to it, as it always did");
@@ -1647,7 +1647,7 @@ public sealed class CallerReconnectReloadTests
         peer.Close = PeerClose.DuringAgents;
         peer.AgentsBeforeClose = 1;
 
-        var stopped = await Record.ExceptionAsync(() => rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+        var stopped = await Record.ExceptionAsync(() => rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         new { Stopped = stopped?.GetType(), Agents = rig.AgentIds(), rig.AgentLogins }.Should().BeEquivalentTo(
             new { Stopped = typeof(AmiNotConnectedException), Agents = HeldAgents, AgentLogins = Array.Empty<string>() },
@@ -1692,7 +1692,7 @@ public sealed class CallerReconnectReloadTests
             if (route == Route.Caller)
                 await rig.CallerConnectsAsync();
 
-            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         hold.Release();
@@ -1737,10 +1737,10 @@ public sealed class CallerReconnectReloadTests
             if (change.IsLoss)
                 hold.Block();
         };
-        await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         first.CloseSession();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Run.ReleaseSecondPeer();
         await rig.CallerConnectsAsync();
         var pendingAfterTheLogin = rig.Run.Server.IsReconnectPending;
@@ -1957,7 +1957,7 @@ public sealed class CallerReconnectReloadTests
 
         /// <summary>The caller's connect, whose outcome is under test.</summary>
         public Task<Exception?> CallerConnectsCapturingAsync() =>
-            Record.ExceptionAsync(() => Run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound));
+            Record.ExceptionAsync(() => Run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound)).AsTask();
 
         /// <summary>One round trip on the live session: every action sent before it has reached the peer.</summary>
         public async Task PingAsync() =>

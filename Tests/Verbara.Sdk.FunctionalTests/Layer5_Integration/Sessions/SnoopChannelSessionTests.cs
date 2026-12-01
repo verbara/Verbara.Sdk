@@ -18,7 +18,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.Sessions;
 
@@ -463,7 +462,7 @@ public sealed class SnoopChannelSessionTests : FunctionalTestBase, IClassFixture
 
         private AsteriskContainer? Container { get; set; }
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
             var name = prefix + "snoop-" + Guid.NewGuid().ToString("N")[..8];
@@ -482,7 +481,7 @@ public sealed class SnoopChannelSessionTests : FunctionalTestBase, IClassFixture
             Version = (await Container.ExecAsync(["asterisk", "-rx", "core show version"], ready.Token)).Stdout.Trim();
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (Container is not null)
                 await Container.DisposeAsync();

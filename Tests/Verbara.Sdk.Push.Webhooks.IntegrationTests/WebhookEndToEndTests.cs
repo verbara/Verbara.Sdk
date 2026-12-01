@@ -57,7 +57,7 @@ public sealed class WebhookEndToEndTests
                 OccurredAt: DateTimeOffset.UtcNow,
                 CorrelationId: "corr-1",
                 TopicPath: "calls.42"),
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert: subscriber received exactly one request with the right shape.
         var received = await subscriber.WaitForRequestAsync(TimeSpan.FromSeconds(5));
@@ -106,7 +106,7 @@ public sealed class WebhookEndToEndTests
         await harness.Bus.PublishAsync(new TestEvent
         {
             Metadata = new PushEventMetadata("t", "u", DateTimeOffset.UtcNow, "c", "anything.here"),
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert: delivery service made 3 calls total (2 × 500 + 1 × 200).
         await subscriber.WaitForRequestsAsync(expectedCount: 3, TimeSpan.FromSeconds(5));
@@ -138,12 +138,12 @@ public sealed class WebhookEndToEndTests
         await harness.Bus.PublishAsync(new TestEvent
         {
             Metadata = new PushEventMetadata("t", "u", DateTimeOffset.UtcNow, "c", "any.topic"),
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert: exactly MaxRetries+1 attempts (the initial + N retries), then dead-letter.
         await subscriber.WaitForRequestsAsync(expectedCount: 3, TimeSpan.FromSeconds(5));
         // Give the delivery loop a beat to observe it doesn't go beyond the cap.
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         subscriber.ReceivedCount.Should().Be(3);
     }
 
@@ -177,12 +177,12 @@ public sealed class WebhookEndToEndTests
             await harness.Bus.PublishAsync(new TestEvent
             {
                 Metadata = new PushEventMetadata("t", $"u{i}", DateTimeOffset.UtcNow, $"c{i}", "any.topic"),
-            });
-            await Task.Delay(50); // serial-ish so each delivery's failure is observed before the next
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(50, TestContext.Current.CancellationToken); // serial-ish so each delivery's failure is observed before the next
         }
 
         // Assert: subscriber received exactly 2 (the two failures that opened the breaker).
-        await Task.Delay(300); // last delivery's settle time
+        await Task.Delay(300, TestContext.Current.CancellationToken); // last delivery's settle time
         subscriber.ReceivedCount.Should().Be(2);
     }
 
@@ -202,7 +202,7 @@ public sealed class WebhookEndToEndTests
         await harness.Bus.PublishAsync(new TestEvent
         {
             Metadata = new PushEventMetadata("t", "u", DateTimeOffset.UtcNow, "c", "x.y"),
-        });
+        }, TestContext.Current.CancellationToken);
 
         var received = await subscriber.WaitForRequestAsync(TimeSpan.FromSeconds(5));
         received.Should().NotBeNull();
@@ -228,7 +228,7 @@ public sealed class WebhookEndToEndTests
             Metadata = new PushEventMetadata(
                 "t", "u", DateTimeOffset.UtcNow, "c", "any.topic",
                 TraceContext: traceparent),
-        });
+        }, TestContext.Current.CancellationToken);
 
         var received = await subscriber.WaitForRequestAsync(TimeSpan.FromSeconds(5));
         received.Should().NotBeNull();
@@ -255,11 +255,11 @@ public sealed class WebhookEndToEndTests
         await harness.Bus.PublishAsync(new TestEvent
         {
             Metadata = new PushEventMetadata("tenant-1", "alice", occurredAt, "corr-topicless", TopicPath: null),
-        });
+        }, TestContext.Current.CancellationToken);
         await harness.Bus.PublishAsync(new SentinelEvent
         {
             Metadata = new PushEventMetadata("tenant-1", null, occurredAt, "corr-sentinel", SentinelEvent.Type),
-        });
+        }, TestContext.Current.CancellationToken);
 
         var all = await subscriber.WaitForRequestAsync(r => r.Is("/webhook/all", "conversation.assigned"), TimeSpan.FromSeconds(5));
         var typed = await subscriber.WaitForRequestAsync(r => r.Is("/webhook/typed", "conversation.assigned"), TimeSpan.FromSeconds(5));

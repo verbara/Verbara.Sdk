@@ -108,18 +108,18 @@ public sealed partial class ChannelReadCoverageTests
         var reconcileAsked = peer.Asked("Status") + 2;
         using var wedge = await HoldAsync(run, peer, "public-overlap-2");
         var loadAtBarrier = BarrierSignal(run);
-        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync());
-        await loadAtBarrier.WaitAsync(Run.Bound);
+        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync(), TestContext.Current.CancellationToken);
+        await loadAtBarrier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var reconcile = spans.TraceAsync(() => Task.Run(async () => await run.Server.ReconcileChannelsAsync()));
-        await peer.AskedAtLeast("Status", reconcileAsked).WaitAsync(Run.Bound);
+        await peer.AskedAtLeast("Status", reconcileAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         wedge.Release();
-        var span = await reconcile.WaitAsync(Run.Bound);
-        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound);
+        var span = await reconcile.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loadRunning = run.Server.IsLoadInFlight;
         var deliveredDuringTheLoad = run.Server.HasDeliveredUnreconciledLoss;
         var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
         agents.SetResult();
-        await load.WaitAsync(Run.Bound);
+        await load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -141,7 +141,7 @@ public sealed partial class ChannelReadCoverageTests
         await using var run = await StartAsync(peer);
         await using var substitute = new VerbaraServer(new PlainAmiConnectionWrapper(run.Connection),
             NullLogger<VerbaraServer>.Instance);
-        await substitute.StartAsync().WaitAsync(Run.Bound);
+        await substitute.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (var hold = await HoldAndDropAsync(run, peer, "public-4"))
             await DeliverAsync(run, peer, hold, "public-4");
@@ -168,7 +168,7 @@ public sealed partial class ChannelReadCoverageTests
             await FenceAsync(run);
             await DeliverAsync(run, peer, hold, "notice-1");
         }
-        var first = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var first = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // A further event delivered and read back: a second notice for the same drops would have had its turn.
         using (var hold = await HoldAsync(run, peer, "notice-1-after"))
@@ -194,10 +194,10 @@ public sealed partial class ChannelReadCoverageTests
 
         using (var hold = await HoldAndDropAsync(run, peer, "again-1"))
             await DeliverAsync(run, peer, hold, "again-1");
-        var first = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var first = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         using (var hold = await HoldAndDropAsync(run, peer, "again-2"))
             await DeliverAsync(run, peer, hold, "again-2");
-        var second = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var second = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -220,7 +220,7 @@ public sealed partial class ChannelReadCoverageTests
         var readingWhileHeld = run.Server.HasUnreconciledLoss;
         await DeliverAsync(run, peer, hold, "backlog-1");
         hold.Dispose();
-        var once = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var once = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -240,8 +240,8 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
-        var notice = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        var notice = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -265,7 +265,7 @@ public sealed partial class ChannelReadCoverageTests
 
         using (var hold = await HoldAndDropAsync(lossy, lossyPeer, "pool-1"))
             await DeliverAsync(lossy, lossyPeer, hold, "pool-1");
-        var notice = await fromLossy.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var notice = await fromLossy.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -288,7 +288,7 @@ public sealed partial class ChannelReadCoverageTests
 
         using (var hold = await HoldAndDropAsync(run, peer, "from-notice-1"))
             await DeliverAsync(run, peer, hold, "from-notice-1");
-        var span = await (await started.Task.WaitAsync(Run.Bound)).WaitAsync(Run.Bound);
+        var span = await (await started.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -313,7 +313,7 @@ public sealed partial class ChannelReadCoverageTests
 
         using (var hold = await HoldAndDropAsync(run, peer, "held-notice-1"))
             await DeliverAsync(run, peer, hold, "held-notice-1");
-        var handlerHeld = entered.Wait(Run.Bound);
+        var handlerHeld = entered.Wait(Run.Bound, TestContext.Current.CancellationToken);
 
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var probe = run.Connection.Subscribe(new Observer(e =>
@@ -322,7 +322,7 @@ public sealed partial class ChannelReadCoverageTests
                 later.TrySetResult();
         }));
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame("after-held-notice"));
-        var delivered = await Record.ExceptionAsync(() => later.Task.WaitAsync(Run.Bound)) is null;
+        var delivered = await Record.ExceptionAsync(() => later.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)) is null;
         var pingAnswered = await Record.ExceptionAsync(() => FenceAsync(run));
         release.Set();
 
@@ -340,7 +340,7 @@ public sealed partial class ChannelReadCoverageTests
         var peer = new BootingAsterisk { BootedAtLogin = true };
         await using var run = await StartAsync(peer);
         await using var witness = new VerbaraServer(run.Connection, NullLogger<VerbaraServer>.Instance);
-        await witness.StartAsync().WaitAsync(Run.Bound);
+        await witness.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var fromDisposed = Notices(run.Server);
         var fromWitness = Notices(witness);
 
@@ -348,7 +348,7 @@ public sealed partial class ChannelReadCoverageTests
         await run.Server.DisposeAsync();
         await DeliverAsync(run, peer, hold, "disposed-1");
         hold.Dispose();
-        await fromWitness.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        await fromWitness.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         fromDisposed.Reader.TryRead(out _).Should().BeFalse(
             "the same signal reached the witness, and a server whose disposal has begun raises nothing");
@@ -367,14 +367,14 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(run);
         var settled = !run.Server.IsReconnectPending;
         var postedDuringTheReload = run.Server.LossNoticesPosted;
         var readingDuringTheReload = run.Server.HasUnreconciledLoss;
         var reload = run.Server.ReconnectReload;
         answer.SetResult();
-        await reload.WaitAsync(Run.Bound);
+        await reload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -400,12 +400,12 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(run);
         var reload = run.Server.ReconnectReload;
         answer.SetResult();
-        await reload.WaitAsync(Run.Bound);
-        await Task.WhenAll(reconciliations).WaitAsync(Run.Bound);
+        await reload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await Task.WhenAll(reconciliations).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -443,13 +443,13 @@ public sealed partial class ChannelReadCoverageTests
             await DeliverAsync(run, peer, hold, "stale-notice-1");
         // The pump's loss watcher announces the drop on its own thread, after the dispatch DeliverAsync waits for: the
         // covering read starts once the handler has the notice, or it can cover first and leave nothing to announce.
-        await noticed.Task.WaitAsync(Run.Bound);
+        await noticed.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var posted = run.Server.LossNoticesPosted;
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var coveredFirst = !run.Server.HasUnreconciledLoss;
         var statusBefore = peer.Asked("Status");
         proceed.SetResult();
-        var handlerReconciled = await reconciled.Task.WaitAsync(Run.Bound);
+        var handlerReconciled = await reconciled.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -478,15 +478,15 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(run);
         var postedWhileTheReloadReads = run.Server.LossNoticesPosted;
         var reload = run.Server.ReconnectReload;
         answer.SetResult();
-        await reload.WaitAsync(Run.Bound);
+        await reload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var postedOnceTheReloadEnded = run.Server.LossNoticesPosted;
-        var (readingAtTheNotice, read) = await started.Task.WaitAsync(Run.Bound);
-        var span = await read.WaitAsync(Run.Bound);
+        var (readingAtTheNotice, read) = await started.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        var span = await read.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -512,18 +512,18 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // The server's handler ran before the host's: the reload is the server's, and it ends while the host's is held.
         var reload = run.Server.ReconnectReload;
-        await reload.WaitAsync(Run.Bound);
+        await reload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var pendingWhileHeld = run.Server.IsReconnectPending;
         var postedWhileHeld = run.Server.LossNoticesPosted;
         var readingWhileHeld = run.Server.HasUnreconciledLoss;
         hold.Release();
         await PendingNotificationsAsync(run);
         var postedOnceSettled = run.Server.LossNoticesPosted;
-        var notice = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var notice = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -549,24 +549,24 @@ public sealed partial class ChannelReadCoverageTests
         var atBarrier = BarrierSignal(run);
         var statusAsked = peer.Asked("Status") + 1;
         var agentsAsked = peer.Asked("Agents") + 1;
-        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync());
-        await peer.AskedAtLeast("Status", statusAsked).WaitAsync(Run.Bound);
+        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync(), TestContext.Current.CancellationToken);
+        await peer.AskedAtLeast("Status", statusAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // Lost after the load's Status was sent, so the load's sample does not hold it, and delivered while the load runs.
         using (var hold = await HoldAndDropAsync(run, peer, "during-load-1", fence: false))
         {
             answer.SetResult();
-            await atBarrier.WaitAsync(Run.Bound);
+            await atBarrier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DeliverAsync(run, peer, hold, "during-load-1");
         }
-        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound);
+        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loadRunning = run.Server.IsLoadInFlight;
         var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
         var postedDuringTheLoad = run.Server.LossNoticesPosted;
         agents.SetResult();
-        await load.WaitAsync(Run.Bound);
+        await load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var postedOnceTheLoadEnded = run.Server.LossNoticesPosted;
-        var notice = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var notice = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -593,29 +593,29 @@ public sealed partial class ChannelReadCoverageTests
         var statusAsked = peer.Asked("Status") + 1;
         var agentsAsked = peer.Asked("Agents") + 1;
         using var cts = new CancellationTokenSource();
-        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync(cts.Token));
-        await peer.AskedAtLeast("Status", statusAsked).WaitAsync(Run.Bound);
+        var load = Task.Run(async () => await run.Server.RequestInitialStateAsync(cts.Token), TestContext.Current.CancellationToken);
+        await peer.AskedAtLeast("Status", statusAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // Lost after the load's Status was sent and delivered while the load runs; the caller then cuts the load short while
         // it waits for its Agents answer, so the load ends by an exception, never having transferred its read.
         using (var hold = await HoldAndDropAsync(run, peer, "cut-1", fence: false))
         {
             answer.SetResult();
-            await atBarrier.WaitAsync(Run.Bound);
+            await atBarrier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DeliverAsync(run, peer, hold, "cut-1");
         }
-        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound);
+        await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loadRunning = run.Server.IsLoadInFlight;
         var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
         var postedDuringTheLoad = run.Server.LossNoticesPosted;
         cts.Cancel();
-        var thrown = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+        var thrown = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         var postedOnceTheLoadEnded = run.Server.LossNoticesPosted;
         agents.SetResult();
         // Waited for only once posted: a notice that was never posted fails the count below, not the hang bound.
         (VerbaraServer Server, bool Reading)? notice = postedOnceTheLoadEnded == 0
             ? null
-            : await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+            : await notices.Reader.ReadAsync(global::Xunit.TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, global::Xunit.TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -640,11 +640,11 @@ public sealed partial class ChannelReadCoverageTests
         var notices = Notices(run.Server);
         using (var hold = await HoldAndDropAsync(run, peer, "announced-1"))
             await DeliverAsync(run, peer, hold, "announced-1");
-        var first = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var first = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var postedBefore = run.Server.LossNoticesPosted;
 
         peer.StatusRefusedFromAsk = peer.Asked("Status") + 1;
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -663,7 +663,7 @@ public sealed partial class ChannelReadCoverageTests
         var notices = Notices(run.Server);
         using (var hold = await HoldAndDropAsync(run, peer, "stale-1"))
             await DeliverAsync(run, peer, hold, "stale-1");
-        _ = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        _ = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // The next evaluation that reads the reading true is held before it decides: the end of the refused load below,
         // on a thread-pool thread. While the load ran the reading was false, so no other evaluation gets this far first.
@@ -678,20 +678,20 @@ public sealed partial class ChannelReadCoverageTests
             release.Wait(Run.Bound + Run.Bound);
         };
         peer.StatusRefusedFromAsk = peer.Asked("Status") + 1;
-        var load = run.Server.RequestInitialStateAsync().AsTask();
-        var heldAtTheLoadsEnd = await Record.ExceptionAsync(() => held.Task.WaitAsync(Run.Bound)) is null;
+        var load = run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
+        var heldAtTheLoadsEnd = await Record.ExceptionAsync(() => held.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)) is null;
 
         // A newer drop, delivered and announced while the load's evaluation is held.
         using (var hold = await HoldAndDropAsync(run, peer, "stale-2"))
             await DeliverAsync(run, peer, hold, "stale-2");
-        var newer = await notices.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        var newer = await notices.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         release.Set();
-        await load.WaitAsync(Run.Bound);
+        await load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var postedOnceTheHeldLoadEnded = run.Server.LossNoticesPosted;
 
         // A later load that covers nothing ends with the newer loss already announced.
         peer.StatusRefusedFromAsk = peer.Asked("Status") + 1;
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -721,12 +721,12 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(run);
         var reload = run.Server.ReconnectReload;
         answer.SetResult();
-        var handlerHeld = await Record.ExceptionAsync(() => entered.Task.WaitAsync(Run.Bound)) is null;
-        var reloadEnded = await Record.ExceptionAsync(() => reload.WaitAsync(Run.Bound)) is null;
+        var handlerHeld = await Record.ExceptionAsync(() => entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)) is null;
+        var reloadEnded = await Record.ExceptionAsync(() => reload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)) is null;
         release.Set();
 
         using (new AssertionScope())
@@ -754,11 +754,11 @@ public sealed partial class ChannelReadCoverageTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await hold.Held.WaitAsync(Run.Bound);
-        await run.Server.ReconnectReload.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await run.Server.ReconnectReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var postedWhileHeld = run.Server.LossNoticesPosted;
         hold.Release();
-        var handlerHeld = await Record.ExceptionAsync(() => entered.Task.WaitAsync(Run.Bound)) is null;
+        var handlerHeld = await Record.ExceptionAsync(() => entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)) is null;
         var notificationsWentOn = await Record.ExceptionAsync(() => PendingNotificationsAsync(run)) is null;
         release.Set();
 
@@ -787,7 +787,7 @@ public sealed partial class ChannelReadCoverageTests
 
         using (var hold = await HoldAndDropAsync(run, peer, "throws-1"))
             await DeliverAsync(run, peer, hold, "throws-1");
-        await third.Task.WaitAsync(Run.Bound);
+        await third.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Ghost, GhostChannel, Ghost));
         await DispatchFenceAsync(run, peer, "throws-1-after-ghost");
         var failures = run.ServerLog.Entries.Where(e => e.Line.Contains(NoticeSubscriberFailed, StringComparison.Ordinal)).ToList();
@@ -808,14 +808,14 @@ public sealed partial class ChannelReadCoverageTests
         var peer = new BootingAsterisk { BootedAtLogin = true };
         await using var run = await StartAsync(peer);
         await using var server = new VerbaraServer(run.Connection, new ThrowingOnWarningLogger());
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         server.UnreconciledLossDelivered += _ => throw new InvalidOperationException("first subscriber");
         server.UnreconciledLossDelivered += _ => later.TrySetResult();
 
         using (var hold = await HoldAndDropAsync(run, peer, "logger-throws-1"))
             await DeliverAsync(run, peer, hold, "logger-throws-1");
-        await later.Task.WaitAsync(Run.Bound);
+        await later.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         faults.Value.Should().Be(1, "the failure is counted before the report the logger fails on");
     }

@@ -38,7 +38,7 @@ public sealed class AttendedTransferRefusalTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The producer: what Asterisk itself answers to this Atxfer.
         var raw = await connection.SendActionAsync(new AtxferAction
@@ -47,7 +47,7 @@ public sealed class AttendedTransferRefusalTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "161",
             Priority = 1,
-        });
+        }, TestContext.Current.CancellationToken);
         raw.Response.Should().Be("Error", "Asterisk refuses an Atxfer on a channel that does not exist");
         raw.Message.Should().Be(RefusalText);
 

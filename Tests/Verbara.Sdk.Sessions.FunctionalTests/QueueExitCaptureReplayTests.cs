@@ -14,7 +14,7 @@ namespace Verbara.Sdk.Sessions.FunctionalTests;
 public sealed class QueueExitCaptureReplayTests
 {
     public static TheoryData<string> DialplanCaptures =>
-        new([.. AmiCaptureReplay.QueueExitCaptures, .. AmiCaptureReplay.QueueLoopCaptures]);
+        new(AmiCaptureReplay.QueueExitCaptures.Concat(AmiCaptureReplay.QueueLoopCaptures));
 
     public static TheoryData<string> CallShapeCaptures => new(AmiCaptureReplay.CallShapeCaptures);
 

@@ -42,7 +42,7 @@ public sealed class TransferTests : FunctionalTestBase
     {
         // NewExten belongs to the dialplan class, which the default test user does not read.
         await using var connection = AmiConnectionFactory.Create(LoggerFactory, UseDialplanFlowUser);
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The originate names its channel, so every event below is read for this call only.
         var callId = NewCallId("blind-redirect");
@@ -71,7 +71,7 @@ public sealed class TransferTests : FunctionalTestBase
             IsAsync = true,
             ChannelId = callId,
             ActionId = "blind-redirect-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var hold = await BoundedWait.WhenAnyAsync(holding.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         hold.Should().Be(holding.Task, "the originated channel runs ext 100, which reports a NewExten for its Wait within 10 s");
@@ -86,7 +86,7 @@ public sealed class TransferTests : FunctionalTestBase
             Exten = "161",
             Priority = 1
         };
-        await connection.SendActionAsync(redirect);
+        await connection.SendActionAsync(redirect, TestContext.Current.CancellationToken);
 
         // Only the redirect can put this call in ext 161: it was running ext 100's Wait(30).
         var reached = await BoundedWait.WhenAnyAsync(reached161.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
@@ -111,7 +111,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var callId = NewCallId("blind-transfer-evt");
         var blindTransfer = new TaskCompletionSource<BlindTransferEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -141,7 +141,7 @@ public sealed class TransferTests : FunctionalTestBase
             Channel = enter.Channel,
             Context = "test-functional",
             Exten = "161"
-        });
+        }, TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success", "a BlindTransfer of a party of a two-party Dial bridge must be accepted: {0}", response.Message);
 
         var transferResult = await BoundedWait.WhenAnyAsync(blindTransfer.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
@@ -163,10 +163,10 @@ public sealed class TransferTests : FunctionalTestBase
     {
         // The connection reads the dialplan class, so the server receives the NewExten events of the redirect too.
         await using var connection = AmiConnectionFactory.Create(LoggerFactory, UseDialplanFlowUser);
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var callId = NewCallId("blind-transfer-mgr");
         var redirectSent = 0;
@@ -187,10 +187,10 @@ public sealed class TransferTests : FunctionalTestBase
             IsAsync = true,
             ChannelId = callId,
             ActionId = "blind-transfer-mgr-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the channel to appear in the manager
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         var targetChannel = server.Channels.GetByUniqueId(callId);
         targetChannel.Should().NotBeNull(
@@ -204,13 +204,13 @@ public sealed class TransferTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "161",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         var reached = await BoundedWait.WhenAnyAsync(reached161.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
         reached.Should().Be(reached161.Task, "the redirect must make the channel run ext 161, reported as a NewExten within 5 s");
 
         // Allow ChannelManager to process the state update
-        await Task.Delay(TimeSpan.FromSeconds(1)); // fence-allow: SETTLE — the NewExten has arrived; this lets the server's own subscriber process it
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // fence-allow: SETTLE — the NewExten has arrived; this lets the server's own subscriber process it
 
         var updatedChannel = server.Channels.GetByUniqueId(callId);
         updatedChannel.Should().NotBeNull("ext 161 holds the redirected channel for 10 s, so the ChannelManager must still track it");
@@ -231,10 +231,10 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         var existingBefore = server.Channels.ActiveChannels.Select(c => c.UniqueId).ToHashSet();
 
         // Originate a channel to ext 100
@@ -246,10 +246,10 @@ public sealed class TransferTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             ActionId = "blind-transfer-fail-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the channel to be established
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Pick this test's call: an earlier test's ext 100 call may still be in its Wait and end at any moment.
         var targetChannel = server.Channels.ActiveChannels.FirstOrDefault(c =>
@@ -267,10 +267,10 @@ public sealed class TransferTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "9999",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the channel to hang up due to invalid extension
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // The functional dialplan defines no 9999 and no 'i' extension, so the redirected channel's PBX
         // ends and Asterisk hangs it up; the ChannelManager must have removed it.
@@ -291,7 +291,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var enterEvents = new ConcurrentBag<BridgeEnterEvent>();
         var leaveEvents = new ConcurrentBag<BridgeLeaveEvent>();
@@ -308,7 +308,7 @@ public sealed class TransferTests : FunctionalTestBase
             Data = "test-transfer-05",
             IsAsync = true,
             ActionId = "blind-bridge-transfer-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
         await connection.SendActionAsync(new OriginateAction
         {
             Channel = "Local/600@test-functional",
@@ -316,10 +316,10 @@ public sealed class TransferTests : FunctionalTestBase
             Data = "test-transfer-05",
             IsAsync = true,
             ActionId = "blind-bridge-transfer-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for both to enter bridge
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         enterEvents.Should().HaveCountGreaterThanOrEqualTo(2,
             "two ConfBridge originates into test-transfer-05 must produce two BridgeEnter events within 4 s");
@@ -334,10 +334,10 @@ public sealed class TransferTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "161",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the bridge leave event
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // The transferred channel should have left the bridge
         var transferredLeaves = leaveEvents
@@ -372,7 +372,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));
@@ -389,7 +389,7 @@ public sealed class TransferTests : FunctionalTestBase
                 Context = "test-functional",
                 Exten = "161",
                 Priority = 1
-            });
+            }, TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success", "an Atxfer of a party of a bridge with the transfer features on must be accepted: {0}", response.Message);
 
             // The consultation is a new call from the transferer to the target extension.
@@ -415,7 +415,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));
@@ -458,7 +458,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));
@@ -482,7 +482,7 @@ public sealed class TransferTests : FunctionalTestBase
             evt.DestBridgeUniqueid.Should().BeOneOf([evt.OrigBridgeUniqueid, evt.SecondBridgeUniqueid],
                 "the bridges are merged into one of the two");
 
-            var ping = await connection.SendActionAsync(new PingAction());
+            var ping = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             ping.Response.Should().Be("Success", "connection must remain stable after the attended transfer");
         }
         finally
@@ -502,10 +502,10 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));
@@ -529,7 +529,7 @@ public sealed class TransferTests : FunctionalTestBase
                 target = AsteriskBridgeView.Of(server, targetUniqueId);
                 if (transferee is not null && transferee == target)
                     break;
-                await Task.Delay(TimeSpan.FromMilliseconds(100)); // fence-allow: GUARD-TIMEOUT — polls the BridgeManager for the observed transfer; a green run leaves as soon as both are in one bridge
+                await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken); // fence-allow: GUARD-TIMEOUT — polls the BridgeManager for the observed transfer; a green run leaves as soon as both are in one bridge
             }
 
             // Assert.True, not Should().NotBeNull(): its [DoesNotReturnIf(false)] carries "not null past this line" to
@@ -556,10 +556,10 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));
@@ -577,7 +577,7 @@ public sealed class TransferTests : FunctionalTestBase
                 Context = "test-functional",
                 Exten = "163",
                 Priority = 1
-            });
+            }, TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success", "an Atxfer of a party of a bridge with the transfer features on must be accepted: {0}", response.Message);
 
             // ext 163 answers and hangs up 2 s later, which cancels the transfer.
@@ -592,7 +592,7 @@ public sealed class TransferTests : FunctionalTestBase
                 e => e.UniqueId == callId && e.BridgeUniqueid == originalBridgeId, TimeSpan.FromSeconds(5));
             rejoined.Should().NotBeNull("the cancelled transfer must return the transferer to the original bridge within 5 s");
 
-            await Task.Delay(TimeSpan.FromMilliseconds(500)); // fence-allow: SETTLE — the BridgeEnter has arrived; this lets the server's own subscriber process it
+            await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken); // fence-allow: SETTLE — the BridgeEnter has arrived; this lets the server's own subscriber process it
 
             (server.Bridges.GetBridgeForChannel(callId)?.BridgeUniqueid).Should().Be(originalBridgeId,
                 "the BridgeManager must show the transferer back in the original bridge");
@@ -622,7 +622,7 @@ public sealed class TransferTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var events = new ConcurrentQueue<ManagerEvent>();
         using var subscription = connection.Subscribe(new QueueingObserver(events));

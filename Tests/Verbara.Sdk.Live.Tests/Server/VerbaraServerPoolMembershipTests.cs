@@ -52,15 +52,15 @@ public sealed class VerbaraServerPoolMembershipTests
             server.ChannelTableComplete.Should().BeTrue();
             added.Add(server);
         };
-        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions()).AsTask();
+        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions(), TestContext.Current.CancellationToken).AsTask();
         try
         {
-            await rig.LoadEntered.Task.WaitAsync(Bound);
+            await rig.LoadEntered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             rig.Pool.GetServer("n1").Should().NotBeNull();
             added.Should().BeEmpty();
         }
         finally { rig.ReleaseLoad.TrySetResult(); }
-        var current = await add.WaitAsync(Bound);
+        var current = await add.WaitAsync(Bound, TestContext.Current.CancellationToken);
         added.Should().Equal(current);
     }
 
@@ -79,8 +79,8 @@ public sealed class VerbaraServerPoolMembershipTests
             disposedAtRemoval = rig.DisposedConnections.Contains(server.Connection);
             removed.Add(server);
         };
-        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions()).AsTask();
-        await rig.LoadEntered.Task.WaitAsync(Bound);
+        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions(), TestContext.Current.CancellationToken).AsTask();
+        await rig.LoadEntered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var seen = rig.Pool.Servers.Single().Value;
         using var follower = new Follower(rig.Pool);
         follower.Walk(rig.Pool.Servers);
@@ -108,14 +108,14 @@ public sealed class VerbaraServerPoolMembershipTests
         var removed = new List<VerbaraServer>();
         rig.Pool.ServerAdded += (_, s) => added.Add(s);
         rig.Pool.ServerRemoved += (_, s) => removed.Add(s);
-        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions()).AsTask();
-        await rig.LoadEntered.Task.WaitAsync(Bound);
+        var add = rig.Pool.AddServerAsync("n1", new AmiConnectionOptions(), TestContext.Current.CancellationToken).AsTask();
+        await rig.LoadEntered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var old = rig.Pool.GetServer("n1")!;
         await rig.Pool.RemoveServerAsync("n1");
         var replacement = rig.NewServer();
         rig.Pool.AddExistingServer("n1", replacement);
         rig.ReleaseLoad.TrySetResult();
-        await add.WaitAsync(Bound);
+        await add.WaitAsync(Bound, TestContext.Current.CancellationToken);
         added.Should().Equal(replacement);
         removed.Should().Equal(old);
         rig.Pool.GetServer("n1").Should().BeSameAs(replacement);
@@ -319,21 +319,21 @@ public sealed class VerbaraServerPoolMembershipTests
         follower.Walk(rig.Pool.Servers);
         rig.Pool.ServerRemoved += (_, s) => { entered.Set(); release.Wait(Bound).Should().BeTrue(); order.Enqueue(s); };
         rig.Pool.ServerAdded += (_, s) => order.Enqueue(s);
-        var removal = Task.Run(async () => await rig.Pool.RemoveServerAsync("n1"));
+        var removal = Task.Run(async () => await rig.Pool.RemoveServerAsync("n1"), TestContext.Current.CancellationToken);
         Task? addition = null;
         try
         {
-            entered.Wait(Bound).Should().BeTrue();
-            addition = Task.Run(() => { attempting.TrySetResult(Thread.CurrentThread); rig.Pool.AddExistingServer("n1", replacement); });
-            var caller = await attempting.Task.WaitAsync(Bound);
+            entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+            addition = Task.Run(() => { attempting.TrySetResult(Thread.CurrentThread); rig.Pool.AddExistingServer("n1", replacement); }, TestContext.Current.CancellationToken);
+            var caller = await attempting.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             AssertWaitingOnMembership(addition, caller);
             rig.Pool.GetServer("n1").Should().BeNull();
         }
         finally
         {
             release.Set();
-            await removal.WaitAsync(Bound);
-            if (addition is not null) await addition.WaitAsync(Bound);
+            await removal.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            if (addition is not null) await addition.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         order.Should().Equal(old, replacement);
         follower.OwnedCount.Should().Be(1);
@@ -358,26 +358,26 @@ public sealed class VerbaraServerPoolMembershipTests
         };
         rig.Pool.ServerRemoved += (_, _) => order.Enqueue("removed");
         var add = Task.Run(async () => await rig.Pool.AddServerAsync("n1", new AmiConnectionOptions()));
-        await rig.LoadEntered.Task.WaitAsync(Bound);
+        await rig.LoadEntered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         rig.ReleaseLoad.TrySetResult();
         Task? removal = null;
         try
         {
-            entered.Wait(Bound).Should().BeTrue();
+            entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             removal = Task.Run(async () =>
             {
                 attempting.TrySetResult(Thread.CurrentThread);
                 await rig.Pool.RemoveServerAsync("n1");
-            });
-            var caller = await attempting.Task.WaitAsync(Bound);
+            }, TestContext.Current.CancellationToken);
+            var caller = await attempting.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             AssertWaitingOnMembership(removal, caller);
             rig.Pool.GetServer("n1").Should().NotBeNull();
         }
         finally
         {
             release.Set();
-            await add.WaitAsync(Bound);
-            if (removal is not null) await removal.WaitAsync(Bound);
+            await add.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            if (removal is not null) await removal.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         order.Should().Equal("added", "removed");
     }
@@ -421,13 +421,13 @@ public sealed class VerbaraServerPoolMembershipTests
         {
             if (!afterRecheck) gate();
             follower.Walk([candidate]);
-        });
+        }, TestContext.Current.CancellationToken);
         Task? removal = null;
         try
         {
-            entered.Wait(Bound).Should().BeTrue();
-            removal = Task.Run(async () => { removing.Set(); await rig.Pool.RemoveServerAsync("n1"); });
-            removing.Wait(Bound).Should().BeTrue();
+            entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+            removal = Task.Run(async () => { removing.Set(); await rig.Pool.RemoveServerAsync("n1"); }, TestContext.Current.CancellationToken);
+            removing.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             if (afterRecheck)
             {
                 SpinWait.SpinUntil(() => rig.Pool.GetServer("n1") is null, Bound).Should().BeTrue("removal mutates membership while the walker still holds its subscriber lock"); // fence-allow: GUARD-TIMEOUT — failure bound on an observed membership change, never the winning arm of a green run
@@ -435,15 +435,15 @@ public sealed class VerbaraServerPoolMembershipTests
             }
             else
             {
-                await removal.WaitAsync(Bound);
+                await removal.WaitAsync(Bound, TestContext.Current.CancellationToken);
                 removalNotified.Task.IsCompletedSuccessfully.Should().BeTrue("the removal notification finished before the stale walk continues");
             }
         }
         finally
         {
             release.Set();
-            await walk.WaitAsync(Bound);
-            if (removal is not null) await removal.WaitAsync(Bound);
+            await walk.WaitAsync(Bound, TestContext.Current.CancellationToken);
+            if (removal is not null) await removal.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
         follower.OwnedCount.Should().Be(0);
         follower.Installs.Should().Be(afterRecheck ? 1 : 0);

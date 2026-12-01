@@ -53,7 +53,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act — the second is let go only once the first's failure is reported, so the close (if any) comes after it
         await using var peer = await rig.ConnectAsync();
-        var entered = await Task.WhenAny(second.Entered, peer.Read).WaitAsync(SignalTimeout);
+        var entered = await Task.WhenAny(second.Entered, peer.Read).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         entered.Should().BeSameAs(second.Entered, "a subscriber after one that throws synchronously is still invoked");
         await rig.Faults.ReachedAsync(1);
         secondGate.SetResult();
@@ -90,7 +90,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        await second.Entered.WaitAsync(SignalTimeout);
+        await second.Entered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         firstGate.SetResult();
         await rig.Faults.ReachedAsync(1);
         secondGate.SetResult();
@@ -121,7 +121,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        await first.Completed.WaitAsync(SignalTimeout);
+        await first.Completed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         lastGate.SetResult();
         await rig.DecidedAsync(peer);
 
@@ -155,7 +155,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
         // Act
         await using var peer = await rig.ConnectAsync();
         gate.SetResult();
-        var read = await peer.Read.WaitAsync(SignalTimeout);
+        var read = await peer.Read.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.DecidedAsync(peer);
 
         // Assert
@@ -181,7 +181,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        var read = await peer.Read.WaitAsync(SignalTimeout);
+        var read = await peer.Read.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.DecidedAsync(peer);
 
         // Assert
@@ -224,7 +224,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        var started = await Task.WhenAny(broker.Started, peer.Read).WaitAsync(SignalTimeout);
+        var started = await Task.WhenAny(broker.Started, peer.Read).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         started.Should().BeSameAs(broker.Started, "the subscriber after a side subscriber that throws is still invoked");
         sideGate.SetResult();
         await rig.DecidedAsync(peer);
@@ -243,7 +243,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
         }
 
         await peer.SendHangupAsync();
-        (await peer.Read.WaitAsync(SignalTimeout)).Bytes.Should().BeEmpty("the server wrote nothing: no hangup of its own");
+        (await peer.Read.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Bytes.Should().BeEmpty("the server wrote nothing: no hangup of its own");
     }
 
     // ── (f) a failure is reported when it happens, not when its turn in the await comes ──
@@ -261,10 +261,10 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        await longOne.Entered.WaitAsync(SignalTimeout);
+        await longOne.Entered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         sideGate.SetResult();
         var reported = await Task.WhenAny(
-            Task.WhenAll(rig.Faults.ReachedAsync(1), rig.Logger.FaultWarningLogged), peer.Read).WaitAsync(SignalTimeout);
+            Task.WhenAll(rig.Faults.ReachedAsync(1), rig.Logger.FaultWarningLogged), peer.Read).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — reported while the long subscriber's task is still running, and the call is not cut
         using (new AssertionScope())
@@ -296,7 +296,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        await second.Completed.WaitAsync(SignalTimeout);
+        await second.Completed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         first.Completed.IsCompleted.Should().BeFalse("the second subscriber is entered while the first is still running");
@@ -320,7 +320,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Act
         await using var peer = await rig.ConnectAsync();
-        var entered = await Task.WhenAny(second.Completed, peer.Read).WaitAsync(SignalTimeout);
+        var entered = await Task.WhenAny(second.Completed, peer.Read).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await rig.DecidedAsync(peer);
 
         // Assert
@@ -353,13 +353,13 @@ public sealed class AudioSocketServerSessionStartedFaultTests
             : _ => throw new OutOfMemoryException();
 #pragma warning restore CA2201, MA0012
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port).WaitAsync(SignalTimeout);
-        using var accepted = await listener.AcceptTcpClientAsync().WaitAsync(SignalTimeout);
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await SendFrameAsync(peer, AudioSocketFrameType.Uuid, Guid.NewGuid().ToByteArray(bigEndian: true));
 
         // Act
         var escaped = await Record.ExceptionAsync(
-            () => server.HandleConnectionAsync(accepted, CancellationToken.None).WaitAsync(SignalTimeout));
+            () => server.HandleConnectionAsync(accepted, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         escaped.Should().BeOfType<OutOfMemoryException>("ADR-0075 rule 1: OutOfMemoryException is never caught");
@@ -417,7 +417,7 @@ public sealed class AudioSocketServerSessionStartedFaultTests
         rig.Clock.Advance(AudioSocketServer.StopEndingBound);
         var decidedFault = await Record.ExceptionAsync(() => decided);
         var frames = await peer.ReadFramesToEndAsync();
-        var writeFault = await Record.ExceptionAsync(() => (inFlight ?? Task.CompletedTask).WaitAsync(SignalTimeout));
+        var writeFault = await Record.ExceptionAsync(() => (inFlight ?? Task.CompletedTask).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
         var writeFailed = writeFault is not null;
 
         // Assert

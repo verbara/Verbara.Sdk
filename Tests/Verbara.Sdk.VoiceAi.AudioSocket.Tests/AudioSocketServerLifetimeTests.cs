@@ -43,8 +43,8 @@ public sealed class AudioSocketServerLifetimeTests
         // The peer's connect and its UUID frame both land in the kernel's backlog whether or not the
         // server ever accepts, so only the server raising the session shows that the loop runs. A
         // timeout here is the failure: the accept loop was never started.
-        await using var peer = await AudioSocketPeer.ConnectAsync(server, channelId);
-        var session = await probe.Started(channelId).WaitAsync(SignalTimeout);
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, channelId, TestContext.Current.CancellationToken);
+        var session = await probe.Started(channelId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         session.ChannelId.Should().Be(channelId);
         server.ActiveSessionCount.Should().Be(
@@ -70,7 +70,7 @@ public sealed class AudioSocketServerLifetimeTests
         // with the loop's own token. The handler's first act is to arm the wait for the UUID frame, so
         // that timer is the signal that the handler is now waiting on the loop's token.
         using var waiting = new TcpClient();
-        await waiting.ConnectAsync(IPAddress.Loopback, port);
+        await waiting.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
         (await NextTimerAsync(time)).DueTime.Should().Be(
             connectionTimeout,
             "the first timer on this clock is the handler's wait for the UUID frame");
@@ -212,8 +212,8 @@ public sealed class AudioSocketServerLifetimeTests
         server.BoundPort.Should().Be(
             firstPort, "a second start while running binds no second listener: the server holds one in its lifetime");
         var channelId = Guid.NewGuid();
-        await using var peer = await AudioSocketPeer.ConnectAsync(server, channelId);
-        (await probe.Started(channelId).WaitAsync(SignalTimeout)).ChannelId.Should().Be(
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, channelId, TestContext.Current.CancellationToken);
+        (await probe.Started(channelId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).ChannelId.Should().Be(
             channelId, "the one listener still serves");
         server.ActiveSessionCount.Should().Be(1, "the peer is served once");
     }

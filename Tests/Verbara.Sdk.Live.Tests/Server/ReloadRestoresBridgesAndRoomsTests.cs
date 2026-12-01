@@ -178,8 +178,8 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         await rig.LearnAsync([], Participants);
 
         // Two loads in the first AMI session, then the reconnect's reload in the second.
-        await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
-        await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectAsync(loadsBefore: 3);
 
         var refusals = rig.Run.ServerLog.Entries
@@ -373,11 +373,11 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         run.Server.Queues.CallerJoined += (_, _) => callerJoined.TrySetResult();
         await rig.First.SendEventAsync("QueueCallerJoin",
             AsteriskFrames.QueueCallerJoin(WaitingCaller.UniqueId, WaitingCaller.Channel, BootingAsterisk.QueueName, 1, 1));
-        await callerJoined.Task.WaitAsync(Run.Bound);
+        await callerJoined.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         using var gate = new DispatchGate();
         using var gateSubscription = run.Connection.Subscribe(gate);
         await rig.First.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // Asterisk now lists neither bridge X, nor the third participant, nor the waiting caller (QueueStatus lists no
         // entry): what a completed reconciliation would remove.
@@ -392,7 +392,7 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
             // Drained: an earlier, finished wait's timer.
         }
 
-        var load = run.Server.RequestInitialStateAsync().AsTask();
+        var load = run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         var waitsRunOut = await RunOutEveryBarrierAsync(run, load);
         var whileHeld = new
         {
@@ -406,7 +406,7 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
                 && e.Line.Contains("barrier ran out", StringComparison.Ordinal)),
         };
         gate.Release();
-        await run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {
@@ -454,7 +454,7 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         using var gate = new DispatchGate();
         using var gateSubscription = run.Connection.Subscribe(gate);
         await rig.First.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.First.Bridges = [];
         var seen = rig.Watch();
         while (run.Clock.TimersCreated.TryRead(out _))
@@ -463,14 +463,14 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         }
 
         // The load's wait runs out, and it schedules one full reload, which waits for the pump to move.
-        await RunOutEveryBarrierAsync(run, run.Server.RequestInitialStateAsync().AsTask());
-        await run.ServerLog.Logged("[LIVE] A load's wait for the event pump ran out").WaitAsync(Run.Bound);
+        await RunOutEveryBarrierAsync(run, run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask());
+        await run.ServerLog.Logged("[LIVE] A load's wait for the event pump ran out").WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var scheduledBeforeDispose = !run.Server.ScheduledReload.IsCompleted;
         var statusAsked = rig.First.Asked("Status");
 
         await run.Server.DisposeAsync();
         gate.Release();
-        await run.Server.ScheduledReload.WaitAsync(Run.Bound);
+        await run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {
@@ -503,7 +503,7 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         using var gate = new DispatchGate();
         using var gateSubscription = run.Connection.Subscribe(gate);
         await rig.First.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.First.Bridges = [];
         var seen = rig.Watch();
         while (run.Clock.TimersCreated.TryRead(out _))
@@ -512,10 +512,10 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         }
 
         // The load waits on its Status barrier, behind the held handler, on a clock nothing advances.
-        var load = run.Server.RequestInitialStateAsync().AsTask();
+        var load = run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         await run.NextTimerAsync();
         await run.Server.DisposeAsync();
-        var thrown = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+        var thrown = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         gate.Release();
 
         new
@@ -551,7 +551,7 @@ public sealed class ReloadRestoresBridgesAndRoomsTests
         run.Server.Queues.CallerJoined += (_, _) => callerJoined.TrySetResult();
         await rig.First.SendEventAsync("QueueCallerJoin",
             AsteriskFrames.QueueCallerJoin(WaitingCaller.UniqueId, WaitingCaller.Channel, BootingAsterisk.QueueName, 1, 1));
-        await callerJoined.Task.WaitAsync(Run.Bound);
+        await callerJoined.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         using var counters = new LiveCounters();
 
         // The caller left before Asterisk answered QueueStatus, which no longer lists it.

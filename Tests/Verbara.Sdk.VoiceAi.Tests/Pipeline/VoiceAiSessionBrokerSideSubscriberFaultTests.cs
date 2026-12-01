@@ -63,17 +63,17 @@ public sealed class VoiceAiSessionBrokerSideSubscriberFaultTests
         // the call's audio is sent only once the server has decided.
         var channelId = Guid.NewGuid();
         var decided = decisions.Decided(channelId);
-        await using var caller = new QuietClient(await AudioSocketPeer.ConnectAsync(server, channelId));
-        await Task.WhenAny(handler.Entered.Task, decided).WaitAsync(SignalTimeout);
+        await using var caller = new QuietClient(await AudioSocketPeer.ConnectAsync(server, channelId, TestContext.Current.CancellationToken));
+        await Task.WhenAny(handler.Entered.Task, decided).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var enteredBeforeTheDecision = handler.Entered.Task.IsCompleted;
         gate.TrySetResult();
-        await decided.WaitAsync(SignalTimeout);
+        await decided.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var sendFault = await Record.ExceptionAsync(async () =>
         {
             for (var i = 0; i < CallFrames; i++)
-                await caller.Client.SendAudioAsync(new byte[320]);
+                await caller.Client.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
         });
-        var read = await Record.ExceptionAsync(() => handler.Done.Task.WaitAsync(SignalTimeout));
+        var read = await Record.ExceptionAsync(() => handler.Done.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

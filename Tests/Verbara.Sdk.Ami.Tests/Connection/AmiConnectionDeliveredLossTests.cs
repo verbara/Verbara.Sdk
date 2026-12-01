@@ -50,7 +50,7 @@ public sealed class AmiConnectionDeliveredLossTests
         var whileBehind = (rig.Connection.DeliveredThroughLastLoss, pump.LastLossOrdinal);
 
         rig.Open(HeldPeer);
-        var reached = await pump.WaitDispatchedThroughAsync(lastReceived, Bound, TimeProvider.System);
+        var reached = await pump.WaitDispatchedThroughAsync(lastReceived, Bound, TimeProvider.System, TestContext.Current.CancellationToken);
         var once = rig.Connection.DeliveredThroughLastLoss;
 
         using (new AssertionScope())
@@ -76,7 +76,7 @@ public sealed class AmiConnectionDeliveredLossTests
         ManagerAction action = ending == "StatusComplete"
             ? new StatusAction()
             : new OriginateAction { Channel = "Local/s@hold", Context = "hold", Exten = "s", Priority = 1, IsAsync = true };
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(action));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(action, cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         if (ending == "StatusComplete")
         {
@@ -89,7 +89,7 @@ public sealed class AmiConnectionDeliveredLossTests
             await rig.Peer.WriteEventAsync("OriginateResponse", [new("ActionID", id), new("Response", "Success"),
                 new("Channel", "Local/s@hold-00000001;1"), new("Uniqueid", "4.1")]);
         }
-        await read.WaitAsync(Bound);
+        await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.FenceAsync();
         var pump = rig.Pump;
 
@@ -114,7 +114,7 @@ public sealed class AmiConnectionDeliveredLossTests
             await rig.Peer.WriteEventAsync("PeerStatus", [new("Peer", $"FILL/{i}")]);
         await rig.FenceAsync();
 
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction()));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction(), cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         for (var i = 0; i < 2; i++)
@@ -132,7 +132,7 @@ public sealed class AmiConnectionDeliveredLossTests
 
         rig.Open(HeldPeer);
         await rig.Peer.WriteEventAsync("PresenceStateListComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "2")]);
-        await read.WaitAsync(Bound);
+        await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -154,8 +154,8 @@ public sealed class AmiConnectionDeliveredLossTests
         await rig.FenceAsync();
         var session = rig.Connection.EventLossMark.Session;
         rig.Open(HeldPeer);
-        var observed = await inOnNext.Task.WaitAsync(Bound);
-        var handled = await rig.ProbeSeen.WaitAsync(Bound);
+        var observed = await inOnNext.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var handled = await rig.ProbeSeen.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

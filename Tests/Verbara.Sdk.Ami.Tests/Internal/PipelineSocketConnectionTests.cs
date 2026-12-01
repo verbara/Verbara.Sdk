@@ -21,8 +21,8 @@ public class PipelineSocketConnectionTests
         await using var conn = new PipelineSocketConnection();
 
         // Act
-        var connectTask = conn.ConnectAsync("127.0.0.1", port);
-        using var serverClient = await listener.AcceptTcpClientAsync();
+        var connectTask = conn.ConnectAsync("127.0.0.1", port, cancellationToken: TestContext.Current.CancellationToken);
+        using var serverClient = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         // Assert
@@ -40,18 +40,18 @@ public class PipelineSocketConnectionTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
         await using var conn = new PipelineSocketConnection();
-        var connectTask = conn.ConnectAsync("127.0.0.1", port);
-        using var serverClient = await listener.AcceptTcpClientAsync();
+        var connectTask = conn.ConnectAsync("127.0.0.1", port, cancellationToken: TestContext.Current.CancellationToken);
+        using var serverClient = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         var testMessage = "Response: Success\r\nMessage: Pong\r\n\r\n"u8.ToArray();
 
         // Act: server sends data
-        await serverClient.GetStream().WriteAsync(testMessage);
-        await serverClient.GetStream().FlushAsync();
+        await serverClient.GetStream().WriteAsync(testMessage, TestContext.Current.CancellationToken);
+        await serverClient.GetStream().FlushAsync(TestContext.Current.CancellationToken);
 
         // Read from the pipeline
-        var readResult = await conn.Input.ReadAsync();
+        var readResult = await conn.Input.ReadAsync(TestContext.Current.CancellationToken);
         var receivedText = Encoding.UTF8.GetString(readResult.Buffer.FirstSpan.ToArray());
         conn.Input.AdvanceTo(readResult.Buffer.End);
 
@@ -70,21 +70,21 @@ public class PipelineSocketConnectionTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
         await using var conn = new PipelineSocketConnection();
-        var connectTask = conn.ConnectAsync("127.0.0.1", port);
-        using var serverClient = await listener.AcceptTcpClientAsync();
+        var connectTask = conn.ConnectAsync("127.0.0.1", port, cancellationToken: TestContext.Current.CancellationToken);
+        using var serverClient = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         var testMessage = "Action: Ping\r\nActionID: 1\r\n\r\n"u8.ToArray();
 
         // Act: write to the pipeline
-        await conn.Output.WriteAsync(new ReadOnlyMemory<byte>(testMessage));
-        await conn.Output.FlushAsync();
+        await conn.Output.WriteAsync(new ReadOnlyMemory<byte>(testMessage), TestContext.Current.CancellationToken);
+        await conn.Output.FlushAsync(TestContext.Current.CancellationToken);
 
         // Read from server side
         var buffer = new byte[1024];
         var stream = serverClient.GetStream();
         stream.ReadTimeout = 2000;
-        var bytesRead = await stream.ReadAsync(buffer);
+        var bytesRead = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken);
         var receivedText = Encoding.UTF8.GetString(buffer, 0, bytesRead);
 
         // Assert
@@ -102,14 +102,14 @@ public class PipelineSocketConnectionTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
         var conn = new PipelineSocketConnection();
-        var connectTask = conn.ConnectAsync("127.0.0.1", port);
-        using var serverClient = await listener.AcceptTcpClientAsync();
+        var connectTask = conn.ConnectAsync("127.0.0.1", port, cancellationToken: TestContext.Current.CancellationToken);
+        using var serverClient = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         conn.IsConnected.Should().BeTrue();
 
         // Act
-        await conn.CloseAsync();
+        await conn.CloseAsync(TestContext.Current.CancellationToken);
 
         // Assert
         conn.IsConnected.Should().BeFalse();
@@ -133,13 +133,13 @@ public class PipelineSocketConnectionTests
         await using var conn = new PipelineSocketConnection();
         using var connect = new CancellationTokenSource();
         var connectTask = conn.ConnectAsync("127.0.0.1", port, useSsl: false, connect.Token);
-        using var peer = await listener.AcceptTcpClientAsync().WaitAsync(SignalTimeout);
+        using var peer = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await connectTask;
 
         await connect.CancelAsync();
         var sent = "Response: Success\r\nMessage: Pong\r\n\r\n"u8.ToArray();
-        await peer.GetStream().WriteAsync(sent);
-        await peer.GetStream().FlushAsync();
+        await peer.GetStream().WriteAsync(sent, TestContext.Current.CancellationToken);
+        await peer.GetStream().FlushAsync(TestContext.Current.CancellationToken);
         var received = await ReadInputWithinBoundAsync(conn.Input, sent.Length);
 
         received.SequenceEqual(sent).Should().BeTrue(
@@ -158,13 +158,13 @@ public class PipelineSocketConnectionTests
         await using var conn = new PipelineSocketConnection();
         using var connect = new CancellationTokenSource();
         var connectTask = conn.ConnectAsync("127.0.0.1", port, useSsl: false, connect.Token);
-        using var peer = await listener.AcceptTcpClientAsync().WaitAsync(SignalTimeout);
+        using var peer = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await connectTask;
 
         await connect.CancelAsync();
         var written = "Action: Ping\r\nActionID: 1\r\n\r\n"u8.ToArray();
-        await conn.Output.WriteAsync(written);
-        await conn.Output.FlushAsync();
+        await conn.Output.WriteAsync(written, TestContext.Current.CancellationToken);
+        await conn.Output.FlushAsync(TestContext.Current.CancellationToken);
         var received = await ReadPeerWithinBoundAsync(peer.GetStream(), written.Length);
 
         received.SequenceEqual(written).Should().BeTrue(
@@ -234,8 +234,8 @@ public class PipelineSocketConnectionTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
         using var clientSide = new TcpClient();
-        var connectTask = clientSide.ConnectAsync("127.0.0.1", port);
-        using var serverSide = await listener.AcceptTcpClientAsync();
+        var connectTask = clientSide.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken);
+        using var serverSide = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         // Create pipeline connection from the server-side stream
@@ -243,10 +243,10 @@ public class PipelineSocketConnectionTests
 
         // Act: client sends, server reads via pipeline
         var message = "Hello from client\r\n"u8.ToArray();
-        await clientSide.GetStream().WriteAsync(message);
-        await clientSide.GetStream().FlushAsync();
+        await clientSide.GetStream().WriteAsync(message, TestContext.Current.CancellationToken);
+        await clientSide.GetStream().FlushAsync(TestContext.Current.CancellationToken);
 
-        var readResult = await conn.Input.ReadAsync();
+        var readResult = await conn.Input.ReadAsync(TestContext.Current.CancellationToken);
         var received = Encoding.UTF8.GetString(readResult.Buffer.FirstSpan.ToArray());
         conn.Input.AdvanceTo(readResult.Buffer.End);
 
@@ -265,15 +265,15 @@ public class PipelineSocketConnectionTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
         await using var conn = new PipelineSocketConnection();
-        var connectTask = conn.ConnectAsync("127.0.0.1", port);
-        using var serverClient = await listener.AcceptTcpClientAsync();
+        var connectTask = conn.ConnectAsync("127.0.0.1", port, cancellationToken: TestContext.Current.CancellationToken);
+        using var serverClient = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await connectTask;
 
         // Act: server closes connection
         serverClient.Close();
 
         // Read should complete (IsCompleted = true)
-        var readResult = await conn.Input.ReadAsync();
+        var readResult = await conn.Input.ReadAsync(TestContext.Current.CancellationToken);
 
         // Assert
         readResult.IsCompleted.Should().BeTrue();

@@ -44,7 +44,7 @@ public sealed class VerbaraServerRefusedStatusTests
 
         peer.StatusRefusedFromAsk = 2;
         var outcome = await Record.ExceptionAsync(
-            () => run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -95,7 +95,7 @@ public sealed class VerbaraServerRefusedStatusTests
         await using var run = await Run.StartAsync(peer);
 
         peer.StatusRefusedFromAsk = 2;
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var refusals = run.ServerLog.Entries
             .Where(e => e.Line.Contains(BootingAsterisk.PermissionDenied, StringComparison.Ordinal)).ToList();
@@ -132,8 +132,8 @@ public sealed class VerbaraServerRefusedStatusTests
         {
             parentId = parent?.Id ?? throw new InvalidOperationException("The test's parent activity was not sampled.");
             peer.StatusRefusedFromAsk = 3;
-            await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
-            await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+            await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var mine = loads.Where(a => a.OperationName == "live state-load" && a.ParentId == parentId).ToList();
@@ -162,14 +162,14 @@ public sealed class VerbaraServerRefusedStatusTests
         peer.StatusAnsweredAfter = answer.Task;
         try
         {
-            var load = run.Server.RequestInitialStateAsync().AsTask();
+            var load = run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
             // The peer counts the Status before it answers, and the load opened its window before it sent it.
             var readOpen = await CompletesWithinBoundAsync(peer.AskedAtLeast("Status", 2));
             run.Server.Channels.OnHangup("1700000000.1");
             run.Server.Channels.OnHangup("1700000000.9");
             var recordedWhileOpen = ReadWindowRecord.Departures(run.Server.Channels);
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -200,7 +200,7 @@ public sealed class VerbaraServerRefusedStatusTests
         run.Server.Channels.ChannelRemoved += channel => removed.Enqueue(channel.UniqueId);
 
         peer.StatusChannels = [];
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

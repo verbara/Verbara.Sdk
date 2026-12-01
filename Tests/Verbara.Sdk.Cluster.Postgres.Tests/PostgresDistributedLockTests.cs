@@ -36,7 +36,7 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30));
+        var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         acquired.Should().BeTrue();
     }
@@ -47,8 +47,8 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
-        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30))).Should().BeFalse();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue("same owner refreshes expiry");
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue("same owner refreshes expiry");
     }
 
     [Fact]
@@ -67,13 +67,13 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(10))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Should().BeTrue();
         var initialExpiry = await ReadExpiresAt(resource);
 
         // Small delay so NOW() advances by at least a few ms when we re-acquire.
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var refreshedExpiry = await ReadExpiresAt(resource);
 
         refreshedExpiry.Should().BeAfter(initialExpiry, "re-acquisition by same owner must extend expires_at");
@@ -85,12 +85,12 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken)).Should().BeTrue();
 
         // Wait past TTL so Postgres NOW() > expires_at on the next attempt.
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
-        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30))).Should().BeTrue("expired locks are reclaimable");
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue("expired locks are reclaimable");
     }
 
     [Fact]
@@ -105,7 +105,19 @@ public sealed class PostgresDistributedLockTests
                 await lk.TryAcquireAsync(resource, $"owner-{i:D3}", TimeSpan.FromSeconds(30))))
             .ToArray();
 
-        var results = await Task.WhenAll(tasks);
+        bool[] results;
+        try
+        {
+            results = await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            // A hundred concurrent contenders open up to a hundred physical connections in the collection's
+            // shared pool, and the pool keeps them idle for minutes: that is every slot of the container's
+            // max_connections, so any later test of the collection that opens its own data source would be
+            // refused with 53300. Close them here, whatever order the runner gives the tests.
+            _fixture.DataSource.Clear();
+        }
 
         results.Count(won => won).Should().Be(1, "Postgres atomic upsert must elect exactly one winner");
     }
@@ -116,11 +128,11 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
-        await lk.ReleaseAsync(resource, "owner-A");
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
+        await lk.ReleaseAsync(resource, "owner-A", TestContext.Current.CancellationToken);
 
         // Another owner must now be able to acquire freely.
-        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
     }
 
     [Fact]
@@ -129,12 +141,12 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
 
-        await lk.ReleaseAsync(resource, "owner-B"); // wrong owner — must be no-op
+        await lk.ReleaseAsync(resource, "owner-B", TestContext.Current.CancellationToken); // wrong owner — must be no-op
 
         // owner-A still holds it: a fresh contender must be rejected.
-        (await lk.TryAcquireAsync(resource, "owner-C", TimeSpan.FromSeconds(30))).Should().BeFalse();
+        (await lk.TryAcquireAsync(resource, "owner-C", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     [Fact]
@@ -154,7 +166,7 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
 
-        var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(1));
+        var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         acquired.Should().BeTrue("1-second TTL is the lower bound used by the leader-election service");
     }

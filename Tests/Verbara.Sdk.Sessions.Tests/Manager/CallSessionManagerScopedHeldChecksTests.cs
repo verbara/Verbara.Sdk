@@ -68,7 +68,7 @@ public sealed class CallSessionManagerScopedHeldChecksTests
             var before = Snapshot(call);
             var sequence = rig.Sequence;
             parker.LetGo();
-            await handler.WaitAsync(ReleaseRig.Bound);
+            await handler.WaitAsync(ReleaseRig.Bound, TestContext.Current.CancellationToken);
             Snapshot(call).Should().BeEquivalentTo(before, "the handler must re-check held identity under the call lock");
             rig.Sequence.Should().Be(sequence, "no notification may follow release");
             signals.Should().BeEmpty("no internal queue signal may follow release");
@@ -77,7 +77,7 @@ public sealed class CallSessionManagerScopedHeldChecksTests
         finally
         {
             parker.LetGo();
-            await handler.WaitAsync(ReleaseRig.Bound);
+            await handler.WaitAsync(ReleaseRig.Bound, TestContext.Current.CancellationToken);
             source.VisitLeft -= signals.Add;
             source.VisitAbandonReported -= signals.Add;
             source.VisitTimedOut -= signals.Add;

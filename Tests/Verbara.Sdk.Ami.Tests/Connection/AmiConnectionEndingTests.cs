@@ -68,7 +68,7 @@ public sealed class AmiConnectionEndingTests
         (await CompletesWithinBoundAsync(dispatch.Entered)).Should().BeTrue("the handler receives the event and holds its dispatch");
 
         var disconnected = WatchDisconnected(connection, socket);
-        var disconnect = connection.DisconnectAsync().AsTask();
+        var disconnect = connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         var whileHeld = await ResultWithinAsync(disconnected, HeldReleaseWindow);
         var stillReleasing = !disconnect.IsCompleted;
 
@@ -105,7 +105,7 @@ public sealed class AmiConnectionEndingTests
         (await CompletesWithinBoundAsync(dispatch.Entered)).Should().BeTrue("the handler receives the event and holds its dispatch");
 
         var disconnected = WatchDisconnected(connection, socket);
-        var disconnect = connection.DisconnectAsync().AsTask();
+        var disconnect = connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         // Only places the DisposeAsync below; what this watch reads is asserted by the test above.
         await ResultWithinAsync(disconnected, HeldReleaseWindow);
         var seenAtReturn = SeenWhenDisposeAsyncReturnsAsync(connection, factory);
@@ -147,7 +147,7 @@ public sealed class AmiConnectionEndingTests
         }, peerCts.Token);
         var connectAgain = async () => await connection.ConnectAsync().AsTask().WaitAsync(Bound);
         await connectAgain.Should().ThrowAsync<AmiAuthenticationException>("the peer rejects the second login");
-        var second = await rejecting.WaitAsync(Bound);
+        var second = await rejecting.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         (await CompletesWithinBoundAsync(connection.DisposeAsync().AsTask())).Should().BeTrue();
 
@@ -338,7 +338,7 @@ public sealed class AmiConnectionEndingTests
         (await socket.WriteEventAsync("FullyBooted")).Should().BeTrue("the peer sends one event");
         (await CompletesWithinBoundAsync(dispatch.Entered)).Should().BeTrue("the handler receives the event and holds its dispatch");
 
-        var disconnect = connection.DisconnectAsync().AsTask();
+        var disconnect = connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         dispatch.Open();
         var seen = await ResultWithinBoundAsync(ended.Task);
         var disconnected = await CompletesWithinBoundAsync(disconnect);
@@ -385,7 +385,7 @@ public sealed class AmiConnectionEndingTests
 
         first.CloseFromPeer();
         var waiting = await CompletesWithinBoundAsync(loopWaiting);
-        var disconnect = connection.DisconnectAsync().AsTask();
+        var disconnect = connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         dispatch.Open();
         var seen = await ResultWithinBoundAsync(ended.Task);
         var disconnected = await CompletesWithinBoundAsync(disconnect);

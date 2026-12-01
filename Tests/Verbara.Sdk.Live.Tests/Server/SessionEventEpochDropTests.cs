@@ -5,7 +5,6 @@ using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Server;
 
@@ -92,20 +91,20 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         try
         {
             await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-            await gate.Held.WaitAsync(Run.Bound);
+            await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peer.SendEventAsync("UserEvent",
                 [new("Privilege", "user,all"), new("UserEvent", "buffered"), new("Uniqueid", BufferedId)]);
             await peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", "dropped")]);
             // Answered after both, so the connection has read them: one buffered, one refused.
-            await run.Connection.SendActionAsync(new PingAction()).AsTask().WaitAsync(Run.Bound);
+            await run.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var readerSide = run.Server.ReadCurrentEventLossEpoch();
 
-            await manager.AdmitExistingCalls(ServerId).AsTask().WaitAsync(Run.Bound);
+            await manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var started = await recorder.WaitAsync<CallStartedEvent>();
             gate.Release();
             // The pump holds one event: the hold is sent only once the buffered one has been delivered, or the full
             // buffer refuses it too.
-            await buffered.First.WaitAsync(Run.Bound);
+            await buffered.First.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peer.SendEventAsync("Hold", Frames.Hold());
             var later = await recorder.WaitAsync<CallHeldEvent>();
 
@@ -145,7 +144,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         first.CloseSession();
         run.ReleaseSecondPeer();
         var ended = await recorder.WaitAsync<CallEndedEvent>();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -182,9 +181,9 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
 
         // The connection is lost and its reconnect is held: no event is delivered after the call's hangup.
         first.CloseSession();
-        await run.ConnectionLog.Logged(Reconnecting).WaitAsync(Run.Bound);
+        await run.ConnectionLog.Logged(Reconnecting).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         // The wrap-up opens right after the ending is raised; its timer is the only one the engine creates on its clock.
-        await wrapUpClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        await wrapUpClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         wrapUpClock.Advance(new SessionOptions().WrapUpDuration);
         var wrapUp = await recorder.WaitAsync<CallWrapUpEvent>();
 
@@ -214,13 +213,13 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         manager.AttachToServer(run.Server, ServerId);
 
         first.CloseSession();
-        await run.ConnectionLog.Logged(Reconnecting).WaitAsync(Run.Bound);
-        await manager.AdmitExistingCalls(ServerId).AsTask().WaitAsync(Run.Bound);
+        await run.ConnectionLog.Logged(Reconnecting).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var started = await recorder.WaitAsync<CallStartedEvent>();
         var admittedWhileDown = run.Connection.State != Verbara.Sdk.Enums.AmiConnectionState.Connected;
 
         run.ReleaseSecondPeer();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await second.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
         var ended = await recorder.WaitAsync<CallEndedEvent>();
 
@@ -295,7 +294,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound);
+        await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await second.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
         var ended = await recorder.WaitAsync<CallEndedEvent>();
         output.WriteLine(FormattableString.Invariant(
@@ -327,16 +326,16 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
             if (step == HandlerStep.AdmissionCandidateHeld && id == Caller)
                 park.Hold();
         };
-        var admission = manager.AdmitExistingCalls(ServerId).AsTask();
+        var admission = manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken).AsTask();
         try
         {
-            await park.Entered.Task.WaitAsync(Run.Bound);
+            await park.Entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await EpochRig.DropOneEventAsync(run, peer);
             // Another channel's event, received after the drop; the parked call's own channel is locked by the visit.
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Other, OtherChannel, Other));
             var other = await recorder.WaitAsync<CallStartedEvent>();
             park.Release();
-            await admission.WaitAsync(Run.Bound);
+            await admission.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             manager.StepHook = null;
             var started = await recorder.WaitAsync<CallStartedEvent>(e => e.SessionId != other.SessionId);
             await peer.SendEventAsync("Hold", Frames.Hold());
@@ -358,7 +357,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         {
             manager.StepHook = null;
             park.Free();
-            await admission.WaitAsync(Run.Bound);
+            await admission.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -377,7 +376,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
 
         peer.StatusChannels = [new StatusChannel(Caller, CallerChannel, Caller)];
         peer.BeforeStatusComplete = () => EpochRig.DropOneEventWhilePeerIsBusyAsync(run, peer, capacity);
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         peer.BeforeStatusComplete = null;
         var started = await recorder.WaitAsync<CallStartedEvent>();
         var startedSide = run.Server.ReadSessionLossMark();
@@ -415,7 +414,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         try
         {
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Other, OtherChannel, Other));
-            await gate.Entered.WaitAsync(Run.Bound);
+            await gate.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var startedSide = run.Server.ReadSessionLossMark();
             var appliedSide = run.Server.ReadAppliedSessionLossMark();
 
@@ -463,7 +462,7 @@ public sealed class SessionEventEpochDropTests(ITestOutputHelper output)
         await peerB.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
         var endedOnB = await recorder.WaitAsync<CallEndedEvent>(e => e.ServerId == "srv-b");
         // The wrap-up opens right after the ending is raised; its timer is the only one the engine creates on its clock.
-        await wrapUpClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+        await wrapUpClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // A's connection drops one event; then the agent connects on A, which closes the wrap-up inside A's delivery.
         await EpochRig.DropOneEventAsync(runA, peerA);

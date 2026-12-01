@@ -44,7 +44,7 @@ public sealed class RealtimeDbFixture : Xunit.IAsyncLifetime
         }
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (_useExternal)
         {
@@ -70,7 +70,7 @@ public sealed class RealtimeDbFixture : Xunit.IAsyncLifetime
         await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_dataSource is not null)
             await _dataSource.DisposeAsync().ConfigureAwait(false);

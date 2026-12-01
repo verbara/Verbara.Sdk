@@ -25,9 +25,9 @@ public sealed class CallSessionManagerAttachProbeTests : IAsyncLifetime
     private readonly VerbaraServer _server = NewServer();
     private readonly VerbaraServer _otherServer = NewServer();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _engine.DisposeAsync().AsTask().WaitAsync(Bound);
         await _otherEngine.DisposeAsync().AsTask().WaitAsync(Bound);
@@ -76,11 +76,11 @@ public sealed class CallSessionManagerAttachProbeTests : IAsyncLifetime
             {
                 await release.WaitAsync(Bound);
                 _engine.AttachToServer(_server, "default");
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         release.Release();
-        await late.WaitAsync(Bound);
+        await late.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         probe.Reached.Should().BeFalse("the dispose sealed the probe before the late attach reached the engine");
         _engine.AttachedServer("default").Should().BeSameAs(_server, "the late attach itself still ran");

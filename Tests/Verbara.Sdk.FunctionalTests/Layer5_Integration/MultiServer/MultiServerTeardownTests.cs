@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Verbara.Sdk.TestInfrastructure.Stacks;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.MultiServer;
 
@@ -19,7 +18,7 @@ public sealed class MultiServerTeardownTests(ITestOutputHelper output)
         try
         {
             await lab.InitializeAsync();
-            await lab.StartAmiPathProxyAsync();
+            await lab.StartAmiPathProxyAsync(TestContext.Current.CancellationToken);
             output.WriteLine($"{lab.RunName}: A {lab.ServerAVersion}; B {lab.ServerBVersion}");
             (await ContainersAsync(lab.RunName)).Should().HaveCount(4, "A, B, SIPp and the AMI proxy run under the run's name");
             (await NetworksAsync(lab.RunName)).Should().ContainSingle();

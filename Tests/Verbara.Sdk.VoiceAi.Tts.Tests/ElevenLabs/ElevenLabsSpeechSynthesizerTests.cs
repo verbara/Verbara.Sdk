@@ -17,7 +17,7 @@ namespace Verbara.Sdk.VoiceAi.Tts.Tests.ElevenLabs;
 /// frames (D4), not from a different server.
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
+public sealed class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
 {
     private readonly ElevenLabsFakeServer _server;
 
@@ -64,7 +64,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         var expected = RecordedAudio;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Should().NotBeEmpty("audio arrives base64 on a text frame, and it must be decoded");
         frames.SelectMany(f => f.ToArray()).Should().Equal(expected,
@@ -81,7 +81,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         // own send loop, so it records what the client sent and this asserts on that.
         var synth = BuildSynthesizer();
 
-        var audio = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var audio = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ClientSentCloseFrame.Should().BeFalse(
             "a client Close frame after the request costs every caller all of their audio");
@@ -99,7 +99,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         _server.TextFrameFragmentBytes = 16;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio,
             "fragments must be assembled until EndOfMessage before the frame is parsed");
@@ -117,7 +117,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
                 .GetProperty("audio").GetString()!);
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(expected);
     }
@@ -140,7 +140,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         var expected = RecordedAudio;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % ElevenLabsFakeServer.AudioFrameSize).Should()
             .NotBe(0, "the recording must not be chunk-aligned");
@@ -156,7 +156,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendTextChunk()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedJsonMessages.Should().NotBeEmpty();
         _server.ReceivedJsonMessages.Any(m => m.Contains("hola mundo", StringComparison.Ordinal)).Should().BeTrue();
@@ -171,7 +171,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         // assertion survives the inversion because it was about bytes, not about behaviour.
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var yielded = frames.SelectMany(f => f.ToArray()).ToArray();
         yielded.Should().Equal(RecordedAudio);
@@ -441,7 +441,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync(" \t ", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync(" \t ", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Should().BeEmpty();
         _server.ReceivedApiKey.Should().BeNull("no session should have been opened at all");
@@ -509,7 +509,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldIncludeFlash25ModelId_WhenDefaultOptions()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().Contain("model_id=eleven_flash_v2_5");
     }
@@ -518,7 +518,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldIncludePcm16000OutputFormat_WhenDefaultOptions()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().Contain("output_format=pcm_16000");
     }
@@ -528,7 +528,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer(o => o.LatencyOptimization = ElevenLabsLatencyOptimization.Mid);
 
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().Contain("optimize_streaming_latency=2");
     }
@@ -538,7 +538,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer(o => o.OutputFormat = ElevenLabsOutputFormat.Pcm24k);
 
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().Contain("output_format=pcm_24000");
     }
@@ -548,7 +548,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer(o => o.ModelId = ElevenLabsModels.Turbo2);
 
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().Contain("model_id=eleven_turbo_v2");
     }
@@ -557,7 +557,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldAuthenticateTheUpgrade_WhenOpeningASession()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedApiKey.Should().Be(TestApiKey);
     }
@@ -570,7 +570,7 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
         // than from the option. A voice id distinct from the class default is what shows the
         // difference.
         var synth = BuildSynthesizer(o => o.VoiceId = "voice-from-options");
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.LastRequestUrl.Should().StartWith("/v1/text-to-speech/voice-from-options/stream-input");
     }
@@ -584,9 +584,9 @@ public class ElevenLabsSpeechSynthesizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

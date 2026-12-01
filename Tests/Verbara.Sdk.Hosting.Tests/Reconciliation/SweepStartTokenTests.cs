@@ -16,9 +16,9 @@ public sealed class SweepStartTokenTests : IAsyncLifetime
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public async Task Sweep_ShouldStillEndALostHangup_WhenItsStartTokenIsCancelledAfterTheStart()

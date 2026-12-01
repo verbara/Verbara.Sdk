@@ -48,16 +48,16 @@ public sealed class MigrationRunnerTests
             dataSource,
             "INSERT INTO cluster_distributed_lock (resource, owner, expires_at) VALUES ('held', 'node-1', NOW() + interval '1 minute')");
 
-        await MigrationRunner.EnsureSchemaAsync(dataSource, NullLogger.Instance);
+        await MigrationRunner.EnsureSchemaAsync(dataSource, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         await using (var cmd = dataSource.CreateCommand("""
             SELECT data_type, is_nullable, column_default
             FROM information_schema.columns
             WHERE table_name = 'cluster_distributed_lock' AND column_name = 'acquired_at'
             """))
-        await using (var reader = await cmd.ExecuteReaderAsync())
+        await using (var reader = await cmd.ExecuteReaderAsync(TestContext.Current.CancellationToken))
         {
-            (await reader.ReadAsync()).Should().BeTrue("V002 adds the acquired_at column");
+            (await reader.ReadAsync(TestContext.Current.CancellationToken)).Should().BeTrue("V002 adds the acquired_at column");
             reader.GetString(0).Should().Be("timestamp with time zone");
             reader.GetString(1).Should().Be("YES");
             reader.IsDBNull(2).Should().BeTrue("no default: a row the SDK did not see acquired stays unknown");
@@ -66,7 +66,7 @@ public sealed class MigrationRunnerTests
         await using var read = dataSource.CreateCommand(
             "SELECT acquired_at IS NULL FROM cluster_distributed_lock WHERE resource = @r");
         read.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = "held" });
-        ((bool)(await read.ExecuteScalarAsync())!).Should().BeTrue("an existing row gets no invented time");
+        ((bool)(await read.ExecuteScalarAsync(TestContext.Current.CancellationToken))!).Should().BeTrue("an existing row gets no invented time");
     }
 
     [Fact]
@@ -122,13 +122,13 @@ public sealed class MigrationRunnerTests
         // lock_timeout it completes while a reader holds the table.
         var connectionString = await _fixture.CreateFreshDatabaseAsync();
         await using (var first = NpgsqlDataSource.Create(connectionString))
-            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance);
+            await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         await using var holder = NpgsqlDataSource.Create(connectionString);
-        await using var reader = await holder.OpenConnectionAsync();
-        await using var open = await reader.BeginTransactionAsync();
+        await using var reader = await holder.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var open = await reader.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await using (var read = new NpgsqlCommand("SELECT count(*) FROM cluster_distributed_lock", reader, open))
-            await read.ExecuteScalarAsync();
+            await read.ExecuteScalarAsync(TestContext.Current.CancellationToken);
 
         var bounded = new NpgsqlConnectionStringBuilder(connectionString) { Options = "-c lock_timeout=2000" };
         await using var host = NpgsqlDataSource.Create(bounded.ConnectionString);
@@ -136,7 +136,7 @@ public sealed class MigrationRunnerTests
         var act = async () => await MigrationRunner.EnsureSchemaAsync(host, NullLogger.Instance);
 
         await act.Should().NotThrowAsync("a current schema takes no lock that conflicts with a reader");
-        await open.RollbackAsync();
+        await open.RollbackAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task ExecuteAsync(NpgsqlDataSource dataSource, string sql)

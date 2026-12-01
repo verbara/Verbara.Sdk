@@ -40,7 +40,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
             ReconnectInitialDelay = TimeSpan.FromMilliseconds(50),
             ReconnectMaxDelay = TimeSpan.FromMilliseconds(50),
         }), sockets, logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Reconnected += () => throw new InvalidOperationException("a consumer's handler that throws");
         connection.Reconnected += () => later.TrySetResult();
@@ -74,7 +74,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new ReportThrowingLogger<AmiConnection>("[AMI] Reconnect handler error");
         await using var connection = CreateReconnecting(sockets, logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Reconnected += () => throw new InvalidOperationException("a consumer's handler that throws");
@@ -112,7 +112,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new ReportThrowingLogger<AmiConnection>("[AMI] Connection-lost handler error");
         await using var connection = CreateReconnecting(sockets, logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Lost += _ => throw new InvalidOperationException("a consumer's handler that throws");
@@ -167,9 +167,9 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
     {
         var run = await HoldLostUntilReconnectedIsQueuedAsync();
 
-        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         run.Gate.Release();
-        await run.Connection.PendingNotifications.WaitAsync(Bound);
+        await run.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await run.StopPeersAsync();
 
         using (new AssertionScope())
@@ -189,9 +189,9 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         var run = await HoldLostUntilReconnectedIsQueuedAsync();
 
         run.Gate.Release();
-        await run.Connection.PendingNotifications.WaitAsync(Bound);
+        await run.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var calls = Volatile.Read(ref run.ReconnectedCalls[0]);
-        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await run.StopPeersAsync();
 
         calls.Should().Be(1, "the queued Reconnected reaches its handler once the Lost handler before it returns");
