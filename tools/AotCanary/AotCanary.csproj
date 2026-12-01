@@ -46,4 +46,10 @@
     <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions.Redis\Verbara.Sdk.Sessions.Redis.csproj" />
     <ProjectReference Include="..\..\src\Verbara.Sdk.VoiceAi.TurnDetection\Verbara.Sdk.VoiceAi.TurnDetection.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Root every referenced SDK assembly whole. ILC compiles, and checks for trim and AOT hazards, only the code it
+         reaches; without a root, a package the canary names through a typeof alone has no method compiled at all, so
+         its warnings would never be seen here. A root compiles every non-generic method of the assembly. -->
+    <TrimmerRootAssembly Include="@(ProjectReference->'%(Filename)')" />
+  </ItemGroup>
 </Project>
