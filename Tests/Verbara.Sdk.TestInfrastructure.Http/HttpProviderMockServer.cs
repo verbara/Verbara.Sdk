@@ -43,6 +43,7 @@ public sealed class HttpProviderMockServer : IAsyncDisposable
     private const int StartTimeoutMilliseconds = 5000;
 
     private readonly WireMockServer _server;
+    private readonly List<HttpClient> _clients = [];
     private readonly ProviderRecordings? _recordings;
     private int _sequenceCount;
     private bool _disposed;
@@ -114,11 +115,16 @@ public sealed class HttpProviderMockServer : IAsyncDisposable
             lastFailure);
     }
 
-    /// <summary>An <see cref="HttpClient"/> already pointed at <see cref="BaseAddress"/>.</summary>
+    /// <summary>
+    /// An <see cref="HttpClient"/> already pointed at <see cref="BaseAddress"/>. The server releases
+    /// every client it creates when disposed; callers may dispose a client earlier.
+    /// </summary>
     public HttpClient CreateClient()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return new HttpClient { BaseAddress = BaseAddress };
+        var client = new HttpClient { BaseAddress = BaseAddress };
+        _clients.Add(client);
+        return client;
     }
 
     /// <summary>Answer <paramref name="request"/> with <paramref name="response"/>.</summary>
@@ -183,13 +189,17 @@ public sealed class HttpProviderMockServer : IAsyncDisposable
         HttpStatusCode statusCode = HttpStatusCode.OK) =>
         Stub(request, HttpProviderResponse.Bytes(Recordings.ReadBytes(recordingPath), contentType, statusCode));
 
-    /// <summary>Stop the listener and release the port.</summary>
+    /// <summary>Release the created clients, stop the listener and release the port.</summary>
     public ValueTask DisposeAsync()
     {
         if (_disposed)
             return ValueTask.CompletedTask;
 
         _disposed = true;
+        foreach (var client in _clients)
+            client.Dispose();
+        _clients.Clear();
+
         _server.Stop();
         _server.Dispose();
         GC.SuppressFinalize(this);
