@@ -18,6 +18,7 @@ Micro-benchmarks for the SDK's hot paths, driven by [BenchmarkDotNet](https://be
 | `ConferenceManagerBenchmark` | `ConferenceManager` per-event cost of a participant's mute change (with and without one subscriber), of a join and leave, and of a reconcile that removes participants |
 | `AgentManagerBenchmark` | `AgentManager` per-event cost of a pause change and of an answered queue call (`AgentStateChanged` then `AgentConnected`), with and without one subscriber |
 | `BridgeManagerBenchmark` | `BridgeManager` per-event cost of a channel entering and leaving a bridge and of a blind transfer, with and without one subscriber |
+| `CircuitBreakerBenchmark` | `CircuitBreakerState` per-call cost and allocation of the closed path (`ShouldAllow` + `RecordSuccess`) and of one trip, probe and close cycle |
 | `ObserverDispatchBenchmark` | Copy-on-write volatile array observer dispatch |
 | `ConcurrentThroughputBenchmark` | AMI end-to-end on a single connection |
 | `AriJsonBenchmark` | ARI source-generated JSON deserialization |
