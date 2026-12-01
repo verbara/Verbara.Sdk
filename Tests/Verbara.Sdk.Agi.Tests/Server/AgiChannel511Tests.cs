@@ -18,7 +18,7 @@ public class AgiChannel511Tests
         var channel = new AgiChannel(writer, reader);
 
         // Simulate Asterisk returning status 511
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("511 result=-1\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("511 result=-1\n"), TestContext.Current.CancellationToken);
         await replyPipe.Writer.CompleteAsync();
 
         var act = async () => await channel.SendCommandAsync("ANSWER");
@@ -37,10 +37,10 @@ public class AgiChannel511Tests
         var reader = new FastAgiReader(replyPipe.Reader);
         var channel = new AgiChannel(writer, reader);
 
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), TestContext.Current.CancellationToken);
         await replyPipe.Writer.CompleteAsync();
 
-        var reply = await channel.SendCommandAsync("ANSWER");
+        var reply = await channel.SendCommandAsync("ANSWER", TestContext.Current.CancellationToken);
 
         reply.IsSuccess.Should().BeTrue();
     }
@@ -55,7 +55,7 @@ public class AgiChannel511Tests
         var reader = new FastAgiReader(replyPipe.Reader);
         var channel = new AgiChannel(writer, reader);
 
-        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("511 result=-1\n"));
+        await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("511 result=-1\n"), TestContext.Current.CancellationToken);
         await replyPipe.Writer.CompleteAsync();
 
         var act = async () => await channel.SendCommandAsync(new Verbara.Sdk.Agi.Commands.AnswerCommand());

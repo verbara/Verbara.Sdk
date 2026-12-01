@@ -113,7 +113,12 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- xunit v3 trial: one test project only (see its csproj). The rest stay on xunit 2.9.3. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" Condition="'$(MSBuildProjectName)' != 'Verbara.Sdk.Agi.Tests'" />
+    <!-- xunit.v3 needs runner.visualstudio 3.x or later on the VSTest path. Only the trial project takes it,
+         from here rather than through a VersionOverride, so the version stays declared in this file. -->
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" Condition="'$(MSBuildProjectName)' == 'Verbara.Sdk.Agi.Tests'" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="FluentAssertions" Version="7.2.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />

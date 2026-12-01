@@ -18,9 +18,9 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -43,11 +43,11 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _sut.State.Should().Be(AgiServerState.Listening);
 
-        await _sut.StopAsync();
+        await _sut.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -56,8 +56,8 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
         var strategy = Substitute.For<IMappingStrategy>();
         _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
 
-        await _sut.StartAsync();
-        await _sut.StopAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
+        await _sut.StopAsync(TestContext.Current.CancellationToken);
 
         _sut.State.Should().Be(AgiServerState.Stopped);
     }

@@ -63,7 +63,7 @@ public class FastAgiWriterTests
             + " del" + Cp(0x7F) + " nel" + Cp(0x85) + " ls" + Cp(0x2028) + " ps" + Cp(0x2029)
             + " a:b \\\" h" + Cp(0xE9) + "llo " + Cp(0x4E2D) + Cp(0x6587) + " " + Cp(0x1F389) + "\"";
 
-        await writer.SendCommandAsync(command);
+        await writer.SendCommandAsync(command, TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         (await ReadAllAsync(pipe.Reader)).Should().Equal(Encoding.UTF8.GetBytes(command + "\n"));
