@@ -1,5 +1,12 @@
 # Security Policy
 
+## Supported Versions
+
+Security fixes are released as a patch on the latest minor line (2.x.Y), containing only the fix. For
+vulnerabilities rated High or Critical, the immediately previous minor line also receives the fix if it was
+superseded less than 30 days ago. Older lines receive no backports; advisories list the first patched version of
+each line.
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability in Verbara.Sdk, please report it responsibly.
