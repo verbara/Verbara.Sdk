@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Documentation: `SECURITY.md` states which release lines receive security fixes (#NNN)
+
+A security fix ships as a patch on the latest minor line and contains only the fix. A High or Critical fix also
+reaches the previous minor line when that line was superseded less than 30 days ago. Older lines get no backports,
+and each advisory names the first patched version of every line it covers.
+
 ### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
 
 The engine can open a second session for the same `linkedid` on one server (a leg that outlives its ended call opens
