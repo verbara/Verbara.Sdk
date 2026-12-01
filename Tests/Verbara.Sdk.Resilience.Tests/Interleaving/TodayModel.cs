@@ -162,7 +162,7 @@ internal sealed class TodayModel(TodayDefect defect = TodayDefect.None) : IBreak
                         return Return(out o, OutcomeKind.Admit, admittedAt);
                     }
 
-                    if (seen == Value.None && !(admittedAt - s[t + Held] >= OpenWindow))
+                    if (seen == Value.None && admittedAt - s[t + Held] < OpenWindow)
                         return Return(out o, OutcomeKind.Admit, admittedAt, cleared: true);
                     return Return(out o, OutcomeKind.Reject);
                 }

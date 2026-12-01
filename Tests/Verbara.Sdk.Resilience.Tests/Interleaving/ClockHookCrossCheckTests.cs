@@ -183,10 +183,8 @@ public sealed class ClockHookCrossCheckTests(ITestOutputHelper output)
                     options.Add(new ClockChoice(advance, HookKind.Throw, ""));
                 if (depth >= MaxDepth)
                     continue;
-                foreach (var sequence in Sequences)
+                foreach (var sequence in Sequences.Where(sequence => sequence.Length <= operationsLeft))
                 {
-                    if (sequence.Length > operationsLeft)
-                        continue;
                     options.Add(new ClockChoice(advance, HookKind.Before, sequence));
                     options.Add(new ClockChoice(advance, HookKind.After, sequence));
                 }
