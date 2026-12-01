@@ -105,7 +105,19 @@ public sealed class PostgresDistributedLockTests
                 await lk.TryAcquireAsync(resource, $"owner-{i:D3}", TimeSpan.FromSeconds(30))))
             .ToArray();
 
-        var results = await Task.WhenAll(tasks);
+        bool[] results;
+        try
+        {
+            results = await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            // A hundred concurrent contenders open up to a hundred physical connections in the collection's
+            // shared pool, and the pool keeps them idle for minutes: that is every slot of the container's
+            // max_connections, so any later test of the collection that opens its own data source would be
+            // refused with 53300. Close them here, whatever order the runner gives the tests.
+            _fixture.DataSource.Clear();
+        }
 
         results.Count(won => won).Should().Be(1, "Postgres atomic upsert must elect exactly one winner");
     }
