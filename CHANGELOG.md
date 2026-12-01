@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Documentation: `SECURITY.md` states which release lines receive security fixes (#NNN)
+### Documentation: `SECURITY.md` states which release lines receive security fixes (#700)
 
 A security fix ships as a patch on the latest minor line and contains only the fix. A High or Critical fix also
 reaches the previous minor line when that line was superseded less than 30 days ago. Older lines get no backports,
