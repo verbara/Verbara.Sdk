@@ -1,8 +1,10 @@
 // AOT Canary — references the 28 runtime SDK packages (the 29th under src/, the source generator, is an analyzer and
 // never reaches an image) and publishes them with Native AOT; tools/verify-aot.sh fails on any trim/AOT warning and on
 // any method the AOT compiler reports will always throw.
-// ILC analyzes only the code the canary calls: a package referenced through a typeof alone has none of its methods
-// compiled, so a trim hazard inside it is not seen here and rests on the package's own IsAotCompatible analyzers.
+// ILC analyzes only the code it reaches from a root. AotCanary.csproj roots every referenced SDK assembly whole
+// (TrimmerRootAssembly), so every non-generic method of each package is compiled and checked even where this program
+// names the package through a typeof alone; a generic method is checked only at the instantiations something reaches.
+// The calls below go further: they run the code in the native image, which a root does not.
 
 using Verbara.Sdk;
 using Verbara.Sdk.Ami.Actions;
@@ -319,11 +321,8 @@ await bus.PublishAsync(sample);
 
 
 
-// v2.2.0+ Data.Npgsql + Cluster.Postgres force-load (Platform/ADR-0022 Phase D + Phase A.5).
-// We reference public types without invoking I/O — connection-string-less constructors
-// would block at runtime. A typeof keeps the type in the image but does not bring its
-// methods into ILC's analysis: only code this program calls is checked for trim and AOT
-// warnings here. The compile-time analyzers (IsAotCompatible) are what check the rest.
+// Data.Npgsql + Cluster.Postgres: named without invoking I/O — connection-string-less constructors would block at
+// run time. ILC still checks their methods for trim and AOT warnings because the project roots both assemblies.
 _ = typeof(Verbara.Sdk.Data.Npgsql.NpgsqlExecutor);
 _ = typeof(Verbara.Sdk.Cluster.Postgres.DependencyInjection.ClusterPostgresServiceCollectionExtensions);
 _ = typeof(Verbara.Sdk.Cluster.Postgres.Migrations.MigrationRunner);
