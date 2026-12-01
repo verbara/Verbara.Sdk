@@ -25,19 +25,30 @@ namespace Verbara.Sdk.Resilience;
 /// </remarks>
 public sealed class CircuitBreakerState
 {
-    // The phase is one int, so a transition is one atomic write or compare-and-swap.
     private const int Closed = 0;
     private const int Open = 1;
     private const int HalfOpen = 2;
 
-    private int _consecutiveFailures;
-    private int _phase;
-
-    // Ticks (UTC) with long.MinValue as "none". Interlocked.Read/Exchange on 64-bit values is atomic.
-    // _openedAtTicks is the last opening; _probeAtTicks is when the half-open probe was admitted.
+    // Ticks (UTC) with long.MinValue as "none".
     private const long NullTicksSentinel = long.MinValue;
-    private long _openedAtTicks = NullTicksSentinel;
-    private long _probeAtTicks = NullTicksSentinel;
+
+    // The phase, the last opening time and the probe's admission time, which only change together: every transition
+    // installs a new snapshot by one compare-exchange from the exact snapshot it read, so a phase never exists without
+    // its time, and a call that read an earlier open or half-open phase cannot act on a later one, even one with the
+    // same phase (every open and half-open snapshot is a new object). One shared closed snapshot keeps a close, and
+    // the closed path, free of allocation.
+    private sealed class Snapshot(int phase, long openedAtTicks, long probeAtTicks)
+    {
+        public readonly int Phase = phase;
+        public readonly long OpenedAtTicks = openedAtTicks;
+        public readonly long ProbeAtTicks = probeAtTicks;
+    }
+
+    private static readonly Snapshot ClosedSnapshot = new(Closed, NullTicksSentinel, NullTicksSentinel);
+
+    // Separate from the snapshot: it changes on every failure, and folding it in would allocate on the closed path.
+    private int _consecutiveFailures;
+    private Snapshot _snapshot = ClosedSnapshot;
 
     /// <summary>
     /// Creates a new circuit state for the given logical key (node id, provider name, etc.).
@@ -59,7 +70,7 @@ public sealed class CircuitBreakerState
     /// Whether the circuit is open. A half-open circuit, whose probe has been admitted, is not open, so a caller
     /// comparing this around <see cref="RecordFailure"/> sees a failed probe as an opening.
     /// </summary>
-    public bool IsOpen => Volatile.Read(ref _phase) == Open;
+    public bool IsOpen => Volatile.Read(ref _snapshot).Phase == Open;
 
     /// <summary>
     /// The <see cref="TimeProvider"/>-based timestamp when the circuit was last opened. A half-open circuit keeps
@@ -69,7 +80,7 @@ public sealed class CircuitBreakerState
     {
         get
         {
-            var ticks = Interlocked.Read(ref _openedAtTicks);
+            var ticks = Volatile.Read(ref _snapshot).OpenedAtTicks;
             return ticks == NullTicksSentinel
                 ? null
                 : new DateTimeOffset(ticks, TimeSpan.Zero);
@@ -85,86 +96,47 @@ public sealed class CircuitBreakerState
     /// therefore leaves the circuit rejecting for up to one more window. Returns <see langword="false"/> while
     /// the circuit is open within <paramref name="openDuration"/> and while a probe holds the slot.
     /// </summary>
+    /// <remarks>
+    /// A call that takes the slot reads the clock once more before it returns, and its probe's window runs from that
+    /// reading. When the circuit has moved in between, the call is decided by what it finds: a circuit a success
+    /// closed admits it, as it admits every call; a circuit a failure re-opened, or a slot another call has taken
+    /// over, rejects it.
+    /// </remarks>
     public bool ShouldAllow(TimeSpan openDuration, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(time);
 
-        var phase = Volatile.Read(ref _phase);
-        if (phase == Closed)
+        var seen = Volatile.Read(ref _snapshot);
+        if (seen.Phase == Closed)
             return true;
 
-        if (phase == Open)
-            return TryClaimProbe(openDuration, time);
-
-        return TryTakeExpiredProbe(openDuration, time);
-    }
-
-    // Open → half-open, by one winner. The clock is read before the swap: a clock that throws leaves the circuit
-    // open, never half-open with no probe time, which no expiry could reach. Once the slot is held, the clock is read
-    // again and the probe time moves to that reading (ConfirmProbe).
-    private bool TryClaimProbe(TimeSpan openDuration, TimeProvider time)
-    {
-        var openedAtTicks = Interlocked.Read(ref _openedAtTicks);
-        if (openedAtTicks == NullTicksSentinel)
-        {
-            // A trip or a success is between its writes; nothing to claim, and the admission is what it always was.
-            return true;
-        }
-
+        // The clock is read before the swap: a clock that throws leaves the circuit as it was. Open: the window runs from
+        // the opening; half-open: from the probe's admission, and a probe that has reported nothing for a whole window
+        // hands its slot on, to one winner.
         var nowTicks = time.GetUtcNow().UtcTicks;
-        if (!WindowHasElapsed(openedAtTicks, openDuration, nowTicks))
+        var sinceTicks = seen.Phase == Open ? seen.OpenedAtTicks : seen.ProbeAtTicks;
+        if (!WindowHasElapsed(sinceTicks, openDuration, nowTicks))
             return false;
 
-        if (Interlocked.CompareExchange(ref _phase, HalfOpen, Open) != Open)
+        var claimed = new Snapshot(HalfOpen, seen.OpenedAtTicks, nowTicks);
+        if (Interlocked.CompareExchange(ref _snapshot, claimed, seen) != seen)
             return false;
 
-        // A failed probe may have re-opened the circuit after the opening time above was read: that newer window
-        // has not elapsed, so hand it back. No failure moves the opening time inside this claim, because the probe
-        // time is written below, after this check, and a failure that reads none moves nothing; one that finds a
-        // probe time an earlier claim left behind is the exclusion the spec names.
-        if (Interlocked.Read(ref _openedAtTicks) != openedAtTicks)
-        {
-            Interlocked.CompareExchange(ref _phase, Open, HalfOpen);
-            return false;
-        }
-
-        Interlocked.Exchange(ref _probeAtTicks, nowTicks);
-        return ConfirmProbe(nowTicks, openDuration, time);
-    }
-
-    // A probe that has reported nothing for a whole window hands its slot on, to one winner.
-    private bool TryTakeExpiredProbe(TimeSpan openDuration, TimeProvider time)
-    {
-        var probeAtTicks = Interlocked.Read(ref _probeAtTicks);
-        if (probeAtTicks == NullTicksSentinel)
-            return false;
-
-        var nowTicks = time.GetUtcNow().UtcTicks;
-        if (!WindowHasElapsed(probeAtTicks, openDuration, nowTicks))
-            return false;
-
-        if (Interlocked.CompareExchange(ref _probeAtTicks, nowTicks, probeAtTicks) != probeAtTicks)
-            return false;
-
-        return ConfirmProbe(nowTicks, openDuration, time);
+        return ConfirmProbe(claimed, time);
     }
 
     // The probe's window runs from the last clock reading its admission took. The reading that passed the window test
     // was taken before the slot was won, and a caller stalled in between would hold a slot that is already old; so the
     // clock is read again once the slot is held, and the probe time moves to that reading. The slot already carries the
     // earlier reading: a clock that throws here leaves a slot that expires, never half-open with no probe time. A lost
-    // swap is read as it stands: another call took the slot once it had expired, and this one is rejected; or a result
-    // cleared it and decided the circuit, and this call stays admitted, as it would had the result come just after it,
-    // unless a whole window has passed since it took the slot: the circuit that result re-opened may already have admitted
-    // its next probe, whose window this reading falls in, so this call is rejected.
-    private bool ConfirmProbe(long heldSinceTicks, TimeSpan openDuration, TimeProvider time)
+    // swap is read as it stands: a success closed the circuit, and this call runs on a closed circuit, admitted as every
+    // call there is; a failure re-opened it, or another call took the slot over, and this call is rejected.
+    private bool ConfirmProbe(Snapshot claimed, TimeProvider time)
     {
         var admittedAtTicks = time.GetUtcNow().UtcTicks;
-        var seen = Interlocked.CompareExchange(ref _probeAtTicks, admittedAtTicks, heldSinceTicks);
-        if (seen == heldSinceTicks)
-            return true;
-
-        return seen == NullTicksSentinel && !WindowHasElapsed(heldSinceTicks, openDuration, admittedAtTicks);
+        var confirmed = new Snapshot(HalfOpen, claimed.OpenedAtTicks, admittedAtTicks);
+        var found = Interlocked.CompareExchange(ref _snapshot, confirmed, claimed);
+        return found == claimed || found.Phase == Closed;
     }
 
     /// <summary>
@@ -181,41 +153,21 @@ public sealed class CircuitBreakerState
     {
         ArgumentNullException.ThrowIfNull(time);
 
-        var phase = Volatile.Read(ref _phase);
-        if (phase == Closed)
+        var seen = Volatile.Read(ref _snapshot);
+        if (seen.Phase == Closed)
             return ResilienceMetrics.CircuitStateValue.Closed;
 
-        if (phase == HalfOpen)
+        if (seen.Phase == HalfOpen)
             return ResilienceMetrics.CircuitStateValue.HalfOpen;
 
-        var openedAtTicks = Interlocked.Read(ref _openedAtTicks);
-        if (openedAtTicks == NullTicksSentinel
-            || WindowHasElapsed(openedAtTicks, openDuration, time.GetUtcNow().UtcTicks))
-        {
-            return ResilienceMetrics.CircuitStateValue.HalfOpen;
-        }
-
-        return ResilienceMetrics.CircuitStateValue.Open;
+        return WindowHasElapsed(seen.OpenedAtTicks, openDuration, time.GetUtcNow().UtcTicks)
+            ? ResilienceMetrics.CircuitStateValue.HalfOpen
+            : ResilienceMetrics.CircuitStateValue.Open;
     }
 
     // The one window test: ShouldAllow and ReadState must agree at the boundary.
     private static bool WindowHasElapsed(long sinceTicks, TimeSpan openDuration, long nowTicks) =>
         nowTicks - sinceTicks >= openDuration.Ticks;
-
-    // Moves the opening time forward to a failed probe's sample, never back: two failures racing on a half-open circuit
-    // leave the later sample, so the one that loses after a stall cannot shorten the window the other opened. A time a
-    // success has cleared stays cleared.
-    private void RaiseOpenedAt(long ticks)
-    {
-        var current = Interlocked.Read(ref _openedAtTicks);
-        while (current != NullTicksSentinel && current < ticks)
-        {
-            var seen = Interlocked.CompareExchange(ref _openedAtTicks, ticks, current);
-            if (seen == current)
-                return;
-            current = seen;
-        }
-    }
 
     /// <summary>Resets the failure counter and closes the circuit, from open or half-open.</summary>
     public void RecordSuccess() => RecordSuccessReportingClose();
@@ -226,12 +178,17 @@ public sealed class CircuitBreakerState
     /// </summary>
     internal bool RecordSuccessReportingClose()
     {
-        // The phase is written last, so an opening time is never erased after a trip it belongs to.
-        // Sequential tests cannot see this order: keep it.
-        Interlocked.Exchange(ref _openedAtTicks, NullTicksSentinel);
-        Interlocked.Exchange(ref _probeAtTicks, NullTicksSentinel);
         Interlocked.Exchange(ref _consecutiveFailures, 0);
-        return Interlocked.Exchange(ref _phase, Closed) != Closed;
+
+        while (true)
+        {
+            var seen = Volatile.Read(ref _snapshot);
+            if (seen.Phase == Closed)
+                return false;
+
+            if (Interlocked.CompareExchange(ref _snapshot, ClosedSnapshot, seen) == seen)
+                return true;
+        }
     }
 
     /// <summary>
@@ -259,46 +216,36 @@ public sealed class CircuitBreakerState
 
         var failures = Interlocked.Increment(ref _consecutiveFailures);
 
-        while (Volatile.Read(ref _phase) == HalfOpen)
+        while (true)
         {
-            // The probe time names the half-open phase this failure acts on. With none, no probe is admitted yet: a
-            // claim is between its swap and its probe-time write, or another result is moving the circuit. This
-            // failure then moves nothing here, as on an open circuit, and follows the closed rule.
-            var probeAtTicks = Interlocked.Read(ref _probeAtTicks);
-            if (probeAtTicks == NullTicksSentinel)
-                break;
+            var seen = Volatile.Read(ref _snapshot);
 
-            // The clock is read after the probe time, so the sample is never older than that phase, and before
-            // anything changes: a clock that throws here leaves the circuit as it was.
-            var reopenedAtTicks = time.GetUtcNow().UtcTicks;
+            // Every clock read below precedes the swap that publishes it: a clock that throws leaves the circuit as it was.
+            if (seen.Phase == HalfOpen)
+            {
+                // Re-open the half-open phase this failure read, for a full window from a reading taken after it read
+                // that phase, and never earlier than its opening. A failure whose read is out of date, after a re-open, a
+                // new claim, a hand-over or a close, loses the swap and acts on what it reads next, with a new reading.
+                var reopenedAtTicks = time.GetUtcNow().UtcTicks;
+                var reopened = new Snapshot(Open, Math.Max(seen.OpenedAtTicks, reopenedAtTicks), NullTicksSentinel);
+                if (Interlocked.CompareExchange(ref _snapshot, reopened, seen) == seen)
+                    return true;
 
-            // Clear the probe time from the value read, so only one failure re-opens this phase. A failure whose
-            // read is out of date, after a re-open, a new claim or a hand-over, loses here and reads again.
-            if (Interlocked.CompareExchange(ref _probeAtTicks, NullTicksSentinel, probeAtTicks) != probeAtTicks)
                 continue;
+            }
 
-            // The new opening time first, so open is never seen with the old, elapsed one; then the phase.
-            RaiseOpenedAt(reopenedAtTicks);
-            if (Interlocked.CompareExchange(ref _phase, Open, HalfOpen) == HalfOpen)
-                return true;
+            if (failures < threshold)
+                return false;
 
-            // A success moved the circuit first, or a claim handed it back to open over a probe time an earlier
-            // claim left behind: this failure follows the closed rule.
-            break;
+            var openedAtTicks = time.GetUtcNow().UtcTicks;
+
+            // An open circuit stays as it is; the reading is still taken, so a clock that throws here propagates.
+            if (seen.Phase == Open)
+                return false;
+
+            // Closed → open, by one winner, from the closed circuit this failure read.
+            var opened = new Snapshot(Open, openedAtTicks, NullTicksSentinel);
+            return Interlocked.CompareExchange(ref _snapshot, opened, seen) == seen;
         }
-
-        if (failures < threshold)
-            return false;
-
-        // Read the clock before anything changes: a clock that throws here leaves the circuit as it was.
-        var openedAtTicks = time.GetUtcNow().UtcTicks;
-
-        // Try to flip from closed → open. Only the thread that wins records OpenedAt —
-        // preventing a spurious re-open from overwriting the original timestamp.
-        if (Interlocked.CompareExchange(ref _phase, Open, Closed) != Closed)
-            return false;
-
-        Interlocked.Exchange(ref _openedAtTicks, openedAtTicks);
-        return true;
     }
 }
