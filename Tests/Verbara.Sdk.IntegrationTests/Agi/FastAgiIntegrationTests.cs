@@ -11,7 +11,7 @@ namespace Verbara.Sdk.IntegrationTests.Agi;
 [Collection("Integration")]
 [Trait("Category", "Integration")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class FastAgiIntegrationTests : IAsyncLifetime
+public sealed class FastAgiIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private Verbara.Sdk.Ami.Connection.AmiConnection? _amiConnection;
@@ -20,7 +20,7 @@ public class FastAgiIntegrationTests : IAsyncLifetime
 
     public FastAgiIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _amiConnection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _amiConnection.ConnectAsync();
@@ -29,7 +29,7 @@ public class FastAgiIntegrationTests : IAsyncLifetime
         await _agiServer.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_agiServer is not null) await _agiServer.DisposeAsync();
         if (_amiConnection is not null) await _amiConnection.DisposeAsync();
@@ -55,9 +55,9 @@ public class FastAgiIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 10000
-        });
+        }, TestContext.Current.CancellationToken);
 
-        var result = await scriptExecuted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var result = await scriptExecuted.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         result.Should().BeTrue();
     }
 
@@ -81,9 +81,9 @@ public class FastAgiIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 10000
-        });
+        }, TestContext.Current.CancellationToken);
 
-        var result = await variableValue.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var result = await variableValue.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         result.Should().NotBeNull();
     }
 
@@ -96,7 +96,7 @@ public class FastAgiIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task AgiServer_ShouldStop_Cleanly()
     {
-        await _agiServer!.StopAsync();
+        await _agiServer!.StopAsync(TestContext.Current.CancellationToken);
         _agiServer.IsRunning.Should().BeFalse();
         _agiServer = null; // Prevent DisposeAsync from double-stopping
     }

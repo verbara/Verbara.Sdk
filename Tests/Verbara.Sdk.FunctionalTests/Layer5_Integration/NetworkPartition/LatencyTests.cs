@@ -24,7 +24,7 @@ public sealed class LatencyTests : FunctionalTestBase
             opts.AutoReconnect = false;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -58,7 +58,7 @@ public sealed class LatencyTests : FunctionalTestBase
             opts.HeartbeatTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -92,7 +92,7 @@ public sealed class LatencyTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -117,7 +117,7 @@ public sealed class LatencyTests : FunctionalTestBase
             await ToxiproxyControl.RemoveToxicAsync(ProxyName, "latency-spike");
 
             // Allow time for the proxy to stabilize
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Check if already reconnected
             if (connection.State == AmiConnectionState.Connected)
@@ -128,7 +128,7 @@ public sealed class LatencyTests : FunctionalTestBase
             completed.Should().Be(reconnected.Task,
                 "once the toxic is removed, AutoReconnect must restore the AMI connection through the proxy within 60 s");
             connection.State.Should().Be(AmiConnectionState.Connected);
-            var response = await connection.SendActionAsync(new PingAction());
+            var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success");
         }
         finally

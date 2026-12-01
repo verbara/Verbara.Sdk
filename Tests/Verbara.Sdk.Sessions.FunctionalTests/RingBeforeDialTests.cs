@@ -36,9 +36,9 @@ public sealed class RingBeforeDialTests : IAsyncLifetime
         _fixture = new SessionTestFixture(new SessionOptions(), store: _store);
     }
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
 
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     private CallSession Session() =>
         _fixture.SessionManager.GetByLinkedId(LinkedId)

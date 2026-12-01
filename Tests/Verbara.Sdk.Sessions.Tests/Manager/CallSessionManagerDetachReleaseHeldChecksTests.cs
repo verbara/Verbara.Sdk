@@ -267,7 +267,7 @@ public sealed class CallSessionManagerDetachReleaseHeldChecksTests
             rig.Current(server);
             var arrival = ReleaseRig.OnThread(() => server.Server.Channels.OnNewChannel(leg, "PJSIP/trunk-gc-a",
                 Enums.ChannelState.Up, context: "from-trunk", linkedId: ReleaseRig.LinkedIdOf("gc")));
-            reached.Wait(ReleaseRig.Bound).Should().BeTrue("premise: the arrival's raise reached the subscriber ahead");
+            reached.Wait(ReleaseRig.Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the arrival's raise reached the subscriber ahead");
 
             var release = ReleaseRig.OnThread(() => rig.Release("a"));
             var returned = ReleaseRig.Returns(release);

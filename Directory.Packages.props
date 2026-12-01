@@ -140,6 +140,12 @@
       Verbara.Sdk.Push.Webhooks.Tests;
       Verbara.Sdk.Push.Webhooks.IntegrationTests;
       Verbara.Sdk.Resilience.Tests;
+      Verbara.Sdk.Sessions.Tests;
+      Verbara.Sdk.Sessions.FunctionalTests;
+      Verbara.Sdk.Sessions.Postgres.Tests;
+      Verbara.Sdk.Sessions.Redis.Tests;
+      Verbara.Sdk.FunctionalTests;
+      Verbara.Sdk.IntegrationTests;
       Verbara.Sdk.VoiceAi.Testing.Tests;
       Verbara.Sdk.VoiceAi.TurnDetection.Tests;
     </XunitV3TestProjects>

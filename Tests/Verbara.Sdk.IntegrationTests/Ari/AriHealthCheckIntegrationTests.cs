@@ -14,20 +14,20 @@ namespace Verbara.Sdk.IntegrationTests.Ari;
 
 [Collection("Integration")]
 [Trait("Category", "Integration")]
-public class AriHealthCheckIntegrationTests : IAsyncLifetime
+public sealed class AriHealthCheckIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private AriClient? _client;
 
     public AriHealthCheckIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _client = AsteriskFixture.CreateAriClient(_fixture);
         await _client.ConnectAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_client is not null) await _client.DisposeAsync();
     }
@@ -36,7 +36,7 @@ public class AriHealthCheckIntegrationTests : IAsyncLifetime
     public async Task AriHealthCheck_ShouldReturnHealthy_WhenConnected()
     {
         var healthCheck = new AriHealthCheck(_client!);
-        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
     }
@@ -55,7 +55,7 @@ public class AriHealthCheckIntegrationTests : IAsyncLifetime
         });
         await using var idle = new AriClient(options, NullLogger<AriClient>.Instance);
 
-        var result = await new AriHealthCheck(idle).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(idle).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -81,7 +81,7 @@ public class AriHealthCheckIntegrationTests : IAsyncLifetime
         var connect = async () => await badClient.ConnectAsync();
         await connect.Should().ThrowAsync<WebSocketException>("nothing listens on the port");
 
-        var result = await new AriHealthCheck(badClient).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(badClient).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -109,7 +109,7 @@ public class AriHealthCheckIntegrationTests : IAsyncLifetime
         var connect = async () => await refused.ConnectAsync();
         await connect.Should().ThrowAsync<WebSocketException>("a refused upgrade never becomes a connection");
 
-        var health = await new AriHealthCheck(refused).CheckHealthAsync(new HealthCheckContext());
+        var health = await new AriHealthCheck(refused).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

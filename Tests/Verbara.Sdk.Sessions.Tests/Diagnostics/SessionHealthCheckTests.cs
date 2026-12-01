@@ -17,7 +17,7 @@ public class SessionHealthCheckTests
         manager.GetRecentCompleted(100).Returns(Enumerable.Empty<CallSession>());
         var check = new SessionHealthCheck(manager);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
         result.Data.Should().ContainKey("activeSessions").WhoseValue.Should().Be(0);
@@ -32,7 +32,7 @@ public class SessionHealthCheckTests
         manager.GetRecentCompleted(100).Returns(Enumerable.Empty<CallSession>());
         var check = new SessionHealthCheck(manager);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
         result.Data.Should().ContainKey("activeSessions").WhoseValue.Should().Be(1);

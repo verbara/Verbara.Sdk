@@ -23,7 +23,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -50,7 +50,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
                 // connection may already be dead.
                 using var pingCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await BestEffort.SendAsync(connection, new PingAction(), pingCts.Token);
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             }
 
             connection.State.Should().NotBe(AmiConnectionState.Connected,
@@ -70,7 +70,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
 
             connection.State.Should().Be(AmiConnectionState.Connected);
 
-            var response = await connection.SendActionAsync(new PingAction());
+            var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success");
         }
         finally
@@ -91,7 +91,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
             opts.AutoReconnect = false;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -129,7 +129,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -154,7 +154,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
             await ToxiproxyControl.RemoveToxicAsync(ProxyName, "partition");
 
             // Allow time for the proxy to stabilize after toxic removal
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Check if already reconnected
             if (connection.State == AmiConnectionState.Connected)
@@ -165,7 +165,7 @@ public sealed class ConnectionCutTests : FunctionalTestBase
             completed.Should().Be(reconnected.Task,
                 "once the toxic is removed, AutoReconnect must restore the AMI connection through the proxy within 60 s");
             connection.State.Should().Be(AmiConnectionState.Connected);
-            var response = await connection.SendActionAsync(new PingAction());
+            var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success");
         }
         finally

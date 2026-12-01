@@ -13,8 +13,8 @@ public sealed class IndexAndQueryTests : IAsyncLifetime
 
     public IndexAndQueryTests() => _fixture = new SessionTestFixture(new SessionOptions(), _releaseClock);
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     [Fact]
     public void GetByChannelId_ShouldReturnCorrectSession()

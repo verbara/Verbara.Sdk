@@ -26,8 +26,8 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
 
     public RedisSessionStoreEndedSaveTests(RedisFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDatabase Db => _fixture.Redis.GetDatabase();
 
@@ -111,7 +111,7 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
         var retention = TimeSpan.FromMilliseconds(3000);
         var store = CreateStore(armed: true, ttl, retention);
         await store.SaveAsync(Live("session-new"), CancellationToken.None);
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the live record's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the live record's expiry, the behaviour under test
         (await store.GetAsync("session-new", CancellationToken.None)).Should().BeNull("nobody refreshed it");
 
         await store.SaveAsync(Ended("session-old"), CancellationToken.None);
@@ -124,7 +124,7 @@ public sealed class RedisSessionStoreEndedSaveTests : IAsyncLifetime
         indexPttl.Should().BeInRange(1, 3000,
             "the live field still sets the key's expiry: the later of the ttl and the retention");
 
-        await Task.Delay(TimeSpan.FromMilliseconds(indexPttl + 200)); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        await Task.Delay(TimeSpan.FromMilliseconds(indexPttl + 200), TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(IndexKey)).Should().BeFalse("the field left with the index key");
         (await LookUpAsync(store)).Should().Be(default((string?, string?)),
             "the ended session's field was never written, so it is not found by linkedid after the key leaves either");

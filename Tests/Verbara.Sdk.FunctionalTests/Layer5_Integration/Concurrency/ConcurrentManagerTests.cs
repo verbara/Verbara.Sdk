@@ -23,10 +23,10 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Originate many Local channels concurrently
         const int count = 15;
@@ -52,7 +52,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
         await Task.WhenAll(tasks);
 
         // Allow events to propagate to ChannelManager
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // The ChannelManager must be internally consistent:
         // every channel in ActiveChannels must be lookupable by UniqueId
@@ -76,10 +76,10 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Originate calls to populate channels
         for (var i = 0; i < 5; i++)
@@ -92,7 +92,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
                     Application = "Wait",
                     Data = "5",
                     IsAsync = true
-                });
+                }, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -100,7 +100,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             }
         }
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Concurrent reads while writes may still be happening
         var readTasks = Enumerable.Range(0, 50).Select(async readIdx =>
@@ -147,10 +147,10 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Create channels via originate
         const int count = 10;
@@ -174,7 +174,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
         });
 
         await Task.WhenAll(tasks);
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // Verify both indices are consistent:
         // For every channel, GetByName(channel.Name) == GetByUniqueId(channel.UniqueId)
@@ -201,10 +201,10 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Read queue state concurrently from multiple threads
         // (queue state comes from QueueStatusAction during StartAsync)
@@ -250,7 +250,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         const int sessionCount = 20;
         var responses = new ConcurrentBag<ManagerResponse>();
@@ -287,7 +287,7 @@ public sealed class ConcurrentManagerTests : FunctionalTestBase
             "concurrent session responses must not have duplicate ActionIds");
 
         // Connection must remain healthy
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success", "connection must be healthy after concurrent sessions");
     }
 }

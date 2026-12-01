@@ -1,7 +1,6 @@
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Verbara.Sdk.Sessions.FunctionalTests.Infrastructure;
-using Xunit.Abstractions;
 using static Verbara.Sdk.Sessions.FunctionalTests.Infrastructure.QueueFrames;
 
 namespace Verbara.Sdk.Sessions.FunctionalTests;

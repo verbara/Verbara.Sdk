@@ -21,7 +21,7 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // On the wire, the CRLF would end the Command header early and put an extra header line
         // into the action.
@@ -36,7 +36,7 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
             "a line break in an AMI field value must be rejected before any byte is written");
 
         // Nothing of the rejected action reached Asterisk, so the connection is still in step.
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success",
             "the connection must stay usable after an action with a line break in a value is rejected");
     }
@@ -53,7 +53,7 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Unicode, quotes, backslashes — these are valid characters in AMI field values
         // and must not break serialization or confuse the protocol parser.
@@ -73,7 +73,7 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
             "special characters in action field values must not cause serialization errors");
 
         // Confirm the connection is still healthy after the special-char action
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success",
             "connection must remain functional after sending special characters");
     }
@@ -90,7 +90,7 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Build a 64 KB value string
         var largeValue = new string('A', 64 * 1024);
@@ -99,10 +99,10 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
         // Asterisk may answer the oversized action with an error response, or not at all before the
         // response timeout, and either is acceptable. Any other exception fails the test, as does a
         // connection left unusable.
-        await BestEffort.SendAsync(connection, largeCommand);
+        await BestEffort.SendAsync(connection, largeCommand, TestContext.Current.CancellationToken);
 
         // Connection must still respond to a follow-up Ping
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success",
             "connection must remain usable after sending a 64 KB payload");
     }

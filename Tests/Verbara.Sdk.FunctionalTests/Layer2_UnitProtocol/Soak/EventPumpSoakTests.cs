@@ -33,7 +33,7 @@ public sealed class EventPumpSoakTests : IAsyncLifetime
         for (var i = 0; i < 10_000; i++)
             _pump.TryEnqueue(new ManagerEvent { EventType = $"soak-{i}" });
 
-        await allProcessed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await allProcessed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         _pump.ProcessedEvents.Should().BeGreaterThanOrEqualTo(10_000);
         _pump.DroppedEvents.Should().Be(0);
@@ -67,7 +67,7 @@ public sealed class EventPumpSoakTests : IAsyncLifetime
 
             // Wait for all events in this batch to be consumed.
             for (var i = 0; i < batchSize; i++)
-                await batchDone.WaitAsync(TimeSpan.FromSeconds(10));
+                await batchDone.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         }
 
         var afterMemory = GC.GetTotalMemory(true);
@@ -89,7 +89,7 @@ public sealed class EventPumpSoakTests : IAsyncLifetime
         _pump.Start(async _ => await blocker.WaitAsync());
 
         // Give the consumer task a moment to start and block on the first event.
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         var localDropped = 0;
         for (var i = 0; i < totalEvents; i++)
@@ -105,9 +105,9 @@ public sealed class EventPumpSoakTests : IAsyncLifetime
         blocker.Release(totalEvents);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

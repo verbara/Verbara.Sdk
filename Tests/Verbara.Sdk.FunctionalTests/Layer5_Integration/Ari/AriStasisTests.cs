@@ -43,7 +43,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await amiConnection.ConnectAsync();
+        await amiConnection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await amiConnection.SendActionAsync(new OriginateAction
         {
@@ -52,7 +52,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             Data = "test-app",
             IsAsync = true,
             ActionId = "stasis-start-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(tcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(tcs.Task, StasisStartReason);
@@ -89,7 +89,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await amiConnection.ConnectAsync();
+        await amiConnection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await amiConnection.SendActionAsync(new OriginateAction
         {
@@ -98,7 +98,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             Data = "test-app",
             IsAsync = true,
             ActionId = "stasis-end-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var startResult = await BoundedWait.WhenAnyAsync(startTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         startResult.Should().Be(startTcs.Task, StasisStartReason);
@@ -107,7 +107,7 @@ public sealed class AriStasisTests : FunctionalTestBase
         var channelId = startEvt.Channel!.Id;
 
         // Hang up to trigger StasisEnd
-        await ariClient.Channels.HangupAsync(channelId);
+        await ariClient.Channels.HangupAsync(channelId, TestContext.Current.CancellationToken);
 
         var endResult = await BoundedWait.WhenAnyAsync(endTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         endResult.Should().Be(endTcs.Task, "hanging up a channel in Stasis must produce a StasisEnd within 10 s");
@@ -138,7 +138,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await amiConnection.ConnectAsync();
+        await amiConnection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await amiConnection.SendActionAsync(new OriginateAction
         {
@@ -147,7 +147,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             Data = "test-app",
             IsAsync = true,
             ActionId = "stasis-answer-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(tcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(tcs.Task, StasisStartReason);
@@ -187,7 +187,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await amiConnection.ConnectAsync();
+        await amiConnection.ConnectAsync(TestContext.Current.CancellationToken);
 
         await amiConnection.SendActionAsync(new OriginateAction
         {
@@ -196,7 +196,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             Data = "test-app",
             IsAsync = true,
             ActionId = "stasis-hangup-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var startResult = await BoundedWait.WhenAnyAsync(startTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         startResult.Should().Be(startTcs.Task, StasisStartReason);
@@ -204,7 +204,7 @@ public sealed class AriStasisTests : FunctionalTestBase
         var startEvt = await startTcs.Task;
         var channelId = startEvt.Channel!.Id;
 
-        await ariClient.Channels.HangupAsync(channelId);
+        await ariClient.Channels.HangupAsync(channelId, TestContext.Current.CancellationToken);
 
         var endResult = await BoundedWait.WhenAnyAsync(endTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         endResult.Should().Be(endTcs.Task, "hanging up a channel in Stasis must produce a StasisEnd within 10 s");
@@ -226,12 +226,12 @@ public sealed class AriStasisTests : FunctionalTestBase
         await connect.Should().NotThrowAsync(
             "the functional fixture runs Asterisk with ARI enabled for user testari, so the event WebSocket for test-app must open");
 
-        var bridge = await ariClient.Bridges.CreateAsync(type: "mixing", name: "test-bridge-ari-01");
+        var bridge = await ariClient.Bridges.CreateAsync(type: "mixing", name: "test-bridge-ari-01", cancellationToken: TestContext.Current.CancellationToken);
         bridge.Should().NotBeNull("CreateAsync must return a bridge");
         bridge.Id.Should().NotBeNullOrEmpty("bridge must have an ID");
 
         // List bridges and verify ours is present
-        var bridges = await ariClient.Bridges.ListAsync();
+        var bridges = await ariClient.Bridges.ListAsync(TestContext.Current.CancellationToken);
         bridges.Should().Contain(b => b.Id == bridge.Id, "newly created bridge must appear in the list");
 
         // Destroy and verify no exception
@@ -261,10 +261,10 @@ public sealed class AriStasisTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await amiConnection.ConnectAsync();
+        await amiConnection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Create a bridge first
-        var bridge = await ariClient.Bridges.CreateAsync(type: "mixing", name: "test-bridge-ari-02");
+        var bridge = await ariClient.Bridges.CreateAsync(type: "mixing", name: "test-bridge-ari-02", cancellationToken: TestContext.Current.CancellationToken);
         bridge.Should().NotBeNull("CreateAsync must return a bridge");
 
         // Originate a channel into Stasis
@@ -275,7 +275,7 @@ public sealed class AriStasisTests : FunctionalTestBase
             Data = "test-app",
             IsAsync = true,
             ActionId = "stasis-bridge-add-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(tcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         if (result != tcs.Task)
@@ -292,16 +292,16 @@ public sealed class AriStasisTests : FunctionalTestBase
         try
         {
             // Answer the channel before adding to bridge
-            await ariClient.Channels.AnswerAsync(channelId);
+            await ariClient.Channels.AnswerAsync(channelId, TestContext.Current.CancellationToken);
 
             // Add channel to bridge
-            await ariClient.Bridges.AddChannelAsync(bridge.Id, channelId);
+            await ariClient.Bridges.AddChannelAsync(bridge.Id, channelId, TestContext.Current.CancellationToken);
 
             // Allow a brief moment for the bridge state to update
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify bridge contains the channel
-            var bridges = await ariClient.Bridges.ListAsync();
+            var bridges = await ariClient.Bridges.ListAsync(TestContext.Current.CancellationToken);
             var updatedBridge = bridges.FirstOrDefault(b => b.Id == bridge.Id);
             updatedBridge.Should().NotBeNull("bridge must still exist after adding a channel");
             updatedBridge!.Channels.Should().Contain(channelId,

@@ -36,9 +36,9 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
         _subscription = _fixture.SessionManager.Events.Subscribe(_events.Add);
     }
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _subscription.Dispose();
         await _fixture.DisposeAsync();

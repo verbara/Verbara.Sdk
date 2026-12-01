@@ -30,12 +30,12 @@ public sealed class SendFlashTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var response = await connection.SendActionAsync(new SendFlashAction
         {
             Channel = "PJSIP/does-not-exist-0001"
-        });
+        }, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -54,7 +54,7 @@ public sealed class SendFlashTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var flashed = new TaskCompletionSource<FlashEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -71,10 +71,10 @@ public sealed class SendFlashTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             Timeout = 15000
-        });
-        var channel = await channelUp.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        }, TestContext.Current.CancellationToken);
+        var channel = await channelUp.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
-        var response = await connection.SendActionAsync(new SendFlashAction { Channel = channel });
+        var response = await connection.SendActionAsync(new SendFlashAction { Channel = channel }, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -84,10 +84,10 @@ public sealed class SendFlashTests : FunctionalTestBase
             response.Message.Should().Be("Flash successfully queued");
         }
 
-        var flash = await flashed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var flash = await flashed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         flash.Channel.Should().StartWith("Local/100@test-functional-", "the flash is raised on the Local channel pair");
 
-        await connection.SendActionAsync(new HangupAction { Channel = channel });
+        await connection.SendActionAsync(new HangupAction { Channel = channel }, TestContext.Current.CancellationToken);
     }
 
     private sealed class FlashObserver(Action<string> onDialplanHalfUp, Action<FlashEvent> onFlash)

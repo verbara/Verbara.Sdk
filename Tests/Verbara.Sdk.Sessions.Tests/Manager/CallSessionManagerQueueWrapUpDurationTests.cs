@@ -894,7 +894,7 @@ public sealed class CallSessionManagerQueueWrapUpDurationTests
         sessionId = rig.Session("c1").SessionId;
         clock.Advance(TimeSpan.FromSeconds(60));
         rig.Deliver(MemberHangsUp(Queue, "c1", "m1", Member));
-        await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound);
+        await Task.WhenAll(clock.Advance(WrapUp)).WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         new { WrapUps = rig.WrapUps.Count, AllFound = lookups.All(found => found) }.Should().BeEquivalentTo(
             new { WrapUps = 1, AllFound = true },
@@ -919,21 +919,21 @@ public sealed class CallSessionManagerQueueWrapUpDurationTests
         var hangup = MemberHangsUp(Queue, "c1", "m1", Member);
         rig.Deliver(hangup[0], hangup[1]);
 
-        var completion = Task.Run(() => rig.Deliver(hangup[2]));
+        var completion = Task.Run(() => rig.Deliver(hangup[2]), TestContext.Current.CancellationToken);
         var providerEntered = await BoundedWait.WhenAnyAsync(gate.Held, token => Task.Delay(Bound, TimeProvider.System, token)) == gate.Held; // fence-allow: GUARD-TIMEOUT — failure bound on the provider being asked, never the winning arm of a green run
         var otherHandledInTime = false;
         Task? other = null;
         if (providerEntered)
         {
             // The caller's own next frames, delivered on another thread while the provider is still answering.
-            other = Task.Run(() => rig.Deliver(hangup[3], hangup[4]));
+            other = Task.Run(() => rig.Deliver(hangup[3], hangup[4]), TestContext.Current.CancellationToken);
             otherHandledInTime = await BoundedWait.WhenAnyAsync(other, token => Task.Delay(Bound, TimeProvider.System, token)) == other; // fence-allow: GUARD-TIMEOUT — failure bound on the other thread's frames, never the winning arm of a green run
         }
 
         gate.Release();
-        await completion.WaitAsync(Bound);
+        await completion.WaitAsync(Bound, TestContext.Current.CancellationToken);
         if (other is not null)
-            await other.WaitAsync(Bound);
+            await other.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         new { ProviderEntered = providerEntered, OtherHandledInTime = otherHandledInTime }.Should().BeEquivalentTo(
             new { ProviderEntered = true, OtherHandledInTime = true },

@@ -32,7 +32,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var muteEvents = new ConcurrentBag<ConfbridgeMuteEvent>();
@@ -47,9 +47,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "mute-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         var confJoin = joinEvents.FirstOrDefault(e => e.Conference == confName);
         confJoin.Should().NotBeNull("Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -61,9 +61,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             Channel = joinedChannel
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         muteEvents.Should().NotBeEmpty("muting a channel in ConfBridge must fire ConfbridgeMuteEvent");
     }
@@ -81,7 +81,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var unmuteEvents = new ConcurrentBag<ConfbridgeUnmuteEvent>();
@@ -96,9 +96,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "unmute-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         var confJoin = joinEvents.FirstOrDefault(e => e.Conference == confName);
         confJoin.Should().NotBeNull("Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -111,17 +111,17 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             Channel = joinedChannel
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new ConfbridgeUnmuteAction
         {
             Conference = confName,
             Channel = joinedChannel
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         unmuteEvents.Should().NotBeEmpty("unmuting a channel must fire ConfbridgeUnmuteEvent");
     }
@@ -139,7 +139,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var leaveEvents = new ConcurrentBag<ConfbridgeLeaveEvent>();
@@ -154,9 +154,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "kick-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         var confJoin = joinEvents.FirstOrDefault(e => e.Conference == confName);
         confJoin.Should().NotBeNull("Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -168,9 +168,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             Channel = joinedChannel
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         leaveEvents.Should().NotBeEmpty(
             "kicking a channel from ConfBridge must fire ConfbridgeLeaveEvent");
@@ -189,7 +189,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
 
@@ -204,9 +204,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "lock-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         joinEvents.Should().Contain(e => e.Conference == confName,
             "Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -217,9 +217,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         await connection.SendActionAsync(new ConfbridgeLockAction
         {
             Conference = confName
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Attempt to originate a second channel into the locked conference
         await connection.SendActionAsync(new OriginateAction
@@ -229,9 +229,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "lock-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         // The second channel should not have joined the locked conference
         var confJoins = joinEvents.Where(e => e.Conference == confName).ToList();
@@ -252,7 +252,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
 
@@ -267,9 +267,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "unlock-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         joinEvents.Should().Contain(e => e.Conference == confName,
             "Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -278,16 +278,16 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         await connection.SendActionAsync(new ConfbridgeLockAction
         {
             Conference = confName
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new ConfbridgeUnlockAction
         {
             Conference = confName
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Originate a second channel — should succeed after unlock
         await connection.SendActionAsync(new OriginateAction
@@ -297,9 +297,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "unlock-ch2"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         var confJoins = joinEvents.Where(e => e.Conference == confName).ToList();
         confJoins.Count.Should().BeGreaterThanOrEqualTo(2,
@@ -319,7 +319,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var recordEvents = new ConcurrentBag<ConfbridgeRecordEvent>();
@@ -334,9 +334,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "record-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         joinEvents.Should().Contain(e => e.Conference == confName,
             "Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -345,9 +345,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             RecordFile = $"/tmp/confbridge-{confName}"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         recordEvents.Should().NotBeEmpty(
             "starting a recording on ConfBridge must fire ConfbridgeRecordEvent");
@@ -366,7 +366,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var stopRecordEvents = new ConcurrentBag<ConfbridgeStopRecordEvent>();
@@ -381,9 +381,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "stoprec-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         joinEvents.Should().Contain(e => e.Conference == confName,
             "Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -393,17 +393,17 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             RecordFile = $"/tmp/confbridge-{confName}"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Stop recording
         await connection.SendActionAsync(new ConfbridgeStopRecordAction
         {
             Conference = confName
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         stopRecordEvents.Should().NotBeEmpty(
             "stopping a recording on ConfBridge must fire ConfbridgeStopRecordEvent");
@@ -423,7 +423,7 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var joinEvents = new ConcurrentBag<ConfbridgeJoinEvent>();
         var startEvents = new ConcurrentBag<ConfbridgeStartEvent>();
@@ -442,9 +442,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
             Data = confName,
             IsAsync = true,
             ActionId = "lifecycle-ch1"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         joinEvents.Should().Contain(e => e.Conference == confName,
             "Asterisk must report a ConfbridgeJoin for the conference the test originated into");
@@ -460,9 +460,9 @@ public sealed class ConfBridgeAdvancedTests : FunctionalTestBase
         {
             Conference = confName,
             Channel = joinedChannel
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         endEvents.Should().NotBeEmpty(
             "ConfBridge must fire ConfbridgeEndEvent when the last participant leaves");

@@ -30,7 +30,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelTcs = new TaskCompletionSource<NewChannelEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var startEvents = new ConcurrentBag<MixMonitorStartEvent>();
@@ -52,7 +52,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Data = "10",
             IsAsync = true,
             ActionId = "mixmon-start-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for channel to be established
         var channelResult = await BoundedWait.WhenAnyAsync(channelTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
@@ -66,10 +66,10 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Channel = channelName,
             File = "test-start-event.wav",
             ActionId = "mixmon-start-action-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Allow time for the start event
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         startEvents.Should().NotBeEmpty("MixMonitor must fire a MixMonitorStartEvent when started");
     }
@@ -85,7 +85,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelTcs = new TaskCompletionSource<NewChannelEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stopEvents = new ConcurrentBag<MixMonitorStopEvent>();
@@ -107,7 +107,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Data = "10",
             IsAsync = true,
             ActionId = "mixmon-stop-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(channelTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
         channelResult.Should().Be(channelTcs.Task, "originating Local/100@test-functional must report the originated channel within 5 s");
@@ -120,18 +120,18 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Channel = channelName,
             File = "test-stop-event.wav",
             ActionId = "mixmon-stop-start-action-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Stop MixMonitor
         await connection.SendActionAsync(new StopMixMonitorAction
         {
             Channel = channelName,
             ActionId = "mixmon-stop-action-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         stopEvents.Should().NotBeEmpty("StopMixMonitor must fire a MixMonitorStopEvent");
     }
@@ -147,7 +147,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelTcs = new TaskCompletionSource<NewChannelEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var muteEvents = new ConcurrentBag<MixMonitorMuteEvent>();
@@ -169,7 +169,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Data = "10",
             IsAsync = true,
             ActionId = "mixmon-mute-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(channelTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(5), token));
         channelResult.Should().Be(channelTcs.Task, "originating Local/100@test-functional must report the originated channel within 5 s");
@@ -182,9 +182,9 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Channel = channelName,
             File = "test-mute-event.wav",
             ActionId = "mixmon-mute-start-action-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Mute the recording (read direction)
         await connection.SendActionAsync(new MixMonitorMuteAction
@@ -193,9 +193,9 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Direction = "read",
             State = 1,
             ActionId = "mixmon-mute-action-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         muteEvents.Should().NotBeEmpty("MixMonitorMute must fire a MixMonitorMuteEvent");
     }
@@ -212,7 +212,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var startEvents = new ConcurrentBag<MixMonitorStartEvent>();
         var stopEvents = new ConcurrentBag<MixMonitorStopEvent>();
@@ -229,10 +229,10 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Data = "15",
             IsAsync = true,
             ActionId = "mixmon-dialplan-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the full dialplan sequence: Answer + MixMonitor + Wait(5) + StopMixMonitor + Hangup
-        await Task.Delay(TimeSpan.FromSeconds(12));
+        await Task.Delay(TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
 
         startEvents.Should().NotBeEmpty(
             "dialplan MixMonitor on ext 900 must fire MixMonitorStartEvent");
@@ -252,7 +252,7 @@ public sealed class MixMonitorTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var startEvents = new ConcurrentBag<MixMonitorStartEvent>();
         var stopEvents = new ConcurrentBag<MixMonitorStopEvent>();
@@ -268,10 +268,10 @@ public sealed class MixMonitorTests : FunctionalTestBase
             Data = "15",
             IsAsync = true,
             ActionId = "mixmon-matching-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the full dialplan sequence
-        await Task.Delay(TimeSpan.FromSeconds(12));
+        await Task.Delay(TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
 
         startEvents.Should().NotBeEmpty("MixMonitorStartEvent must fire");
         stopEvents.Should().NotBeEmpty("MixMonitorStopEvent must fire");

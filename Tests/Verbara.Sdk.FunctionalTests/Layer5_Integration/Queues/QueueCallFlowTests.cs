@@ -32,10 +32,10 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var joinTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var leaveTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -58,8 +58,8 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Originate a call to queue extension (500 = Queue(test-queue))
             await connection.SendActionAsync(new OriginateAction
@@ -70,14 +70,14 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
                 Priority = 1,
                 IsAsync = true,
                 Timeout = 15000
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Verify caller joins the queue
             var joinResult = await BoundedWait.WhenAnyAsync(joinTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
             joinResult.Should().Be(joinTcs.Task, "caller should join the queue");
 
             // Hangup all channels to trigger leave
-            await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" });
+            await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
 
             // Verify caller leaves
             var leaveResult = await BoundedWait.WhenAnyAsync(leaveTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -89,7 +89,7 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -101,14 +101,14 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Clear any channels left by prior tests in this Asterisk instance
-        await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var positions = new List<int>();
         var positionLock = new Lock();
@@ -143,9 +143,9 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
                     IsAsync = true,
                     Timeout = 15000,
                     ActionId = $"multi-queue-{i:D2}"
-                });
+                }, TestContext.Current.CancellationToken);
                 // Brief delay to ensure ordering
-                await Task.Delay(TimeSpan.FromMilliseconds(500));
+                await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
             }
 
             // Wait for all 3 callers to join
@@ -162,8 +162,8 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
         finally
         {
             // Cleanup: hangup all channels
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 
@@ -175,10 +175,10 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var abandonTcs = new TaskCompletionSource<QueueCallerAbandonEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Subscribe(new AbandonObserver(abandonTcs));
@@ -192,11 +192,11 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for call to enter queue, then hangup to force abandon
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" });
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
 
         // Wait for the abandon event
         var result = await BoundedWait.WhenAnyAsync(abandonTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -214,10 +214,10 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Capture entry existence inside the CallerJoined callback because
         // when a member is available, the caller is immediately bridged and
@@ -241,8 +241,8 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Originate a call to the queue
             await connection.SendActionAsync(new OriginateAction
@@ -253,7 +253,7 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
                 Priority = 1,
                 IsAsync = true,
                 Timeout = 10000
-            });
+            }, TestContext.Current.CancellationToken);
 
             // Wait for caller to join
             var joinResult = await BoundedWait.WhenAnyAsync(callerJoinedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -273,13 +273,13 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
         }
         finally
         {
-            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             await BestEffort.SendAsync(connection, new QueueRemoveAction
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -291,10 +291,10 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Originate call to queue with no members — should not crash
         await connection.SendActionAsync(new OriginateAction
@@ -305,21 +305,21 @@ public sealed class QueueCallFlowTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the call to enter and exit naturally
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // Hangup remaining channels
-        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" });
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         // Connection should still be healthy after the call
         connection.State.Should().Be(AmiConnectionState.Connected,
             "AMI connection should remain healthy after queue call with no members");
 
         // Verify we can still send actions
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success", "connection should still accept actions");
     }
 

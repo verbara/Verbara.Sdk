@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Verbara.Sdk.Enums;
-using Xunit.Abstractions;
 using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Manager;

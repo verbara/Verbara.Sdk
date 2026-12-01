@@ -12,7 +12,6 @@ using Verbara.Sdk.TestInfrastructure.Containers;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.Reconnection;
 
@@ -80,7 +79,7 @@ public sealed class AmiGiveUpAnnouncementTests : FunctionalTestBase, IClassFixtu
         AmiConnectionStateChange final;
         try
         {
-            final = await log.Final.WaitAsync(GiveUpBound);
+            final = await log.Final.WaitAsync(GiveUpBound, TestContext.Current.CancellationToken);
         }
         catch (TimeoutException)
         {
@@ -150,7 +149,7 @@ public sealed class AmiGiveUpAnnouncementTests : FunctionalTestBase, IClassFixtu
 
         private AsteriskContainer? Container { get; set; }
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
             var name = prefix + "give-up-" + Guid.NewGuid().ToString("N")[..8];
@@ -191,7 +190,7 @@ public sealed class AmiGiveUpAnnouncementTests : FunctionalTestBase, IClassFixtu
             kick.Stdout.Should().Contain("Kicking manager session", "Asterisk reports the kick: {0}", kick.Stderr);
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (Container is not null)
                 await Container.DisposeAsync();

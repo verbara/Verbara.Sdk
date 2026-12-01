@@ -81,7 +81,7 @@ public sealed class SnoopChannelReloadTests : IAsyncLifetime
     public async Task Reload_ShouldOpenNoCall_WhenTheSnapshotListsASnoopWithItsOwnLinkedIdAndALaterReloadDoesNot()
     {
         const string snoop = "1794794993.11";
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         using var meters = new SessionMeterCapture(_sessions);
 
         await WhenTheConnectionReconnects(Entry(snoop, "Snoop/1794794992.7-00000001", linkedId: snoop));
@@ -101,7 +101,7 @@ public sealed class SnoopChannelReloadTests : IAsyncLifetime
     public async Task Reload_ShouldOpenAndEndExactlyOneCall_WhenTheSnapshotListsAnOrdinaryChannelAndALaterReloadDoesNot()
     {
         const string leg = "1794794993.13";
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         using var meters = new SessionMeterCapture(_sessions);
 
         await WhenTheConnectionReconnects(Entry(leg, "PJSIP/trunk-00000001", linkedId: leg));
@@ -193,9 +193,9 @@ public sealed class SnoopChannelReloadTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

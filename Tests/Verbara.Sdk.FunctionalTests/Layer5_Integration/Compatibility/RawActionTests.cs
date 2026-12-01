@@ -27,7 +27,7 @@ public sealed class RawActionTests : FunctionalTestBase
     {
         await using var connection = await ConnectBootedAsync();
 
-        var response = await connection.SendActionAsync(new RawAction("LoggerRotate"));
+        var response = await connection.SendActionAsync(new RawAction("LoggerRotate"), TestContext.Current.CancellationToken);
 
         response.Response.Should().Be("Success", $"Asterisk registers LoggerRotate; it answered '{response.Message}'");
     }
@@ -39,7 +39,7 @@ public sealed class RawActionTests : FunctionalTestBase
         ((IAmiConnection)connection).ReportsEventActionOutcome.Should().BeTrue();
         var outcome = new EventActionOutcome();
 
-        await foreach (var _ in connection.SendEventGeneratingActionAsync(new RawAction("FAXSessions"), outcome))
+        await foreach (var _ in connection.SendEventGeneratingActionAsync(new RawAction("FAXSessions"), outcome, TestContext.Current.CancellationToken))
         {
             // Entries, if any session is up, are not the subject: how the sequence ended is.
         }
@@ -54,7 +54,7 @@ public sealed class RawActionTests : FunctionalTestBase
     {
         await using var connection = await ConnectBootedAsync();
 
-        var response = await connection.SendActionAsync(new RawAction("VerbaraNoSuchAction"));
+        var response = await connection.SendActionAsync(new RawAction("VerbaraNoSuchAction"), TestContext.Current.CancellationToken);
 
         response.Response.Should().Be("Error");
         response.Message.Should().Contain("Invalid/unknown command");

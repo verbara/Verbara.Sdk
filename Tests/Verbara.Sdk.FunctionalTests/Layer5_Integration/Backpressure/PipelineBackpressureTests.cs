@@ -24,7 +24,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
             // Small pump capacity forces backpressure quickly
             opts.EventPumpCapacity = 64;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Baseline memory before generating events
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -60,7 +60,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
         await Task.WhenAll(originateTasks);
 
         // Keep the slow consumer running for a few seconds to accumulate backpressure
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         receivedCount = slowObserver.ReceivedCount;
 
@@ -77,7 +77,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
             $"memory must stay bounded under backpressure; grew {memoryDelta / 1024 / 1024} MB with {receivedCount} events received");
 
         // Connection must still be responsive
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success", "connection must remain functional under backpressure");
     }
 
@@ -94,7 +94,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.EventPumpCapacity = 50_000;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Baseline memory before high-rate event burst
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -128,7 +128,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
         await Task.WhenAll(originateTasks);
 
         // Allow events to drain through the pipeline
-        await Task.Delay(TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Force GC and measure final memory
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -149,7 +149,7 @@ public sealed class PipelineBackpressureTests : FunctionalTestBase
             "50 concurrent originate calls should produce at least some events");
 
         // Connection must still be healthy
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success", "connection must remain functional after high-rate event burst");
     }
 

@@ -54,8 +54,8 @@ public sealed class QueueMemberRecordTests
 
         rig.Deliver(AnsweredInOneQueueThenInAnother(secondVisitAgent: null));
 
-        var first = await atDelivery[0].Task.WaitAsync(Bound);
-        var second = await atDelivery[1].Task.WaitAsync(Bound);
+        var first = await atDelivery[0].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var second = await atDelivery[1].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         rig.Connected.Select(e => e.QueueName).Should().Equal(["q-pjsip", "q-pjsip3"], "premise: each queue connected the call once");

@@ -1,8 +1,11 @@
 namespace Verbara.Sdk.FunctionalTests.Infrastructure.Attributes;
 
+using System.Runtime.CompilerServices;
+
 public sealed class RequiresDockerFactAttribute : FactAttribute
 {
-    public RequiresDockerFactAttribute()
+    public RequiresDockerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!IsDockerAvailable())
             Skip = "Docker is not available";

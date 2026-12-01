@@ -3,7 +3,6 @@ using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.TestInfrastructure.Stacks;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.MultiServer;
 
@@ -89,7 +88,7 @@ public sealed class PoolSweepFunctionalTests(MultiServerTestFixture fixture, ITe
     [Fact]
     public async Task PoolSweep_ShouldVerifyTheOtherServerWhileOneIsCut_AndTheReconnectShouldEndOnlyTheCutServersGoneCalls()
     {
-        var proxy = await _lab.StartAmiPathProxyAsync();
+        var proxy = await _lab.StartAmiPathProxyAsync(TestContext.Current.CancellationToken);
         await using var guard = await LegsGuard.StartAsync(fixture);
         await using var host = await PoolSweepHost.StartAsync(_lab);
         var a = await host.JoinAsync("a", 'A', MultiServerAmiUsers.Full, throughProxy: true);
@@ -101,7 +100,7 @@ public sealed class PoolSweepFunctionalTests(MultiServerTestFixture fixture, ITe
         (await host.WaitUntilAsync(() => host.SessionsOf("a").Count == Calls + 1, Bound))
             .Should().BeTrue($"A's calls are open before the cut. {host.Describe()}");
 
-        await proxy.CutAsync();
+        await proxy.CutAsync(TestContext.Current.CancellationToken);
         try
         {
             var down = await host.WaitUntilAsync(() => a.Connection.State != AmiConnectionState.Connected, Bound);
@@ -112,7 +111,7 @@ public sealed class PoolSweepFunctionalTests(MultiServerTestFixture fixture, ITe
             var aStillCut = a.Connection.State != AmiConnectionState.Connected;
             var aOpenDuringCut = host.SessionsOf("a").Count(s => !PoolSweepHost.HasEnded(s));
 
-            await proxy.RestoreAsync();
+            await proxy.RestoreAsync(TestContext.Current.CancellationToken);
             var shortsOfA = await host.WaitUntilAsync(
                 () => host.SessionsOf("a").Count(host.EndedAsAReload) == Calls, Bound);
             var longStillUp = host.SessionsOf("a").Count(s => !PoolSweepHost.HasEnded(s));
@@ -138,7 +137,7 @@ public sealed class PoolSweepFunctionalTests(MultiServerTestFixture fixture, ITe
         }
         finally
         {
-            await proxy.RestoreAsync();
+            await proxy.RestoreAsync(TestContext.Current.CancellationToken);
         }
     }
 

@@ -18,7 +18,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
         {
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Rapid subscribe/unsubscribe cycles from multiple threads
         var tasks = Enumerable.Range(0, 50).Select(async i =>
@@ -34,7 +34,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
         await act.Should().NotThrowAsync("rapid subscribe/unsubscribe must not throw");
 
         // Connection should still be healthy
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
@@ -46,7 +46,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             opts.AutoReconnect = false;
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         const int observerCount = 10;
         var observers = Enumerable.Range(0, observerCount)
@@ -69,11 +69,11 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
                     Application = "Wait",
                     Data = "1",
                     IsAsync = true
-                });
+                }, TestContext.Current.CancellationToken);
             }
 
             // Wait for events to propagate
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             // All observers should have received some events
             foreach (var observer in observers)
@@ -104,7 +104,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.EventPumpCapacity = 50_000;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var observer = new CollectingObserver();
         using var subscription = connection.Subscribe(observer);
@@ -133,7 +133,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
         await Task.WhenAll(originateTasks);
 
         // Wait for all events to arrive
-        await Task.Delay(TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Each Local channel originate generates multiple events
         // (NewChannel, Newstate, Hangup for each leg, plus OriginateResponse)
@@ -151,7 +151,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             opts.AutoReconnect = false;
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var observer = new CollectingObserver();
         using var subscription = connection.Subscribe(observer);
@@ -166,12 +166,12 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             Data = "2",
             IsAsync = true,
             ChannelId = callId
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the channel's Hangup, its last lifecycle event.
         var deadline = DateTime.UtcNow.AddSeconds(15);
         while (!observer.Events.Any(e => e is HangupEvent && e.UniqueId == callId) && DateTime.UtcNow < deadline)
-            await Task.Delay(TimeSpan.FromMilliseconds(100)); // fence-allow: GUARD-TIMEOUT — polls for the observed Hangup; a green run leaves as soon as it arrives
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken); // fence-allow: GUARD-TIMEOUT — polls for the observed Hangup; a green run leaves as soon as it arrives
 
         // The channel's lifecycle events, in the order the observer received them.
         var lifecycle = observer.Events
@@ -197,7 +197,7 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             opts.AutoReconnect = false;
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var faultyObserver = new FaultyObserver();
         var healthyObserver = new CollectingObserver();
@@ -212,16 +212,16 @@ public sealed class ConcurrentEventTests : FunctionalTestBase
             Application = "Wait",
             Data = "1",
             IsAsync = true
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // The faulty observer threw on every event, but the healthy one should still receive them
         healthyObserver.Events.Should().NotBeEmpty(
             "healthy observer must still receive events even when another observer throws");
 
         // Connection should still be functional
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 

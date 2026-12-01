@@ -25,10 +25,10 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Capture created channels so we can hang them up immediately
         var createdChannels = new ConcurrentBag<string>();
@@ -42,10 +42,10 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             Data = "1",
             IsAsync = true,
             ActionId = "rapid-hangup-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Give the channel a moment to appear, then hang it up immediately
-        await Task.Delay(TimeSpan.FromMilliseconds(300));
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
         foreach (var channelName in createdChannels)
         {
@@ -55,7 +55,7 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
                 {
                     Channel = channelName,
                     Cause = 16 // Normal clearing
-                });
+                }, TestContext.Current.CancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -64,7 +64,7 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
         }
 
         // Wait for all HangupEvents to be processed by ChannelManager
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // ChannelManager must report a consistent count — no phantom entries
         var channelCount = server.Channels.ChannelCount;
@@ -99,10 +99,10 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Fire 10 concurrent originates
         const int callCount = 10;
@@ -128,7 +128,7 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
         await Task.WhenAll(tasks);
 
         // Allow events to propagate
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Snapshot state while channels may still be active
         var snapshot = server.Channels.ActiveChannels.ToList();
@@ -147,7 +147,7 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             "ChannelCount must equal the number of items in ActiveChannels");
 
         // Wait for all channels to hang up (Wait,10 = 10 second duration)
-        await Task.Delay(TimeSpan.FromSeconds(13));
+        await Task.Delay(TimeSpan.FromSeconds(13), TestContext.Current.CancellationToken);
 
         // After all 10-second waits complete, manager should be drained
         var remaining = server.Channels.ActiveChannels.ToList();
@@ -169,10 +169,10 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         // Track renames via ChannelStateChanged (rename also triggers state update in VerbaraServer)
         var renamedChannels = new ConcurrentBag<AsteriskChannel>();
@@ -203,7 +203,7 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
         await Task.WhenAll(originateTasks);
 
         // Wait for channels and any rename events to settle
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // For every currently tracked channel, verify index consistency
         var allChannels = server.Channels.ActiveChannels.ToList();

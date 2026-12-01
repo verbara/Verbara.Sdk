@@ -10,7 +10,6 @@ using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 using Verbara.Sdk.TestInfrastructure;
 using Verbara.Sdk.TestInfrastructure.Containers;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.Ari;
 
@@ -84,24 +83,24 @@ public sealed class AriChannelControlVerbTests : FunctionalTestBase, IClassFixtu
                     break;
             }
         }));
-        await ari.ConnectAsync();
+        await ari.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var ami = AmiConnectionFactory.Create(_asterisk.Address, VerbsAsterisk.AmiPort, LoggerFactory, o =>
         {
             o.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             o.AutoReconnect = false;
         });
-        await ami.ConnectAsync();
+        await ami.ConnectAsync(TestContext.Current.CancellationToken);
         await ami.SendActionAsync(new OriginateAction
         {
             Channel = "PJSIP/1005@loop",
             Application = "Stasis",
             Data = Application,
             IsAsync = true,
-        });
+        }, TestContext.Current.CancellationToken);
 
-        var a = await aLeg.Task.WaitAsync(EventTimeout);
-        var b = await bLeg.Task.WaitAsync(EventTimeout);
+        var a = await aLeg.Task.WaitAsync(EventTimeout, TestContext.Current.CancellationToken);
+        var b = await bLeg.Task.WaitAsync(EventTimeout, TestContext.Current.CancellationToken);
         _output.WriteLine($"A leg {a}, B leg {b}");
 
         try
@@ -166,42 +165,42 @@ public sealed class AriChannelControlVerbTests : FunctionalTestBase, IClassFixtu
                     break;
             }
         }));
-        await ari.ConnectAsync();
+        await ari.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var ami = AmiConnectionFactory.Create(_asterisk.Address, VerbsAsterisk.AmiPort, LoggerFactory, o =>
         {
             o.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             o.AutoReconnect = false;
         });
-        await ami.ConnectAsync();
+        await ami.ConnectAsync(TestContext.Current.CancellationToken);
         await ami.SendActionAsync(new OriginateAction
         {
             Channel = "PJSIP/1005@loop",
             Application = "Stasis",
             Data = Application,
             IsAsync = true,
-        });
+        }, TestContext.Current.CancellationToken);
 
-        var a = await aLeg.Task.WaitAsync(EventTimeout);
-        var b = await bLeg.Task.WaitAsync(EventTimeout);
+        var a = await aLeg.Task.WaitAsync(EventTimeout, TestContext.Current.CancellationToken);
+        var b = await bLeg.Task.WaitAsync(EventTimeout, TestContext.Current.CancellationToken);
         _output.WriteLine($"A leg {a}, B leg {b}");
 
         // A mixing bridge holding the ulaw-only PJSIP leg A: the bridge's announcer and recorder default to ulaw and
         // slin, so slin16 is read only when Asterisk was told the format under the key it reads.
-        var bridge = await ari.Bridges.CreateAsync(type: "mixing");
+        var bridge = await ari.Bridges.CreateAsync(type: "mixing", cancellationToken: TestContext.Current.CancellationToken);
         try
         {
-            await ari.Bridges.AddChannelAsync(bridge.Id, a);
+            await ari.Bridges.AddChannelAsync(bridge.Id, a, TestContext.Current.CancellationToken);
 
             // A tone, because the image carries no sound files, and a tone does not end by itself.
-            var playback = await ari.Bridges.PlayAsync(bridge.Id, "tone:440", announcerFormat: "slin16");
+            var playback = await ari.Bridges.PlayAsync(bridge.Id, "tone:440", announcerFormat: "slin16", cancellationToken: TestContext.Current.CancellationToken);
             var announcer = await BridgeChannelFormatAsync(bridge.Id, "Announcer/", "WriteFormat");
-            await ari.Playbacks.StopAsync(playback.Id);
+            await ari.Playbacks.StopAsync(playback.Id, TestContext.Current.CancellationToken);
 
             var recording = "verbs-" + Guid.NewGuid().ToString("N")[..8];
-            await ari.Bridges.RecordAsync(bridge.Id, recording, "wav", recorderFormat: "slin16");
+            await ari.Bridges.RecordAsync(bridge.Id, recording, "wav", recorderFormat: "slin16", cancellationToken: TestContext.Current.CancellationToken);
             var recorder = await BridgeChannelFormatAsync(bridge.Id, "Recorder/", "ReadFormat");
-            await ari.Recordings.StopAsync(recording);
+            await ari.Recordings.StopAsync(recording, TestContext.Current.CancellationToken);
 
             var readings = new List<string>
             {
@@ -325,7 +324,7 @@ public sealed class AriChannelControlVerbTests : FunctionalTestBase, IClassFixtu
         public Task<DotNet.Testcontainers.Containers.ExecResult> ExecAsync(IList<string> command) =>
             (Container ?? throw NotStarted()).ExecAsync(command);
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
             var name = prefix + "verbs-" + Guid.NewGuid().ToString("N")[..8];
@@ -344,7 +343,7 @@ public sealed class AriChannelControlVerbTests : FunctionalTestBase, IClassFixtu
             Version = (await Container.ExecAsync(["asterisk", "-rx", "core show version"], ready.Token)).Stdout.Trim();
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (Container is not null)
                 await Container.DisposeAsync();

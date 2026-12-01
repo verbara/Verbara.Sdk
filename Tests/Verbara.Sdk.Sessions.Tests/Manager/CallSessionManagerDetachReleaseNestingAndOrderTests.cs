@@ -308,7 +308,7 @@ public sealed class CallSessionManagerDetachReleaseNestingAndOrderTests
         var hold = ReleaseRig.OnThread(() => rig["a"].Server.Channels.OnHold(ReleaseRig.CallerLeg("b1"), "default"));
         try
         {
-            blocked.Wait(ReleaseRig.Bound).Should().BeTrue("premise: the hold handler is blocked in its subscriber");
+            blocked.Wait(ReleaseRig.Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the hold handler is blocked in its subscriber");
             var release = ReleaseRig.OnThread(() => rig.Release("a"));
             var returnedWithin = ReleaseRig.Returns(release, TimeSpan.FromSeconds(8));
             var whileBlocked = new

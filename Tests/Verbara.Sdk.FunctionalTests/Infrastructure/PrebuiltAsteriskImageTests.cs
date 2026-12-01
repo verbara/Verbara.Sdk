@@ -38,7 +38,7 @@ public sealed class PrebuiltAsteriskImageTests
         {
             asked.Add(r);
             return Task.FromResult<string?>(ContentId);
-        });
+        }, TestContext.Current.CancellationToken);
 
         asked.Should().Equal([reference], "the name is looked up as given: by tag, digest or id");
         image.FullName.Should().Be(ContentId, "the container must start the image that was looked up, not whatever a tag names later");

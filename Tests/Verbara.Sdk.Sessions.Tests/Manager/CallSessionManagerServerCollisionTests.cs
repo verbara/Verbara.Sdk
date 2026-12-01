@@ -52,9 +52,9 @@ public sealed class CallSessionManagerServerCollisionTests : IAsyncLifetime
         _subscription = _sut.Events.Subscribe(_events.Enqueue);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

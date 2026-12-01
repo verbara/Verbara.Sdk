@@ -23,7 +23,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,7 +43,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         // Verify connection is functional after reconnect
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
@@ -56,7 +56,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -64,7 +64,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             await DockerControl.KillContainerAsync();
 
             // Wait briefly for state transition
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             connection.State.Should().BeOneOf(
                 AmiConnectionState.Connecting,
@@ -87,13 +87,13 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(3);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
         {
             await DockerControl.KillContainerAsync();
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             var act = async () => await connection.SendActionAsync(new PingAction());
             await act.Should().ThrowAsync<Exception>();
@@ -116,7 +116,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             opts.ReconnectMultiplier = 1.0;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -150,7 +150,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             opts.ReconnectMultiplier = 2.0;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -158,7 +158,7 @@ public sealed class AmiReconnectionTests : FunctionalTestBase
             await DockerControl.KillContainerAsync();
 
             // Wait for all attempts to exhaust: 200ms + 400ms + 800ms + margin
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             // Verify reconnect-related log entries exist
             var reconnectLogs = LogCapture.Entries

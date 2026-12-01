@@ -29,8 +29,8 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
 
     public RedisSessionStoreTwoServersTests(RedisFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private RedisSessionStore CreateStore(TimeSpan? completedRetention = null) =>
         new(_fixture.Redis, new RedisSessionStoreOptions
@@ -135,7 +135,7 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
 
         a.Transition(CallSessionState.Failed);
         await store.SaveAsync(a, CancellationToken.None);
-        await Task.Delay(TimeSpan.FromSeconds(3)); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
 
         (await store.GetAsync("session-a", CancellationToken.None)).Should().BeNull("server-a's ended session expired");
         (await store.GetAsync("session-b", CancellationToken.None)).Should().NotBeNull("server-b's session is live");
@@ -223,7 +223,7 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
         b.Transition(CallSessionState.Failed);
         await store.SaveAsync(b, CancellationToken.None);
         var existedBefore = await Database.KeyExistsAsync(HashKey(SharedLinkedId));
-        await Task.Delay(TimeSpan.FromSeconds(3)); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
         var existsAfter = await Database.KeyExistsAsync(HashKey(SharedLinkedId));
 
         new { ExistedBefore = existedBefore, ExistsAfter = existsAfter }.Should().BeEquivalentTo(
@@ -370,7 +370,7 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
         await store.SaveAsync(a, CancellationToken.None);
 
         await store.SaveAsync(CreateSession("session-b", "server-b"), CancellationToken.None);
-        await Task.Delay(TimeSpan.FromSeconds(3)); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken); // fence-allow: SETTLE — outlasts the 2 s retention, whose expiry Redis runs on its own clock
 
         var ttl = await Database.KeyTimeToLiveAsync(HashKey(SharedLinkedId));
         var found = await store.GetByLinkedIdAsync(SharedLinkedId, CancellationToken.None);
@@ -413,17 +413,17 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
         var sb = Enumerable.Range(0, n).Select(i => CreateSession($"b-{i}", "server-b", $"L-{i}")).ToArray();
 
         await Task.WhenAll(
-            Task.Run(async () => { foreach (var s in sa) await storeA.SaveAsync(s, CancellationToken.None); }),
-            Task.Run(async () => { foreach (var s in sb) await storeB.SaveAsync(s, CancellationToken.None); }),
-            Task.Run(async () => await storeA.SaveBatchAsync(sa, CancellationToken.None)),
-            Task.Run(async () => await storeB.SaveBatchAsync(sb, CancellationToken.None)));
+            Task.Run(async () => { foreach (var s in sa) await storeA.SaveAsync(s, CancellationToken.None); }, TestContext.Current.CancellationToken),
+            Task.Run(async () => { foreach (var s in sb) await storeB.SaveAsync(s, CancellationToken.None); }, TestContext.Current.CancellationToken),
+            Task.Run(async () => await storeA.SaveBatchAsync(sa, CancellationToken.None), TestContext.Current.CancellationToken),
+            Task.Run(async () => await storeB.SaveBatchAsync(sb, CancellationToken.None), TestContext.Current.CancellationToken));
 
         // server-a ends every session while server-b re-saves half of its own live and deletes the other half.
         foreach (var s in sa) s.Transition(CallSessionState.Failed);
         await Task.WhenAll(
-            Task.Run(async () => await storeA.SaveBatchAsync(sa, CancellationToken.None)),
-            Task.Run(async () => { for (var i = 1; i < n; i += 2) await storeB.SaveAsync(sb[i], CancellationToken.None); }),
-            Task.Run(async () => { for (var i = 0; i < n; i += 2) await storeB.DeleteAsync($"b-{i}", CancellationToken.None); }));
+            Task.Run(async () => await storeA.SaveBatchAsync(sa, CancellationToken.None), TestContext.Current.CancellationToken),
+            Task.Run(async () => { for (var i = 1; i < n; i += 2) await storeB.SaveAsync(sb[i], CancellationToken.None); }, TestContext.Current.CancellationToken),
+            Task.Run(async () => { for (var i = 0; i < n; i += 2) await storeB.DeleteAsync($"b-{i}", CancellationToken.None); }, TestContext.Current.CancellationToken));
 
         var bad = new List<string>();
         for (var i = 0; i < n; i++)
@@ -529,7 +529,7 @@ public sealed class RedisSessionStoreTwoServersTests : IAsyncLifetime
         var b = CreateSession("session-b", "server-b");
         a.Transition(CallSessionState.Failed);
         b.Transition(CallSessionState.Failed);
-        await store.SaveBatchAsync([a, b], CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        await store.SaveBatchAsync([a, b], CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         var foundA = await store.GetByLinkedIdAsync("server-a", SharedLinkedId, CancellationToken.None);
         var foundB = await store.GetByLinkedIdAsync("server-b", SharedLinkedId, CancellationToken.None);

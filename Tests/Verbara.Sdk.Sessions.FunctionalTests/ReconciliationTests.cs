@@ -9,8 +9,8 @@ public sealed class ReconciliationTests : IAsyncLifetime
 {
     private readonly SessionTestFixture _fixture = new();
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     [Fact]
     public async Task ConcurrentEvents_ShouldMaintainConsistentIndices_WhenBurstOf50()
@@ -27,7 +27,7 @@ public sealed class ReconciliationTests : IAsyncLifetime
                 var linked = $"rc-burst-linked-{idx:D3}";
                 _fixture.SimulateNewChannel(uid, $"PJSIP/trunk-{idx:D3}",
                     ChannelState.Ring, linkedId: linked, context: "from-trunk");
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(tasks);

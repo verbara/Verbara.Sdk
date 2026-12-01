@@ -25,8 +25,8 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
     public RedisSessionStoreActiveRecordTtlTests(RedisFixture fixture) => _fixture = fixture;
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDatabase Db => _fixture.Redis.GetDatabase();
 
@@ -156,9 +156,9 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var session = Live("s1");
         await store.SaveAsync(session, CancellationToken.None);
 
-        await Task.Delay(1000); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1000, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
         await store.MaintainAsync([session], CancellationToken.None);
-        await Task.Delay(1200); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1200, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
 
         (await store.GetAsync("s1", CancellationToken.None)).Should().NotBeNull();
         (await store.GetByLinkedIdAsync("L1", CancellationToken.None))!.SessionId.Should().Be("s1");
@@ -172,7 +172,7 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var store = CreateStore(ttl, retention: ttl);
         await store.SaveAsync(Live("s1"), CancellationToken.None);
 
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
 
         (await store.GetAsync("s1", CancellationToken.None)).Should().BeNull();
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
@@ -190,9 +190,9 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await store.SaveAsync(b, CancellationToken.None);
 
         // Only server-b's process refreshes: server-a's process is gone.
-        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
+        await Task.Delay(700, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
         await store.MaintainAsync([b], CancellationToken.None);
-        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        await Task.Delay(700, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
         await store.MaintainAsync([b], CancellationToken.None);
 
         (await store.GetAsync("a", CancellationToken.None)).Should().BeNull();
@@ -213,16 +213,16 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var b = Live("b", serverId: "server-b");
         await store.SaveAsync(Live("a", serverId: "server-a"), CancellationToken.None);
         await store.SaveAsync(b, CancellationToken.None);
-        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
+        await Task.Delay(700, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock run toward the keys' expiry, the behaviour under test
         await store.MaintainAsync([b], CancellationToken.None);
-        await Task.Delay(700); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        await Task.Delay(700, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
         (await Db.KeyExistsAsync(SessionKey("a"))).Should().BeFalse();
 
         await store.SaveAsync(Ended("b", serverId: "server-b"), CancellationToken.None);
 
         // The dead field still reads as live to the script, so the key keeps the later of the ttl and the retention.
         (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 2000);
-        await Task.Delay(2600); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        await Task.Delay(2600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
     }
 
@@ -232,13 +232,13 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var store = CreateStore(TimeSpan.FromMilliseconds(1000), retention: TimeSpan.FromMilliseconds(3000));
         await store.SaveAsync(Live("s1"), CancellationToken.None);
 
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
 
         (await store.GetAsync("s1", CancellationToken.None)).Should().BeNull();
         (await store.GetByLinkedIdAsync("L1", CancellationToken.None)).Should().BeNull();
         (await store.GetByLinkedIdAsync("server-a", "L1", CancellationToken.None)).Should().BeNull();
         (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 3000, "the index key carries max(ttl, retention)");
-        await Task.Delay(2000); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        await Task.Delay(2000, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
     }
 
@@ -248,7 +248,7 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var ttl = TimeSpan.FromMilliseconds(1000);
         var store = CreateStore(ttl, retention: TimeSpan.FromSeconds(5));
         await store.SaveAsync(Live("a", serverId: "server-a"), CancellationToken.None);
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass a's expiry, the behaviour under test
         (await Db.KeyExistsAsync(SessionKey("a"))).Should().BeFalse();
         (await Db.HashGetAsync(IndexKey("L1"), "server-a")).ToString().Should().Be("0|a", "the field outlives its record");
 
@@ -266,7 +266,7 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         var store = CreateStore(ttl, retention: ttl);
         var session = Live("s1");
         await store.SaveAsync(session, CancellationToken.None);
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(SessionKey("s1"))).Should().BeFalse();
 
         await store.MaintainAsync([session], CancellationToken.None);
@@ -332,7 +332,7 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         (await PttlAsync(SessionKey("old"))).Should().BeInRange(1, 1000);
         (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1, 1000);
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(SessionKey("old"))).Should().BeFalse();
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
     }
@@ -349,12 +349,12 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
 
         (await PttlAsync(SessionKey("old"))).Should().BeInRange(1, 1000, "the record gets the live expiry");
         (await PttlAsync(IndexKey("L1"))).Should().BeInRange(1001, 3000, "the index key gets the longer of the two");
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the record's expiry, the behaviour under test
         (await Db.KeyExistsAsync(SessionKey("old"))).Should().BeFalse();
         (await store.GetAsync("old", CancellationToken.None)).Should().BeNull();
         (await store.GetByLinkedIdAsync("L1", CancellationToken.None)).Should().BeNull();
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeTrue("the index key outlives the record up to the retention");
-        await Task.Delay(2000); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
+        await Task.Delay(2000, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the index key's expiry, the behaviour under test
         (await Db.KeyExistsAsync(IndexKey("L1"))).Should().BeFalse();
     }
 
@@ -366,7 +366,7 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
         await store.SaveAsync(Live("b", serverId: "server-b"), CancellationToken.None);
 
         (await PttlAsync(IndexKey("L1"))).Should().BeGreaterThan(4000);
-        await Task.Delay(1600); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
+        await Task.Delay(1600, TestContext.Current.CancellationToken); // fence-allow: SETTLE — lets Redis's own clock pass the key's expiry, the behaviour under test
 
         (await store.GetAsync("b", CancellationToken.None)).Should().BeNull();
         (await store.GetByLinkedIdAsync("server-a", "L1", CancellationToken.None))!.SessionId.Should().Be("a");

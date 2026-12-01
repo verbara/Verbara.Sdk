@@ -6,7 +6,6 @@ using Verbara.Sdk.FunctionalTests.Infrastructure.Fixtures;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 using FluentAssertions;
 using FluentAssertions.Execution;
-using Xunit.Abstractions;
 
 /// <summary>
 /// What <see cref="IAmiConnection.StateChanged"/> announces against a real Asterisk: the chain of an outage the
@@ -44,7 +43,7 @@ public sealed class AmiStateChangedTests : FunctionalTestBase
             opts.ReconnectMultiplier = 1.0;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var log = new NotificationLog();
@@ -61,7 +60,7 @@ public sealed class AmiStateChangedTests : FunctionalTestBase
             await DockerControl.WaitForHealthyAsync();
         }
 
-        await log.Reconnected.WaitAsync(OutageBound);
+        await log.Reconnected.WaitAsync(OutageBound, TestContext.Current.CancellationToken);
 
         var entries = log.Snapshot();
         foreach (var entry in entries)
@@ -89,7 +88,7 @@ public sealed class AmiStateChangedTests : FunctionalTestBase
         }
 
         connection.State.Should().Be(AmiConnectionState.Connected);
-        var response = await connection.SendActionAsync(new PingAction());
+        var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
@@ -104,7 +103,7 @@ public sealed class AmiStateChangedTests : FunctionalTestBase
         {
             connection.StateChanged += log.Add;
             connection.Reconnected += log.AddReconnected;
-            await connection.ConnectAsync();
+            await connection.ConnectAsync(TestContext.Current.CancellationToken);
             connection.State.Should().Be(AmiConnectionState.Connected);
         }
         finally
@@ -113,7 +112,7 @@ public sealed class AmiStateChangedTests : FunctionalTestBase
         }
 
         // The ending's changes can be delivered after DisposeAsync has returned.
-        await log.Disconnected.WaitAsync(TimeSpan.FromSeconds(30));
+        await log.Disconnected.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         var entries = log.Snapshot();
         foreach (var entry in entries)

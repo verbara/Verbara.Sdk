@@ -46,7 +46,7 @@ public sealed class StatusSnapshotWireToTableTests
             .Returns(ci => Reply(ci.ArgAt<ManagerAction>(0), frames));
 
         await using var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
-        await server.RequestInitialStateAsync();
+        await server.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         server.Channels.ActiveChannels.Should().HaveCount(frames.Count, $"Asterisk {version} listed six legs");
         using var scope = new AssertionScope();

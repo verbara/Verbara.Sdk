@@ -102,7 +102,7 @@ public sealed class AuthenticationTests : FunctionalTestBase
         // Attempt to connect — this will fail with wrong password, which is fine
         try
         {
-            await connection.ConnectAsync();
+            await connection.ConnectAsync(TestContext.Current.CancellationToken);
         }
         catch (AmiAuthenticationException)
         {

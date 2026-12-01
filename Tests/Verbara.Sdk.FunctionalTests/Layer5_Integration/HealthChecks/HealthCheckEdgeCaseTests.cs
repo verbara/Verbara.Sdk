@@ -28,7 +28,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var healthCheck = new AmiHealthCheck(connection);
@@ -38,7 +38,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
         };
 
         // Verify Healthy when connected
-        var initialResult = await healthCheck.CheckHealthAsync(context);
+        var initialResult = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
         initialResult.Status.Should().Be(HealthStatus.Healthy, "AMI should be healthy when connected");
 
         try
@@ -50,10 +50,10 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (DateTime.UtcNow < deadline)
             {
-                degradedResult = await healthCheck.CheckHealthAsync(context);
+                degradedResult = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
                 if (degradedResult.Status != HealthStatus.Healthy)
                     break;
-                await Task.Delay(500);
+                await Task.Delay(500, TestContext.Current.CancellationToken);
             }
 
             // Health check must reflect disconnected/reconnecting state after kill
@@ -78,7 +78,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
         await reconnected.Task;
 
         // Health check must return to Healthy after reconnect
-        var recoveredResult = await healthCheck.CheckHealthAsync(context);
+        var recoveredResult = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
         recoveredResult.Status.Should().Be(HealthStatus.Healthy, "health check must be Healthy after reconnect");
     }
 
@@ -91,7 +91,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var healthCheck = new AmiHealthCheck(connection);
@@ -141,7 +141,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromSeconds(1);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var healthCheck = new AmiHealthCheck(connection);
@@ -151,7 +151,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
         };
 
         // Phase 1: Connected → Healthy
-        var result1 = await healthCheck.CheckHealthAsync(context);
+        var result1 = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
         result1.Status.Should().Be(HealthStatus.Healthy,
             "health check status must match Connected state");
 
@@ -164,10 +164,10 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             await DockerControl.KillContainerAsync();
 
             // Wait briefly for state to change
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             // Phase 2: Disconnected/Reconnecting → not Healthy
-            var result2 = await healthCheck.CheckHealthAsync(context);
+            var result2 = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
             var expectedNotHealthy = connection.State != AmiConnectionState.Connected;
 
             if (expectedNotHealthy)
@@ -190,7 +190,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
         cts.Token.Register(() => reconnected.TrySetCanceled());
         await reconnected.Task;
 
-        var result3 = await healthCheck.CheckHealthAsync(context);
+        var result3 = await healthCheck.CheckHealthAsync(context, TestContext.Current.CancellationToken);
         result3.Status.Should().Be(HealthStatus.Healthy,
             "health check must return Healthy after successful reconnect");
 
@@ -226,7 +226,7 @@ public sealed class HealthCheckEdgeCaseTests : FunctionalTestBase
             // Run all registered health checks — AMI will not be connected but should not throw
             // Note: HealthCheckRegistration is stored in IOptions<HealthCheckServiceOptions>,
             // not as DI services — validate via CheckHealthAsync report entries instead.
-            var report = await healthCheckService.CheckHealthAsync();
+            var report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
             report.Should().NotBeNull("health check report must be produced");
             report.Entries.Should().ContainKey("ami", "ami health check must appear in report");
             report.Entries.Should().ContainKey("agi", "agi health check must appear in report");

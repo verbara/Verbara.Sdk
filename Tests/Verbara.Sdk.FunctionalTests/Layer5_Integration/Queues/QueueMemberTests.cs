@@ -24,10 +24,10 @@ public sealed class QueueMemberTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -35,11 +35,11 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success");
 
             // Allow event propagation
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             var queue = server.Queues.GetByName(TestQueue);
             queue.Should().NotBeNull();
@@ -54,7 +54,7 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -66,10 +66,10 @@ public sealed class QueueMemberTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -78,8 +78,8 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify member exists
             server.Queues.GetByName(TestQueue)!.Members.Should().ContainKey(TestInterface);
@@ -89,9 +89,9 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             removeResponse.Response.Should().Be("Success");
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify member gone from queue
             server.Queues.GetByName(TestQueue)!.Members.Should().NotContainKey(TestInterface);
@@ -108,7 +108,7 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -120,10 +120,10 @@ public sealed class QueueMemberTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -132,8 +132,8 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Pause member
             var pauseResponse = await connection.SendActionAsync(new QueuePauseAction
@@ -142,9 +142,9 @@ public sealed class QueueMemberTests : FunctionalTestBase
                 Interface = TestInterface,
                 Paused = true,
                 Reason = "break"
-            });
+            }, TestContext.Current.CancellationToken);
             pauseResponse.Response.Should().Be("Success");
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify paused state
             var queue = server.Queues.GetByName(TestQueue);
@@ -160,13 +160,13 @@ public sealed class QueueMemberTests : FunctionalTestBase
                 Queue = TestQueue,
                 Interface = TestInterface,
                 Paused = false
-            });
+            }, TestContext.Current.CancellationToken);
 
             await connection.SendActionAsync(new QueueRemoveAction
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -178,10 +178,10 @@ public sealed class QueueMemberTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -190,24 +190,24 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new QueueAddAction
             {
                 Queue = TestQueue2,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify member is in both queues
             server.Queues.GetByName(TestQueue)!.Members.Should().ContainKey(TestInterface);
             server.Queues.GetByName(TestQueue2)!.Members.Should().ContainKey(TestInterface);
 
             // Re-query via QueueStatusAction to confirm status is consistent
-            await foreach (var _ in connection.SendEventGeneratingActionAsync(new QueueStatusAction()))
+            await foreach (var _ in connection.SendEventGeneratingActionAsync(new QueueStatusAction(), TestContext.Current.CancellationToken))
             {
                 // Just consume to trigger state refresh via VerbaraServer event observer
             }
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify member status is reported in both queues via QueueManager
             var q1Member = server.Queues.GetByName(TestQueue)!.Members[TestInterface];
@@ -223,12 +223,12 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new QueueRemoveAction
             {
                 Queue = TestQueue2,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 
@@ -240,10 +240,10 @@ public sealed class QueueMemberTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -252,13 +252,13 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new QueueAddAction
             {
                 Queue = TestQueue2,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Verify reverse index returns both queues
             var queuesForMember = server.Queues.GetQueuesForMember(TestInterface).ToList();
@@ -278,12 +278,12 @@ public sealed class QueueMemberTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
             await connection.SendActionAsync(new QueueRemoveAction
             {
                 Queue = TestQueue2,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 }

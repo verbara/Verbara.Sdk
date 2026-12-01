@@ -54,7 +54,7 @@ public sealed class AriCreateWithoutDialVariablesTests : FunctionalTestBase
 
         var created = await ariClient.Channels.CreateWithoutDialAsync(
             "Local/100@test-functional", StasisApp, channelId,
-            variables: new Dictionary<string, string> { [plainName] = plainValue, [reservedName] = reservedValue });
+            variables: new Dictionary<string, string> { [plainName] = plainValue, [reservedName] = reservedValue }, cancellationToken: TestContext.Current.CancellationToken);
         try
         {
             created.Id.Should().Be(channelId, "the create keeps the channel id named in its query");

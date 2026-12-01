@@ -55,7 +55,7 @@ public sealed class RestOnlyClientFunctionalTests : FunctionalTestBase
         var ghostApp = "ghost-" + Guid.NewGuid().ToString("N");
 
         await using var witness = AriClientFactory.Create(LoggerFactory, application: witnessApp);
-        await witness.ConnectAsync();
+        await witness.ConnectAsync(TestContext.Current.CancellationToken);
         var replaced = 0;
         using var subscription = witness.Subscribe(new ReplacedCounter(() => Interlocked.Increment(ref replaced)));
         await WaitUntilListedAsync(witness, witnessApp);
@@ -64,8 +64,8 @@ public sealed class RestOnlyClientFunctionalTests : FunctionalTestBase
 
         await using var rest = AriClientFactory.Create(
             LoggerFactory, application: ghostApp, configure: o => o.EventsEnabled = false);
-        await rest.ConnectAsync();
-        var ping = await rest.Asterisk.PingAsync();
+        await rest.ConnectAsync(TestContext.Current.CancellationToken);
+        var ping = await rest.Asterisk.PingAsync(TestContext.Current.CancellationToken);
 
         var after = await ApplicationNamesAsync(witness);
 
@@ -93,7 +93,7 @@ public sealed class RestOnlyClientFunctionalTests : FunctionalTestBase
 
         await using var client = AriClientFactory.Create(
             LoggerFactory, application: app, configure: o => o.EventsEnabled = true);
-        await client.ConnectAsync();
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
 
         client.State.Should().Be(AriConnectionState.Connected);
         await WaitUntilListedAsync(client, app);
@@ -107,9 +107,9 @@ public sealed class RestOnlyClientFunctionalTests : FunctionalTestBase
     {
         await using var rest = AriClientFactory.Create(
             LoggerFactory, application: "health-" + Guid.NewGuid().ToString("N"), configure: o => o.EventsEnabled = false);
-        await rest.ConnectAsync();
+        await rest.ConnectAsync(TestContext.Current.CancellationToken);
 
-        var result = await new AriHealthCheck(rest).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(rest).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -136,9 +136,9 @@ public sealed class RestOnlyClientFunctionalTests : FunctionalTestBase
                 o.EventsEnabled = false;
                 o.Password = wrongPassword;
             });
-        await rest.ConnectAsync();
+        await rest.ConnectAsync(TestContext.Current.CancellationToken);
 
-        var result = await new AriHealthCheck(rest).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(rest).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

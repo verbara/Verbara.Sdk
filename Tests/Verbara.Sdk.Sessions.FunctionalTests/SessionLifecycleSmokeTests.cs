@@ -8,8 +8,8 @@ public sealed class SessionLifecycleSmokeTests : IAsyncLifetime
 {
     private readonly SessionTestFixture _fixture = new();
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     [Fact]
     public void Infrastructure_ShouldCreateSession_WhenNewChannelSimulated()

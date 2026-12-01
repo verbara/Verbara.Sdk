@@ -18,7 +18,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         const int count = 50;
         var results = new ConcurrentBag<(string SentActionId, string? ReceivedActionId, string? Response)>();
@@ -48,7 +48,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         const int count = 10;
         var results = new ConcurrentBag<ManagerResponse>();
@@ -86,7 +86,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
@@ -119,7 +119,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         const int count = 100;
         var results = new ConcurrentBag<ManagerResponse>();
@@ -148,7 +148,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Mix of normal pings and actions with very short per-action timeout
         var successCount = 0;
@@ -179,7 +179,7 @@ public sealed class ConcurrentActionTests : FunctionalTestBase
         (successCount + failureCount).Should().Be(50, "every action must either succeed or timeout");
 
         // Verify connection is still healthy after timeouts
-        var probe = await connection.SendActionAsync(new PingAction());
+        var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success", "connection must remain functional after timeouts");
     }
 

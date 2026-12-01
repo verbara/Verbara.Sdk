@@ -39,9 +39,9 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -172,7 +172,7 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
             linkedId: "linked-1");
 
         // Allow fire-and-forget task to complete
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         var saveCalls = store.ReceivedCalls()
             .Where(c => c.GetMethodInfo().Name == nameof(SessionStoreBase.SaveAsync))
@@ -199,7 +199,7 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
         _server.Channels.OnNewState("uid-1", ChannelState.Up);
         _server.Channels.OnHangup("uid-1", HangupCause.NormalClearing);
 
-        var ended = await store.EndedCallSaved.WaitAsync(TimeSpan.FromSeconds(5));
+        var ended = await store.EndedCallSaved.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         new { ended.LinkedId, ended.State, Saves = store.Saves }.Should().BeEquivalentTo(
             new { LinkedId = "linked-1", State = CallSessionState.Completed, Saves = 2 },

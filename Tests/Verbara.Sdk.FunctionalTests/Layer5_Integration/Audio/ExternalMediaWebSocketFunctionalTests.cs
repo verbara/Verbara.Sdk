@@ -85,15 +85,15 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
             LoggerFactory.CreateLogger<WebSocketAudioServer>());
 
         using var subscription = server.OnStreamConnected.Subscribe(stream => announced.TrySetResult(stream));
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await using var ariClient = AriClientFactory.Create(LoggerFactory, application: StasisApp);
-        await ariClient.ConnectAsync();
+        await ariClient.ConnectAsync(TestContext.Current.CancellationToken);
 
         // The image must carry the two modules the route needs; without them the create fails for a reason that is
         // not this test's subject, so it is said here first.
-        var webSocketClient = await ariClient.Asterisk.GetModuleAsync("res_websocket_client.so");
-        var channelDriver = await ariClient.Asterisk.GetModuleAsync("chan_websocket.so");
+        var webSocketClient = await ariClient.Asterisk.GetModuleAsync("res_websocket_client.so", TestContext.Current.CancellationToken);
+        var channelDriver = await ariClient.Asterisk.GetModuleAsync("chan_websocket.so", TestContext.Current.CancellationToken);
         webSocketClient.Status.Should().Be("Running", "the websocket_client entry is served by res_websocket_client");
         channelDriver.Status.Should().Be("Running", "the externalMedia WebSocket channel is chan_websocket's");
 
@@ -106,7 +106,7 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
             ConnectionTimeout = ConnectionBudget,
         };
 
-        var failure = await Record.ExceptionAsync(async () => await activity.StartAsync());
+        var failure = await Record.ExceptionAsync(async () => await activity.StartAsync(TestContext.Current.CancellationToken));
 
         // Read off the server, not off the activity: a timeout has two causes, Asterisk never connecting, or a stream
         // announced under a key that is not the channel id, and only the announced keys tell them apart.
@@ -130,7 +130,7 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
                 activity.Channel!.Id, "the stream is keyed by the call its MEDIA_START names, which is the channel id");
             activity.AudioStream.Should().BeAssignableTo<IChanWebSocketSession>("a found stream says its transport by type");
 
-            var wireStream = await announced.Task.WaitAsync(ConnectionBudget);
+            var wireStream = await announced.Task.WaitAsync(ConnectionBudget, TestContext.Current.CancellationToken);
             wireStream.ChannelId.Should().Be(
                 activity.Channel!.Id,
                 "this value is the channel_id of the MEDIA_START Asterisk sent, and the create returned the same id");
@@ -206,7 +206,7 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
             ariClient, server, transportData: "f(json)", new Dictionary<string, string> { [variable] = value });
         try
         {
-            var read = await ariClient.Channels.GetVariableAsync(created.Channel.Id, variable);
+            var read = await ariClient.Channels.GetVariableAsync(created.Channel.Id, variable, TestContext.Current.CancellationToken);
             read.Value.Should().Be(value, "the create sent the variable in its JSON body, and Asterisk set it on the channel");
 
             created.Session.MediaStart!.ChannelVariables.Should().NotBeNull(
@@ -246,14 +246,14 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
             // it is still queued when the status is read.
             await WriteSilenceAsync(session, frames: 300);
             // fence-allow: SETTLE — lets Asterisk queue the frames just written before the status reads the queue (the lab's measured sequence)
-            await Task.Delay(TimeSpan.FromMilliseconds(300));
+            await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
             var before = await replies.RequestStatusAsync();
             before.QueueLength.Should().BeGreaterThan(0, "the audio written above is still queued, or the flush is untested");
 
-            await session.SendFlushMediaAsync();
+            await session.SendFlushMediaAsync(TestContext.Current.CancellationToken);
             // fence-allow: SETTLE — lets Asterisk act on FLUSH_MEDIA, which it never acknowledges, before the status reads the queue
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
 
             var after = await replies.RequestStatusAsync();
             after.QueueLength.Should().Be(0, "FLUSH_MEDIA drops the audio Asterisk had queued");
@@ -292,19 +292,19 @@ public sealed class ExternalMediaWebSocketFunctionalTests : FunctionalTestBase
             // 200 frames: four seconds of audio, enough to outlast the pause and the second after the continue.
             await WriteSilenceAsync(session, frames: 200);
             // fence-allow: SETTLE — lets Asterisk queue the frames just written before the pause (the lab's measured sequence)
-            await Task.Delay(TimeSpan.FromMilliseconds(300));
+            await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
-            await session.SendPauseMediaAsync();
+            await session.SendPauseMediaAsync(TestContext.Current.CancellationToken);
             // fence-allow: SETTLE — lets Asterisk act on PAUSE_MEDIA, which it never acknowledges, before the status reads the queue
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
             var paused = await replies.RequestStatusAsync();
             // fence-allow: SETTLE — the paused window whose unchanged queue IS the measured claim; without it equal lengths would prove nothing
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             var stillPaused = await replies.RequestStatusAsync();
 
-            await session.SendContinueMediaAsync();
+            await session.SendContinueMediaAsync(TestContext.Current.CancellationToken);
             // fence-allow: SETTLE — the second of resumed playback that must shorten the queue; CONTINUE_MEDIA is never acknowledged
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             var resumed = await replies.RequestStatusAsync();
 
             paused.MediaPaused.Should().BeTrue("PAUSE_MEDIA was accepted");

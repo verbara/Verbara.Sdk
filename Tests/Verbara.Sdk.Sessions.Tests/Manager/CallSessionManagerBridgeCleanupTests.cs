@@ -114,7 +114,7 @@ public sealed class CallSessionManagerBridgeCleanupTests
             var eventCount = call.Events.Count;
             var sequence = rig.Sequence;
             parker.LetGo();
-            await handler.WaitAsync(ReleaseRig.Bound);
+            await handler.WaitAsync(ReleaseRig.Bound, TestContext.Current.CancellationToken);
             call.BridgeId.Should().Be(first);
             call.Events.Should().HaveCount(eventCount);
             rig.Sequence.Should().Be(sequence);
@@ -125,7 +125,7 @@ public sealed class CallSessionManagerBridgeCleanupTests
         finally
         {
             parker.LetGo();
-            await handler.WaitAsync(ReleaseRig.Bound);
+            await handler.WaitAsync(ReleaseRig.Bound, TestContext.Current.CancellationToken);
         }
     }
 }

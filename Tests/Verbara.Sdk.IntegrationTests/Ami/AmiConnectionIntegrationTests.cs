@@ -9,20 +9,20 @@ namespace Verbara.Sdk.IntegrationTests.Ami;
 
 [Collection("Integration")]
 [Trait("Category", "Integration")]
-public class AmiConnectionIntegrationTests : IAsyncLifetime
+public sealed class AmiConnectionIntegrationTests : IAsyncLifetime
 {
     private readonly IntegrationFixture _fixture;
     private AmiConnection? _connection;
 
     public AmiConnectionIntegrationTests(IntegrationFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _connection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _connection.ConnectAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_connection is not null) await _connection.DisposeAsync();
     }
@@ -42,21 +42,21 @@ public class AmiConnectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task SendPingAction_ShouldReturnSuccess()
     {
-        var response = await _connection!.SendActionAsync(new PingAction());
+        var response = await _connection!.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
     [Fact]
     public async Task SendCoreStatusAction_ShouldReturnCoreStatus()
     {
-        var response = await _connection!.SendActionAsync(new CoreStatusAction());
+        var response = await _connection!.SendActionAsync(new CoreStatusAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
     [Fact]
     public async Task SendCoreSettingsAction_ShouldReturnSettings()
     {
-        var response = await _connection!.SendActionAsync(new CoreSettingsAction());
+        var response = await _connection!.SendActionAsync(new CoreSettingsAction(), TestContext.Current.CancellationToken);
         response.Response.Should().Be("Success");
     }
 
@@ -75,16 +75,16 @@ public class AmiConnectionIntegrationTests : IAsyncLifetime
             Priority = 1,
             IsAsync = true,
             Timeout = 5000
-        });
+        }, TestContext.Current.CancellationToken);
 
-        var evt = await receivedEvent.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var evt = await receivedEvent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         evt.Should().NotBeNull();
     }
 
     [Fact]
     public async Task Disconnect_ShouldSetStateToDisconnected()
     {
-        await _connection!.DisconnectAsync();
+        await _connection!.DisconnectAsync(TestContext.Current.CancellationToken);
         _connection.State.Should().Be(AmiConnectionState.Disconnected);
         _connection = null; // Prevent DisposeAsync from double-disconnecting
     }
@@ -92,8 +92,8 @@ public class AmiConnectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task SendMultipleActions_ShouldCorrelateResponses()
     {
-        var task1 = _connection!.SendActionAsync(new PingAction());
-        var task2 = _connection.SendActionAsync(new CoreStatusAction());
+        var task1 = _connection!.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
+        var task2 = _connection.SendActionAsync(new CoreStatusAction(), TestContext.Current.CancellationToken);
 
         var responses = await Task.WhenAll(task1.AsTask(), task2.AsTask());
         responses.Should().HaveCount(2);
@@ -104,7 +104,7 @@ public class AmiConnectionIntegrationTests : IAsyncLifetime
     public async Task SendQueueStatusAction_ShouldReturnEvents()
     {
         var events = new List<ManagerEvent>();
-        await foreach (var evt in _connection!.SendEventGeneratingActionAsync(new QueueStatusAction()))
+        await foreach (var evt in _connection!.SendEventGeneratingActionAsync(new QueueStatusAction(), TestContext.Current.CancellationToken))
         {
             events.Add(evt);
         }
@@ -116,7 +116,7 @@ public class AmiConnectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task SendCommandAction_ShouldReturnOutput()
     {
-        var response = await _connection!.SendActionAsync(new CommandAction { Command = "core show version" });
+        var response = await _connection!.SendActionAsync(new CommandAction { Command = "core show version" }, TestContext.Current.CancellationToken);
         response.Should().NotBeNull();
     }
 

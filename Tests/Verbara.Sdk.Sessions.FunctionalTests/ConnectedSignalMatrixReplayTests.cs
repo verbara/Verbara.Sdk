@@ -59,8 +59,8 @@ public sealed class ConnectedSignalMatrixReplayTests
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var row in AnnouncementsPerCall)
-                data.Add((string)row[0], (string)row[1]);
+            foreach (var (fixture, call, _) in AnnouncementsPerCall.Select(row => row.Data))
+                data.Add(fixture, call);
             return data;
         }
     }

@@ -7,7 +7,7 @@ public sealed class AsteriskContainerFixture : IAsyncLifetime
     public static string Host => AmiConnectionFactory.Host;
     public static int AmiPort => AmiConnectionFactory.Port;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Wait for Asterisk to be healthy (started by docker-compose externally)
         try
@@ -20,5 +20,5 @@ public sealed class AsteriskContainerFixture : IAsyncLifetime
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

@@ -24,7 +24,7 @@ public sealed class ThroughputTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -50,7 +50,7 @@ public sealed class ThroughputTests : FunctionalTestBase
             await ToxiproxyControl.RemoveToxicAsync(ProxyName, "bandwidth-limit");
 
             // Give connection time to stabilize or reconnect
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // If disconnected, wait for reconnect
             if (connection.State != AmiConnectionState.Connected)
@@ -62,7 +62,7 @@ public sealed class ThroughputTests : FunctionalTestBase
                 await reconnected.Task;
             }
 
-            var verifyResponse = await connection.SendActionAsync(new PingAction());
+            var verifyResponse = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             verifyResponse.Response.Should().Be("Success");
         }
         finally
@@ -80,7 +80,7 @@ public sealed class ThroughputTests : FunctionalTestBase
             opts.Port = ToxiproxyControl.ProxyAmiPort;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try
@@ -95,7 +95,7 @@ public sealed class ThroughputTests : FunctionalTestBase
                 });
 
             // The pipeline parser should reassemble fragmented data correctly
-            var response = await connection.SendActionAsync(new PingAction());
+            var response = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
             response.Response.Should().Be("Success",
                 "Pipelines reader should handle fragmented TCP segments");
 
@@ -118,7 +118,7 @@ public sealed class ThroughputTests : FunctionalTestBase
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -173,7 +173,7 @@ public sealed class ThroughputTests : FunctionalTestBase
             opts.AutoReconnect = false;
         });
 
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         connection.State.Should().Be(AmiConnectionState.Connected);
 
         try

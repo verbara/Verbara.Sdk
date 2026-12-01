@@ -41,9 +41,9 @@ public sealed class MultiServerTestFixture : Xunit.IAsyncLifetime
             return _measurement ??= MeasureClassesAsync();
     }
 
-    public Task InitializeAsync() => Lab.InitializeAsync();
+    public ValueTask InitializeAsync() => new(Lab.InitializeAsync());
 
-    public Task DisposeAsync() => Lab.DisposeAsync();
+    public ValueTask DisposeAsync() => new(Lab.DisposeAsync());
 
     /// <summary>An SDK AMI connection to server A or B as <paramref name="user"/>, not yet connected.</summary>
     public AmiConnection Connect(char server, AmiUserClass user, string? secret = null) =>

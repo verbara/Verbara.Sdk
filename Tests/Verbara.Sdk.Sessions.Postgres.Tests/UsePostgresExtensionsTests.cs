@@ -20,8 +20,8 @@ public sealed class UsePostgresExtensionsTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task UsePostgres_ReplacesDefaultSessionStore_WhenCalledOnBuilder()

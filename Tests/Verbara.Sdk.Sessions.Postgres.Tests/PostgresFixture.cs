@@ -27,7 +27,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         $"Host={_container!.Hostname};Port={_container.GetMappedPublicPort(5432)};" +
         $"Database={DbName};Username={DbUser};Password={DbPassword};SSL Mode=Disable";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _container = new ContainerBuilder("postgres:18-alpine")
             .WithPortBinding(5432, true)
@@ -76,7 +76,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         throw new InvalidOperationException("Could not open Postgres connection after retries.");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_dataSource is not null)
             await _dataSource.DisposeAsync();

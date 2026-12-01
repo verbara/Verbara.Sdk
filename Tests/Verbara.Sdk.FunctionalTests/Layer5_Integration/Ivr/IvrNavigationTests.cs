@@ -33,7 +33,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var waitExtenReached = new TaskCompletionSource<NewExtenEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -55,7 +55,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-waitexten-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for channel to come up
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -84,7 +84,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reachedExt165 = new TaskCompletionSource<NewExtenEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -106,7 +106,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-opt1-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         upResult.Should().Be(channelUp.Task, "ext 160 answers, so the originated channel must report Up within 10 s");
@@ -114,7 +114,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
         var channelName = await channelUp.Task;
 
         // Wait for Background + WaitExten to become active
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -122,7 +122,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             Digit = "1",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(reachedExt165.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(reachedExt165.Task,
@@ -145,7 +145,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reachedExt166 = new TaskCompletionSource<NewExtenEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -167,13 +167,13 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-opt2-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         upResult.Should().Be(channelUp.Task, "ext 160 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -181,7 +181,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             Digit = "2",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(reachedExt166.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(reachedExt166.Task,
@@ -204,7 +204,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var hangupReceived = new TaskCompletionSource<HangupEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -229,7 +229,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-timeout-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         upResult.Should().Be(channelUp.Task, "ext 160 answers, so the originated channel must report Up within 10 s");
@@ -254,7 +254,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var invalidHandlerReached = new TaskCompletionSource<NewExtenEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -287,13 +287,13 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-invalid-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         upResult.Should().Be(channelUp.Task, "ext 160 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         // Press "9" — not a valid menu option
         await connection.SendActionAsync(new PlayDtmfAction
@@ -302,7 +302,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             Digit = "9",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Verify the "i" handler fires
         var invalidResult = await BoundedWait.WhenAnyAsync(invalidHandlerReached.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -328,7 +328,7 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             opts.AutoReconnect = false;
             UseDialplanFlowUser(opts);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var allNewExten = new ConcurrentQueue<NewExtenEvent>();
         var channelUp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -352,13 +352,13 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "ivr-flow-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var upResult = await BoundedWait.WhenAnyAsync(channelUp.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         upResult.Should().Be(channelUp.Task, "ext 160 answers, so the originated channel must report Up within 10 s");
 
         var channelName = await channelUp.Task;
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         await connection.SendActionAsync(new PlayDtmfAction
         {
@@ -366,13 +366,13 @@ public sealed class IvrNavigationTests : FunctionalTestBase
             Digit = "1",
             Duration = 250,
             Receive = true
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(reachedExt165.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         result.Should().Be(reachedExt165.Task, "pressing 1 in the ivr-menu must reach ext 165 within 10 s");
 
         // Allow final events to propagate
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         var events = allNewExten.ToArray();
         events.Should().NotBeEmpty("NewExtenEvent sequence must be captured during IVR flow");

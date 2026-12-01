@@ -46,7 +46,7 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await control.ConnectAsync();
+        await control.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using var connection = AmiConnectionFactory.Create(LoggerFactory, opts =>
         {
@@ -56,9 +56,9 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
             opts.AutoReconnect = true;
             opts.ReconnectInitialDelay = TimeSpan.FromMilliseconds(500);
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
         await using var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Reconnected += () => reconnected.TrySetResult();
@@ -74,7 +74,7 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
                 CallerId = "Reload Restore <5557778>",
                 IsAsync = true,
                 Timeout = 20000,
-            });
+            }, TestContext.Current.CancellationToken);
             for (var i = 1; i <= 2; i++)
             {
                 await control.SendActionAsync(new OriginateAction
@@ -83,7 +83,7 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
                     Application = "ConfBridge",
                     Data = conference,
                     IsAsync = true,
-                });
+                }, TestContext.Current.CancellationToken);
             }
 
             var learned = await WaitUntilAsync(
@@ -110,7 +110,7 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
 
             connection.State.Should().NotBe(AmiConnectionState.Connected, "the AMI connection under test is cut");
             await ToxiproxyControl.RemoveToxicAsync(ProxyName, ToxicName);
-            await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
 
             // The truth, straight from Asterisk: the bridges Live held before the cut that are still up, and the room.
             var truthBridges = (await ListBridgeIdsAsync(control)).Where(heldBefore.Contains).ToHashSet(StringComparer.Ordinal);
@@ -142,9 +142,9 @@ public sealed class ReloadRestoresBridgeAndRoomTests : FunctionalTestBase
         finally
         {
             await ToxiproxyControl.TryRemoveToxicAsync(ProxyName, ToxicName);
-            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything });
+            await BestEffort.SendAsync(control, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
             // fence-allow: SETTLE — lets the hangups finish before the next test in the collection
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
     }
 

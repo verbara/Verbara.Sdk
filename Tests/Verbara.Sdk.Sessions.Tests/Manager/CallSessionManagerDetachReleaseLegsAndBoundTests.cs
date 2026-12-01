@@ -182,7 +182,7 @@ public sealed class CallSessionManagerDetachReleaseLegsAndBoundTests
             if (parker is not null)
                 parker.WaitUntilParked(ReleaseRig.Bound);
             else
-                asked.Wait(ReleaseRig.Bound).Should().BeTrue("premise: the provider is being asked");
+                asked.Wait(ReleaseRig.Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the provider is being asked");
 
             var release = ReleaseRig.OnThread(() => rig.Release("a"));
             var returned = ReleaseRig.Returns(release);

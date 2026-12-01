@@ -141,7 +141,7 @@ public sealed class ReleaseWedgeTests
         rig.MovePastRetention();
         ended.AddRange(rig.Calls("n", FurtherCalls));
 
-        var health = await new SessionHealthCheck(rig.Manager).CheckHealthAsync(new HealthCheckContext());
+        var health = await new SessionHealthCheck(rig.Manager).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
         var cutoff = rig.Cutoff;
         var withinRetention = ended.Count(s => s.CompletedAt >= cutoff);
 

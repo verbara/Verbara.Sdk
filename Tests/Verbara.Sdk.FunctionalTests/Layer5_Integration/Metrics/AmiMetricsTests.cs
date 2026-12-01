@@ -29,13 +29,13 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var before = MetricsCapture.Get("ami.actions.sent");
 
-        await connection.SendActionAsync(new PingAction());
-        await connection.SendActionAsync(new PingAction());
-        await connection.SendActionAsync(new PingAction());
+        await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
+        await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
+        await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
 
         var after = MetricsCapture.Get("ami.actions.sent");
         var delta = after - before;
@@ -55,7 +55,7 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var before = MetricsCapture.Get("ami.events.received");
 
@@ -66,9 +66,9 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             Data = "1",
             IsAsync = true,
             ActionId = "metrics-events-received"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         var after = MetricsCapture.Get("ami.events.received");
         var delta = after - before;
@@ -88,7 +88,7 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Subscribe an observer so events get dispatched
         using var subscription = connection.Subscribe(new NoOpEventObserver());
@@ -102,9 +102,9 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             Data = "1",
             IsAsync = true,
             ActionId = "metrics-events-dispatched"
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         var after = MetricsCapture.Get("ami.events.dispatched");
         var delta = after - before;
@@ -124,11 +124,11 @@ public sealed class AmiMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(10);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var before = MetricsCapture.GetDouble("ami.action.roundtrip");
 
-        await connection.SendActionAsync(new PingAction());
+        await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
 
         var after = MetricsCapture.GetDouble("ami.action.roundtrip");
         var delta = after - before;

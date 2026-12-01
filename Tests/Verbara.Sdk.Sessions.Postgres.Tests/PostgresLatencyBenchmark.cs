@@ -3,7 +3,6 @@ using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Microsoft.Extensions.Options;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Sessions.Postgres.Tests;
 
@@ -17,7 +16,7 @@ namespace Verbara.Sdk.Sessions.Postgres.Tests;
 [Collection("Postgres")]
 [Trait("Category", "Integration")]
 [Trait("Category", "Benchmark")]
-public class PostgresLatencyBenchmark : IAsyncLifetime
+public sealed class PostgresLatencyBenchmark : IAsyncLifetime
 {
     private readonly PostgresFixture _fixture;
     private readonly ITestOutputHelper _output;
@@ -34,8 +33,8 @@ public class PostgresLatencyBenchmark : IAsyncLifetime
         }));
     }
 
-    public Task InitializeAsync() => _fixture.FlushAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Benchmark_SaveLatency()

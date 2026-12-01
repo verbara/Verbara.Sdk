@@ -5,7 +5,6 @@ using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.TestInfrastructure.Stacks;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.MultiServer;
 
@@ -34,7 +33,7 @@ public sealed partial class MultiServerLabTests(MultiServerTestFixture fixture, 
         foreach (var (server, version) in new[] { ('A', _lab.ServerAVersion), ('B', _lab.ServerBVersion) })
         {
             await using var connection = fixture.Connect(server, MultiServerAmiUsers.Full);
-            await connection.ConnectAsync();
+            await connection.ConnectAsync(TestContext.Current.CancellationToken);
             connection.State.Should().Be(AmiConnectionState.Connected, $"server {server}'s full user logs in with the run's secret");
             version.Should().StartWith($"Asterisk {MultiServerTestFixture.PinnedVersion} ",
                 $"server {server} runs the leg's pinned base");
@@ -63,8 +62,8 @@ public sealed partial class MultiServerLabTests(MultiServerTestFixture fixture, 
         await using var observerB = fixture.Connect('B', MultiServerAmiUsers.Full);
         using var a = new AmiEventTally("A:full", observerA);
         using var b = new AmiEventTally("B:full", observerB);
-        await observerA.ConnectAsync();
-        await observerB.ConnectAsync();
+        await observerA.ConnectAsync(TestContext.Current.CancellationToken);
+        await observerB.ConnectAsync(TestContext.Current.CancellationToken);
 
         await observerA.SendActionAsync(new OriginateAction
         {
@@ -72,7 +71,7 @@ public sealed partial class MultiServerLabTests(MultiServerTestFixture fixture, 
             Application = "Wait",
             Data = "3",
             IsAsync = true,
-        });
+        }, TestContext.Current.CancellationToken);
 
         await b.WaitUntilAsync(t => t.Count("Hangup") >= 1, MultiServerTestFixture.CallBound, "B's Hangup of the trunk leg");
         await a.WaitUntilAsync(
@@ -201,10 +200,10 @@ public sealed partial class MultiServerLabTests(MultiServerTestFixture fixture, 
         await using var observerB = fixture.Connect('B', MultiServerAmiUsers.Full);
         using var a = new AmiEventTally("A:full", observerA);
         using var b = new AmiEventTally("B:full", observerB);
-        await observerA.ConnectAsync();
-        await observerB.ConnectAsync();
+        await observerA.ConnectAsync(TestContext.Current.CancellationToken);
+        await observerB.ConnectAsync(TestContext.Current.CancellationToken);
 
-        var result = await _lab.Sipp.RunUacAsync("server-a", "777");
+        var result = await _lab.Sipp.RunUacAsync("server-a", "777", ct: TestContext.Current.CancellationToken);
         output.WriteLine(result.Stdout);
         output.WriteLine(result.Stderr);
         await b.WaitUntilAsync(t => t.Count("Hangup") >= 1, MultiServerTestFixture.CallBound, "B's Hangup of SIPp's call");
@@ -248,18 +247,18 @@ public sealed partial class MultiServerLabTests(MultiServerTestFixture fixture, 
         await using var observerB = fixture.Connect('B', MultiServerAmiUsers.Full);
         using var a = new AmiEventTally("A:full", observerA);
         using var b = new AmiEventTally("B:full", observerB);
-        await observerA.ConnectAsync();
-        await observerB.ConnectAsync();
+        await observerA.ConnectAsync(TestContext.Current.CancellationToken);
+        await observerB.ConnectAsync(TestContext.Current.CancellationToken);
 
         await Task.WhenAll(
             observerA.SendActionAsync(new OriginateAction
             {
                 Channel = $"Local/short@{MultiServerFixture.LabContext}/n", Application = "Wait", Data = "1", IsAsync = true,
-            }).AsTask(),
+            }, TestContext.Current.CancellationToken).AsTask(),
             observerB.SendActionAsync(new OriginateAction
             {
                 Channel = "Local/short@from-dut/n", Application = "Wait", Data = "1", IsAsync = true,
-            }).AsTask());
+            }, TestContext.Current.CancellationToken).AsTask());
 
         // Every leg each server created has ended, so no event of these calls reaches a later test's observer.
         foreach (var tally in new[] { a, b })

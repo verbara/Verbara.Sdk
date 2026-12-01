@@ -31,10 +31,10 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var callerJoinedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var callerLeftTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,14 +59,14 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             Timeout = 10000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for join
         var joinResult = await BoundedWait.WhenAnyAsync(callerJoinedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         joinResult.Should().Be(callerJoinedTcs.Task, "caller should join the queue");
 
         // Hangup to trigger leave
-        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" });
+        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
 
         // Wait for leave
         var leaveResult = await BoundedWait.WhenAnyAsync(callerLeftTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -87,10 +87,10 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var callerJoinedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var callerLeftTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -115,17 +115,17 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             Priority = 1,
             IsAsync = true,
             Timeout = 10000
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for join
         var joinResult = await BoundedWait.WhenAnyAsync(callerJoinedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         joinResult.Should().Be(callerJoinedTcs.Task, "caller should join the queue");
 
         // Let the caller wait for a bit to accumulate wait time
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         // Hangup to trigger leave (which records the histogram)
-        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" });
+        await connection.SendActionAsync(new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
 
         // Wait for leave
         var leaveResult = await BoundedWait.WhenAnyAsync(callerLeftTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -145,10 +145,10 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var server = new VerbaraServer(connection, LoggerFactory.CreateLogger<VerbaraServer>());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         try
         {
@@ -157,8 +157,8 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            }, TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
             // Observable gauges are read-on-demand and not captured by MeterListener callbacks.
             // Instead, verify the underlying QueueManager state that the gauge reads from.
@@ -176,7 +176,7 @@ public sealed class QueueMetricsTests : FunctionalTestBase
             {
                 Queue = TestQueue,
                 Interface = TestInterface
-            });
+            }, TestContext.Current.CancellationToken);
         }
     }
 }

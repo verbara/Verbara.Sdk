@@ -23,7 +23,7 @@ public sealed class MultiServerConfigurationTests
             user.Write.Should().Be("originate");
             foreach (var server in new[] { "a", "b" })
             {
-                var manager = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, server, "manager.conf"));
+                var manager = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, server, "manager.conf"), TestContext.Current.CancellationToken);
                 manager.Should().Contain("[nostatus]\nsecret = ")
                     .And.Contain("\nread = all\nwrite = originate\n");
             }
@@ -42,11 +42,11 @@ public sealed class MultiServerConfigurationTests
         {
             run.WriteConfiguration();
 
-            var a = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "a", "extensions.conf"));
+            var a = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "a", "extensions.conf"), TestContext.Current.CancellationToken);
             a.Should().Contain("[lab]\n")
                 .And.Contain("exten => short,1,Answer()\n same => n,Wait(2)\n same => n,Hangup()")
                 .And.Contain("exten => long,1,Answer()\n same => n,Wait(120)\n same => n,Hangup()");
-            var b = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "b", "extensions.conf"));
+            var b = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "b", "extensions.conf"), TestContext.Current.CancellationToken);
             b.Should().Contain("[lab-origin]\n")
                 .And.Contain("exten => short,1,Answer()\n same => n,Wait(2)\n same => n,Hangup()")
                 .And.Contain("exten => long,1,Answer()\n same => n,Wait(120)\n same => n,Hangup()");
@@ -70,8 +70,8 @@ public sealed class MultiServerConfigurationTests
             var secrets = new List<string>();
             foreach (var run in new[] { first, second })
             {
-                var managerA = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "a", "manager.conf"));
-                var managerB = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "b", "manager.conf"));
+                var managerA = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "a", "manager.conf"), TestContext.Current.CancellationToken);
+                var managerB = await File.ReadAllTextAsync(Path.Join(run.ConfigDirectory, "b", "manager.conf"), TestContext.Current.CancellationToken);
                 foreach (var user in MultiServerAmiUsers.All)
                 {
                     managerA.Should().Contain($"[{user.Name}]\nsecret = {run.SecretA(user)}\n");

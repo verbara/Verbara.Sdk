@@ -27,7 +27,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var cdrReceived = new TaskCompletionSource<CdrEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = connection.Subscribe(new CdrObserver(cdrReceived));
@@ -42,7 +42,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "cdr-answered-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // CDR fires after hangup; Wait(5) + processing time = up to 30s
         var result = await BoundedWait.WhenAnyAsync(cdrReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(30), token));
@@ -74,7 +74,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var cdrReceived = new TaskCompletionSource<CdrEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -94,7 +94,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 5000,
             ActionId = "cdr-unanswered-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(cdrReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(15), token));
         result.Should().Be(cdrReceived.Task, "ext 131 runs Congestion() on a channel it never answers, so cdr_manager must report its Cdr within 15 s");
@@ -113,7 +113,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var cdrReceived = new TaskCompletionSource<CdrEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = connection.Subscribe(new CdrObserver(cdrReceived));
@@ -127,7 +127,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "cdr-timestamps-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var result = await BoundedWait.WhenAnyAsync(cdrReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(30), token));
         result.Should().Be(cdrReceived.Task, "ext 101 answers, waits 5 s and hangs up, so cdr_manager must report a Cdr event within 30 s");
@@ -169,7 +169,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var answeredReceived = new TaskCompletionSource<CdrEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var busyReceived = new TaskCompletionSource<CdrEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,7 +194,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "cdr-disposition-answered"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // A busy call: ext 130 runs Busy() without answering.
         await connection.SendActionAsync(new OriginateAction
@@ -206,7 +206,7 @@ public sealed class CdrEventTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 5000,
             ActionId = "cdr-disposition-busy"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var busyResult = await BoundedWait.WhenAnyAsync(busyReceived.Task, token => Task.Delay(TimeSpan.FromSeconds(15), token));
         busyResult.Should().Be(busyReceived.Task, "ext 130 runs Busy() on a channel it never answers, so cdr_manager must report its Cdr within 15 s");

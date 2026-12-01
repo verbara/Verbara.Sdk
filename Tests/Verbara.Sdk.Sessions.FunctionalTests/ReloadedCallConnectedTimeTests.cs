@@ -38,7 +38,7 @@ public sealed class ReloadedCallConnectedTimeTests
         {
             using var subscription = manager.Events.Subscribe(events.Add);
             manager.AttachToServer(server, "reload-replay");
-            await server.StartAsync();
+            await server.StartAsync(TestContext.Current.CancellationToken);
             await connection.ReloadAsync(await FramesAsync(StatusReply), []);
             var session = manager.GetByChannelId(Caller)
                 ?? throw new InvalidOperationException("premise: the reload opens the call");

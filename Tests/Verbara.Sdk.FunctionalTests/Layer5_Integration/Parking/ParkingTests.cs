@@ -33,7 +33,7 @@ public sealed class ParkingTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var parkedTcs = new TaskCompletionSource<ParkedCallEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var originatedChannel = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,7 +56,7 @@ public sealed class ParkingTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "park-test-01"
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for the channel to be established
         var channelResult = await BoundedWait.WhenAnyAsync(originatedChannel.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -71,7 +71,7 @@ public sealed class ParkingTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "750",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Wait for ParkedCallEvent
         var waitResult = await BoundedWait.WhenAnyAsync(parkedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
@@ -100,7 +100,7 @@ public sealed class ParkingTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var parkedTcs = new TaskCompletionSource<ParkedCallEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var unparkedTcs = new TaskCompletionSource<UnparkedCallEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -125,7 +125,7 @@ public sealed class ParkingTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "park-test-02"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(originatedChannel.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(originatedChannel.Task, "originating Local/100@test-functional must report the originated channel within 10 s");
@@ -138,7 +138,7 @@ public sealed class ParkingTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "750",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         var parkedResult = await BoundedWait.WhenAnyAsync(parkedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         parkedResult.Should().Be(parkedTcs.Task, "a redirect to 750 must park the call in the parkedcalls lot and produce a ParkedCall event within 10 s");
@@ -159,7 +159,7 @@ public sealed class ParkingTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 10000,
             ActionId = "unpark-test-02"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var unparkedResult = await BoundedWait.WhenAnyAsync(unparkedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         unparkedResult.Should().Be(unparkedTcs.Task, "dialling the parked space must unpark the call and produce an UnParkedCall event within 10 s");
@@ -181,7 +181,7 @@ public sealed class ParkingTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(20);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var parkedTcs = new TaskCompletionSource<ParkedCallEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var timeoutTcs = new TaskCompletionSource<ParkedCallTimeOutEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -206,7 +206,7 @@ public sealed class ParkingTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "park-test-03"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(originatedChannel.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(originatedChannel.Task, "originating Local/100@test-functional must report the originated channel within 10 s");
@@ -220,7 +220,7 @@ public sealed class ParkingTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "750",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         var parkedResult = await BoundedWait.WhenAnyAsync(parkedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         parkedResult.Should().Be(parkedTcs.Task, "a redirect to 750 must park the call in the parkedcalls lot and produce a ParkedCall event within 10 s");
@@ -246,7 +246,7 @@ public sealed class ParkingTests : FunctionalTestBase
             opts.DefaultResponseTimeout = TimeSpan.FromSeconds(15);
             opts.AutoReconnect = false;
         });
-        await connection.ConnectAsync();
+        await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
         var parkedTcs = new TaskCompletionSource<ParkedCallEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var giveUpTcs = new TaskCompletionSource<ParkedCallGiveUpEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -271,7 +271,7 @@ public sealed class ParkingTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000,
             ActionId = "park-test-04"
-        });
+        }, TestContext.Current.CancellationToken);
 
         var channelResult = await BoundedWait.WhenAnyAsync(originatedChannel.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         channelResult.Should().Be(originatedChannel.Task, "originating Local/100@test-functional must report the originated channel within 10 s");
@@ -285,7 +285,7 @@ public sealed class ParkingTests : FunctionalTestBase
             Context = "test-functional",
             Exten = "750",
             Priority = 1
-        });
+        }, TestContext.Current.CancellationToken);
 
         var parkedResult = await BoundedWait.WhenAnyAsync(parkedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
         parkedResult.Should().Be(parkedTcs.Task, "a redirect to 750 must park the call in the parkedcalls lot and produce a ParkedCall event within 10 s");
@@ -302,7 +302,7 @@ public sealed class ParkingTests : FunctionalTestBase
             {
                 Channel = parkedChannel,
                 Cause = 16
-            });
+            }, TestContext.Current.CancellationToken);
         }
         catch (OperationCanceledException)
         {
