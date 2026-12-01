@@ -297,7 +297,12 @@ internal static class InterleavingChecker
     /// Runs one schedule (a thread index per step, <c>-1</c> for a clock tick; a thread index plus 10 for a step whose
     /// clock read throws) and returns each step's label, as the traces spell them.
     /// </summary>
-    public static IReadOnlyList<string> Replay(IBreakerModel model, Scenario scenario, int threshold, params int[] schedule)
+    public static IReadOnlyList<string> Replay(IBreakerModel model, Scenario scenario, int threshold, params int[] schedule) =>
+        Replay(model, scenario, threshold, out _, schedule);
+
+    /// <summary>As <see cref="Replay(IBreakerModel, Scenario, int, int[])"/>, also returning the state the schedule ends in.</summary>
+    public static IReadOnlyList<string> Replay(
+        IBreakerModel model, Scenario scenario, int threshold, out ModelState final, params int[] schedule)
     {
         var state = Start(model, scenario);
         var labels = new List<string>();
@@ -316,6 +321,7 @@ internal static class InterleavingChecker
             labels.Add(MoveCode.Label(code));
         }
 
+        final = state;
         return labels;
     }
 

@@ -45,53 +45,66 @@ public sealed class InterleavingNegativeControlTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(1, 321)]
-    [InlineData(2, 260)]
-    public void Search_ShouldReportAnAdmissionOnAReadingOlderThanItsSlot_WhenTheClaimHasNoConfirm(int threshold, int runs)
+    [InlineData(1, 321, 1_235_184)]
+    [InlineData(2, 260, 848_219)]
+    public void Search_ShouldReportAnAdmissionOnAReadingOlderThanItsSlot_WhenTheClaimHasNoConfirm(int threshold, int runs, long states)
     {
         var result = Search(
             new SnapshotModel(ConfirmRule.Strict, SnapshotDefect.NoConfirm), InterleavingChecker.TwoThreadScenarios(), threshold);
 
         result.RunsPerInvariant.Should().Equal(Only(Invariant.AdmittedOnAReadingOlderThanItsSlot, runs), result.ToString());
+        result.States.Should().Be(states);
     }
 
-    [Fact]
-    public void Search_ShouldReportAReopeningFromAnElapsedWindow_WhenTheHalfOpenFailureSwapComparesThePhaseOnly()
+    [Theory]
+    [InlineData(1, 2_686_806)]
+    [InlineData(2, 2_096_104)]
+    public void Search_ShouldReportAReopeningFromAnElapsedWindow_WhenTheHalfOpenFailureSwapComparesThePhaseOnly(int threshold, long states)
     {
         var result = Search(
-            new SnapshotModel(ConfirmRule.Strict, SnapshotDefect.PhaseOnlyFailureSwap), InterleavingChecker.TwoThreadScenarios(), 1);
+            new SnapshotModel(ConfirmRule.Strict, SnapshotDefect.PhaseOnlyFailureSwap), InterleavingChecker.TwoThreadScenarios(), threshold);
 
         result.RunsPerInvariant.Should().Equal(Only(Invariant.ReopenedWithAnElapsedWindow, 17), result.ToString());
+        result.States.Should().Be(states);
     }
 
-    [Fact]
-    public void Search_ShouldReportHalfOpenWithoutAProbeTimeAndAStuckCircuit_WhenTheClaimWritesThePhaseThenTheProbeTime()
+    [Theory]
+    [InlineData(1, 158, 2_034_656)]
+    [InlineData(2, 110, 1_511_019)]
+    public void Search_ShouldReportHalfOpenWithoutAProbeTimeAndAStuckCircuit_WhenTheClaimWritesThePhaseThenTheProbeTime(
+        int threshold, int runs, long states)
     {
         var result = Search(
-            new SnapshotModel(ConfirmRule.Strict, SnapshotDefect.TwoStepClaim), InterleavingChecker.TwoThreadScenarios(), 1);
+            new SnapshotModel(ConfirmRule.Strict, SnapshotDefect.TwoStepClaim), InterleavingChecker.TwoThreadScenarios(), threshold);
 
         result.RunsPerInvariant.Should().Equal(
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                [Invariant.HalfOpenWithoutProbeTime] = 158,
-                [Invariant.Stuck] = 158,
+                [Invariant.HalfOpenWithoutProbeTime] = runs,
+                [Invariant.Stuck] = runs,
             },
             result.ToString());
+        result.States.Should().Be(states);
     }
 
     [Theory]
-    [InlineData(1, 54)]
-    [InlineData(2, 45)]
+    [InlineData(1, 54, 2_844_178, 2_856_746)]
+    [InlineData(2, 45, 2_240_970, 2_249_434)]
     public void Search_ShouldReportTwoProbesInOneWindowEitherWayItCounts_WhenALostConfirmAdmitsTheCallOnAReopenedCircuit(
-        int threshold, int runs)
+        int threshold, int runs, long statesUnderTheRule, long statesWithEveryAdmission)
     {
         var model = new SnapshotModel(ConfirmRule.Lenient);
 
-        foreach (var counting in new[] { ProbeCounting.NonClosedOnly, ProbeCounting.EveryAdmission })
+        foreach (var (counting, states) in new[]
+                 {
+                     (ProbeCounting.NonClosedOnly, statesUnderTheRule),
+                     (ProbeCounting.EveryAdmission, statesWithEveryAdmission),
+                 })
         {
             var result = Search(model, InterleavingChecker.TwoThreadScenarios(), threshold, counting);
 
             result.RunsPerInvariant.Should().Equal(Only(Invariant.TwoProbesInOneWindowViaClearedConfirm, runs), result.ToString());
+            result.States.Should().Be(states);
         }
     }
 
@@ -106,11 +119,13 @@ public sealed class InterleavingNegativeControlTests(ITestOutputHelper output)
 
         underTheRule.RunsPerInvariant.Should().Equal(Only(Invariant.TwoProbesInOneWindowViaClearedConfirm, 14), underTheRule.ToString());
         everyAdmission.RunsPerInvariant.Should().Equal(Only(Invariant.TwoProbesInOneWindowViaClearedConfirm, 21), everyAdmission.ToString());
+        underTheRule.States.Should().Be(6_143_823);
+        everyAdmission.States.Should().Be(6_180_288);
     }
 
     [Theory]
-    [InlineData(1, 94, 4_029_278)]
-    [InlineData(2, 82, 3_390_934)]
+    [InlineData(1, 94, 4_279_998)]
+    [InlineData(2, 82, 3_583_750)]
     public void Search_ShouldReportTwoProbesInOneWindowEitherWayItCounts_WhenTheClaimSwapsWithoutComparing(
         int threshold, int runs, long states)
     {
@@ -135,7 +150,7 @@ public sealed class InterleavingNegativeControlTests(ITestOutputHelper output)
             var result = Search(model, InterleavingChecker.ThreeThreadScenarios(), 1, counting);
 
             result.RunsPerInvariant.Should().Equal(Only(Invariant.TwoProbesInOneWindow, 55), result.ToString());
-            result.States.Should().Be(11_977_773);
+            result.States.Should().Be(13_199_212);
         }
     }
 
@@ -151,9 +166,9 @@ public sealed class InterleavingNegativeControlTests(ITestOutputHelper output)
         thresholdOne.Violations.Should().BeEmpty(thresholdOne.ToString());
         thresholdTwo.Violations.Should().BeEmpty(thresholdTwo.ToString());
         threeThreads.Violations.Should().BeEmpty(threeThreads.ToString());
-        thresholdOne.States.Should().Be(2_529_836);
-        thresholdTwo.States.Should().Be(2_010_909);
-        threeThreads.States.Should().Be(4_857_799);
+        thresholdOne.States.Should().Be(2_798_646);
+        thresholdTwo.States.Should().Be(2_200_594);
+        threeThreads.States.Should().Be(6_019_087);
     }
 
     [Fact]

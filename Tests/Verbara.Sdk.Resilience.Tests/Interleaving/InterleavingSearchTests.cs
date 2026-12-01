@@ -12,13 +12,15 @@ namespace Verbara.Sdk.Resilience.Tests.Interleaving;
 public sealed class InterleavingSearchTests(ITestOutputHelper output)
 {
     // The reference implementation's state counts, per start state (their sums are asserted in PortTarget_*).
-    private const long ClosedThresholdOne = 326_281;
-    private const long ClosedThresholdTwo = 76_820;
-    private const long TrippedThresholdOne = 1_351_999;
-    private const long TrippedThresholdTwo = 1_216_576;
-    private const long HalfOpenThresholdOne = 851_556;
-    private const long HalfOpenThresholdTwo = 717_513;
-    private const long ThreeThreads = 4_857_799;
+    private const long ClosedThresholdOne = 362_381;
+    private const long ClosedThresholdTwo = 80_440;
+    private const long TrippedThresholdOne = 1_461_656;
+    private const long TrippedThresholdTwo = 1_306_679;
+    private const long HalfOpenThresholdOne = 974_609;
+    private const long HalfOpenThresholdTwo = 813_475;
+    private const long ClosedThreeThreads = 461_501;
+    private const long TrippedThreeThreads = 3_233_373;
+    private const long HalfOpenThreeThreads = 2_324_213;
 
     private static readonly SnapshotModel Snapshot = new();
 
@@ -37,21 +39,79 @@ public sealed class InterleavingSearchTests(ITestOutputHelper output)
     [Fact]
     public void Search_ShouldFindNoViolation_WhenThreeThreadsStartFromEveryState()
     {
-        var result = InterleavingChecker.Search(Snapshot, InterleavingChecker.ThreeThreadScenarios(), threshold: 1);
-        output.WriteLine(result.ToString());
+        long states = 0;
+        foreach (var (start, expected) in new[]
+                 {
+                     (StartState.Closed, ClosedThreeThreads),
+                     (StartState.Tripped, TrippedThreeThreads),
+                     (StartState.HalfOpen, HalfOpenThreeThreads),
+                 })
+        {
+            var result = InterleavingChecker.Search(Snapshot, InterleavingChecker.ThreeThreadScenarios(start), threshold: 1);
+            output.WriteLine(result.ToString());
 
-        result.Violations.Should().BeEmpty(result.ToString());
-        result.Runs.Should().Be(192);
-        result.States.Should().Be(ThreeThreads, "the port reaches exactly the reference implementation's states");
+            result.Violations.Should().BeEmpty(result.ToString());
+            result.Runs.Should().Be(64);
+            result.States.Should().Be(expected, "the port reaches exactly the reference implementation's states");
+            states += result.States;
+        }
+
+        states.Should().Be(6_019_087);
     }
 
     [Fact]
     public void PortTarget_ShouldEqualThePublishedSeries_WhenThePerStartStateCountsAreSummed()
     {
-        (ClosedThresholdOne + TrippedThresholdOne + HalfOpenThresholdOne).Should().Be(2_529_836);
-        (ClosedThresholdTwo + TrippedThresholdTwo + HalfOpenThresholdTwo).Should().Be(2_010_909);
+        (ClosedThresholdOne + TrippedThresholdOne + HalfOpenThresholdOne).Should().Be(2_798_646);
+        (ClosedThresholdTwo + TrippedThresholdTwo + HalfOpenThresholdTwo).Should().Be(2_200_594);
+        (ClosedThreeThreads + TrippedThreeThreads + HalfOpenThreeThreads).Should().Be(6_019_087);
         InterleavingChecker.TwoThreadScenarios().Should().HaveCount(489);
         InterleavingChecker.ThreeThreadScenarios().Should().HaveCount(192);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RecordFailure_ShouldReopenTheCircuitAtItsNewReading_WhenAnotherCallTakesTheProbeDuringItsClockRead(int threshold)
+    {
+        // Thread 0's failure counts, reads open and reads the clock; thread 1 takes the probe and confirms; thread 0
+        // re-reads, finds half-open, reads the clock again and re-opens the circuit.
+        var scenario = new Scenario(StartState.Tripped, ["F", "A"], Ticks: 0, Throws: 0);
+        int[] schedule = [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0];
+
+        var labels = InterleavingChecker.Replay(Snapshot, scenario, threshold, out var final, schedule);
+
+        labels.Should().Contain("1:A@4=adm/2").And.HaveElementAt(labels.Count - 1, "0:F@3=trip");
+        Snapshot.View(final).Should().Be((Phase.Open, (sbyte)2, Value.None));
+        final[Slot.Failures].Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RecordFailure_ShouldTripTheCircuitWithTheCountAtZero_WhenASuccessClosesItDuringTheFailuresClockRead(int threshold)
+    {
+        // The model of the #512 case: thread 0's failure reads open and the clock; thread 1's success resets the count and
+        // closes; thread 0 re-reads, finds closed and trips it at a new reading, with the count the success reset.
+        var scenario = new Scenario(StartState.Tripped, ["F", "S"], Ticks: 0, Throws: 0);
+        int[] schedule = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0];
+
+        var labels = InterleavingChecker.Replay(Snapshot, scenario, threshold, out var final, schedule);
+
+        labels.Should().Contain("1:S@2=close").And.HaveElementAt(labels.Count - 1, "0:F@5=trip");
+        Snapshot.View(final).Should().Be((Phase.Open, (sbyte)2, Value.None));
+        final[Slot.Failures].Should().Be(0);
+    }
+
+    [Fact]
+    public void RecordFailure_ShouldMoveNothing_WhenTheOpenCircuitIsUnchangedAfterItsClockRead()
+    {
+        var scenario = new Scenario(StartState.Tripped, ["F"], Ticks: 0, Throws: 0);
+
+        var labels = InterleavingChecker.Replay(Snapshot, scenario, 1, out var final, 0, 0, 0, 0);
+
+        labels[^1].Should().Be("0:F@7=noop");
+        Snapshot.View(final).Should().Be((Phase.Open, (sbyte)0, Value.None));
     }
 
     [Fact]

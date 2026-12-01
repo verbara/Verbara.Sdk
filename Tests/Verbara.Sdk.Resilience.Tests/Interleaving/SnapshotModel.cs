@@ -37,7 +37,9 @@ internal enum SnapshotDefect
 /// <summary>
 /// The redesign: phase, opening time and probe time in one immutable snapshot, every
 /// transition one compare-exchange from the snapshot read, the confirm kept, and the open-circuit failure's
-/// threshold-qualified clock read kept. A new snapshot has a new identity; equality is by identity and contents.
+/// threshold-qualified clock read kept, followed by a re-read: when the circuit moved during that clock read, the failure
+/// acts on what it finds, with a new clock reading. A new snapshot has a new identity, except the closed one, which is one
+/// shared instance (identity 0) as in the code; equality is by identity and contents.
 /// </summary>
 internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly, SnapshotDefect defect = SnapshotDefect.None)
     : IBreakerModel
@@ -46,16 +48,19 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
     private const int SnapshotRead = Slot.ModelLocals;
     private const int Installed = Slot.ModelLocals + 4;
 
+    // The identity of the one closed snapshot every close installs (and a closed start holds).
+    private const sbyte SharedClosedIdentity = 0;
+
     public string Name => (confirm, defect) switch
     {
-        (ConfirmRule.ClosedOnly, SnapshotDefect.None) => "e2-closed-confirm",
-        (ConfirmRule.Strict, SnapshotDefect.None) => "e2-strict-confirm",
-        (ConfirmRule.Lenient, SnapshotDefect.None) => "e2-today-confirm",
-        (_, SnapshotDefect.NoConfirm) => "e2-no-confirm",
-        (_, SnapshotDefect.PhaseOnlyFailureSwap) => "e2-phase-only",
-        (_, SnapshotDefect.TwoStepClaim) => "e2-two-step",
-        (_, SnapshotDefect.BlindClaim) => "x-blind",
-        _ => "e2-" + confirm + "-" + defect,
+        (ConfirmRule.ClosedOnly, SnapshotDefect.None) => "e2-closed-confirm-static-open-reread",
+        (ConfirmRule.Strict, SnapshotDefect.None) => "e2-strict-confirm-sor",
+        (ConfirmRule.Lenient, SnapshotDefect.None) => "e2-today-confirm-sor",
+        (_, SnapshotDefect.NoConfirm) => "e2-no-confirm-sor",
+        (_, SnapshotDefect.PhaseOnlyFailureSwap) => "e2-phase-only-sor",
+        (_, SnapshotDefect.TwoStepClaim) => "e2-two-step-sor",
+        (_, SnapshotDefect.BlindClaim) => "x-blind-sor",
+        _ => "e2-" + confirm + "-" + defect + "-sor",
     };
 
     public void Initialize(StartState start, ref ModelState state)
@@ -64,7 +69,7 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
         switch (start)
         {
             case StartState.Closed:
-                Write(ref state, Slot.Snapshot, Phase.Closed, Value.None, Value.None, 0);
+                Write(ref state, Slot.Snapshot, Phase.Closed, Value.None, Value.None, SharedClosedIdentity);
                 break;
             case StartState.Tripped:
                 state[Slot.Clock] = OpenWindow;
@@ -169,7 +174,7 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
         }
     }
 
-    // RecordSuccessReportingClose: reset the count (0), then read (1) and swap to a new closed snapshot (2), looping on a loss.
+    // RecordSuccessReportingClose: reset the count (0), then read (1) and swap to the shared closed snapshot (2), looping on a loss.
     private static int Succeed(ref ModelState s, int t, out Outcome o)
     {
         o = default;
@@ -187,7 +192,7 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
             case 2:
                 if (!Same(ref s, Slot.Snapshot, read))
                     return 1;
-                Make(ref s, Phase.Closed, Value.None, Value.None);
+                Write(ref s, Slot.Snapshot, Phase.Closed, Value.None, Value.None, SharedClosedIdentity);
                 return Return(out o, OutcomeKind.Close);
             default:
                 throw new InvalidOperationException("No such step of RecordSuccess.");
@@ -195,7 +200,8 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
     }
 
     // RecordFailureReportingTrip: count (0), read (1); half-open: clock (2), swap or re-read (3); closed at the threshold:
-    // clock (4), swap (5); open at the threshold: clock (6), then nothing moves.
+    // clock (4), swap (5); open at the threshold: clock (6), re-read (7): unchanged, nothing moves; moved, back to the read (1)
+    // with the failure's own count, so a closed circuit trips through 4 and 5 and a half-open one re-opens through 2 and 3.
     private int Fail(ref ModelState s, int t, bool clockThrows, int threshold, out Outcome o)
     {
         o = default;
@@ -238,7 +244,9 @@ internal sealed class SnapshotModel(ConfirmRule confirm = ConfirmRule.ClosedOnly
                 Make(ref s, Phase.Open, s[t + Slot.Now], Value.None);
                 return Return(out o, OutcomeKind.Trip);
             case 6:
-                return clockThrows ? Return(out o, OutcomeKind.Throw) : Return(out o, OutcomeKind.Noop);
+                return clockThrows ? Return(out o, OutcomeKind.Throw) : 7;
+            case 7:
+                return Same(ref s, Slot.Snapshot, read) ? Return(out o, OutcomeKind.Noop) : 1;
             default:
                 throw new InvalidOperationException("No such step of RecordFailure.");
         }
