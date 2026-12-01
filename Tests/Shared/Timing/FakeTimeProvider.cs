@@ -245,8 +245,7 @@ internal abstract class ManualTimeProvider : TimeProvider
 
         public void MaybeFire(DateTimeOffset now)
         {
-            if (_disposed)
-                return;
+            // The callback may dispose this timer, so the loop re-reads _disposed on every pass.
             while (!_disposed && now >= _dueAt && _dueAt != DateTimeOffset.MaxValue)
             {
                 _callback(_state);
