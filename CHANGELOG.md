@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
+
+The engine can open a second session for the same `linkedid` on one server (a leg that outlives its ended call opens
+its own). When the older session's ending was saved after the newer session's live save (a script resent after Redis
+restarted, a store that wraps the SDK's and waits before writing, or two processes watching one server), it overwrote
+the server's entry in the `linkedid` index, so `GetByLinkedIdAsync` returned the ended session in place of the live
+one until the live session was saved again. An ended save now leaves another session's live entry alone, with or
+without `ActiveRecordTtl`; it still writes its own record, and `GetAsync` finds it. If the live session's process died
+without ending it, the `linkedid` lookups answer `null` with `ActiveRecordTtl` set, and keep answering the dead live
+session without it, as they did before for a session nobody ended. Each node needs 2.12.0: a 2.11.x node still writes
+the entry when it ends a session. No public API changes; the save costs the same against 2.11.0.
+
 ### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#698)
 
 Twelve reply fields that the providers' published contracts require are now checked on arrival. An absent, renamed or
