@@ -47,7 +47,7 @@ public class AzureTtsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, "audio/basic");
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var request = server.ReceivedRequests.Should().ContainSingle().Subject;
         request.Header("Content-Type").Should().StartWith("application/ssml+xml");
@@ -88,8 +88,8 @@ public class AzureTtsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, "audio/basic");
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("<script>alert('xss')</script>", AudioFormat.Slin16Mono8kHz)
-            .ToListAsync();
+        await synth.SynthesizeAsync("<script>alert('xss')</script>", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken)
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var body = server.ReceivedRequests.Should().ContainSingle().Subject.BodyAsString;
         body.Should().NotContain("<script>");
@@ -103,7 +103,7 @@ public class AzureTtsSpeechSynthesizerTests
         server.StubRecordedBytes(SynthesisRequest(), RecordedResponse, "audio/basic");
         var synth = SynthesizerFor(server);
 
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         server.ReceivedRequests.Should().ContainSingle().Subject
             .Header("Ocp-Apim-Subscription-Key").Should().Be(ApiKey);
@@ -128,7 +128,7 @@ public class AzureTtsSpeechSynthesizerTests
         var expected = ProviderRecordings.Locate().ReadBytes(RecordedResponse);
         var synth = SynthesizerFor(server, chunkSize: 320);
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % 320).Should().NotBe(0, "the capture must not be chunk-aligned");
         frames.Should().HaveCountGreaterThan(1, "the response must actually be chunked");

@@ -23,7 +23,7 @@ namespace Verbara.Sdk.VoiceAi.Stt.Tests.Deepgram;
 /// than being captured. That closes the field-set half of the D4 gap and not the drift half.
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class DeepgramSpeechRecognizerTests : IAsyncLifetime
+public sealed class DeepgramSpeechRecognizerTests : IAsyncLifetime
 {
     private readonly DeepgramFakeServer _server;
 
@@ -71,7 +71,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     {
         // The default seed is the two recorded frames verbatim: interim then final.
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var interim = RecordedTranscript(DeepgramFakeServer.InterimResultsFrame);
         var final = RecordedTranscript(DeepgramFakeServer.FinalResultsFrame);
@@ -112,7 +112,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.ReadFrame(DeepgramFakeServer.FinalResultsFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedTranscript(DeepgramFakeServer.FinalResultsFrame));
@@ -128,7 +128,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.ReadFrame(DeepgramFakeServer.FinalResultsFrame));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle()
             .Which.Transcript.Should().Be(RecordedTranscript(DeepgramFakeServer.FinalResultsFrame));
@@ -144,7 +144,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("hola mundo", 0.99f, isFinal: true));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(2);
         results[0].IsFinal.Should().BeFalse();
@@ -157,7 +157,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendAudioFrames()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedFrameCount.Should().BeGreaterThanOrEqualTo(3);
     }
@@ -169,7 +169,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
         _server.ResultMessages.Add(DeepgramFakeServer.BuildResultJson("prueba", 0.95f, isFinal: true));
 
         var recognizer = BuildRecognizer();
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle(r => r.IsFinal && Math.Abs(r.Confidence - 0.95f) < 0.0001f);
     }
@@ -315,7 +315,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
 
         var recognizer = BuildRecognizer();
 
-        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
     }
@@ -415,7 +415,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldSendTheCloseStreamTerminator_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedTerminatorText.Should().Be("""{"type":"CloseStream"}""");
@@ -432,7 +432,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldNotHalfCloseTheOutputSide_WhenInputEnds()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(ThreeFrames(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SessionEndedAsync();
 
         _server.ReceivedClientCloseFrame.Should().BeFalse();
@@ -522,7 +522,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     public async Task StreamAsync_ShouldAuthenticateWithTheTokenScheme_WhenOpeningASession()
     {
         var recognizer = BuildRecognizer();
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedAuthorization.Should().Be($"Token {TestApiKey}");
     }
@@ -539,7 +539,7 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
             o.Model = "nova-3";
             o.Language = "pt";
         });
-        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var query = new Uri($"ws://localhost{_server.ReceivedRequestUri}").Query;
         query.Should().Contain("model=nova-3").And.Contain("language=pt");
@@ -554,9 +554,9 @@ public class DeepgramSpeechRecognizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

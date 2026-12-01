@@ -44,10 +44,10 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Connect a raw TCP client that does NOT send a UUID frame
         using var rawClient = new TcpClient();
-        await rawClient.ConnectAsync("127.0.0.1", _server.BoundPort);
+        await rawClient.ConnectAsync("127.0.0.1", _server.BoundPort, TestContext.Current.CancellationToken);
 
         // Wait longer than the timeout
-        await Task.Delay(1500);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         // The server should have closed the connection
         _server.ActiveSessionCount.Should().Be(0);
@@ -62,8 +62,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var rawClient = new TcpClient();
-        await rawClient.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await rawClient.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var logger = new CapturingLogger();
@@ -80,7 +80,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Act — the client has sent nothing; move the clock to the deadline
         time.Advance(connectionTimeout);
-        await handling.WaitAsync(SignalTimeout);
+        await handling.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — the handler has returned, so these are all the entries it logged for the connection
         logger.Entries.Should().Equal(
@@ -100,8 +100,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var rawClient = new TcpClient();
-        await rawClient.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await rawClient.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var logger = new CapturingLogger();
         await using var server = new AudioSocketServer(
@@ -115,7 +115,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Act
         await serverStopping.CancelAsync();
-        await handling.WaitAsync(SignalTimeout);
+        await handling.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Should().NotContain(
@@ -136,8 +136,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var logger = new CapturingLogger();
@@ -155,8 +155,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         };
 
         // Act — the loop runs with the test's own token, which is the one StartAsync hands it
-        var loop = Task.Run(() => server.AcceptLoopAsync(serverStopping.Token));
-        var loopFault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout));
+        var loop = Task.Run(() => server.AcceptLoopAsync(serverStopping.Token), TestContext.Current.CancellationToken);
+        var loopFault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         (await ReadFromServerAsync(peer)).Should().Be(
@@ -180,8 +180,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var connectionTimeout = TimeSpan.FromHours(1);
@@ -200,7 +200,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         var peerRead = ReadFromServerAsync(peer);
 
         // Act — the handler taking the connection over is what creates the UUID timeout
-        var loop = Task.Run(() => server.AcceptLoopAsync(serverStopping.Token));
+        var loop = Task.Run(() => server.AcceptLoopAsync(serverStopping.Token), TestContext.Current.CancellationToken);
         var uuidTimeout = await NextTimerAsync(time);
 
         // Assert — the connection is being served, so it is still open
@@ -212,7 +212,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Assert
         (await peerRead).Should().Be(0, "the handler closes the connection once the server stops");
-        var loopFault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout));
+        var loopFault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
         loopFault.Should().BeNull("a cancelled accept ends the loop; it neither hangs nor escapes as an exception");
     }
 
@@ -233,8 +233,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         // before its hangup ran. It is built through the internal constructor on a loopback pair of its
         // own, so it never went near the registry.
         using var otherPeer = new TcpClient();
-        await otherPeer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var otherEnd = await listener.AcceptTcpClientAsync();
+        await otherPeer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var otherEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await using var other = new AudioSocketSession(
             x,
             otherEnd,
@@ -282,7 +282,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         // Act — a second connection presents X through the same handler, which parks on the holder;
         // the grace then runs out with the holder still live
         using var refusedPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var refusing = server.HandleConnectionAsync(refusedEnd, CancellationToken.None);
         await NextTimerAsync(time); // the second connection's UUID deadline
         var grace = await NextTimerAsync(time);
@@ -293,7 +293,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         (await ReadUntilServerClosesAsync(refusedPeer)).Should().Equal(
             HangupFrame,
             "the server refuses a connection whose id stays held, with a hangup frame so the call goes on in the dialplan");
-        await refusing.WaitAsync(SignalTimeout);
+        await refusing.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         server.ActiveSessionCount.Should().Be(
             1,
             "the refused connection never held X, so the live holder keeps its entry");
@@ -334,7 +334,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         };
 
         using var secondPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var secondEnd = await listener.AcceptTcpClientAsync();
+        using var secondEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var handling = server.HandleConnectionAsync(secondEnd, CancellationToken.None);
         await NextTimerAsync(time); // the second connection's UUID deadline
         (await NextTimerAsync(time)).DueTime.Should().Be(
@@ -343,8 +343,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Act — the holder's call leaves the bot
         await SendFrameAsync(holderPeer, AudioSocketFrameType.Hangup, []);
-        var second = await announced.Task.WaitAsync(SignalTimeout);
-        await handling.WaitAsync(SignalTimeout);
+        var second = await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await handling.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         second.ChannelId.Should().Be(x);
@@ -386,13 +386,13 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         };
 
         await SendFrameAsync(holderPeer, AudioSocketFrameType.Hangup, []);
-        await gate.Held.WaitAsync(SignalTimeout);
+        await gate.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         try
         {
             // Act — the call comes back while the consumer is still handling the previous session's hangup
             using var secondPeer = await ConnectAndIdentifyAsync(listener, x);
-            using var secondEnd = await listener.AcceptTcpClientAsync();
+            using var secondEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
             var handling = server.HandleConnectionAsync(secondEnd, CancellationToken.None);
             await NextTimerAsync(time); // the second connection's UUID deadline
             var nextTimer = NextTimerAsync(time);
@@ -409,10 +409,10 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
             announced.Task.IsCompleted.Should().BeFalse("the consumer's hangup handler for the holder has not returned");
 
             gate.Release();
-            (await announced.Task.WaitAsync(SignalTimeout)).ChannelId.Should().Be(
+            (await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).ChannelId.Should().Be(
                 x,
                 "once every hangup handler of the holder has returned, the call that came back is served");
-            await handling.WaitAsync(SignalTimeout);
+            await handling.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -447,13 +447,13 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         };
 
         using var secondPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var secondEnd = await listener.AcceptTcpClientAsync();
+        using var secondEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var handling = server.HandleConnectionAsync(secondEnd, CancellationToken.None);
         await NextTimerAsync(time); // the second connection's UUID deadline
 
         // Act — the holder's call leaves the bot
         await SendFrameAsync(holderPeer, AudioSocketFrameType.Hangup, []);
-        await handling.WaitAsync(SignalTimeout);
+        await handling.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -479,14 +479,14 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         await HandOverAndAwaitAnnouncementAsync(server, listener);
         await NextTimerAsync(time); // the holder's UUID deadline
         using var refusedPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var refusing = server.HandleConnectionAsync(refusedEnd, CancellationToken.None);
         await NextTimerAsync(time); // the second connection's UUID deadline
         var grace = await NextTimerAsync(time);
 
         // Act
         time.Advance(grace.DueTime);
-        await refusing.WaitAsync(SignalTimeout);
+        await refusing.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         logger.Entries.Where(entry => entry.Level >= LogLevel.Warning).Select(entry => entry.EventName).Should().Equal(
@@ -513,8 +513,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Act — a connection with another id, over the limit
         using var refusedPeer = await ConnectAndIdentifyAsync(listener, Guid.NewGuid());
-        using var refusedEnd = await listener.AcceptTcpClientAsync();
-        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout);
+        using var refusedEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await server.HandleConnectionAsync(refusedEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         (await ReadUntilServerClosesAsync(refusedPeer)).Should().Equal(
@@ -541,14 +541,14 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         await NextTimerAsync(time); // the holder's UUID deadline
         using var serverStopping = new CancellationTokenSource();
         using var waitingPeer = await ConnectAndIdentifyAsync(listener, x);
-        using var waitingEnd = await listener.AcceptTcpClientAsync();
+        using var waitingEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         var waiting = server.HandleConnectionAsync(waitingEnd, serverStopping.Token);
         await NextTimerAsync(time); // the second connection's UUID deadline
         await NextTimerAsync(time); // parked on the holder
 
         // Act
         await serverStopping.CancelAsync();
-        await waiting.WaitAsync(SignalTimeout);
+        await waiting.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         (await ReadUntilServerClosesAsync(waitingPeer)).Should().Equal(HangupFrame, "a stopping server still lets the call go on");
@@ -573,7 +573,7 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
 
         // Act
         await SendFrameAsync(holderPeer, AudioSocketFrameType.Hangup, []);
-        await holder.HungUp.WaitAsync(SignalTimeout);
+        await holder.HungUp.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         server.ActiveSessionCount.Should().Be(0, "a session that hangs up releases the entry it holds");
@@ -588,16 +588,16 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         // Fill up to max (2 sessions)
         await using var client1 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
         await using var client2 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
-        await client1.ConnectAsync();
-        await client2.ConnectAsync();
-        await Task.Delay(300);
+        await client1.ConnectAsync(TestContext.Current.CancellationToken);
+        await client2.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         _server.ActiveSessionCount.Should().Be(2);
 
         // Third connection should be rejected
         await using var client3 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
-        await client3.ConnectAsync();
-        await Task.Delay(300);
+        await client3.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         // Session count should not exceed max
         _server.ActiveSessionCount.Should().BeLessThanOrEqualTo(2);
@@ -618,8 +618,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
         await _server.StartAsync(CancellationToken.None);
 
         await using var client1 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
-        await client1.ConnectAsync();
-        await Task.Delay(200);
+        await client1.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         _server.ActiveSessionCount.Should().Be(1);
 
@@ -631,9 +631,9 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

@@ -44,7 +44,7 @@ public sealed class AudioSocketServerAcceptBackoffTests
         using var cts = new CancellationTokenSource();
 
         // Act — the loop runs on the pool; the test only reads each wait and moves the clock past it
-        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token));
+        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token), TestContext.Current.CancellationToken);
         var waits = new List<TimeSpan>();
         for (var failure = 1; failure <= 8; failure++)
         {
@@ -57,7 +57,7 @@ public sealed class AudioSocketServerAcceptBackoffTests
         }
 
         await cts.CancelAsync();
-        await loop.WaitAsync(SignalTimeout);
+        await loop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         waits.Should().Equal(Milliseconds(100, 200, 400, 800, 1600, 3200, 5000, 5000));
@@ -74,8 +74,8 @@ public sealed class AudioSocketServerAcceptBackoffTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var peer = new TcpClient();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-        using var accepted = await listener.AcceptTcpClientAsync();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
 
         var time = new FakeTimeProvider();
         var uuidTimeout = TimeSpan.FromHours(1);
@@ -89,7 +89,7 @@ public sealed class AudioSocketServerAcceptBackoffTests
         using var cts = new CancellationTokenSource();
 
         // Act
-        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token));
+        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token), TestContext.Current.CancellationToken);
         var waits = new List<TimeSpan>();
         for (var wait = 1; wait <= 4; wait++)
         {
@@ -102,7 +102,7 @@ public sealed class AudioSocketServerAcceptBackoffTests
 
         var attemptsAtLastWait = Volatile.Read(ref attempts);
         await cts.CancelAsync();
-        await loop.WaitAsync(SignalTimeout);
+        await loop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — the success is attempt 4, so the wait after attempt 5 is the first of a new run
         attemptsAtLastWait.Should().Be(5);
@@ -124,13 +124,13 @@ public sealed class AudioSocketServerAcceptBackoffTests
         };
         using var cts = new CancellationTokenSource();
 
-        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token));
+        var loop = Task.Run(() => server.AcceptLoopAsync(cts.Token), TestContext.Current.CancellationToken);
         await NextTimerAsync(time);
         var attemptsBeforeCancel = Volatile.Read(ref attempts);
 
         // Act — the clock is never moved past the pending wait, so only the token can end it
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => loop.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         fault.Should().BeNull("a cancelled wait ends the loop; it neither hangs nor escapes as an exception");

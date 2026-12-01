@@ -48,11 +48,11 @@ public sealed class SpeechSynthesizerConnectBoundTests
         var clock = new FakeTimeProvider();
         var synthesizer = SynthesizerEndOfInputPeers.CreateSynthesizer(client, stalled.Port, clock, connectTimeoutSeconds: 1);
         var run = SynthesizeAsync(synthesizer, CancellationToken.None);
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         clock.Advance(TimeSpan.FromSeconds(1));
-        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         var failure = fault.Should().BeOfType<SpeechProviderFailureException>(
@@ -84,20 +84,20 @@ public sealed class SpeechSynthesizerConnectBoundTests
         stalled.Start();
         var clock = new FakeTimeProvider();
         var run = SynthesizeAsync(SynthesizerEndOfInputPeers.CreateSynthesizer(client, stalled.Port, clock), CancellationToken.None);
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the upgrade is answered 4 s after the request; the session then runs to 6 s, past the
         // 5 s bound, before the vendor ends the synthesis.
         var driving = await Record.ExceptionAsync(async () =>
         {
             clock.Advance(TimeSpan.FromSeconds(4));
-            await stalled.AnswerUpgradeAsync().WaitAsync(SignalTimeout);
-            await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
+            await stalled.AnswerUpgradeAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             clock.Advance(TimeSpan.FromSeconds(2));
         });
         await AnswerAsync(peer);
         int? chunks = null;
-        var ending = await Record.ExceptionAsync(async () => chunks = await run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(async () => chunks = await run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -124,11 +124,11 @@ public sealed class SpeechSynthesizerConnectBoundTests
 
         // The token goes to the subject and nowhere else (ADR-0052 F3).
         var run = SynthesizeAsync(SynthesizerEndOfInputPeers.CreateSynthesizer(client, stalled.Port, clock), cts.Token);
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the connect is demonstrably in flight, and the bound has not run.
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -152,12 +152,12 @@ public sealed class SpeechSynthesizerConnectBoundTests
         var clock = new FakeTimeProvider();
         var synthesizer = SynthesizerEndOfInputPeers.CreateSynthesizer("ElevenLabs", stalled.Port, clock);
         var run = SynthesizeAsync(synthesizer, CancellationToken.None);
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the bound armed is read off the clock, then run out.
-        var due = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+        var due = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         clock.Advance(due);
-        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

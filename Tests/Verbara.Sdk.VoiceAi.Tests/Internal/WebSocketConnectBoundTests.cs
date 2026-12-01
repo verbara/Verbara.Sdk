@@ -46,11 +46,11 @@ public sealed class WebSocketConnectBoundTests : IDisposable
         var clock = new FakeTimeProvider();
         using var ws = new ClientWebSocket();
         var connect = WebSocketConnectBound.ConnectAsync(ws, MuteUri, Limit, clock, CancellationToken.None);
-        var due = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+        var due = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         clock.Advance(Limit);
-        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         var failure = fault.Should().BeOfType<WebSocketException>(
@@ -88,7 +88,7 @@ public sealed class WebSocketConnectBoundTests : IDisposable
 
         // Act
         var fault = await Record.ExceptionAsync(
-            () => WebSocketConnectBound.ConnectAsync(ws, MuteUri, limit, clock, CancellationToken.None).WaitAsync(SignalTimeout));
+            () => WebSocketConnectBound.ConnectAsync(ws, MuteUri, limit, clock, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -110,7 +110,7 @@ public sealed class WebSocketConnectBoundTests : IDisposable
 
         // Act
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         fault.Should().BeAssignableTo<OperationCanceledException>(

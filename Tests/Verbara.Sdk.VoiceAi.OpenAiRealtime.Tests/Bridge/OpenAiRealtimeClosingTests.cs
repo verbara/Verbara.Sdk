@@ -12,7 +12,6 @@ using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.VoiceAi.OpenAiRealtime.Tests.Bridge;
 
@@ -44,9 +43,9 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
         await using var bridge = Create(fake);
         using var metrics = new MeterCapture(Meter);
         var run = bridge.HandleSessionAsync(rig.Session, CancellationToken.None).AsTask();
-        await fake.SessionUpdateReceived.WaitAsync(Limit);
+        await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
         await fake.SendCloseAsync((WebSocketCloseStatus)code, "vendor close");
-        var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+        var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
         await ObserveVendorAnswerAsync(fake);
         using (new AssertionScope())
         {
@@ -86,17 +85,17 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
         var run = bridge.HandleSessionAsync(rig.Session, host.Token).AsTask();
         try
         {
-            await fake.SessionUpdateReceived.WaitAsync(Limit);
+            await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             transport.Arm();
-            await rig.Caller.SendAudioAsync(new byte[320]);
-            await transport.Entered.Task.WaitAsync(Limit);
+            await rig.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+            await transport.Entered.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
             await fake.SendCloseAsync((WebSocketCloseStatus)code, "vendor closes inside audio write");
             // Observe vendor-driven cancellation or the terminal answer; do not require cancellation
             // as future coordination may let the held write finish before stopping its input loop.
-            await Task.WhenAny(inputStop.Task, fake.ClientCloseReceived, run).WaitAsync(Limit);
+            await Task.WhenAny(inputStop.Task, fake.ClientCloseReceived, run).WaitAsync(Limit, TestContext.Current.CancellationToken);
             output.WriteLine($"held socket={transport.Socket?.State}; streamDisposed={transport.Disposed.Task.IsCompleted}; streamWriteTokenCanBeCancelled={transport.WriteTokenCanBeCancelled}; disposedAtInputStop={disposedAtInputStop}; stateAtInputStop={stateAtInputStop}");
             transport.Release.TrySetResult();
-            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
             await ObserveVendorAnswerAsync(fake);
             output.WriteLine($"heldStreamWrite=true; passedTokenCancelled={transport.Cancelled.Task.IsCompleted}; vendorClose={code}; answer={fake.ClientCloseReceived.IsCompletedSuccessfully}; fault={fault?.GetType().Name}");
             using (new AssertionScope())
@@ -153,11 +152,11 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
         var run = bridge.HandleSessionAsync(rig.Session, host.Token).AsTask();
         try
         {
-            await fake.SessionUpdateReceived.WaitAsync(Limit);
+            await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             while (clock.TimersArmed.TryRead(out _)) { }
             transport.Arm();
-            await rig.Caller.SendAudioAsync(new byte[320]);
-            await transport.Entered.Task.WaitAsync(Limit);
+            await rig.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+            await transport.Entered.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
             if (code == 0) fake.Abort();
             else if (code == -1)
             {
@@ -166,12 +165,12 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                     "{\"type\":\"response.function_call_arguments.done\",\"call_id\":\"call_1\",\"name\":\"probe\",\"arguments\":\"{}\"}");
             }
             else await fake.SendCloseAsync((WebSocketCloseStatus)code, "vendor ends during permanently held send");
-            await inputStop.Task.WaitAsync(Limit);
+            await inputStop.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
             if (code == 0)
             {
                 // A failed ReceiveAsync already aborts its network stream; this is a green baseline
                 // guard, rather than evidence that the terminal coordination bound was armed.
-                var receiveFault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+                var receiveFault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
                 receiveFault.Should().BeOfType<WebSocketException>();
                 transport.WriteEnded.Task.IsCompletedSuccessfully.Should().BeTrue();
                 transport.Disposed.Task.IsCompletedSuccessfully.Should().BeTrue();
@@ -180,7 +179,7 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                 return;
             }
             // No test action releases this write, including the input cancellation callback.
-            var bound = await clock.TimersArmed.ReadAsync().AsTask().WaitAsync(Limit);
+            var bound = await clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
             using (new AssertionScope())
             {
                 bound.Should().Be(TimeSpan.FromSeconds(10), "the existing close bound also bounds terminal write coordination");
@@ -193,7 +192,7 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                 }
             }
             clock.Advance(bound);
-            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
             output.WriteLine($"stalledWrite=true; vendorCode={code}; fault={fault?.GetType().Name}; writeEnded={transport.WriteEnded.Task.IsCompleted}; disposed={transport.Disposed.Task.IsCompleted}; released={transport.Release.Task.IsCompleted}");
             using (new AssertionScope())
             {
@@ -231,11 +230,11 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
         var run = bridge.HandleSessionAsync(rig.Session, host.Token).AsTask();
         try
         {
-            await fake.SessionUpdateReceived.WaitAsync(Limit);
+            await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             transport.Arm();
-            await rig.Caller.SendAudioAsync(new byte[320]);
-            await transport.Entered.Task.WaitAsync(Limit);
-            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+            await rig.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+            await transport.Entered.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
+            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
             fault.Should().NotBeNull("throwing in the held-write seam must reach the real session");
             fault.Should().NotBeOfType<TimeoutException>();
             transport.WriteEnded.Task.IsCompletedSuccessfully.Should().BeTrue();
@@ -264,7 +263,7 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
         var run = bridge.HandleSessionAsync(rig.Session, host.Token).AsTask();
         try
         {
-            await fake.SessionUpdateReceived.WaitAsync(Limit);
+            await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             if (ioFailure)
             {
                 var field = typeof(AudioSocketSession).GetField("_writer", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -273,8 +272,8 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
             }
             else
             {
-                await rig.Caller.SendHangupAsync();
-                await fake.ClientCloseReceived.WaitAsync(Limit);
+                await rig.Caller.SendHangupAsync(TestContext.Current.CancellationToken);
+                await fake.ClientCloseReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             }
             var audio = Convert.ToBase64String(new byte[960]);
             var sendFault = await Record.ExceptionAsync(async () =>
@@ -283,11 +282,11 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                 await fake.SendEventAsync($"{{\"type\":\"response.output_audio.delta\",\"delta\":\"{audio}\"}}");
                 await fake.SendEventAsync(Marker);
             });
-            await Task.WhenAny(marker.Satisfied, run).WaitAsync(Limit);
+            await Task.WhenAny(marker.Satisfied, run).WaitAsync(Limit, TestContext.Current.CancellationToken);
             var readPastAudio = marker.Satisfied.IsCompletedSuccessfully;
-            if (readPastAudio) await fake.ClientCloseReceived.WaitAsync(Limit);
+            if (readPastAudio) await fake.ClientCloseReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
             var answerFault = await Record.ExceptionAsync(() => fake.AnswerClientCloseAsync((WebSocketCloseStatus)code, "after trailing audio"));
-            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+            var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
             output.WriteLine($"ioFailure={ioFailure}; vendorCode={code}; readPastAudio={readPastAudio}; sendFault={sendFault}; answerFault={answerFault}; ending={fault}");
             using (new AssertionScope())
             {
@@ -329,23 +328,23 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
             var run = hook.Watch(() => bridge.HandleSessionAsync(rig.Session, host.Token).AsTask());
             try
             {
-                await fake.SessionUpdateReceived.WaitAsync(Limit);
+                await fake.SessionUpdateReceived.WaitAsync(Limit, TestContext.Current.CancellationToken);
                 await fake.SendEventAsync(Marker);
-                await ready.Satisfied.WaitAsync(Limit);
+                await ready.Satisfied.WaitAsync(Limit, TestContext.Current.CancellationToken);
                 // The caller's send and the vendor partial read run concurrently, as in the original
                 // race probe. No send hook or custom invoker changes the interleaving being counted.
                 audio = Task.Run(async () =>
                 {
                     while (!host.IsCancellationRequested)
                         await rig.Caller.SendAudioAsync(new byte[320]);
-                });
-                await fake.WaitForClientFrameAsync("input_audio_buffer.append").WaitAsync(Limit);
+                }, TestContext.Current.CancellationToken);
+                await fake.WaitForClientFrameAsync("input_audio_buffer.append").WaitAsync(Limit, TestContext.Current.CancellationToken);
                 hook.Arm(host.Cancel);
                 var sendFault = await Record.ExceptionAsync(() => fake.SendEventAsync("{\"type\":\"ignored\",\"padding\":\"" + new string('a', 70000) + "\"}"));
                 if (sendFault is not null && !hook.Fired.IsCompletedSuccessfully) throw sendFault;
-                await hook.Fired.WaitAsync(Limit);
+                await hook.Fired.WaitAsync(Limit, TestContext.Current.CancellationToken);
                 await audio;
-                var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit));
+                var fault = await Record.ExceptionAsync(() => run.WaitAsync(Limit, TestContext.Current.CancellationToken));
                 var failed = metrics.Get("openai_realtime.sessions.failed");
                 var cancelled = metrics.Get("openai_realtime.sessions.cancelled");
                 output.WriteLine($"run={iteration}; hookFired={hook.Fired.IsCompletedSuccessfully}; failed={failed}; cancelled={cancelled}; fault={fault}");

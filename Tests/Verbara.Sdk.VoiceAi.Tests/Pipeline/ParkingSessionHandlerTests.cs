@@ -31,9 +31,9 @@ public sealed class ParkingSessionHandlerTests
         var probe = SessionStartedProbe.SubscribeTo(server);
         await server.StartAsync(CancellationToken.None);
         var channel = Guid.NewGuid();
-        await using var peer = await AudioSocketPeer.ConnectAsync(server, channel);
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, channel, TestContext.Current.CancellationToken);
 
-        await probe.Started(channel).WaitAsync(SignalTimeout);
+        await probe.Started(channel).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         handler.Calls.Should().ContainSingle(
             "the call is recorded on entry, before the handler's first await, so it is there by the time a later subscriber runs");
@@ -43,7 +43,7 @@ public sealed class ParkingSessionHandlerTests
         call.Ended.IsCompleted.Should().BeFalse("the handler is parked until its token or a release ends it");
 
         handler.Release();
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(ParkedCallEnding.Released);
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(ParkedCallEnding.Released);
     }
 
     [Fact]
@@ -55,12 +55,12 @@ public sealed class ParkingSessionHandlerTests
         var handlerToken = handlerTokenSource.Token;
         server.OnSessionStarted += session => StartInline(handler, session, handlerToken);
         await server.StartAsync(CancellationToken.None);
-        await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid());
-        var call = await handler.FirstCall.WaitAsync(SignalTimeout);
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, Guid.NewGuid(), TestContext.Current.CancellationToken);
+        var call = await handler.FirstCall.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         await handlerTokenSource.CancelAsync();
 
-        (await call.Ended.WaitAsync(SignalTimeout)).Should().Be(
+        (await call.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken)).Should().Be(
             ParkedCallEnding.Cancelled, "the park ends on the token the handler was handed, with no release");
     }
 

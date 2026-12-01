@@ -58,7 +58,7 @@ public sealed class LmntWsFakeServerTests : IAsyncLifetime
             .Which.Should().Match<RawWebSocketRead>(r => r.EndOfMessage && r.Text == message);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _server.DisposeAsync();
 }

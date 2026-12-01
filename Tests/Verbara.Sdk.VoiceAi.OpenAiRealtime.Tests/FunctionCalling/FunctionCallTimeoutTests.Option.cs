@@ -98,7 +98,7 @@ public sealed partial class FunctionCallTimeoutTests
 
         options.FunctionCallTimeout = value;
         await run.Fake.SendEventAsync(ScriptedFunction.CallEvent);
-        var fault = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

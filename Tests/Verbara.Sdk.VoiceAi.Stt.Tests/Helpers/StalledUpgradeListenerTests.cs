@@ -30,12 +30,12 @@ public sealed class StalledUpgradeListenerTests
         using var cts = new CancellationTokenSource();
 
         var connect = client.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.Port}/"), cts.Token);
-        await listener.RequestReceived.WaitAsync(SignalTimeout);
+        await listener.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var heldAfterRequest = !connect.IsCompleted;
 
         // Act
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => connect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -60,12 +60,12 @@ public sealed class StalledUpgradeListenerTests
         using var client = new ClientWebSocket();
 
         var connect = client.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.Port}/"), CancellationToken.None);
-        await listener.RequestReceived.WaitAsync(SignalTimeout);
+        await listener.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var heldBeforeAnswer = !connect.IsCompleted;
 
         // Act
-        await listener.AnswerUpgradeAsync().WaitAsync(SignalTimeout);
-        await connect.WaitAsync(SignalTimeout);
+        await listener.AnswerUpgradeAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await connect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var greeting = await EndOfInputPeerTests.ReceiveAsync(client);
 
         // Assert

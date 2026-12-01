@@ -73,16 +73,16 @@ public sealed class OpenAiRealtimeBridgeHostShutdownTests
             await broker.StartAsync(CancellationToken.None);
             await using var caller = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
             await caller.ConnectAsync(CancellationToken.None);
-            await function.Started.WaitAsync(SignalTimeout);
+            await function.Started.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The caller hangs up while the function runs: the bridge sends its close to the vendor.
-            await caller.SendHangupAsync();
-            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout);
+            await caller.SendHangupAsync(TestContext.Current.CancellationToken);
+            await fakeOpenAi.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The function returns while the shutdown is still graceful; the session takes its write lock,
             // sees its close already out, and logs that the result was not sent, where the logger holds it.
             function.Release();
-            await log.Held.WaitAsync(SignalTimeout);
+            await log.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The host's shutdown, as the host runs it: the broker's stop with its budget gone, then the
             // container's disposal, broker first, then the bridge.
@@ -90,7 +90,7 @@ public sealed class OpenAiRealtimeBridgeHostShutdownTests
             broker.Dispose();
             await bridge.DisposeAsync();
             log.Proceed();
-            await log.SessionEnded.WaitAsync(SignalTimeout);
+            await log.SessionEnded.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -137,14 +137,14 @@ public sealed class OpenAiRealtimeBridgeHostShutdownTests
             await broker.StartAsync(CancellationToken.None);
             await using var caller = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
             await caller.ConnectAsync(CancellationToken.None);
-            await function.Started.WaitAsync(SignalTimeout);
+            await function.Started.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The host's shutdown lands while the function, which ignores its token, still runs.
             await broker.StopAsync(new CancellationToken(canceled: true));
             broker.Dispose();
             await bridge.DisposeAsync();
             function.Release();
-            await log.SessionEnded.WaitAsync(SignalTimeout);
+            await log.SessionEnded.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -198,25 +198,25 @@ public sealed class OpenAiRealtimeBridgeHostShutdownTests
             await server.StartAsync(CancellationToken.None);
             await using var caller = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());
             await caller.ConnectAsync(CancellationToken.None);
-            var session = await sessionReady.Task.WaitAsync(SignalTimeout);
+            var session = await sessionReady.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             var sessionTask = bridge.HandleSessionAsync(session, host.Token).AsTask();
-            await function.Started.WaitAsync(SignalTimeout);
+            await function.Started.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The caller hangs up while the function runs; the hook cancels the session just before the
             // session waits for its write lock to send its close. The function ignores its token: the
             // vendor-to-caller loop abandons it at the host's cancellation instead of waiting for it, so the
             // session returns with the function still parked.
-            await caller.SendHangupAsync();
-            await closeStarting.Task.WaitAsync(SignalTimeout);
-            var ended = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+            await caller.SendHangupAsync(TestContext.Current.CancellationToken);
+            await closeStarting.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var ended = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
             var waitedForItsLoops = awaitingLoops.Task.IsCompleted;
             // Read before the release: the function is parked until then, so this is its state when the session
             // returned, whatever thread ran the session's completion and when.
             var functionReturned = function.Returned.IsCompleted;
 
             function.Release();
-            await function.Returned.WaitAsync(SignalTimeout);
+            await function.Returned.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             UnobservedServerFaults.CollectDiscardedTasks();
 
             using (new AssertionScope())

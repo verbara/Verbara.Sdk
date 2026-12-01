@@ -128,6 +128,7 @@
       Verbara.Sdk.Cluster.Postgres.Tests;
       Verbara.Sdk.Cluster.Primitives.Tests;
       Verbara.Sdk.Config.Tests;
+      Verbara.Sdk.Governance.Tests;
       Verbara.Sdk.Data.Npgsql.Tests;
       Verbara.Sdk.DocSnippets.Tests;
       Verbara.Sdk.Hosting.Tests;
@@ -146,6 +147,11 @@
       Verbara.Sdk.Sessions.Redis.Tests;
       Verbara.Sdk.FunctionalTests;
       Verbara.Sdk.IntegrationTests;
+      Verbara.Sdk.VoiceAi.Tests;
+      Verbara.Sdk.VoiceAi.Stt.Tests;
+      Verbara.Sdk.VoiceAi.Tts.Tests;
+      Verbara.Sdk.VoiceAi.OpenAiRealtime.Tests;
+      Verbara.Sdk.VoiceAi.AudioSocket.Tests;
       Verbara.Sdk.VoiceAi.Testing.Tests;
       Verbara.Sdk.VoiceAi.TurnDetection.Tests;
     </XunitV3TestProjects>

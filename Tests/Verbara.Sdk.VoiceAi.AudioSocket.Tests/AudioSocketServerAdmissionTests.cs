@@ -118,7 +118,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
             // refusals are read from the tally, which records each one in the step that may settle it:
             // the read task of a refused peer completes only after that step, so it is not yet complete
             // when the settle wakes this test.
-            await tally.Settled.WaitAsync(SignalTimeout);
+            await tally.Settled.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -138,7 +138,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
             barrier.TrySetResult();
             await server.DisposeAsync();
             DisposeEach(peers);
-            await Task.WhenAll(reads).WaitAsync(SignalTimeout);
+            await Task.WhenAll(reads).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
     }
 
@@ -168,7 +168,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
 
         var gate = new ThreadHold();
         using var holderPeer = await ConnectAndIdentifyAsync(server, x);
-        var holder = await announcements.Next(x).WaitAsync(SignalTimeout);
+        var holder = await announcements.Next(x).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // The holder's hangup is held open by a consumer still handling it, so the holder keeps its id
         // and its place while the call comes back.
@@ -180,16 +180,16 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
         try
         {
             await SendFrameAsync(holderPeer, AudioSocketFrameType.Hangup, []);
-            await gate.Held.WaitAsync(SignalTimeout);
+            await gate.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using var reEntryPeer = await ConnectAndIdentifyAsync(server, x);
-            await reEntryWaits.Task.WaitAsync(SignalTimeout);
+            await reEntryWaits.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using var otherPeer = await ConnectAndIdentifyAsync(server, y);
-            var other = await ReadUntilClosedAsync(otherPeer).WaitAsync(SignalTimeout);
+            var other = await ReadUntilClosedAsync(otherPeer).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             gate.Release();
-            var reEntry = await announcements.Next(x).WaitAsync(SignalTimeout);
+            var reEntry = await announcements.Next(x).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -229,16 +229,16 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
         try
         {
             peers.Add(await ConnectAndIdentifyAsync(server, x));
-            var holder = await announcements.Next(x).WaitAsync(SignalTimeout);
+            var holder = await announcements.Next(x).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var z = Guid.NewGuid();
             peers.Add(await ConnectAndIdentifyAsync(server, z));
-            var other = await announcements.Next(z).WaitAsync(SignalTimeout);
+            var other = await announcements.Next(z).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             holder.OnHangup += () =>
             {
                 gate.Hold(SignalTimeout);
             };
             await SendFrameAsync(peers[0], AudioSocketFrameType.Hangup, []);
-            await gate.Held.WaitAsync(SignalTimeout);
+            await gate.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // The call comes back under X. Its check passes because X is held; between that check and
             // its registration, the hook lets the holder's hangup finish and waits for its release.
@@ -252,7 +252,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
                 holder.HungUp.Wait(SignalTimeout);
             };
             peers.Add(await ConnectAndIdentifyAsync(server, x));
-            var reEntry = await announcements.Next(x).WaitAsync(SignalTimeout);
+            var reEntry = await announcements.Next(x).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             // The hook let the holder go; this judges whether its hold had run out before that.
             gate.Release();
             clock.OnRead = null;
@@ -260,7 +260,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
             // Both later end.
             await SendFrameAsync(peers[1], AudioSocketFrameType.Hangup, []);
             await SendFrameAsync(peers[2], AudioSocketFrameType.Hangup, []);
-            await Task.WhenAll(other.HungUp, reEntry.HungUp).WaitAsync(SignalTimeout);
+            await Task.WhenAll(other.HungUp, reEntry.HungUp).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // K fresh sessions are admitted, and the (K+1)-th is refused.
             var fresh = new List<AudioSocketSession>();
@@ -268,13 +268,13 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
             {
                 var id = Guid.NewGuid();
                 peers.Add(await ConnectAndIdentifyAsync(server, id));
-                fresh.Add(await announcements.Next(id).WaitAsync(SignalTimeout));
+                fresh.Add(await announcements.Next(id).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
             }
 
             var extra = Guid.NewGuid();
             var extraPeer = await ConnectAndIdentifyAsync(server, extra);
             peers.Add(extraPeer);
-            var refused = await ReadUntilClosedAsync(extraPeer).WaitAsync(SignalTimeout);
+            var refused = await ReadUntilClosedAsync(extraPeer).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -331,7 +331,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
         var read = ReadUntilClosedAsync(peer);
 
         // Whichever comes first: the refusal the peer reads, or an announcement that should not exist.
-        await Task.WhenAny(read, announced.Task).WaitAsync(SignalTimeout);
+        await Task.WhenAny(read, announced.Task).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -346,7 +346,7 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
 
         // Releases what a registration after the stop left behind, so the peer's read ends.
         await server.DisposeAsync();
-        await read.WaitAsync(SignalTimeout);
+        await read.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -387,12 +387,12 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
         await server.StartAsync(CancellationToken.None);
 
         using var peer = await ConnectAndIdentifyAsync(listener, Guid.NewGuid());
-        using var accepted = await listener.AcceptTcpClientAsync().WaitAsync(SignalTimeout);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var read = ReadUntilClosedAsync(peer);
-        await server.HandleConnectionAsync(accepted, CancellationToken.None).WaitAsync(SignalTimeout);
+        await server.HandleConnectionAsync(accepted, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // An announcement, had there been one, completed before the handler returned.
-        await Task.WhenAny(read, announced.Task).WaitAsync(SignalTimeout);
+        await Task.WhenAny(read, announced.Task).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -431,26 +431,26 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
         {
             var farEndId = Guid.NewGuid();
             peers.Add(await ConnectAndIdentifyAsync(server, farEndId));
-            var endedByFarEnd = await announcements.Next(farEndId).WaitAsync(SignalTimeout);
+            var endedByFarEnd = await announcements.Next(farEndId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             var serverSideId = Guid.NewGuid();
             peers.Add(await ConnectAndIdentifyAsync(server, serverSideId));
-            var endedByServerSide = await announcements.Next(serverSideId).WaitAsync(SignalTimeout);
+            var endedByServerSide = await announcements.Next(serverSideId).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             await SendFrameAsync(peers[0], AudioSocketFrameType.Hangup, []);
-            await endedByServerSide.HangupAsync();
-            await Task.WhenAll(endedByFarEnd.HungUp, endedByServerSide.HungUp).WaitAsync(SignalTimeout);
+            await endedByServerSide.HangupAsync(TestContext.Current.CancellationToken);
+            await Task.WhenAll(endedByFarEnd.HungUp, endedByServerSide.HungUp).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             for (var i = 0; i < limit; i++)
             {
                 var id = Guid.NewGuid();
                 peers.Add(await ConnectAndIdentifyAsync(server, id));
-                await announcements.Next(id).WaitAsync(SignalTimeout);
+                await announcements.Next(id).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             }
 
             var extra = Guid.NewGuid();
             var extraPeer = await ConnectAndIdentifyAsync(server, extra);
             peers.Add(extraPeer);
-            var refused = await ReadUntilClosedAsync(extraPeer).WaitAsync(SignalTimeout);
+            var refused = await ReadUntilClosedAsync(extraPeer).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -489,13 +489,13 @@ public sealed class AudioSocketServerAdmissionTests : IDisposable
             {
                 var id = Guid.NewGuid();
                 peers.Add(await ConnectAndIdentifyAsync(server, id));
-                sessions.Add(await announcements.Next(id).WaitAsync(SignalTimeout));
+                sessions.Add(await announcements.Next(id).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
             }
 
             server.PlacesHeld.Should().Be(limit);
 
             await server.StopAsync(CancellationToken.None);
-            await Task.WhenAll(sessions.Select(s => s.HungUp)).WaitAsync(SignalTimeout);
+            await Task.WhenAll(sessions.Select(s => s.HungUp)).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {

@@ -52,13 +52,13 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var synthesizer = SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock);
         var caller = new SynthesisCaller(synthesizer, CancellationToken.None);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         await WaitForTheBoundToArmAsync(clock);
         clock.Advance(Bound);
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         var failure = ending.Should().BeOfType<SpeechProviderFailureException>(
@@ -103,15 +103,15 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = receive.Watch(() => new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), CancellationToken.None));
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await WaitForTheBoundToArmAsync(clock);
 
         // Act — the whole bound passes inside the read that returns the vendor's next frame, or its first part.
         receive.Arm(() => clock.Advance(Bound));
-        await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-        await receive.Fired.WaitAsync(SignalTimeout);
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await receive.Fired.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         var failure = ending.Should().BeOfType<SpeechProviderFailureException>(
@@ -144,15 +144,15 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = receive.Watch(() => new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer("ElevenLabs", peer.Port, clock), CancellationToken.None));
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await WaitForTheBoundToArmAsync(clock);
 
         // Act — the whole bound passes inside the read that returns the final flag.
         receive.Arm(() => clock.Advance(Bound));
-        await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-        await receive.Fired.WaitAsync(SignalTimeout);
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await receive.Fired.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         var failure = ending.Should().BeOfType<SpeechProviderFailureException>(
@@ -196,8 +196,8 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), CancellationToken.None);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — a chunk reaching the caller means the synthesizer read its frame, so the bound restarted
         // before the clock moves again.
@@ -206,12 +206,12 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
             for (var frame = 0; frame < 8; frame++)
             {
                 clock.Advance(TimeSpan.FromSeconds(2));
-                await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-                await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+                await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+                await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             }
         });
         await AnswerAsync(peer);
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -238,8 +238,8 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), CancellationToken.None);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — 10 s with no frame, then the vendor's one late frame and its end, 2 s later. The late
         // answer's own outcome is not asserted: once the bound has ended the session its socket is gone,
@@ -248,10 +248,10 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         _ = await Record.ExceptionAsync(async () =>
         {
             clock.Advance(TimeSpan.FromSeconds(2));
-            await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-            await peer.AnswerAsync().WaitAsync(SignalTimeout);
+            await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await peer.AnswerAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         });
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -281,18 +281,18 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), CancellationToken.None);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         var driving = await Record.ExceptionAsync(async () =>
         {
             clock.Advance(TimeSpan.FromMilliseconds(9_900));
-            await peer.SendFrameAsync().WaitAsync(SignalTimeout);
-            await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+            await peer.SendFrameAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         });
         await AnswerAsync(peer);
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -323,12 +323,12 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), cts.Token);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         await cts.CancelAsync();
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -358,13 +358,13 @@ public sealed class SpeechSynthesizerEndOfInputBoundTests
         var caller = new SynthesisCaller(
             SynthesizerEndOfInputPeers.CreateSynthesizer(client, peer.Port, clock), linked.Token);
 
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await caller.NextChunkAsync().WaitAsync(SignalTimeout);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await caller.NextChunkAsync().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — 9 s of the bound pass, and the caller speaks over the answer.
         clock.Advance(TimeSpan.FromSeconds(9));
         await bargeIn.CancelAsync();
-        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout));
+        var ending = await Record.ExceptionAsync(() => caller.Run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

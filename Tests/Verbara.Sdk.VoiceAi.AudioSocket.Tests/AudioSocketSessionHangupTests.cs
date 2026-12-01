@@ -39,9 +39,9 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         var (session, peer) = await ConnectAsync();
         var ended = SessionEnded(session);
         await peer.SendHangupAsync();
-        await ended.WaitAsync(SignalTimeout);
+        await ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-        var hangup = await Record.ExceptionAsync(async () => await session.HangupAsync());
+        var hangup = await Record.ExceptionAsync(async () => await session.HangupAsync(TestContext.Current.CancellationToken));
         var read = await peer.ReadToEndAsync(SignalTimeout);
 
         using (new AssertionScope())
@@ -56,9 +56,9 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
     public async Task HangupAsync_ShouldLeaveOneHangupFrameInAll_WhenCalledTwice()
     {
         var (session, peer) = await ConnectAsync();
-        await session.HangupAsync();
+        await session.HangupAsync(TestContext.Current.CancellationToken);
 
-        var second = await Record.ExceptionAsync(async () => await session.HangupAsync());
+        var second = await Record.ExceptionAsync(async () => await session.HangupAsync(TestContext.Current.CancellationToken));
         var read = await peer.ReadToEndAsync(SignalTimeout);
 
         using (new AssertionScope())
@@ -77,7 +77,7 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         var (session, peer) = await ConnectAsync();
         await session.DisposeAsync();
 
-        var hangup = await Record.ExceptionAsync(async () => await session.HangupAsync());
+        var hangup = await Record.ExceptionAsync(async () => await session.HangupAsync(TestContext.Current.CancellationToken));
         var read = await peer.ReadToEndAsync(SignalTimeout);
 
         using (new AssertionScope())
@@ -100,7 +100,7 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         var written = 0;
         for (var i = 0; i < 2_000 && inFlight is null; i++)
         {
-            var write = session.WriteAudioAsync(frame, AudioSocketFrameType.Audio);
+            var write = session.WriteAudioAsync(frame, AudioSocketFrameType.Audio, TestContext.Current.CancellationToken);
             written++;
             if (write.IsCompleted)
                 await write;
@@ -111,11 +111,11 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         var pending = inFlight
             ?? throw new XunitException("the far end reads nothing, so a write eventually waits for the transport");
 
-        var hangup = Record.ExceptionAsync(async () => await session.HangupAsync());
+        var hangup = Record.ExceptionAsync(async () => await session.HangupAsync(TestContext.Current.CancellationToken)).AsTask();
         peer.StartReading();
         var read = await peer.ReadToEndAsync(SignalTimeout);
-        var writeFault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout));
-        var hangupFault = await hangup.WaitAsync(SignalTimeout);
+        var writeFault = await Record.ExceptionAsync(() => pending.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+        var hangupFault = await hangup.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -171,11 +171,11 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         for (var run = 0; run < Runs; run++)
         {
             using var peer = await RawPeer.ConnectAsync(_server.BoundPort);
-            var session = await started.Reader.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+            var session = await started.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Both endings are released by one gate, each on its own thread, so neither has a head start.
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var first = Task.Run(async () => { await gate.Task; await session.HangupAsync(); });
+            var first = Task.Run(async () => { await gate.Task; await session.HangupAsync(); }, TestContext.Current.CancellationToken);
             var second = Task.Run(async () =>
             {
                 await gate.Task;
@@ -183,10 +183,10 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
                     await session.HangupAsync();
                 else
                     await session.EndFromServerAsync(CancellationToken.None);
-            });
+            }, TestContext.Current.CancellationToken);
             gate.SetResult();
 
-            var fault = await Record.ExceptionAsync(() => Task.WhenAll(first, second).WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => Task.WhenAll(first, second).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
             if (fault is not null)
                 faults.Add($"run {run}: {fault.GetType().Name}: {fault.Message}");
 
@@ -223,7 +223,7 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
             return ValueTask.CompletedTask;
         };
         using var peer = await RawPeer.ConnectAsync(server.BoundPort);
-        var session = await started.Task.WaitAsync(SignalTimeout);
+        var session = await started.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.OnHangup += () => throw new InvalidOperationException("a consumer's handler that throws");
         session.OnHangup += () => later.TrySetResult();
@@ -253,9 +253,9 @@ public sealed class AudioSocketSessionHangupTests : IAsyncLifetime
         }
     }
 
-    public async Task InitializeAsync() => await _server.StartAsync(CancellationToken.None);
+    public async ValueTask InitializeAsync() => await _server.StartAsync(CancellationToken.None);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var peer in _peers)
             peer.Dispose();

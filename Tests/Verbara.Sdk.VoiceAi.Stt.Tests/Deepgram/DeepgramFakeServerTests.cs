@@ -175,7 +175,7 @@ public sealed class DeepgramFakeServerTests : IAsyncLifetime
         public string Text => Encoding.UTF8.GetString(Bytes);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _server.DisposeAsync();
 }

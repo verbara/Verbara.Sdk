@@ -1293,7 +1293,7 @@ public sealed class CallerReconnectReloadTests
         if (!explicitLoad)
             await rig.LoseAndComeBackAsync(route);
 
-        await applying.Held.WaitAsync(Run.Bound);
+        await applying.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await PendingNotificationsAsync(rig.Run);
         rig.Run.Server.AgentsListFenced = null;
         applying.Release();

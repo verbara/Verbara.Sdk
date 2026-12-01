@@ -176,9 +176,9 @@ public sealed class DeepgramTtsUnparseableMessageTests : IAsyncLifetime
         BaseUri = $"ws://127.0.0.1:{_server.Port}/v1/speak",
     }));
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

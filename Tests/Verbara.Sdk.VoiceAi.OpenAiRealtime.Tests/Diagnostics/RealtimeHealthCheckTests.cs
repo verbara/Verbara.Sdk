@@ -41,9 +41,9 @@ public sealed class RealtimeHealthCheckTests : IAsyncLifetime
 
     private ServiceProvider? _provider;
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_provider is not null)
             await _provider.DisposeAsync();
@@ -173,7 +173,7 @@ public sealed class RealtimeHealthCheckTests : IAsyncLifetime
         var result = await sut.CheckHealthAsync(new HealthCheckContext
         {
             Registration = new HealthCheckRegistration(EntryName, sut, failureStatus: null, tags: null),
-        });
+        }, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -191,7 +191,7 @@ public sealed class RealtimeHealthCheckTests : IAsyncLifetime
         var result = await sut.CheckHealthAsync(new HealthCheckContext
         {
             Registration = new HealthCheckRegistration(EntryName, sut, failureStatus: null, tags: null),
-        });
+        }, TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Unhealthy, "no key is configured");
     }

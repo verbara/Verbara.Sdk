@@ -254,10 +254,10 @@ public sealed class FunctionCallTests
         await Task.WhenAll(
             fakeOpenAi.WaitForClientFrameAsync("\"type\":\"conversation.item.create\""),
             fakeOpenAi.WaitForClientFrameAsync("\"type\":\"response.create\""),
-            collector.Satisfied).WaitAsync(SignalTimeout);
+            collector.Satisfied).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         await cts.CancelAsync();
-        await bridgeTask.WaitAsync(SignalTimeout);
+        await bridgeTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         fakeOpenAi.ReceivedMessages
             .Should().Contain(m => m.Contains("\"type\":\"conversation.item.create\"") && m.Contains("result") && m.Contains("100"));
@@ -266,7 +266,7 @@ public sealed class FunctionCallTests
         collector.Events.OfType<RealtimeFunctionCalledEvent>()
             .Should().ContainSingle(e => e.FunctionName == "multiply");
 
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -288,16 +288,16 @@ public sealed class FunctionCallTests
 
         // End on the frame under assertion — the handler's exception must still produce a result item.
         await fakeOpenAi.WaitForClientFrameAsync("\"type\":\"conversation.item.create\"")
-            .WaitAsync(SignalTimeout);
+            .WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         await cts.CancelAsync();
-        await bridgeTask.WaitAsync(SignalTimeout);
+        await bridgeTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Result must contain error JSON — handler must not cause the bridge to throw
         fakeOpenAi.ReceivedMessages
             .Should().Contain(m => m.Contains("\"type\":\"conversation.item.create\"") && m.Contains("error"));
 
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }
@@ -414,10 +414,10 @@ public sealed class FunctionCallTests
         using var cts = new CancellationTokenSource();
 
         var bridgeTask = bridge.HandleSessionAsync(session, cts.Token).AsTask();
-        await collector.Satisfied.WaitAsync(SignalTimeout);
+        await collector.Satisfied.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         await cts.CancelAsync();
-        await bridgeTask.WaitAsync(SignalTimeout);
+        await bridgeTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         bridgeTask.Status.Should().Be(TaskStatus.RanToCompletion);
         bridgeTask.Exception.Should().BeNull();
@@ -426,7 +426,7 @@ public sealed class FunctionCallTests
         fakeOpenAi.ReceivedMessages
             .Should().NotContain(m => m.Contains("\"call_id\":\"call-x\""));
 
-        await client.SendHangupAsync();
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
         await client.DisposeAsync();
         await audioServer.StopAsync(CancellationToken.None);
     }

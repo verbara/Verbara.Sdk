@@ -36,11 +36,11 @@ public sealed class AudioSocketRoundTripTests : IAsyncLifetime
 
         var channelId = Guid.NewGuid();
         await using var client = new AudioSocketClient("127.0.0.1", _server.BoundPort, channelId);
-        await client.ConnectAsync();
+        await client.ConnectAsync(TestContext.Current.CancellationToken);
 
         byte[] sent = new byte[320];
         for (int i = 0; i < sent.Length; i++) sent[i] = (byte)(i % 256);
-        await client.SendAudioAsync(sent);
+        await client.SendAudioAsync(sent, TestContext.Current.CancellationToken);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         ReadOnlyMemory<byte>? received = null;
@@ -100,9 +100,9 @@ public sealed class AudioSocketRoundTripTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

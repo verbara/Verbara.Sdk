@@ -19,7 +19,7 @@ namespace Verbara.Sdk.VoiceAi.Tts.Tests.Deepgram;
 /// </summary>
 [Collection(TtsProcessWideCounters.Name)]
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed via IAsyncLifetime")]
-public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
+public sealed class DeepgramSpeechSynthesizerTests : IAsyncLifetime
 {
     private readonly DeepgramTtsFakeServer _server;
 
@@ -82,7 +82,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendRequestToCorrectPath()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz).ToListAsync();
+        await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.CapturedRequestUri.Should().StartWith("/v1/speak");
     }
@@ -91,7 +91,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldIncludeModelEncodingAndSampleRateInUrl()
     {
         var synth = BuildSynthesizer(model: "aura-2-zeus-en", encoding: "mulaw", sampleRate: 8000);
-        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hello", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.CapturedRequestUri.Should()
             .Contain("model=aura-2-zeus-en")
@@ -105,7 +105,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendSpeakMessageWithText()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola mundo", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         _server.ReceivedJsonMessages.Should().NotBeEmpty();
         var speakMsg = _server.ReceivedJsonMessages.FirstOrDefault(m => m.Contains("\"Speak\"", StringComparison.Ordinal));
@@ -117,7 +117,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldSendFlushMessage()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var flushMsg = _server.ReceivedJsonMessages.FirstOrDefault(m => m.Contains("\"Flush\"", StringComparison.Ordinal));
         flushMsg.Should().NotBeNull("client must send a Flush message to trigger audio generation");
@@ -138,7 +138,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
         var expected = RecordedAudio;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         (expected.Length % DeepgramTtsFakeServer.AudioFrameSize).Should()
             .NotBe(0, "the recording must not be chunk-aligned");
@@ -159,7 +159,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
         _server.SendFlushedTerminator = true;
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.SelectMany(f => f.ToArray()).Should().Equal(RecordedAudio);
     }
@@ -344,7 +344,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
         var synth = BuildSynthesizer();
 
         // Act
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
@@ -366,7 +366,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
         var synth = BuildSynthesizer();
 
         // Act
-        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("test", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         frames.SelectMany(f => f.ToArray()).ToArray().Should().Equal(RecordedAudio);
@@ -486,7 +486,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     {
         var synth = BuildSynthesizer();
 
-        var frames = await synth.SynthesizeAsync("\n\t", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var frames = await synth.SynthesizeAsync("\n\t", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Should().BeEmpty();
         _server.CapturedAuthorization.Should().BeNull("no session should have been opened at all");
@@ -618,7 +618,7 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     public async Task SynthesizeAsync_ShouldAuthenticateWithTheTokenScheme_WhenOpeningASession()
     {
         var synth = BuildSynthesizer();
-        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+        await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Scheme and key together: Deepgram takes `Token <key>`, so asserting the key alone would
         // pass a client that sent `Bearer`.
@@ -634,9 +634,9 @@ public class DeepgramSpeechSynthesizerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

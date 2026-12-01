@@ -100,7 +100,7 @@ public sealed class ConnectTimeoutRangeTests
         SetConnectTimeout(options, value);
 
         // Act
-        var fault = await Record.ExceptionAsync(() => TranscribeAsync(recognizer).WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => TranscribeAsync(recognizer).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

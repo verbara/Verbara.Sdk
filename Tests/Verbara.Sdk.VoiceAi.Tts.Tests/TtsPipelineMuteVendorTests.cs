@@ -78,14 +78,14 @@ public sealed class TtsPipelineMuteVendorTests
 
         var sessionTask = pipeline.HandleSessionAsync(call.Session, CancellationToken.None).AsTask();
         for (var i = 0; i < 3; i++)
-            await call.Caller.SendAudioAsync(new byte[320]);
-        await peer.EndOfInputSeen.WaitAsync(SignalTimeout);
-        await played.WaitAsync(SignalTimeout);
+            await call.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+        await peer.EndOfInputSeen.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await played.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the caller hangs up while the synthesizer waits on its vendor.
         await call.HangUpAsync();
         await AdvancePastTheArmedBoundAsync(clock, EndOfInputBound);
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -136,13 +136,13 @@ public sealed class TtsPipelineMuteVendorTests
 
         var sessionTask = pipeline.HandleSessionAsync(call.Session, CancellationToken.None).AsTask();
         for (var i = 0; i < 3; i++)
-            await call.Caller.SendAudioAsync(new byte[320]);
-        await stalled.RequestReceived.WaitAsync(SignalTimeout);
+            await call.Caller.SendAudioAsync(new byte[320], TestContext.Current.CancellationToken);
+        await stalled.RequestReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the caller hangs up while the synthesizer's dial is held.
         await call.HangUpAsync();
         await AdvancePastTheArmedBoundAsync(clock, ConnectBound);
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())

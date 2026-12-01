@@ -65,7 +65,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("hola mundo", 0.95f));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -85,7 +85,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("hola mundo", 0.95f));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -142,7 +142,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("hola mundo", 0.95f));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Should().ContainSingle().Which.Transcript.Should().Be("hola mundo");
@@ -182,7 +182,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("hola mundo", 0.95f));
 
         // Act
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         results.Select(r => r.Transcript).Should().Equal("hola", "hola mundo");
@@ -201,7 +201,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(frame.ToJsonString());
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Count.Should().Be(1, "an explicit null contract member is counted and skipped");
@@ -225,7 +225,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         _server.ResultMessages.Add(frame.ToJsonString());
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var result = results.Should().ContainSingle().Subject;
         result.Transcript.Should().Be("survived");
@@ -240,7 +240,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add("null");
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Count.Should().Be(0);
@@ -257,7 +257,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Clear();
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Should().ContainSingle().Which.Transcript.Should().Be("survived");
         _unparseable.Count.Should().Be(1, "a greeting missing its required nested delimiter is counted and skipped");
@@ -279,7 +279,7 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildPartialTranscriptJson("partial", 0.8f));
         _server.ResultMessages.Add(SpeechmaticsFakeServer.BuildFinalTranscriptJson("survived", 0.95f));
 
-        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+        var results = await BuildRecognizer().StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         results.Select(result => result.Transcript).Should().Equal("partial", "survived");
         _unparseable.Count.Should().Be(0, "an optional pack and nullable delimiter preserve their fallback");
@@ -311,9 +311,9 @@ public sealed class SpeechmaticsUnparseableMessageTests : IAsyncLifetime
         await Task.CompletedTask;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

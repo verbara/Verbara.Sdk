@@ -78,9 +78,9 @@ public sealed partial class FunctionCallTimeoutTests
             var sentBefore = run.ItemFrames().Length;
             run.Clock.Advance(TimeSpan.FromTicks(1));
 
-            await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+            await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await run.Fake.SendEventAsync(SpeechStarted);
-            await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout);
+            await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -111,7 +111,7 @@ public sealed partial class FunctionCallTimeoutTests
         try
         {
             run.Clock.Advance(FunctionBound);
-            var sent = await Record.ExceptionAsync(() => run.Fake.WaitForClientFrameAsync(ItemCreate).WaitAsync(SignalTimeout));
+            var sent = await Record.ExceptionAsync(() => run.Fake.WaitForClientFrameAsync(ItemCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -133,7 +133,7 @@ public sealed partial class FunctionCallTimeoutTests
         try
         {
             await run.ElapseTheFunctionBoundAsync();
-            await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout);
+            await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             run.Events.Events.OfType<RealtimeFunctionCalledEvent>().Select(e => e.ResultJson)
                 .Should().Equal([TimeoutOutput], "the call is published once, with what the model received");
@@ -152,7 +152,7 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function);
 
         function.Release();
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -176,15 +176,15 @@ public sealed partial class FunctionCallTimeoutTests
             await using (var run = await SessionRun.StartAsync(function))
             {
                 await run.ElapseTheFunctionBoundAsync();
-                await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
-                await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout);
+                await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+                await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
                 function.Release();
-                await function.Ended.WaitAsync(SignalTimeout);
+                await function.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
                 // The vendor proves the session read past the late ending: a message sent after it is relayed.
                 await run.Fake.SendEventAsync(SpeechStarted);
-                await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout);
+                await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
                 using (new AssertionScope())
                 {
@@ -216,7 +216,7 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function);
 
         await run.ElapseTheFunctionBoundAsync();
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -235,8 +235,8 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function);
 
         await run.ElapseTheFunctionBoundAsync();
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
-        await function.Ended.WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await function.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -256,9 +256,9 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function);
         function.UseClock(run.Clock);
 
-        await function.Armed.WaitAsync(SignalTimeout);
+        await function.Armed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         run.Clock.Advance(TimeSpan.FromSeconds(1));
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -276,12 +276,12 @@ public sealed partial class FunctionCallTimeoutTests
         try
         {
             await run.ElapseTheFunctionBoundAsync();
-            await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+            await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await run.Fake.SendEventAsync(SpeechStarted);
-            await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout);
+            await run.Events.WaitForAsync(e => e.OfType<RealtimeSpeechStartedEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             function.Release();
-            await function.Ended.WaitAsync(SignalTimeout);
+            await function.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -310,7 +310,7 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function, beforeSession: function.UseClock);
 
         await run.ElapseTheFunctionBoundAsync();
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -331,11 +331,11 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function, beforeSession: function.UseClock);
 
         await run.FunctionArmAsync();
-        await function.Armed.WaitAsync(SignalTimeout);
+        await function.Armed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         run.Clock.Advance(TimeSpan.FromSeconds(29));
-        await run.Fake.WaitForClientFrameAsync(ItemCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ItemCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         run.Clock.Advance(TimeSpan.FromSeconds(2));
-        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout);
+        await run.Fake.WaitForClientFrameAsync(ResponseCreate).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -360,10 +360,10 @@ public sealed partial class FunctionCallTimeoutTests
             await using (var run = await SessionRun.StartAsync(function))
             {
                 await run.CancelSessionAsync();
-                var ended = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout));
+                var ended = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
                 function.Release();
-                await function.Ended.WaitAsync(SignalTimeout);
+                await function.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
                 using (new AssertionScope())
                 {
@@ -400,14 +400,14 @@ public sealed partial class FunctionCallTimeoutTests
         await using var run = await SessionRun.StartAsync(function);
         try
         {
-            await run.Client.SendHangupAsync();
-            await run.Fake.ClientCloseReceived.WaitAsync(SignalTimeout);
+            await run.Client.SendHangupAsync(TestContext.Current.CancellationToken);
+            await run.Fake.ClientCloseReceived.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             await run.ElapseTheFunctionBoundAsync();
-            await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout);
-            var closeArm = await run.Clock.TimersArmed.ReadAsync().AsTask().WaitAsync(SignalTimeout);
+            await run.Events.WaitForAsync(e => e.OfType<RealtimeFunctionCalledEvent>().Any()).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var closeArm = await run.Clock.TimersArmed.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             run.Clock.Advance(CloseAnswerBound);
-            var fault = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout));
+            var fault = await Record.ExceptionAsync(() => run.SessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {

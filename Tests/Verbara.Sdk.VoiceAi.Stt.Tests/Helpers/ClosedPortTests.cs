@@ -61,7 +61,7 @@ public sealed class ClosedPortTests
         {
             using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             var fault = await Record.ExceptionAsync(
-                () => client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, closed.Port)));
+                () => client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, closed.Port), TestContext.Current.CancellationToken).AsTask());
             refusals.Add((fault as SocketException)?.SocketErrorCode);
         }
 

@@ -73,11 +73,11 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
 
         // Act — the cancelled token goes to the subject and nowhere else (ADR-0052 F3)
         var sessionTask = pipeline.HandleSessionAsync(session, cts.Token).AsTask();
-        await client.SendAudioAsync(SilenceFrame());
-        await detector.FirstAnalyzed.WaitAsync(SignalTimeout);   // both loops are demonstrably running
+        await client.SendAudioAsync(SilenceFrame(), TestContext.Current.CancellationToken);
+        await detector.FirstAnalyzed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);   // both loops are demonstrably running
         await cts.CancelAsync();
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — all of it in one scope, so a pre-fix run reports the whole defect at once
         using (new AssertionScope())
@@ -113,12 +113,12 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var cts = new CancellationTokenSource();
 
         var sessionTask = pipeline.HandleSessionAsync(session, cts.Token).AsTask();
-        await client.SendAudioAsync(SilenceFrame());
-        await detector.FirstAnalyzed.WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(SilenceFrame(), TestContext.Current.CancellationToken);
+        await detector.FirstAnalyzed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -307,19 +307,19 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
 
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
 
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // The synthesizer has yielded and parked, so `_ttsCts` is assigned and PipelineLoop's
         // `finally` has not run. Both facts are established by a signal, not by elapsed time.
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — dispose while the assistant is mid-sentence, then barge in on top of it.
         await pipeline.DisposeAsync();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(2).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(2).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Let the parked synthesis go, so the session can finish however it is going to finish.
         // Pre-fix the barge-in has already thrown out of AudioMonitorLoop by now; releasing is what
@@ -327,7 +327,7 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         tts.Release();
         await SendHangupToleratingATornDownSessionAsync(client);
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -414,17 +414,17 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
 
         // Act — no caller token at all, no barge-in and no disposal.
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Either ending of the response cycle completes this wait, so an unfixed pipeline fails on
         // the assertions below rather than on the bound.
-        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout);
+        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — after the session ended, so the synthesis activity has already stopped.
         using (new AssertionScope())
@@ -485,25 +485,25 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var capture = new PipelineEventCapture(pipeline);
 
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
-        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the caller speaks again after the failed synthesis.
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(2).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(3).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(2).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(3).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // A loop that stopped after the failure never ends a second cycle. The wait is recorded rather
         // than thrown, so that case is reported together with the counters below.
         var secondCycle = await Record.ExceptionAsync(
-            () => capture.WaitForResponseCycle(2).WaitAsync(SignalTimeout));
+            () => capture.WaitForResponseCycle(2).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -547,19 +547,19 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var capture = new PipelineEventCapture(pipeline);
 
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the caller speaks over the assistant.
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(2).WaitAsync(SignalTimeout);
-        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(2).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -602,17 +602,17 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var activities = new SynthesisActivityRecorder();
 
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — nothing releases the parked synthesis before the assertions, so the session can only
         // finish once the cancellation raised by this disposal has run through PipelineLoop's catch.
         await pipeline.DisposeAsync();
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -653,16 +653,16 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var cts = new CancellationTokenSource();
 
         var sessionTask = pipeline.HandleSessionAsync(session, cts.Token).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the cancelled token goes to the subject and nowhere else (ADR-0052 F3). Nothing
         // releases the parked synthesis, so the session can only finish through this cancellation.
         await cts.CancelAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -721,23 +721,23 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var cts = new CancellationTokenSource();
 
         var sessionTask = pipeline.HandleSessionAsync(session, cts.Token).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // The synthesizer has thrown its own cancellation, and PipelineLoop is awaiting the
         // enumerator's DisposeAsync: the synthesis source is still published, and no filter has run.
-        await tts.Unwinding.WaitAsync(SignalTimeout);
+        await tts.Unwinding.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — land the requested ending while the synthesizer is parked, then let it go.
         switch (ending)
         {
             case RequestedEnding.BargIn:
-                await client.SendAudioAsync(VoiceFrame());
+                await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
 
                 // Published on the monitor loop after CancelSynthesis has returned.
-                await capture.WaitFor<BargInDetectedEvent>().WaitAsync(SignalTimeout);
+                await capture.WaitFor<BargInDetectedEvent>().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
                 break;
 
             case RequestedEnding.PipelineDisposal:
@@ -751,8 +751,8 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         }
 
         tts.Release();
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — after the session ended, so the synthesis activity has already stopped.
         using (new AssertionScope())
@@ -830,21 +830,21 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         session.OnHangup += () => hungUp.TrySetResult();
 
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // The first chunk has been written, to a session that was still connected.
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the caller hangs up mid-answer, and only once the session has genuinely torn its
         // transport down does the rest of the answer arrive.
-        await client.SendHangupAsync();
-        await hungUp.Task.WaitAsync(SignalTimeout);
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        await hungUp.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         tts.Release();
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert — all of it in one scope, so a pre-fix run reports the whole defect at once.
         using (new AssertionScope())
@@ -992,20 +992,20 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
 
         // Act — no caller token, no barge-in, no disposal and no hangup until the turn is over.
         var sessionTask = pipeline.HandleSessionAsync(session, CancellationToken.None).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Either ending of the response cycle completes this wait, so a pipeline that absorbed the
         // provider's exception fails on the assertions below rather than on the bound.
-        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout);
+        await capture.WaitForResponseCycle().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Read before the hangup: the premise of this control is that the transport was fine.
         var connectedWhenTheProviderFailed = session.IsConnected;
 
-        await client.SendHangupAsync();
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        await client.SendHangupAsync(TestContext.Current.CancellationToken);
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
@@ -1057,18 +1057,18 @@ public sealed class VoiceAiPipelineCancellationAccountingTests
         using var cts = new CancellationTokenSource();
 
         var sessionTask = pipeline.HandleSessionAsync(session, cts.Token).AsTask();
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(0).WaitAsync(SignalTimeout);
-        await client.SendAudioAsync(VoiceFrame());
-        await detector.Analyzed(1).WaitAsync(SignalTimeout);
-        await tts.Parked.WaitAsync(SignalTimeout);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(0).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await client.SendAudioAsync(VoiceFrame(), TestContext.Current.CancellationToken);
+        await detector.Analyzed(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await tts.Parked.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act — the cancelled token goes to the subject and nowhere else (ADR-0052 F3). Nothing has
         // torn the session down, so the next write finds a live session and a cancelled token.
         await cts.CancelAsync();
         tts.Release();
 
-        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout));
+        var fault = await Record.ExceptionAsync(() => sessionTask.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
         // Assert
         using (new AssertionScope())
