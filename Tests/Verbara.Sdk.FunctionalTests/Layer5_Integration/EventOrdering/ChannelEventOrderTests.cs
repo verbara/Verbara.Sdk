@@ -13,6 +13,8 @@ using Microsoft.Extensions.Logging;
 [Trait("Category", "Functional")]
 public sealed class ChannelEventOrderTests : FunctionalTestBase
 {
+    private const string HangupEverything = "channel request hangup all";
+
     /// <summary>
     /// Originate + immediate hangup in rapid succession.
     /// The ChannelManager must not retain phantom channels after both legs have hung up.
@@ -200,29 +202,38 @@ public sealed class ChannelEventOrderTests : FunctionalTestBase
             }
         });
 
-        await Task.WhenAll(originateTasks);
-
-        // Wait for channels and any rename events to settle
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-
-        // For every currently tracked channel, verify index consistency
-        var allChannels = server.Channels.ActiveChannels.ToList();
-        foreach (var ch in allChannels)
+        try
         {
-            var byId = server.Channels.GetByUniqueId(ch.UniqueId);
-            var byName = server.Channels.GetByName(ch.Name);
+            await Task.WhenAll(originateTasks);
 
-            byId.Should().NotBeNull(
-                "channel {0} must be accessible by UniqueId", ch.UniqueId);
-            byName.Should().NotBeNull(
-                "channel {0} must be accessible by current name '{1}'", ch.UniqueId, ch.Name);
+            // Wait for channels and any rename events to settle
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
-            ReferenceEquals(byId, byName).Should().BeTrue(
-                "UniqueId and name indices must reference the same channel object after any renames");
+            // For every currently tracked channel, verify index consistency
+            var allChannels = server.Channels.ActiveChannels.ToList();
+            foreach (var ch in allChannels)
+            {
+                var byId = server.Channels.GetByUniqueId(ch.UniqueId);
+                var byName = server.Channels.GetByName(ch.Name);
+
+                byId.Should().NotBeNull(
+                    "channel {0} must be accessible by UniqueId", ch.UniqueId);
+                byName.Should().NotBeNull(
+                    "channel {0} must be accessible by current name '{1}'", ch.UniqueId, ch.Name);
+
+                ReferenceEquals(byId, byName).Should().BeTrue(
+                    "UniqueId and name indices must reference the same channel object after any renames");
+            }
+
+            // ChannelCount must match enumeration — no stale/duplicate entries
+            server.Channels.ChannelCount.Should().Be(allChannels.Count,
+                "ChannelCount must stay in sync with ActiveChannels after rename events");
         }
-
-        // ChannelCount must match enumeration — no stale/duplicate entries
-        server.Channels.ChannelCount.Should().Be(allChannels.Count,
-            "ChannelCount must stay in sync with ActiveChannels after rename events");
+        finally
+        {
+            // The five calls are still up when the assertions end (Wait(3) on one half, ext 100's Wait(30) on the
+            // other), and the collection shares one Asterisk: the next test would find them in its Status.
+            await BestEffort.SendAsync(connection, new CommandAction { Command = HangupEverything }, TestContext.Current.CancellationToken);
+        }
     }
 }
