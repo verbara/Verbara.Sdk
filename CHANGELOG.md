@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — BREAKING: the circuit breaker changes phase in one atomic step, and two overlapping-call races end differently (#NNN)
+
+`CircuitBreakerState` now keeps a circuit's phase, opening time and probe admission time in one value, and every phase
+change swaps that value in one compare-exchange from the exact value the call read. A call can no longer act on a phase
+that changed under it or read a phase without its time. Two narrow races between calls to the same key change outcome;
+no public signature changes and nothing reports a compiler error:
+
+- **A probe whose circuit a failure re-opened is rejected.** In 2.11.x it could still run, so two calls reached the
+  failing dependency in one open window. Expect, in that race only, one more `CircuitBreakerOpenException` (or skipped
+  webhook delivery) and one fewer real call.
+- **A failure that overlaps the taking of the probe re-opens the circuit** for a full window and counts one opening on
+  `circuit.opened` (and `asterisk.push.webhooks.circuit.opened`); in 2.11.x it was ignored.
+
+Every other outcome is what 2.11.x does. The closed path, every call on a healthy circuit, takes about 4 ns instead of
+15 ns and still allocates nothing; one open-close cycle allocates 120 bytes. The
+[2.12.0 migration guide](docs/guides/migration-2.12.0.md#circuit-breaker) has both tables.
+
 ### Documentation: `SECURITY.md` states which release lines receive security fixes (#700)
 
 A security fix ships as a patch on the latest minor line and contains only the fix. A High or Critical fix also
