@@ -40,7 +40,7 @@ public sealed class AriClientIntegrationTests : IAsyncLifetime
         channel.Id.Should().NotBeNullOrEmpty();
 
         // Clean up
-        try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch { /* best effort */ }
+        try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* best effort */ }
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class AriClientIntegrationTests : IAsyncLifetime
         bridge.Id.Should().NotBeNullOrEmpty();
 
         // Clean up
-        try { await _client.Bridges.DestroyAsync(bridge.Id, TestContext.Current.CancellationToken); } catch { /* best effort */ }
+        try { await _client.Bridges.DestroyAsync(bridge.Id, TestContext.Current.CancellationToken); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* best effort */ }
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class AriClientIntegrationTests : IAsyncLifetime
         }
         finally
         {
-            try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch { /* best effort */ }
+            try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* best effort */ }
         }
     }
 
@@ -111,8 +111,8 @@ public sealed class AriClientIntegrationTests : IAsyncLifetime
         }
         finally
         {
-            try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch { /* best effort */ }
-            try { await _client.Bridges.DestroyAsync(bridge.Id, TestContext.Current.CancellationToken); } catch { /* best effort */ }
+            try { await _client.Channels.HangupAsync(channel.Id, TestContext.Current.CancellationToken); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* best effort */ }
+            try { await _client.Bridges.DestroyAsync(bridge.Id, TestContext.Current.CancellationToken); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* best effort */ }
         }
     }
 
