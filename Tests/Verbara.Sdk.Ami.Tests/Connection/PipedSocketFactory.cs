@@ -141,6 +141,9 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     private readonly CancellationTokenSource _closed = new();
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _disposeCount;
+    private TaskCompletionSource? _peerReading;
+    private bool _outputClosed;
+    private IReadOnlyList<string> _unreadAtClose = [];
 
     public bool IsConnected => !_closed.IsCancellationRequested;
 
@@ -169,21 +172,36 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
             ? ValueTask.FromException(new SocketException((int)SocketError.ConnectionRefused))
             : ValueTask.CompletedTask;
 
-    public ValueTask CloseAsync(CancellationToken cancellationToken = default)
+    public async ValueTask CloseAsync(CancellationToken cancellationToken = default)
     {
         Close();
-        return ValueTask.CompletedTask;
+        Task reading;
+        lock (_gate)
+        {
+            reading = _peerReading?.Task ?? Task.CompletedTask;
+        }
+
+        // Closing cancelled the peer's read. Join it before taking its unread actions and completing
+        // its reader: a pipe permits only one reader at a time, including during shutdown.
+        await reading;
+        lock (_gate)
+        {
+            if (_outputClosed)
+                return;
+
+            _unreadAtClose = TakeUnreadActions();
+            _toPeer.Reader.Complete();
+            _outputClosed = true;
+        }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         var first = Interlocked.Increment(ref _disposeCount) == 1;
-        Close();
+        await CloseAsync();
         _disposed.TrySetResult();
         if (first)
             DuringFirstDispose?.Invoke();
-
-        return ValueTask.CompletedTask;
     }
 
     private void Close()
@@ -230,6 +248,16 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     /// </summary>
     public async Task<string?> ReadActionAsync(CancellationToken cancellationToken)
     {
+        TaskCompletionSource reading;
+        lock (_gate)
+        {
+            if (_closed.IsCancellationRequested)
+                return null;
+
+            reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _peerReading = reading;
+        }
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
         var reader = _toPeer.Reader;
         try
@@ -255,6 +283,14 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
         {
             return null;
         }
+        finally
+        {
+            lock (_gate)
+            {
+                _peerReading = null;
+                reading.TrySetResult();
+            }
+        }
     }
 
     /// <summary>
@@ -267,6 +303,16 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     /// </remarks>
     public IReadOnlyList<string> TakeUnreadActions()
     {
+        lock (_gate)
+        {
+            if (_outputClosed)
+            {
+                var unread = _unreadAtClose;
+                _unreadAtClose = [];
+                return unread;
+            }
+        }
+
         var reader = _toPeer.Reader;
         if (!reader.TryRead(out var result))
             return [];

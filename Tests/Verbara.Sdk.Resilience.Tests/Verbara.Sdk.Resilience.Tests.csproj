@@ -18,4 +18,9 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.PeriodicTimeProvider" Alias="FakeTimeProvider" />
+  </ItemGroup>
+
 </Project>

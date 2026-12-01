@@ -16,4 +16,9 @@
   <ItemGroup>
     <Compile Include="..\Shared\ProviderWireMutationMatrix.cs" Link="Shared\ProviderWireMutationMatrix.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.ArmedTimeProvider" Alias="FakeTimeProvider" />
+  </ItemGroup>
+
 </Project>
