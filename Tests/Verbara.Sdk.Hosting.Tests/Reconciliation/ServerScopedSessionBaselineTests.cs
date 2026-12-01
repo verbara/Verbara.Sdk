@@ -13,8 +13,8 @@ public sealed class ServerScopedSessionBaselineTests : IAsyncLifetime
 {
     private readonly TwoServerSessionRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public void OnChannelAdded_ShouldOpenTwoCalls_WhenTwoServersReportTheSameChannelAndLinkedId()
@@ -69,8 +69,8 @@ public sealed class ServerScopedSessionBaselineTests : IAsyncLifetime
         _rig.A.Server.Channels.GetByUniqueId("x").Should().BeNull();
         _rig.Manager.AttachToServer(_rig.A.Server, "a");
 
-        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync().AsTask());
-        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync().AsTask());
+        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask());
+        await _rig.Track(_rig.A.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask());
 
         _rig.A.StatusRequests.Should().Be(2, "both explicit empty snapshots completed; no sweep timer was started");
         left.EndingDelivered.Should().BeTrue("a complete returning table proves that the left call has no channel");

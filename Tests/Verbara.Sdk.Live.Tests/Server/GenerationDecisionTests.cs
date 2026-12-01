@@ -82,7 +82,7 @@ public sealed class GenerationDecisionTests
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         replacement.Server.ChannelTableComplete.Should().BeFalse();
 
-        await replacement.Server.ReconcileChannelsAsync().AsTask().WaitAsync(EndingBaselineRig.Bound);
+        await replacement.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
 
         rig.Ends(call).Should().Be(1, "the captured old delivery must not borrow the replacement's birth stamp");
         call.Metadata["cause"].Should().Be("reload");
@@ -138,7 +138,7 @@ public sealed class GenerationDecisionTests
         returnedWhileHeld.Should().BeTrue("attach must stop waiting before the subscriber gives up its call lock");
         errorsWhileHeld.Should().Be(1, "one Error names the skipped server and session");
         pendingAfterRelease.Should().BeTrue("the skipped call must retain its delayed generation");
-        await replacement.Run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(EndingBaselineRig.Bound);
+        await replacement.Run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
         call.State.Should().Be(CallSessionState.Completed);
         call.Metadata["cause"].Should().Be("reload");
         call.HangupCause.Should().BeNull();
@@ -169,7 +169,7 @@ public sealed class GenerationDecisionTests
         delivered.Should().BeTrue();
         replacement.Server.ChannelTableComplete.Should().BeFalse();
         rig.Ends(call).Should().Be(0, "a newly publishing attachment is not a closed, unreplaced attachment");
-        await replacement.Server.ReconcileChannelsAsync().AsTask().WaitAsync(EndingBaselineRig.Bound);
+        await replacement.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
         rig.Ends(call).Should().Be(1);
         call.HangupCause.Should().Be(HangupCause.NormalClearing);
         call.Metadata.Should().NotContainKey("cause");
@@ -199,7 +199,7 @@ public sealed class GenerationDecisionTests
         if (!complete)
         {
             rig.Ends(call!).Should().Be(0, "an incomplete table must wait for its first completed snapshot");
-            await server.ReconcileChannelsAsync().AsTask().WaitAsync(EndingBaselineRig.Bound);
+            await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
         }
         rig.Ends(call!).Should().Be(1, "a call born before installation must remain eligible for iii or completion");
         call!.Metadata["cause"].Should().Be("reload");

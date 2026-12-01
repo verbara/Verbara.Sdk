@@ -44,9 +44,9 @@ public sealed class QueueSnapshotEntryTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -62,7 +62,7 @@ public sealed class QueueSnapshotEntryTests : IAsyncLifetime
     {
         _queueStatus = [SnapshotEntry(Caller, wait)];
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var (queue, entry) = _joined.Should().ContainSingle(
             "the snapshot reported one caller waiting, and Live announces it as a join").Subject;
@@ -79,7 +79,7 @@ public sealed class QueueSnapshotEntryTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldRaiseCallerJoinedNotMarkedAndWithNoWait_WhenALiveQueueCallerJoinArrives()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _observer!.OnNext(LiveJoin(Caller));
 
@@ -116,7 +116,7 @@ public sealed class QueueSnapshotEntryTests : IAsyncLifetime
         _queueStatus = [SnapshotEntry(Caller, wait: 5)];
 
         var beforeSnapshot = DateTimeOffset.UtcNow;
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         var afterSnapshot = DateTimeOffset.UtcNow;
         var joinedBySnapshot = counter.Joined;
 

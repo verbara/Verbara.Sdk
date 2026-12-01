@@ -32,7 +32,7 @@ public sealed class RestOnlyAriHostStartTests
         var start = () => host.StartAsync().WaitAsync(Bound);
         await start.Should().NotThrowAsync("the ARI client, its hosted service and its check need no reachable Asterisk");
         var report = await host.Services.GetRequiredService<HealthCheckService>()
-            .CheckHealthAsync(entry => entry.Name == "ari");
+            .CheckHealthAsync(entry => entry.Name == "ari", TestContext.Current.CancellationToken);
         var client = host.Services.GetRequiredService<IAriClient>();
         var stateWhileUp = client.State;
         var stop = () => host.StopAsync().WaitAsync(Bound);

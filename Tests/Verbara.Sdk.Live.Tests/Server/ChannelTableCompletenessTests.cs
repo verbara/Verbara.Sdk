@@ -17,15 +17,15 @@ public sealed class ChannelTableCompletenessTests
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var peer = new BootingAsterisk { BootedAtLogin = true, StatusAnsweredAfter = answer.Task };
         await using var run = await Run.ConnectAsync(peer);
-        var snapshot = run.Server.ReconcileChannelsAsync().AsTask();
+        var snapshot = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         try
         {
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse();
             var completed = new ConcurrentQueue<ChannelSnapshotCompletion>();
             run.Server.ChannelSnapshotCompleted += completed.Enqueue;
             answer.SetResult();
-            await snapshot.WaitAsync(Run.Bound);
+            await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeTrue();
             completed.Should().ContainSingle();
             completed.Single().Server.Should().BeSameAs(run.Server);
@@ -36,7 +36,7 @@ public sealed class ChannelTableCompletenessTests
         finally
         {
             answer.TrySetResult();
-            await snapshot.WaitAsync(Run.Bound);
+            await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -48,7 +48,7 @@ public sealed class ChannelTableCompletenessTests
         using var gate = new DispatchGate();
         using var subscription = run.Connection.Subscribe(gate);
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var completed = 0;
         run.Server.ChannelSnapshotCompleted += _ => Interlocked.Increment(ref completed);
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -57,16 +57,16 @@ public sealed class ChannelTableCompletenessTests
             waiting.TrySetResult();
             return default;
         };
-        var snapshot = run.Server.ReconcileChannelsAsync().AsTask();
+        var snapshot = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         try
         {
-            await waiting.Task.WaitAsync(Run.Bound);
+            await waiting.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             completed.Should().Be(0);
             snapshot.IsCompleted.Should().BeFalse();
             gate.Release();
         }
         finally { gate.Free(); }
-        await snapshot.WaitAsync(Run.Bound);
+        await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         completed.Should().Be(1);
         run.Server.ChannelTableComplete.Should().BeTrue();
     }
@@ -80,10 +80,10 @@ public sealed class ChannelTableCompletenessTests
         using var gate = new DispatchGate();
         using var subscription = run.Connection.Subscribe(gate);
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var completed = 0;
         run.Server.ChannelSnapshotCompleted += _ => Interlocked.Increment(ref completed);
-        var snapshot = run.Server.ReconcileChannelsAsync().AsTask();
+        var snapshot = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         try
         {
             // Consume startup barrier timers too; only this blocked barrier's timer can end the work.
@@ -91,11 +91,11 @@ public sealed class ChannelTableCompletenessTests
             {
                 using var stop = new CancellationTokenSource();
                 var next = run.Clock.TimersCreated.ReadAsync(stop.Token).AsTask();
-                var first = await Task.WhenAny(snapshot, next).WaitAsync(Run.Bound);
+                var first = await Task.WhenAny(snapshot, next).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
                 await stop.CancelAsync();
                 if (first == next && next.IsCompletedSuccessfully) run.Clock.Advance((await next).DueTime);
             }
-            await snapshot.WaitAsync(Run.Bound);
+            await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse();
             completed.Should().Be(0);
             gate.Release();
@@ -122,16 +122,16 @@ public sealed class ChannelTableCompletenessTests
             (first ? releaseFirst : releaseSecond).Wait(Run.Bound).Should().BeTrue();
         };
         peer.StatusChannels = [new StatusChannel("first", "PJSIP/first", LinkedId: "call")];
-        var one = Task.Run(async () => await run.Server.ReconcileChannelsAsync());
+        var one = Task.Run(async () => await run.Server.ReconcileChannelsAsync(), TestContext.Current.CancellationToken);
         Task? two = null;
         try
         {
-            firstApplied.Wait(Run.Bound).Should().BeTrue();
+            firstApplied.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             peer.StatusChannels = [new StatusChannel("second", "PJSIP/second", LinkedId: "call")];
-            two = Task.Run(async () => await run.Server.ReconcileChannelsAsync());
-            secondApplied.Wait(Run.Bound).Should().BeTrue();
+            two = Task.Run(async () => await run.Server.ReconcileChannelsAsync(), TestContext.Current.CancellationToken);
+            secondApplied.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             releaseSecond.Set();
-            await two.WaitAsync(Run.Bound);
+            await two.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse("the first application still owns its window");
             completed.Should().Be(0);
         }
@@ -139,8 +139,8 @@ public sealed class ChannelTableCompletenessTests
         {
             releaseFirst.Set();
             releaseSecond.Set();
-            await one.WaitAsync(Run.Bound);
-            if (two is not null) await two.WaitAsync(Run.Bound);
+            await one.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            if (two is not null) await two.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         run.Server.ChannelTableComplete.Should().BeTrue();
         completed.Should().Be(1);
@@ -157,7 +157,7 @@ public sealed class ChannelTableCompletenessTests
         run.Server.ChannelSnapshotCompleted += _ => Interlocked.Increment(ref completed);
         if (cutShort) peer.Close = PeerClose.DuringStatus;
         else peer.StatusRefusedFromAsk = 2;
-        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         if (cutShort) outcome.Should().BeOfType<AmiNotConnectedException>();
         else
         {
@@ -185,13 +185,13 @@ public sealed class ChannelTableCompletenessTests
         first.CloseSession();
         try
         {
-            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse();
             completed.Should().BeEmpty();
             var signal = new TaskCompletionSource<ChannelSnapshotCompletion>(TaskCreationOptions.RunContinuationsAsynchronously);
             run.Server.ChannelSnapshotCompleted += c => signal.TrySetResult(c);
             answer.SetResult();
-            var completion = await signal.Task.WaitAsync(Run.Bound);
+            var completion = await signal.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             completion.Server.Should().BeSameAs(run.Server);
             completion.SessionGeneration.Should().Be(1);
             completion.SessionIdentity.Should().NotBeNull().And.NotBeSameAs(oldIdentity);
@@ -217,23 +217,23 @@ public sealed class ChannelTableCompletenessTests
             release.Wait(Run.Bound).Should().BeTrue();
         };
         first.StatusChannels = [new StatusChannel("old", "PJSIP/old", LinkedId: "call")];
-        var snapshot = Task.Run(async () => await run.Server.ReconcileChannelsAsync());
+        var snapshot = Task.Run(async () => await run.Server.ReconcileChannelsAsync(), TestContext.Current.CancellationToken);
         try
         {
-            applying.Wait(Run.Bound).Should().BeTrue();
+            applying.Wait(Run.Bound, TestContext.Current.CancellationToken).Should().BeTrue();
             run.ReleaseSecondPeer();
             first.CloseSession();
-            await second.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound);
+            await second.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse();
             release.Set();
-            await snapshot.WaitAsync(Run.Bound);
+            await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.Server.ChannelTableComplete.Should().BeFalse("the old session cannot verify the returning session");
             completed.Should().Be(0);
         }
         finally
         {
             release.Set();
-            await snapshot.WaitAsync(Run.Bound);
+            await snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 
@@ -249,10 +249,10 @@ public sealed class ChannelTableCompletenessTests
         var snapshot = run.Server.ReconcileChannelsAsync(stop.Token).AsTask();
         try
         {
-            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await stop.CancelAsync();
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => snapshot.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => snapshot.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
             outcome.Should().BeAssignableTo<OperationCanceledException>();
             completed.Should().Be(0);
             run.Server.ChannelTableComplete.Should().BeFalse();
@@ -265,9 +265,9 @@ public sealed class ChannelTableCompletenessTests
     {
         var peer = new BootingAsterisk { BootedAtLogin = true };
         await using var run = await Run.ConnectAsync(peer);
-        await run.Server.RequestChannelSnapshotAsync();
+        await run.Server.RequestChannelSnapshotAsync(TestContext.Current.CancellationToken);
         run.Server.ChannelTableComplete.Should().BeTrue();
-        await run.Server.RequestChannelSnapshotAsync();
+        await run.Server.RequestChannelSnapshotAsync(TestContext.Current.CancellationToken);
         peer.Asked("Status").Should().Be(1);
         peer.Asked("QueueStatus").Should().Be(0);
         peer.Asked("Agents").Should().Be(0);
@@ -284,7 +284,7 @@ public sealed class ChannelTableCompletenessTests
             .Returns(new ValueTask<IAmiConnection>(run.Connection));
 #pragma warning restore CA2012
         await using var pool = new VerbaraServerPool(factory, NullLoggerFactory.Instance);
-        var created = await pool.AddServerAsync("created", new AmiConnectionOptions { Username = "test", Password = "test" });
+        var created = await pool.AddServerAsync("created", new AmiConnectionOptions { Username = "test", Password = "test" }, TestContext.Current.CancellationToken);
         created.PoolId.Should().Be("created");
         run.Server.PoolId.Should().BeNull();
         pool.AddExistingServer("existing", run.Server);

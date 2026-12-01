@@ -57,9 +57,9 @@ public sealed class SessionEventEpochReconnectTests
         try
         {
             first.CloseSession();
-            await hold.Entered.WaitAsync(Run.Bound);
+            await hold.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound);
+            await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await second.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
             var ended = await recorder.WaitAsync<CallEndedEvent>();
             var reconnectsWhileHeld = run.Server.ReadEventLossEpoch().Reconnects;
@@ -105,9 +105,9 @@ public sealed class SessionEventEpochReconnectTests
         try
         {
             first.CloseSession();
-            await hold.Entered.WaitAsync(Run.Bound);
+            await hold.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             run.ReleaseSecondPeer();
-            await run.Connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
+            await run.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await second.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
             var ended = await recorder.WaitAsync<CallEndedEvent>();
             var reconnectsWhileHeld = run.Server.ReadEventLossEpoch().Reconnects;
@@ -163,17 +163,17 @@ public sealed class SessionEventEpochReconnectTests
         try
         {
             await first.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Other, OtherChannel, Other));
-            await gate.Entered.WaitAsync(Run.Bound);
+            await gate.Entered.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await first.SendEventAsync("Hold", Frames.Hold("Hold"));
             // Answered after the Hold, so the connection has read it into the first session's buffer.
-            await run.Connection.SendActionAsync(new PingAction()).AsTask().WaitAsync(Run.Bound);
+            await run.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             first.CloseSession();
             run.ReleaseSecondPeer();
-            await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound);
+            await run.ConnectionLog.Logged(Connected, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await second.SendEventAsync("Unhold", Frames.Hold("Unhold"));
             // Answered after the Unhold, so the connection has read it into the second session's buffer.
-            await run.Connection.SendActionAsync(new PingAction()).AsTask().WaitAsync(Run.Bound);
+            await run.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var heldBeforeRelease = recorder.Seen.Any(s => s.Notification is CallHeldEvent);
 
             gate.Release();

@@ -41,7 +41,7 @@ public sealed class SessionEventEpochAgentTrackerTests
         await rig.First.WaitAsync<CallQueuedEvent>();
         await rig.SendAsync("AgentConnect", AgentConnect());
         var connected = await rig.First.WaitAsync<CallConnectedEvent>();
-        var change = await onCall.Task.WaitAsync(Run.Bound);
+        var change = await onCall.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

@@ -13,9 +13,9 @@ public sealed class SweepStopAfterDisposalTests : IAsyncLifetime
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public async Task StopAsync_ShouldNotThrow_WhenTheSweepWasDisposedAfterItsStart()
@@ -24,7 +24,7 @@ public sealed class SweepStopAfterDisposalTests : IAsyncLifetime
         SweepLoop loop;
         using (var sweep = _rig.BuildSweep())
         {
-            loop = await _rig.StartLoopAsync(sweep);
+            loop = await _rig.StartLoopAsync(sweep, TestContext.Current.CancellationToken);
         }
 
         var error = await Record.ExceptionAsync(loop.StopAsync);

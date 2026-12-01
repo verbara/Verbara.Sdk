@@ -21,7 +21,7 @@ public sealed class SweepCurrentnessTests
         var first = rig.AddServer("a");
         var call = first.LostCall(rig.Manager, "call");
         await using var replacement = new RigServerLease("a", rig.Pulse);
-        await replacement.Server.Server.ReconcileChannelsAsync();
+        await replacement.Server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         foreach (var id in first.UniqueIdsOf("call")) replacement.Server.ChannelWithoutSession(id);
         first.StatusReply = token => ChangeAttachment(rig, replacement.Server.Server, release: false, token);
         await ScopedSweepDecisionTests.Pass(rig, first.Server, singleServer ? null : "a");
@@ -75,7 +75,7 @@ public sealed class SweepCurrentnessTests
     {
         await using var rig = new PoolSweepRig();
         var server = rig.AddServer("a", attach: false);
-        await server.Server.ReconcileChannelsAsync();
+        await server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         var call = new CallSession("never-attached", "L", "a", CallDirection.Inbound)
             { CreatedAt = DateTimeOffset.UtcNow - TimeSpan.FromDays(1) };
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
@@ -96,7 +96,7 @@ public sealed class SweepCurrentnessTests
     {
         await using var rig = new PoolSweepRig();
         var server = rig.AddServer("a");
-        await server.Server.ReconcileChannelsAsync();
+        await server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         server.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L");
         var call = rig.Manager.GetByLinkedId("a", "L")!;
         SweepRig.CreatedAtField.SetValue(call, DateTimeOffset.UtcNow - TimeSpan.FromDays(1));
@@ -111,7 +111,7 @@ public sealed class SweepCurrentnessTests
         rig.EndingsOf(call).Should().Be(0, "historical identity cannot arm a live-table decision against a detached instance");
         SweepRig.Look(call).Should().BeEquivalentTo(before);
         await using var replacement = new RigServerLease("a", rig.Pulse);
-        await replacement.Server.Server.ReconcileChannelsAsync();
+        await replacement.Server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         replacement.Server.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L");
         rig.Manager.AttachToServer(replacement.Server.Server, "a");
         rig.Manager.DetachFromServer("a");

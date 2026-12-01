@@ -94,7 +94,7 @@ public sealed class SessionEventEpochStampTests
         await using var run = await Run.ConnectAsync(peer);
         await using var server = new VerbaraServer(new PlainAmiConnectionWrapper(run.Connection),
             NullLogger<VerbaraServer>.Instance) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await using var manager = EpochRig.NewManager(new FakeTimeProvider());
         var recorder = EpochRecorder.On(manager);
         manager.AttachToServer(server, ServerId);
@@ -225,7 +225,7 @@ public sealed class SessionEventEpochStampTests
             await entryBuffered.Task.WaitAsync(Run.Bound);
             await EpochRig.DropOneEventWhilePeerIsBusyAsync(run, peer, capacity);
         };
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var queued = await recorder.WaitAsync<CallQueuedEvent>();
         var startedSide = run.Server.ReadSessionLossMark();
 
@@ -255,7 +255,7 @@ public sealed class SessionEventEpochStampTests
         var recorder = EpochRecorder.On(manager);
         manager.AttachToServer(server, ServerId);
 
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var started = await recorder.WaitAsync<CallStartedEvent>();
         // Read into non-null values first, so each assertion below reads a value of its own.
         var call = manager.GetById(started.SessionId);

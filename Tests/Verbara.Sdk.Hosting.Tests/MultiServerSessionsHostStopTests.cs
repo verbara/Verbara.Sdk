@@ -31,9 +31,9 @@ public sealed class MultiServerSessionsHostStopTests : IAsyncLifetime
     private readonly VerbaraServer _poolServer = NewServer();
     private readonly VerbaraServer _diServer = NewServer();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

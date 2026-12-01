@@ -40,7 +40,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         rig.State(Agent).Should().Be(AgentState.Paused, "the load derives a paused agent from its one paused membership");
 
         rig.Peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -58,7 +58,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         rig.State(Agent).Should().Be(AgentState.Paused);
 
         rig.Peer.OtherQueues = [];
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -80,7 +80,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
             new ListedQueue(Sales, [AgentMember], [], PausedMembers: [AgentMember]),
             new ListedQueue(Support, [AgentMember], []),
         ];
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -98,7 +98,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         rig.State(Agent).Should().Be(AgentState.Available);
 
         rig.Peer.OtherQueues = [new ListedQueue(Sales, [AgentMember], [], PausedMembers: [AgentMember])];
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -117,7 +117,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
             new ListedQueue(Support, [AgentMember], [], PausedMembers: [AgentMember]));
         rig.State(Agent).Should().Be(AgentState.Paused);
 
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -139,7 +139,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         var before = rig.Changes(Agent);
 
         rig.Peer.OtherQueues = [new ListedQueue(Sales, [], []), new ListedQueue(Support, [AgentMember], [], PausedMembers: [AgentMember])];
-        await rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -165,15 +165,15 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         try
         {
             await rig.Peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-            await gate.Held.WaitAsync(Run.Bound);
+            await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             // Sales, and its paused membership, are omitted: a refresh that removes nothing must keep them.
             rig.Peer.MainQueueListed = false;
             rig.Peer.OtherQueues = [new ListedQueue(Support, [AgentMember], [])];
-            var refresh = run.Server.ReconcileQueuesAsync().AsTask();
-            var timer = await barrierClock.TimersCreated.ReadAsync().AsTask().WaitAsync(Run.Bound);
+            var refresh = run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask();
+            var timer = await barrierClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             barrierClock.Advance(timer.DueTime);
-            await refresh.WaitAsync(Run.Bound);
+            await refresh.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -208,7 +208,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
             new ListedQueue(Sales, [AgentMember], [], PausedMembers: [AgentMember]),
             new ListedQueue(Support, [AgentMember], []),
         ];
-        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -230,7 +230,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         // The completion drops the held caller (CallerLeft, which throws) and the paused membership, in one transition.
         rig.Peer.QueueEntries = [];
         rig.Peer.OtherQueues = [new ListedQueue(Sales, ["PJSIP/2001"], [])];
-        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -253,7 +253,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         rig.Run.Server.Agents.AgentStateChanged += _ => throw new InvalidOperationException("agent subscriber");
 
         rig.Peer.OtherQueues = [new ListedQueue(Sales, [], [])];
-        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => rig.Run.Server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -273,7 +273,7 @@ public sealed class VerbaraServerReconcileQueuesAgentTests
         await using var rig = await AgentRig.StartAsync(new ListedQueue(Sales, [AgentMember], []));
         rig.Peer.OtherQueues = [new ListedQueue(Sales, [AgentMember], [], PausedMembers: [AgentMember])];
 
-        await rig.Run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

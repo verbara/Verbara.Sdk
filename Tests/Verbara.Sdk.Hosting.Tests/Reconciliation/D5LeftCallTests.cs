@@ -75,7 +75,7 @@ public sealed class D5LeftCallTests
         await UnjoinedLegBaseline.ReconcileAsync(server, "Y");
         var asks = server.StatusRequests;
         using var ready = StepParker.Install(rig.Manager, HandlerStep.AttachmentReadyToDecide, "a", string.Empty);
-        var attach = Task.Run(() => rig.Manager.AttachToServer(server.Server, "a"));
+        var attach = Task.Run(() => rig.Manager.AttachToServer(server.Server, "a"), TestContext.Current.CancellationToken);
         try
         {
             ready.WaitUntilParked();
@@ -84,7 +84,7 @@ public sealed class D5LeftCallTests
             call.HangupCause.Should().Be(HangupCause.NormalClearing);
             call.Metadata.Should().NotContainKey("cause");
         }
-        finally { ready.LetGo(); await attach.WaitAsync(SweepRig.Bound); }
+        finally { ready.LetGo(); await attach.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         rig.Ends(call).Should().Be(1);
         server.StatusRequests.Should().Be(asks);
         SessionIndexInvariant.Assert(rig.Manager);
@@ -110,21 +110,21 @@ public sealed class D5LeftCallTests
         {
             if (hangupFirst)
             {
-                workers.Add(Task.Run(() => server.Server.Channels.OnHangup("Y", HangupCause.NormalClearing)));
+                workers.Add(Task.Run(() => server.Server.Channels.OnHangup("Y", HangupCause.NormalClearing), TestContext.Current.CancellationToken));
                 removal.WaitUntilParked();
-                workers.Add(Task.Run(() => UnjoinedLegBaseline.ReconcileAsync(server)));
+                workers.Add(Task.Run(() => UnjoinedLegBaseline.ReconcileAsync(server), TestContext.Current.CancellationToken));
             }
             else
             {
-                workers.Add(Task.Run(() => UnjoinedLegBaseline.ReconcileAsync(server, "Y")));
+                workers.Add(Task.Run(() => UnjoinedLegBaseline.ReconcileAsync(server, "Y"), TestContext.Current.CancellationToken));
                 decision.WaitUntilParked();
-                workers.Add(Task.Run(() => server.Server.Channels.OnHangup("Y", HangupCause.NormalClearing)));
+                workers.Add(Task.Run(() => server.Server.Channels.OnHangup("Y", HangupCause.NormalClearing), TestContext.Current.CancellationToken));
                 removal.WaitUntilParked();
             }
             decision.WaitUntilParked();
             decision.LetGo();
             var reconciliation = workers[hangupFirst ? 1 : 0];
-            await reconciliation.WaitAsync(SweepRig.Bound);
+            await reconciliation.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             call.Participants.Single(p => p.UniqueId == "X").LeftAt.Should().NotBeNull();
             call.Participants.Single(p => p.UniqueId == "X").HangupCause.Should().BeNull();
             call.Participants.Single(p => p.UniqueId == "Y").LeftAt.Should().BeNull("Y is still being announced, so retirement cannot steal its cause");
@@ -136,7 +136,7 @@ public sealed class D5LeftCallTests
         finally
         {
             decision.LetGo(); removal.LetGo();
-            await Task.WhenAll(workers).WaitAsync(SweepRig.Bound);
+            await Task.WhenAll(workers).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         }
         rig.Ends(call).Should().Be(1);
         call.HangupCause.Should().Be(HangupCause.NormalClearing);
@@ -157,21 +157,21 @@ public sealed class D5LeftCallTests
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         server.StatusReply = token => SuspendedStatus(opened, answer, token);
-        var read = server.Server.ReconcileChannelsAsync().AsTask();
+        var read = server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         try
         {
-            await opened.Task.WaitAsync(SweepRig.Bound);
+            await opened.Task.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             server.Server.Channels.OnHangup("X", HangupCause.UserBusy);
             rig.Manager.AttachToServer(server.Server, "a");
             rig.Ends(call).Should().Be(0);
             answer.TrySetResult();
-            await read.WaitAsync(SweepRig.Bound);
+            await read.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             server.Server.Channels.GetByUniqueId("X").Should().BeNull("the applied read window excludes the real in-read hangup despite its raw Status row");
             rig.Ends(call).Should().Be(1);
             call.Metadata["cause"].Should().Be("reload");
             call.HangupCause.Should().BeNull();
         }
-        finally { answer.TrySetResult(); await read.WaitAsync(SweepRig.Bound); }
+        finally { answer.TrySetResult(); await read.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         SessionIndexInvariant.Assert(rig.Manager);
     }
 

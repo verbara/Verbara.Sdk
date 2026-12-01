@@ -355,7 +355,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -403,7 +403,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -434,7 +434,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -460,7 +460,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull(
@@ -495,7 +495,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -534,7 +534,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         _sut.Channels.GetByUniqueId("1700000000.7")!.State.Should().Be(ChannelState.Reserved,
             $"the numeric header is exact where the text one is not. Measured: {Describe()}");
@@ -557,7 +557,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         _sut.Channels.GetByUniqueId("1700000000.7")!.State.Should().Be(ChannelState.Unknown,
             "a value outside the enum is genuinely unknown to this SDK and must say so, not be "
@@ -592,7 +592,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -617,7 +617,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -643,7 +643,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull(
@@ -671,7 +671,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
             }
         ];
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         var admitted = _sut.Channels.GetByUniqueId("1700000000.7");
         admitted.Should().NotBeNull($"Measured: {Describe()}");
@@ -691,7 +691,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
         _sut.Agents.AgentLoggedIn += _ => replaced.TrySetResult();
 
         await WhenTheConnectionReconnects();
-        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         _sut.Agents.Agents.Select(a => a.AgentId).Should().Equal(
             [Listed], "no session says how the list ended here, so what it delivered replaces the table");
@@ -721,7 +721,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
         _sut.Agents.AgentStateChanged += a => changed.Add(a.State);
 
         await WhenTheConnectionReconnects();
-        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -769,7 +769,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
         };
 
         await WhenTheConnectionReconnects();
-        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -798,7 +798,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
         };
 
         await WhenTheConnectionReconnects();
-        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await replaced.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -840,16 +840,16 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
         };
 
         var reload = WhenTheConnectionReconnects();
-        settleRead.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue("premise: the reload read the memberships unpaused");
+        settleRead.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue("premise: the reload read the memberships unpaused");
         // The pump applies the pause and derives the agent; that derivation waits for the reload's, which holds the
         // agent's lock, or runs to its end where the reload reads outside it.
-        var pump = Task.Run(() => _observer!.OnNext(PauseFrame("sales", "Agent/1001", paused: true)));
+        var pump = Task.Run(() => _observer!.OnNext(PauseFrame("sales", "Agent/1001", paused: true)), TestContext.Current.CancellationToken);
         // fence-allow: GUARD-TIMEOUT — bounds the wait for a thread that, under the fix, stays blocked on the lock under test
         await BoundedWait.WhenAnyAsync(pump, token => Task.Delay(TimeSpan.FromSeconds(2), token));
         releaseSettle.Set();
-        await pump.WaitAsync(TimeSpan.FromSeconds(5));
+        await pump.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await reload;
-        await announced.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await announced.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -865,7 +865,7 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
     {
         // A channel the table already holds keeps what it was admitted with: the reload admits only
         // channels it does not hold, so a later Exten and Priority on the frame do not overwrite it.
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _sut.Channels.OnNewChannel(HeldUid, HeldName, ChannelState.Up, exten: "100", priority: 1,
             linkedId: "linked-1");
 
@@ -893,9 +893,9 @@ public sealed class VerbaraServerReloadTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

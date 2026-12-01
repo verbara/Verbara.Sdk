@@ -34,9 +34,9 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -52,7 +52,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task StartAsync_ShouldSubscribeToConnection()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _connection.Received(1).Subscribe(Arg.Any<IObserver<ManagerEvent>>());
         _capturedObserver.Should().NotBeNull();
@@ -75,7 +75,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
                 return EmptyAsyncEnumerable();
             });
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _sut.Channels.ChannelCount.Should().Be(1);
     }
@@ -83,7 +83,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldRouteNewChannelEvent_ToChannelManager()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _capturedObserver.Should().NotBeNull();
 
         var evt = new NewChannelEvent
@@ -102,7 +102,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldRouteHangupEvent_ToChannelManager()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         // Add channel first
         _capturedObserver!.OnNext(new NewChannelEvent
@@ -122,7 +122,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldRouteQueueMemberAddedEvent_ToQueueManager()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new QueueMemberAddedEvent
         {
@@ -140,7 +140,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task EventObserver_ShouldRouteAgentLoginEvent_ToAgentManager()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _capturedObserver!.OnNext(new AgentLoginEvent
         {
@@ -158,7 +158,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
         var subscription = Substitute.For<IDisposable>();
         _connection.Subscribe(Arg.Any<IObserver<ManagerEvent>>()).Returns(subscription);
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         await _sut.DisposeAsync();
 
         subscription.Received(1).Dispose();
@@ -167,7 +167,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task ConnectionLost_ShouldFire_WhenObserverOnError()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         Exception? firedWith = null;
         _sut.ConnectionLost += ex => firedWith = ex;
@@ -181,7 +181,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
     [Fact]
     public async Task ConnectionLost_ShouldFire_WhenObserverOnCompleted()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         var fired = false;
         _sut.ConnectionLost += _ => fired = true;
@@ -202,10 +202,9 @@ public sealed class VerbaraServerTests : IAsyncLifetime
         _connection.SendEventGeneratingActionAsync(Arg.Any<ManagerAction>(), Arg.Any<CancellationToken>())
             .Returns(ToAsyncEnumerable(originateResponse));
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
-        var result = await _sut.OriginateAsync(
-            "PJSIP/2000", "default", "100");
+        var result = await _sut.OriginateAsync("PJSIP/2000", "default", "100", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Success.Should().BeTrue();
         result.ChannelId.Should().Be("PJSIP/2000-001");
@@ -228,7 +227,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
                 return EmptyAsyncEnumerable();
             });
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _sut.Queues.QueueCount.Should().Be(1);
     }
@@ -249,7 +248,7 @@ public sealed class VerbaraServerTests : IAsyncLifetime
                 return EmptyAsyncEnumerable();
             });
 
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
 
         _sut.Agents.AgentCount.Should().Be(1);
     }

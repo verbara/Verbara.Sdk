@@ -62,7 +62,7 @@ public sealed class VerbaraServerReconcileChannelsTests
         run.Server.Channels.ChannelRemoved += removed.Enqueue;
 
         peer.StatusChannels = [];
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var endings = events.Of<CallEndedEvent>();
         using (new AssertionScope())
@@ -91,7 +91,7 @@ public sealed class VerbaraServerReconcileChannelsTests
             .. OneCallTwoLegs(),
             new StatusChannel("1700000000.7", "PJSIP/1007-00000007", LinkedId: "1700000000.7", ChannelState: 4),
         ];
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -114,7 +114,7 @@ public sealed class VerbaraServerReconcileChannelsTests
         var agentBefore = run.Server.Agents.GetById(BootingAsterisk.AgentId);
         var asksBefore = (Status: peer.Asked("Status"), Queues: peer.Asked("QueueStatus"), Agents: peer.Asked("Agents"));
 
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -150,14 +150,14 @@ public sealed class VerbaraServerReconcileChannelsTests
         peer.StatusAnsweredAfter = answer.Task;
         try
         {
-            var reconcile = run.Server.ReconcileChannelsAsync().AsTask();
+            var reconcile = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
             // The peer counts the Status before it answers, and the reconciliation opened its window before it sent it.
             var readOpen = await CompletesWithinBoundAsync(peer.AskedAtLeast("Status", 2));
             run.Server.Channels.OnNewChannel("1700000000.8", "PJSIP/1008-00000008", Verbara.Sdk.Enums.ChannelState.Ring,
                 callerIdNum: "1008", context: "from-internal", linkedId: "1700000000.8");
             var startedDuringTheRead = events.Count<CallStartedEvent>();
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => reconcile.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => reconcile.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -193,7 +193,7 @@ public sealed class VerbaraServerReconcileChannelsTests
 
         peer.StatusRefusedFromAsk = 2;
         var outcome = await Record.ExceptionAsync(
-            () => run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -215,10 +215,10 @@ public sealed class VerbaraServerReconcileChannelsTests
         await using var run = await Run.ConnectAsync(first, second, autoReconnect: true);
         var log = new EveryLevelLog();
         await using var server = new VerbaraServer(run.Connection, log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
-        await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
-        await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var inTheFirstSession = Refusals(log);
 
         run.ReleaseSecondPeer();
@@ -226,8 +226,8 @@ public sealed class VerbaraServerReconcileChannelsTests
         var reconnected = await CompletesWithinBoundAsync(run.Reconnected);
         // The reload's Status is the second session's first, which the peer answers: it asks Agents only after it.
         var pastTheReload = await CompletesWithinBoundAsync(second.AskedAtLeast("Agents", 1));
-        await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
-        await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var all = Refusals(log);
 
         using (new AssertionScope())
@@ -271,7 +271,7 @@ public sealed class VerbaraServerReconcileChannelsTests
         peer.Close = PeerClose.DuringStatus;
         peer.StatusChannelsBeforeClose = 1;
         var outcome = await Record.ExceptionAsync(
-            () => run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -305,7 +305,7 @@ public sealed class VerbaraServerReconcileChannelsTests
             var readOpen = await CompletesWithinBoundAsync(peer.AskedAtLeast("Status", 2));
             await cts.CancelAsync();
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => reconcile.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => reconcile.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -330,10 +330,10 @@ public sealed class VerbaraServerReconcileChannelsTests
         await using var run = await Run.ConnectAsync(peer);
 
         var reconcileOutcome = await Record.ExceptionAsync(
-            () => run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         var reconciled = run.Server.Channels.ChannelCount;
         var loadOutcome = await Record.ExceptionAsync(
-            () => run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -355,15 +355,15 @@ public sealed class VerbaraServerReconcileChannelsTests
         {
             TimeProvider = run.Clock,
         };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await server.DisposeAsync();
 
         peer.StatusChannels = [];
         var reconcileOutcome = await Record.ExceptionAsync(
-            () => server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+            () => server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         var reconciled = server.Channels.ChannelCount;
         var loadOutcome = await Record.ExceptionAsync(
-            () => server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+            () => server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -380,12 +380,12 @@ public sealed class VerbaraServerReconcileChannelsTests
     {
         var peer = new BootingAsterisk { BootedAtLogin = true, StatusChannels = OneCallTwoLegs() };
         await using var run = await Run.ConnectAsync(peer);
-        await run.Connection.DisconnectAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var reconcileOutcome = await Record.ExceptionAsync(
-            () => run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         var loadOutcome = await Record.ExceptionAsync(
-            () => run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -402,7 +402,7 @@ public sealed class VerbaraServerReconcileChannelsTests
         await using var run = await Run.ConnectAsync(peer);
         var log = new EveryLevelLog();
         await using var server = new VerbaraServer(run.Connection, log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var linesBefore = log.Entries.Count;
 
         using var testSource = new ActivitySource("Verbara.Sdk.Live.Tests.ReconcileChannels");
@@ -419,9 +419,9 @@ public sealed class VerbaraServerReconcileChannelsTests
         using (var parent = testSource.StartActivity("reconcile-channels test"))
         {
             parentId = parent?.Id ?? throw new InvalidOperationException("The test's parent activity was not sampled.");
-            await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+            await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             peer.StatusRefusedFromAsk = 3;
-            await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+            await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var mine = stopped.Where(a => a.ParentId == parentId).ToList();

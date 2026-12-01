@@ -43,7 +43,7 @@ public sealed class SessionInstanceIdentityNoMarkTests
         await using var run = await Run.ConnectAsync(first, second, autoReconnect: true);
         await using var server = new VerbaraServer(new PlainAmiConnectionWrapper(run.Connection),
             NullLogger<VerbaraServer>.Instance) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await using var manager = EpochRig.NewManager(new FakeTimeProvider());
         var recorder = IdentityRecorder.On(manager);
         manager.AttachToServer(server, ServerId);
@@ -52,7 +52,7 @@ public sealed class SessionInstanceIdentityNoMarkTests
         var started = await recorder.WaitAsync<CallStartedEvent>();
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await run.Reconnected.WaitAsync(Run.Bound);
+        await run.Reconnected.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await second.SendEventAsync("Hangup", AsteriskFrames.Hangup(Caller, CallerChannel, Caller));
         var ended = await recorder.WaitAsync<CallEndedEvent>();
 

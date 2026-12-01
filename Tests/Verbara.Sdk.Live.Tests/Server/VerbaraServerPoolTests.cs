@@ -45,9 +45,9 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -114,7 +114,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     [Fact]
     public async Task RemoveServerAsync_ShouldDisposeTheConnection_WhenThePoolCreatedIt()
     {
-        await _sut.AddServerAsync("created", Credentials());
+        await _sut.AddServerAsync("created", Credentials(), TestContext.Current.CancellationToken);
         var connection = _created.Should().ContainSingle("the pool created one connection").Subject;
 
         await _sut.RemoveServerAsync("created");
@@ -165,8 +165,8 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
 #pragma warning restore CA2012
         await using var pool = new VerbaraServerPool(factory, NullLoggerFactory.Instance);
 
-        var first = pool.AddServerAsync("dup-server", Credentials()).AsTask();
-        var second = await pool.AddServerAsync("dup-server", Credentials());
+        var first = pool.AddServerAsync("dup-server", Credentials(), TestContext.Current.CancellationToken).AsTask();
+        var second = await pool.AddServerAsync("dup-server", Credentials(), TestContext.Current.CancellationToken);
         held.SetResult(connections[0]);
         var act = async () => await first;
 
@@ -182,7 +182,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     [Fact]
     public async Task DisposeAsync_ShouldDisposeEveryConnection_WhenThePoolHoldsTwoServers()
     {
-        await _sut.AddServerAsync("created", Credentials());
+        await _sut.AddServerAsync("created", Credentials(), TestContext.Current.CancellationToken);
         var created = _created.Should().ContainSingle("the pool created one connection").Subject;
         var handedIn = NewConnection();
         _sut.AddExistingServer("handed-in", HandedInServer(handedIn));
@@ -221,7 +221,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
             Password = "secret"
         };
 
-        var server = await _sut.AddServerAsync("server1", options);
+        var server = await _sut.AddServerAsync("server1", options, TestContext.Current.CancellationToken);
 
         server.Should().NotBeNull();
         _sut.ServerCount.Should().Be(1);
@@ -234,7 +234,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task AddServerAsync_ShouldThrow_WhenDuplicateServerId()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        await _sut.AddServerAsync("dup-server", options);
+        await _sut.AddServerAsync("dup-server", options, TestContext.Current.CancellationToken);
 
         var act = async () => await _sut.AddServerAsync("dup-server", options);
         await act.Should().ThrowAsync<InvalidOperationException>()
@@ -245,7 +245,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task RemoveServerAsync_ShouldDisposeServer()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        await _sut.AddServerAsync("to-remove", options);
+        await _sut.AddServerAsync("to-remove", options, TestContext.Current.CancellationToken);
         _sut.ServerCount.Should().Be(1);
 
         await _sut.RemoveServerAsync("to-remove");
@@ -267,7 +267,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task GetServer_ShouldReturnServerById()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        await _sut.AddServerAsync("lookup-test", options);
+        await _sut.AddServerAsync("lookup-test", options, TestContext.Current.CancellationToken);
 
         var server = _sut.GetServer("lookup-test");
 
@@ -287,8 +287,8 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task DisposeAsync_ShouldDisposeAllServers()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        await _sut.AddServerAsync("s1", options);
-        await _sut.AddServerAsync("s2", options);
+        await _sut.AddServerAsync("s1", options, TestContext.Current.CancellationToken);
+        await _sut.AddServerAsync("s2", options, TestContext.Current.CancellationToken);
 
         _sut.ServerCount.Should().Be(2);
 
@@ -301,7 +301,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task RemoveServerAsync_ShouldCleanupAgentRouting()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        var server = await _sut.AddServerAsync("routed", options);
+        var server = await _sut.AddServerAsync("routed", options, TestContext.Current.CancellationToken);
         server.Agents.OnAgentLogin("Agent/3001");
         _sut.GetServerForAgent("Agent/3001").Should().BeSameAs(server, "the login routed the agent to the server");
 
@@ -316,11 +316,11 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
         var s1 = await _sut.AddServerAsync("pbx-east", new AmiConnectionOptions
         {
             Hostname = "pbx-east.local", Username = "admin", Password = "secret"
-        });
+        }, TestContext.Current.CancellationToken);
         var s2 = await _sut.AddServerAsync("pbx-west", new AmiConnectionOptions
         {
             Hostname = "pbx-west.local", Username = "admin", Password = "secret"
-        });
+        }, TestContext.Current.CancellationToken);
 
         _sut.ServerCount.Should().Be(2);
         _sut.GetServer("pbx-east").Should().BeSameAs(s1);
@@ -331,9 +331,9 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task Servers_ShouldEnumerateAllServers()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        await _sut.AddServerAsync("s1", options);
-        await _sut.AddServerAsync("s2", options);
-        await _sut.AddServerAsync("s3", options);
+        await _sut.AddServerAsync("s1", options, TestContext.Current.CancellationToken);
+        await _sut.AddServerAsync("s2", options, TestContext.Current.CancellationToken);
+        await _sut.AddServerAsync("s3", options, TestContext.Current.CancellationToken);
 
         var servers = _sut.Servers.ToList();
 
@@ -354,7 +354,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task AgentRouting_ShouldTrackAgentLogin()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        var server = await _sut.AddServerAsync("pbx1", options);
+        var server = await _sut.AddServerAsync("pbx1", options, TestContext.Current.CancellationToken);
 
         // Simulate agent login through the AgentManager
         server.Agents.OnAgentLogin("Agent/1001");
@@ -366,7 +366,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task AgentRouting_ShouldRemoveOnLogoff()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        var server = await _sut.AddServerAsync("pbx1", options);
+        var server = await _sut.AddServerAsync("pbx1", options, TestContext.Current.CancellationToken);
 
         server.Agents.OnAgentLogin("Agent/2001");
         _sut.GetServerForAgent("Agent/2001").Should().NotBeNull();
@@ -379,8 +379,8 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     public async Task AgentRouting_ShouldRouteToCorrectServer()
     {
         var options = new AmiConnectionOptions { Username = "admin", Password = "secret" };
-        var east = await _sut.AddServerAsync("east", options);
-        var west = await _sut.AddServerAsync("west", options);
+        var east = await _sut.AddServerAsync("east", options, TestContext.Current.CancellationToken);
+        var west = await _sut.AddServerAsync("west", options, TestContext.Current.CancellationToken);
 
         east.Agents.OnAgentLogin("Agent/1001");
         west.Agents.OnAgentLogin("Agent/2001");
@@ -438,7 +438,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
     [Fact]
     public async Task AddServerAsync_ShouldAskForNoConnection_WhenTheIdIsAlreadyInThePool()
     {
-        await _sut.AddServerAsync("dup-server", Credentials());
+        await _sut.AddServerAsync("dup-server", Credentials(), TestContext.Current.CancellationToken);
         var held = _sut.GetServer("dup-server");
 
         var act = async () => await _sut.AddServerAsync("dup-server", Credentials());
@@ -465,7 +465,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
         using var cts = new CancellationTokenSource();
 
         var add = pool.AddServerAsync("s1", Credentials(), cts.Token).AsTask();
-        await loadStarted.Task.WaitAsync(CleanupBound);
+        await loadStarted.Task.WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
         var act = async () => await add;
 
@@ -477,7 +477,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
             await failing.Received(1).DisposeAsync();
         }
 
-        var retry = await pool.AddServerAsync("s1", Credentials());
+        var retry = await pool.AddServerAsync("s1", Credentials(), TestContext.Current.CancellationToken);
         pool.GetServer("s1").Should().BeSameAs(retry, "the id is free again after a failed start");
         created.Should().HaveCount(2);
     }
@@ -503,7 +503,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
             await failing.Received(1).DisposeAsync();
         }
 
-        var retry = await pool.AddServerAsync("s1", Credentials());
+        var retry = await pool.AddServerAsync("s1", Credentials(), TestContext.Current.CancellationToken);
         pool.GetServer("s1").Should().BeSameAs(retry, "the id is free again after a failed start");
     }
 
@@ -572,7 +572,7 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
         var added = new List<(string Id, VerbaraServer Server)>();
         pool.ServerAdded += (id, server) => added.Add((id, server));
 
-        var server = await pool.AddServerAsync("s1", Credentials());
+        var server = await pool.AddServerAsync("s1", Credentials(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -597,8 +597,8 @@ public sealed class VerbaraServerPoolTests : IAsyncLifetime
         await using var pool = new VerbaraServerPool(factory, NullLoggerFactory.Instance);
         var ari = Substitute.For<IAriClient>();
 
-        var add = pool.AddServerAsync("s1", Credentials()).AsTask();
-        await loadStarted.Task.WaitAsync(CleanupBound);
+        var add = pool.AddServerAsync("s1", Credentials(), TestContext.Current.CancellationToken).AsTask();
+        await loadStarted.Task.WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
         pool.GetServer("s1")!.SetAriClient(ari);
         await pool.RemoveServerAsync("s1");
         gate.SetResult();

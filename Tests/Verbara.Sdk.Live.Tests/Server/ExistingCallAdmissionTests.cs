@@ -24,7 +24,7 @@ public sealed class ExistingCallAdmissionTests
         rig.Run.FirstPeer.StatusChannels = [new StatusChannel("X", "PJSIP/X", "L"),
             new StatusChannel("Y", "PJSIP/Y", "L"), new StatusChannel("Z", "PJSIP/Z", "K")];
         var asks = rig.Run.FirstPeer.Asked("Status");
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Manager.ActiveSessions.Should().HaveCount(2);
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         rig.Manager.GetByChannelId("server", "X").Should().BeSameAs(call);
@@ -35,7 +35,7 @@ public sealed class ExistingCallAdmissionTests
         rig.Run.FirstPeer.Asked("Status").Should().Be(asks);
         var saved = rig.Store.Saves.Count;
         var events = call.Events.Count;
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Store.Saves.Count.Should().Be(saved);
         call.Events.Count.Should().Be(events);
         rig.Events.OfType<CallStartedEvent>().Should().HaveCount(2);
@@ -50,7 +50,7 @@ public sealed class ExistingCallAdmissionTests
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
         rig.Add("X"); rig.Add("Y"); rig.Attach();
         call.Participants.Should().BeEmpty();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         call.Participants.Should().HaveCount(2);
         rig.Manager.GetByChannelId("server", "X").Should().BeSameAs(call);
         rig.Manager.GetByChannelId("server", "Y").Should().BeSameAs(call);
@@ -66,7 +66,7 @@ public sealed class ExistingCallAdmissionTests
     public async Task AdmitExistingCalls_ShouldRefuse_WhenTheIdIsNotAttached()
     {
         await using var rig = await AdmissionRig.CreateAsync();
-        var error = await Record.ExceptionAsync(() => rig.Manager.AdmitExistingCalls("n9").AsTask());
+        var error = await Record.ExceptionAsync(() => rig.Manager.AdmitExistingCalls("n9", TestContext.Current.CancellationToken).AsTask());
         error.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("n9");
         rig.Manager.ActiveSessions.Should().BeEmpty();
         rig.Events.Should().BeEmpty();
@@ -77,7 +77,7 @@ public sealed class ExistingCallAdmissionTests
     public async Task AdmitExistingCalls_ShouldAdmitNothing_WhenAnImplementationReliesOnTheDefault()
     {
         await using ICallSessionManager manager = new DefaultManager();
-        await manager.AdmitExistingCalls("unattached");
+        await manager.AdmitExistingCalls("unattached", TestContext.Current.CancellationToken);
         manager.ActiveSessions.Should().BeEmpty();
     }
 
@@ -106,7 +106,7 @@ public sealed class ExistingCallAdmissionTests
         });
         rig.Manager.IsPendingDecision(call).Should().BeTrue();
         var asks = replacement.FirstPeer.Asked("Status");
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Ends(call).Should().Be(1);
         call.Metadata["cause"].Should().Be("reload");
         call.HangupCause.Should().BeNull();
@@ -115,7 +115,7 @@ public sealed class ExistingCallAdmissionTests
         rig.Manager.GetByChannelId("server", "X").Should().BeNull();
         replacement.FirstPeer.Asked("Status").Should().Be(asks);
         rig.Store.Saves.Last(s => s.Id == call.SessionId).Present.Should().Be(0);
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         rig.Ends(call).Should().Be(1);
         rig.AssertIndexes();
     }

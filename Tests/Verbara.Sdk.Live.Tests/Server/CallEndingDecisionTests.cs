@@ -53,7 +53,7 @@ public sealed class CallEndingDecisionTests
         call.HangupCause = HangupCause.UserBusy;
         call.SetMetadata("cause", "preserved");
         rig.Manager.RegisterReconstructedSession(call).Should().BeTrue();
-        await rig.Run.Server.ReconcileChannelsAsync();
+        await rig.Run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         rig.Ends(call).Should().Be(0);
         call.State.Should().Be(state);
         call.HangupCause.Should().Be(HangupCause.UserBusy);

@@ -44,13 +44,13 @@ public sealed class VerbaraServerWrappedConnectionStatusTests
         await using var run = await Run.ConnectAsync(peer);
         var log = new SignalingLogger<VerbaraServer>();
         await using var server = new VerbaraServer(new ForwardingAmiConnectionWrapper(run.Connection), log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var heldAtStart = server.Channels.ChannelCount;
         var removed = new ConcurrentQueue<string>();
         server.Channels.ChannelRemoved += channel => removed.Enqueue(channel.UniqueId);
 
         peer.StatusRefusedFromAsk = 2;
-        await server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var refusals = log.Entries.Where(e => e.Line.StartsWith(StatusRefused, StringComparison.Ordinal)).ToList();
 
         using (new AssertionScope())
@@ -83,14 +83,14 @@ public sealed class VerbaraServerWrappedConnectionStatusTests
         await using var run = await Run.ConnectAsync(peer);
         var log = new SignalingLogger<VerbaraServer>();
         await using var server = new VerbaraServer(new ForwardingAmiConnectionWrapper(run.Connection), log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var heldAtStart = server.Channels.ChannelCount;
         var removed = new ConcurrentQueue<string>();
         server.Channels.ChannelRemoved += channel => removed.Enqueue(channel.UniqueId);
 
         peer.Close = PeerClose.DuringStatus;
         peer.StatusChannelsBeforeClose = 1;
-        var outcome = await Record.ExceptionAsync(() => server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -114,13 +114,13 @@ public sealed class VerbaraServerWrappedConnectionStatusTests
         await using var run = await Run.ConnectAsync(peer);
         var log = new SignalingLogger<VerbaraServer>();
         await using var server = new VerbaraServer(new PlainAmiConnectionWrapper(run.Connection), log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var heldAtStart = server.Channels.ChannelCount;
         var removed = new ConcurrentQueue<string>();
         server.Channels.ChannelRemoved += channel => removed.Enqueue(channel.UniqueId);
 
         peer.StatusRefusedFromAsk = 2;
-        await server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -144,7 +144,7 @@ public sealed class VerbaraServerWrappedConnectionStatusTests
             .Returns(call => Reply(call.ArgAt<ManagerAction>(0)));
         await using var server = new VerbaraServer(connection, Substitute.For<ILogger<VerbaraServer>>());
 
-        await server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         server.Channels.ChannelCount.Should().Be(1,
             "a test double configured only on the plain overload still answers the load's Status with the channel it lists");

@@ -12,7 +12,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
     [Fact]
     public async Task DeferredQueueReports_ShouldSelectTheirOwnCompletionOrdinal_WhenAnEarlierStatusFenceTimedOut()
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync(holdStatus: true);
+        await using var rig = await QueueAdmissionRun.PrepareAsync(holdStatus: true, ct: TestContext.Current.CancellationToken);
         var deferredFence = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var lists = new System.Collections.Concurrent.ConcurrentDictionary<string, long>(StringComparer.Ordinal);
         rig.Run.Server.Queues.OnCallerJoined("q-omitted", "PJSIP/held-omitted", "5552002", 1);
@@ -28,7 +28,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         };
 
         await rig.ExpireStatusThenHoldTheLaterQueueFenceAsync();
-        var selected = await deferredFence.Task.WaitAsync(Run.Bound);
+        var selected = await deferredFence.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         lists["QueueStatus"].Should().BeGreaterThan(lists["Status"],
@@ -49,12 +49,12 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         await rig.HoldQueueAsync(liveJoin: false);
 
         await cancel.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.ActiveLoad.WaitAsync(Run.Bound));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.ActiveLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         var tail = rig.TailAsync("after-cancel");
         await rig.SendTailAsync("after-cancel");
         rig.Release();
         await tail;
-        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         AssertNothingApplied(rig);
     }
@@ -69,8 +69,8 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         await cancel.CancelAsync();
 
         await rig.FinishAsync();
-        await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 2).WaitAsync(Run.Bound);
-        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+        await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         rig.Visit().Should().BeEquivalentTo(QueueAdmissionRun.OneVisit,
             "after the load returned, transferred work belongs to the session/server lifetime, not the old caller token");
@@ -152,7 +152,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
     [Fact]
     public async Task DeferredReload_ShouldDeliverItsOwnReports_WhenItsQueueFenceAlsoTimesOut()
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         var firstTimer = await rig.HoldQueueAsync();
         await rig.ExpireAsync(firstTimer);
         var secondAnswer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -160,11 +160,11 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         rig.Release();
         var secondTimer = await rig.HoldSecondQueueAsync(secondAnswer);
         rig.BarrierClock.Advance(secondTimer.DueTime);
-        await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound);
+        await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var reportsBeforeRelease = rig.Reports.Count(e => e.FromSnapshot);
 
         rig.ReleaseSecond();
-        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+        await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         rig.Reports.Count(e => e.FromSnapshot).Should().Be(2,
             "the observed owner finishes only after both timeout batches delivered their eligible reports");
         var tail = rig.TailAsync("after-second-timeout");
@@ -184,7 +184,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
     [Fact]
     public async Task StartAsync_ShouldApplyNoPartialRows_WhenTheQueueAnswerEndsInARefusal()
     {
-        var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false);
+        var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false, ct: TestContext.Current.CancellationToken);
         DiscardedAnswer? answer = null;
         Exception? measurementFailure = null;
         Exception? cleanupFailure;
@@ -192,7 +192,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         {
             rig.Peer.QueueStatusRefusalAfterRows = BootingAsterisk.PermissionDenied;
             rig.AnswerQueue();
-            await rig.ActiveLoad.WaitAsync(Run.Bound);
+            await rig.ActiveLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             answer = new DiscardedAnswer(rig.Reports.Count, rig.Queued.Count,
                 rig.Run.Server.Queues.GetByName(QueueAdmissionRun.Queue) is not null,
                 rig.Counters.Joined, rig.Run.Server.IsLoadInFlight,
@@ -224,7 +224,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
     [Fact]
     public async Task StartAsync_ShouldApplyNoPartialRows_WhenTheSessionEndsBeforeQueueStatusComplete()
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false);
+        await using var rig = await QueueAdmissionRun.PrepareAsync(reconnect: false, ct: TestContext.Current.CancellationToken);
         rig.Peer.BeforeQueueStatusComplete = () =>
         {
             rig.Peer.CloseSession();
@@ -232,7 +232,7 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         };
         rig.AnswerQueue();
 
-        var failure = await Record.ExceptionAsync(() => rig.ActiveLoad.WaitAsync(Run.Bound));
+        var failure = await Record.ExceptionAsync(() => rig.ActiveLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         failure.Should().BeAssignableTo<AmiNotConnectedException>();
@@ -250,9 +250,9 @@ public sealed class QueueSnapshotAdmissionLifetimeTests
         try
         {
             rig.BarrierClock.Advance(timer.DueTime);
-            await rig.Peer.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound);
+            await rig.Peer.AskedAtLeast("Agents", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await cancel.CancelAsync();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.ActiveLoad.WaitAsync(Run.Bound));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.ActiveLoad.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             using var scope = new AssertionScope();
             rig.Reports.Should().BeEmpty("the load never transferred its pending reports to an owner");

@@ -33,7 +33,7 @@ public sealed class ReloadSubscriptionTests
     {
         var connection = new KeepingConnection();
         var server = connection.NewServer();
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await connection.ReconnectAsync(server);
         await connection.ReconnectAsync(server);
@@ -62,7 +62,7 @@ public sealed class ReloadSubscriptionTests
         var removed = new List<AsteriskChannel>();
         server.Channels.ChannelRemoved += removed.Add;
         connection.StatusReply = [Leg(HeldUid, HeldName)];
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         server.Channels.GetByUniqueId(HeldUid).Should().NotBeNull("the start loaded the held channel");
 
         // The snapshot is read with the Hangup in flight: listed, it is older than the Hangup.
@@ -95,7 +95,7 @@ public sealed class ReloadSubscriptionTests
         var server = connection.NewServer();
         var lost = 0;
         server.ConnectionLost += _ => Interlocked.Increment(ref lost);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         var first = connection.Observers.Single();
 
         // A connection that ends its stream with the session: the observer is told, and released from the connection.
@@ -142,10 +142,10 @@ public sealed class ReloadSubscriptionTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await reconnected.Task.WaitAsync(Run.Bound);
+        await reconnected.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         (await second.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(LaterUid, LaterName, LaterUid)))
             .Should().BeTrue("the second session is live");
-        await observer.Seen.Task.WaitAsync(Run.Bound);
+        await observer.Seen.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         observer.Ended.Should().Be(0, "the connection neither completes nor fails an observer when its session ends");
     }

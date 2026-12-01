@@ -7,7 +7,6 @@ using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.Tests.Shared.Sessions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Hosting.Tests.Reconciliation;
 
@@ -24,7 +23,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         var starts = new ConcurrentQueue<CallStartedEvent>();
         using var subscription = rig.Manager.Events.OfType<CallStartedEvent>().Subscribe(starts.Enqueue);
         using var parked = StepParker.Install(rig.Manager, HandlerStep.ArrivalBuilt, "a", "X");
-        var arrival = Task.Run(() => first.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"));
+        var arrival = Task.Run(() => first.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"), TestContext.Current.CancellationToken);
         CallSession call;
         long generation;
         try
@@ -47,7 +46,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         finally
         {
             parked.LetGo();
-            await arrival.WaitAsync(SweepRig.Bound);
+            await arrival.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         }
         parked.ThrowIfFaulted();
         var current = rig["a"];
@@ -81,7 +80,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         ScopedSweepDecisionTests.Complete(current.Server).Should().BeFalse("Y's hangup, not a completed table, must end C");
         var causeAtY = call.HangupCause;
         var reloadAtY = call.Metadata.GetValueOrDefault("cause");
-        await current.Server.ReconcileChannelsAsync().AsTask().WaitAsync(SweepRig.Bound);
+        await current.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         ScopedSweepDecisionTests.Complete(current.Server).Should().BeTrue();
         current.Server.Channels.ActiveChannels.Should().BeEmpty();
         SweepRig.CreatedAtField.SetValue(call, DateTimeOffset.UtcNow - TimeSpan.FromDays(1));
@@ -124,7 +123,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         var starts = new ConcurrentQueue<CallStartedEvent>();
         using var subscription = rig.Manager.Events.OfType<CallStartedEvent>().Subscribe(starts.Enqueue);
         using var parked = StepParker.Install(rig.Manager, HandlerStep.ArrivalBuilt, "a", "X");
-        var arrival = Task.Run(() => first.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"));
+        var arrival = Task.Run(() => first.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L"), TestContext.Current.CancellationToken);
         CallSession newer;
         try
         {
@@ -139,7 +138,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         finally
         {
             parked.LetGo();
-            await arrival.WaitAsync(SweepRig.Bound);
+            await arrival.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         }
         parked.ThrowIfFaulted();
         var stale = rig.Manager.GetByLinkedId("a", "L")!;
@@ -148,7 +147,7 @@ public sealed class StaleJoinRefusalTests(ITestOutputHelper output)
         starts.Should().HaveCount(2);
         rig.EndingsOf(stale).Should().Be(0);
         rig.Manager.IsPendingDecision(stale).Should().BeTrue();
-        await rig["a"].Server.ReconcileChannelsAsync().AsTask().WaitAsync(SweepRig.Bound);
+        await rig["a"].Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         rig.EndingsOf(stale).Should().Be(1);
         stale.Metadata["cause"].Should().Be("reload");
         stale.HangupCause.Should().BeNull();

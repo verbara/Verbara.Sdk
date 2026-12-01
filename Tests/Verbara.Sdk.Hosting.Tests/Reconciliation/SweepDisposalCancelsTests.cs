@@ -23,9 +23,9 @@ public sealed class SweepDisposalCancelsTests : IAsyncLifetime
     private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _held.TrySetResult();
         await _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
@@ -37,7 +37,7 @@ public sealed class SweepDisposalCancelsTests : IAsyncLifetime
         var sweep = await StartWithASweepInFlightAsync();
 
         sweep.Dispose();
-        var cancelled = await Record.ExceptionAsync(() => _cancelled.Task.WaitAsync(SweepRig.Bound));
+        var cancelled = await Record.ExceptionAsync(() => _cancelled.Task.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
 
         cancelled.Should().BeNull(
             "a disposal cancels the token of the sweep in flight, so the Status read it is held on ends; a disposal "
@@ -54,17 +54,17 @@ public sealed class SweepDisposalCancelsTests : IAsyncLifetime
         {
             go.Wait();
             await sweep.StopAsync(CancellationToken.None);
-        });
+        }, TestContext.Current.CancellationToken);
         var dispose = Task.Run(() =>
         {
             go.Wait();
             sweep.Dispose();
-        });
+        }, TestContext.Current.CancellationToken);
         go.Set();
-        var stopError = await Record.ExceptionAsync(() => stop.WaitAsync(SweepRig.Bound));
-        var disposeError = await Record.ExceptionAsync(() => dispose.WaitAsync(SweepRig.Bound));
+        var stopError = await Record.ExceptionAsync(() => stop.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
+        var disposeError = await Record.ExceptionAsync(() => dispose.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
         var secondDisposeError = Record.Exception(sweep.Dispose);
-        var cancelled = await Record.ExceptionAsync(() => _cancelled.Task.WaitAsync(SweepRig.Bound));
+        var cancelled = await Record.ExceptionAsync(() => _cancelled.Task.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         stopError.Should().BeNull("a stop that races a disposal either owns the source or finds it disposed");

@@ -68,14 +68,14 @@ public sealed class ReloadBehindHeldDispatchTests
 
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
         await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(CallUid, CallChannel, CallUid, cause: 17, causeText: "User busy"));
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         peer.StatusChannels = [];
-        var reconcile = run.Server.ReconcileChannelsAsync().AsTask();
+        var reconcile = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         await EndsOrWaitsOnItsBarrierAsync(run, reconcile);
         gate.Release();
-        await reconcile.WaitAsync(Run.Bound);
-        await tail.Hangup.WaitAsync(Run.Bound);
+        await reconcile.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await tail.Hangup.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var session = manager.GetByLinkedId(CallUid);
         new
@@ -110,11 +110,11 @@ public sealed class ReloadBehindHeldDispatchTests
         await OpenCallAsync(peer, run);
 
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var warningsBefore = Warnings(run.ServerLog);
 
         peer.StatusChannels = [];
-        var reconcile = run.Server.ReconcileChannelsAsync().AsTask();
+        var reconcile = run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         await RunOutEveryBarrierAsync(run, reconcile);
         var warnings = Warnings(run.ServerLog) - warningsBefore;
         gate.Release();
@@ -156,13 +156,13 @@ public sealed class ReloadBehindHeldDispatchTests
         using var gateSubscription = run.Connection.Subscribe(gate);
         var removed = new ConcurrentQueue<(string UniqueId, bool ByReload, HangupCause Cause)>();
         run.Server.Channels.ChannelRemoved += c => removed.Enqueue((c.UniqueId, c.RemovedByReload, c.HangupCause));
-        var start = run.Server.StartAsync();
+        var start = run.Server.StartAsync(TestContext.Current.CancellationToken);
         // Subscribed after the server, which subscribes before the start's first await.
         var tail = new TailObserver();
         using var tailSubscription = run.Connection.Subscribe(tail);
-        await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await peer.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await peer.SendEventAsync("UserEvent", DispatchGate.Frame());
-        await gate.Held.WaitAsync(Run.Bound);
+        await gate.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         statusAnswer.TrySetResult();
         var statusBarrier = await EndsOrWaitsOnItsBarrierAsync(run, start);
 
@@ -172,7 +172,7 @@ public sealed class ReloadBehindHeldDispatchTests
         var admittedByTheLoad = run.Server.Channels.GetByUniqueId(listedUid) is not null;
         var removedDuringTheLoad = removed.Count;
         gate.Release();
-        await tail.Hangup.WaitAsync(Run.Bound);
+        await tail.Hangup.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var reloaded = await CompletesWithinBoundAsync(run.ServerLog.Logged(StateLoaded, 2));
 
         new
@@ -204,13 +204,13 @@ public sealed class ReloadBehindHeldDispatchTests
         await using var run = await Run.ConnectAsync(peer);
         var log = new SignalingLogger<VerbaraServer> { MinimumLevel = LogLevel.Debug };
         await using var server = new VerbaraServer(run.Connection, log) { TimeProvider = run.Clock };
-        await server.StartAsync().WaitAsync(Run.Bound);
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var debugBefore = log.Entries.Count;
         var fromHandler = new FromHandler(server);
         using var handlerSubscription = run.Connection.Subscribe(fromHandler);
 
         await peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", HandlerTrigger)]);
-        var completed = await fromHandler.Returned.WaitAsync(Run.Bound);
+        var completed = await fromHandler.Returned.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var debugLines = log.Entries.Skip(debugBefore)
             .Where(e => e.Level == LogLevel.Debug && e.Line.StartsWith("[LIVE]", StringComparison.Ordinal)

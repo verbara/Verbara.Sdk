@@ -42,9 +42,9 @@ public sealed class VerbaraServerEventRoutingTests : IAsyncLifetime
     /// <summary>Bound on the class cleanup, so a hang there fails the test instead of stalling the lane.</summary>
     private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {
@@ -879,7 +879,7 @@ public sealed class VerbaraServerEventRoutingTests : IAsyncLifetime
             .Returns(_ => CutOff(VisitParams(), VisitEntry()));
         var completed = InternalEventProbe.Capture(_sut.Queues, "QueueSnapshotCompleted");
 
-        var outcome = await Record.ExceptionAsync(() => _sut.StartAsync());
+        var outcome = await Record.ExceptionAsync(() => _sut.StartAsync(TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         outcome.Should().BeOfType<InvalidOperationException>("premise: the answer was cut off before it completed");
@@ -1336,7 +1336,7 @@ public sealed class VerbaraServerEventRoutingTests : IAsyncLifetime
         other.Subscribe(Arg.Do<IObserver<ManagerEvent>>(obs => otherObserver = obs)).Returns(Substitute.For<IDisposable>());
         other.SendEventGeneratingActionAsync(Arg.Any<ManagerAction>(), Arg.Any<CancellationToken>()).Returns(EmptyAsyncEnumerable());
         await using var b = new VerbaraServer(other, NullLogger<VerbaraServer>.Instance);
-        await b.StartAsync();
+        await b.StartAsync(TestContext.Current.CancellationToken);
         foreach (var observer in new[] { _observer!, otherObserver! })
         {
             observer.OnNext(new AgentLoginEvent { Agent = "1001", Channel = "PJSIP/1001" });
@@ -1471,13 +1471,13 @@ public sealed class VerbaraServerEventRoutingTests : IAsyncLifetime
         {
             start.SignalAndWait();
             PauseMember("support", "Agent/1001", paused: true);
-        });
+        }, TestContext.Current.CancellationToken);
         var unpause = Task.Run(() =>
         {
             start.SignalAndWait();
             PauseMember("sales", "Agent/1001", paused: false);
-        });
-        await Task.WhenAll(pause, unpause).WaitAsync(TimeSpan.FromSeconds(10));
+        }, TestContext.Current.CancellationToken);
+        await Task.WhenAll(pause, unpause).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -1517,13 +1517,13 @@ public sealed class VerbaraServerEventRoutingTests : IAsyncLifetime
         var listedFrom = _sut.Agents.LiveEventMark();
         IReadOnlyList<AgentSnapshotRow> rows = listed ? [new AgentSnapshotRow("1001", null, null, LoggedIn: false)] : [];
 
-        var pause = Task.Run(() => PauseMember("sales", "Agent/1001", paused: true));
-        lookedUp.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue("premise: the routed derivation looked the agent up");
+        var pause = Task.Run(() => PauseMember("sales", "Agent/1001", paused: true), TestContext.Current.CancellationToken);
+        lookedUp.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue("premise: the routed derivation looked the agent up");
         var replacement = Task.Run(() => _sut.Agents.ReplaceWithSnapshot(rows, listedFrom));
         // fence-allow: GUARD-TIMEOUT — bounds the wait for a thread that, under the fix, stays blocked on the lock under test
         await BoundedWait.WhenAnyAsync(replacement, token => Task.Delay(TimeSpan.FromSeconds(2), token));
         releaseLookup.Set();
-        await Task.WhenAll(pause, replacement).WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(pause, replacement).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

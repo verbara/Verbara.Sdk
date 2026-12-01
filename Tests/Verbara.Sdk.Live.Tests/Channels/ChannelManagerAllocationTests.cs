@@ -158,7 +158,9 @@ public sealed class ChannelManagerAllocationTests
     }
 
     // Warm-up rounds first, so tiering stubs and one-time initialisation fall before the measured round.
-    private static long Measure(Action round)
+    // On an empty execution context, so the bytes read are the manager's and not the test runner's
+    // (AllocationReadings.OnEmptyExecutionContext).
+    private static long Measure(Action round) => Harness.AllocationReadings.OnEmptyExecutionContext(() =>
     {
         for (var i = 0; i < WarmUpRounds; i++)
             round();
@@ -166,5 +168,5 @@ public sealed class ChannelManagerAllocationTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         round();
         return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
+    });
 }

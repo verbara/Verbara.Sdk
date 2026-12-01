@@ -43,7 +43,7 @@ public sealed class RigSelfTests
         var clock = new FakeTimeProvider();
         var neverCompletes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var wait = neverCompletes.Task.WaitAsync(TimeSpan.FromMilliseconds(200), clock);
+        var wait = neverCompletes.Task.WaitAsync(TimeSpan.FromMilliseconds(200), clock, TestContext.Current.CancellationToken);
         var created = clock.TimersCreated.TryRead(out var timer);
         clock.Advance(TimeSpan.FromMilliseconds(199));
         var completedEarly = wait.IsCompleted;

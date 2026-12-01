@@ -36,7 +36,7 @@ public sealed class VerbaraServerOriginateTests
 
         OriginateResult? result = null;
         var error = await Record.ExceptionAsync(async () => result = await run.Server
-            .OriginateAsync("Local/s@hold", "hold", "s", timeout: TimeSpan.FromSeconds(30)).AsTask().WaitAsync(Run.Bound));
+            .OriginateAsync("Local/s@hold", "hold", "s", timeout: TimeSpan.FromSeconds(30), cancellationToken: TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -57,7 +57,7 @@ public sealed class VerbaraServerOriginateTests
 
         OriginateResult? result = null;
         var error = await Record.ExceptionAsync(async () => result = await run.Server
-            .OriginateAsync("Nosuchtech/x", "hold", "s", timeout: TimeSpan.FromSeconds(30)).AsTask().WaitAsync(Run.Bound));
+            .OriginateAsync("Nosuchtech/x", "hold", "s", timeout: TimeSpan.FromSeconds(30), cancellationToken: TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -85,7 +85,7 @@ public sealed class VerbaraServerOriginateTests
 
         OriginateResult? result = null;
         var error = await Record.ExceptionAsync(async () => result = await run.Server
-            .OriginateAsync("Local/s@wait8", "wait8", "s", timeout: TimeSpan.FromSeconds(30)).AsTask().WaitAsync(Run.Bound));
+            .OriginateAsync("Local/s@wait8", "wait8", "s", timeout: TimeSpan.FromSeconds(30), cancellationToken: TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

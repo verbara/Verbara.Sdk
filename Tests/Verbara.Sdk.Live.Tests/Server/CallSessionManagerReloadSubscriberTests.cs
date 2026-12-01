@@ -163,7 +163,7 @@ public sealed class CallSessionManagerReloadSubscriberTests
             peer.StatusChannels = [new StatusChannel(UniqueId, "PJSIP/snapshot-answered", LinkedId)];
             // Exercise the server's completed snapshot, not a bare table mutation: a snapshot-admitted
             // call is unverified until this completion, even when its observed hangup already arrived.
-            await server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+            await server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             // The probe records its two-second handler wait; assertions run after worker cleanup.
             finishedInsideHandler = probe.FinishedInsideTheHandler();
         }
@@ -254,7 +254,7 @@ public sealed class CallSessionManagerReloadSubscriberTests
             new("Channel", "PJSIP/trunk-00000001"), new("Uniqueid", "1700000000.1"), new("Linkedid", "1700000000.1"),
             new("Cause", "16"), new("Cause-txt", "Normal Clearing"),
         ]);
-        await hangupDispatched.Task.WaitAsync(Run.Bound);
+        await hangupDispatched.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {

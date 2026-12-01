@@ -394,10 +394,10 @@ public sealed class QueueSnapshotMemberOrderingTests : IDisposable
             entered.TrySetResult();
             release.Task.WaitAsync(Bound).GetAwaiter().GetResult();
         };
-        var apply = Task.Run(() => Replay(window, row));
+        var apply = Task.Run(() => Replay(window, row), TestContext.Current.CancellationToken);
         try
         {
-            await entered.Task.WaitAsync(Bound);
+            await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
             _sut.OnMemberRemoved("Q-SALES", Interface);
             AddLive(Row(name: "new", penalty: 9, paused: true, status: 2), "Q-SALES");
             ClearObserved();
@@ -405,7 +405,7 @@ public sealed class QueueSnapshotMemberOrderingTests : IDisposable
         finally
         {
             release.TrySetResult();
-            await apply.WaitAsync(Bound);
+            await apply.WaitAsync(Bound, TestContext.Current.CancellationToken);
             _sut.SnapshotMemberApplying = null;
         }
 

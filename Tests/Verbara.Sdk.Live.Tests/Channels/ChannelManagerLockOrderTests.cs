@@ -3,7 +3,6 @@ using Verbara.Sdk.Live.Channels;
 using Verbara.Sdk.Live.Tests.Harness;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Channels;
 
@@ -77,15 +76,15 @@ public sealed class ChannelManagerLockOrderTests(ITestOutputHelper output)
                         new ChannelSnapshotEntry(Admitted, AdmittedName, ChannelState.Up),
                         new ChannelSnapshotEntry(Held, HeldName, ChannelState.Up),
                     ],
-                    window));
+                    window), TestContext.Current.CancellationToken);
                 var ami = Task.Run(async () =>
                 {
                     await insideAdded.Task.WaitAsync(RoundBound);
                     amiHangupStarting.TrySetResult();
                     manager.OnHangup(Admitted, HangupCause.NormalClearing);
-                });
+                }, TestContext.Current.CancellationToken);
 
-                await Task.WhenAll(reload, ami).WaitAsync(RoundBound);
+                await Task.WhenAll(reload, ami).WaitAsync(RoundBound, TestContext.Current.CancellationToken);
             }
 
             if (alreadyRemoved)

@@ -187,7 +187,7 @@ public sealed class LossAwareTableDecisionTests
         await using var rig = await LossRig.StartAsync(attach: false, beforeServer: front, listed: ("X", "L"));
         rig.Attach();
         await rig.WriteHangupAsync("X");
-        await front.Held.WaitAsync(LossRig.Bound);
+        await front.Held.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         await rig.FillAsync();
         await rig.DropNewChannelAsync("Y", "L");
         var call = LossRig.Reconstructed("L", "X", "Y");
@@ -239,7 +239,7 @@ public sealed class LossAwareTableDecisionTests
         rig.Attach();
         var inHandler = rig.InHandlerOf("X", () => rig.Server.ReconcileChannelsAsync().AsTask());
         await rig.WriteHangupAsync("X");
-        await front.Held.WaitAsync(LossRig.Bound);
+        await front.Held.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         await rig.FillAsync();
         await rig.DropNewChannelAsync("Y", "L");
         var call = LossRig.Reconstructed("L", "X", "Y");
@@ -247,7 +247,7 @@ public sealed class LossAwareTableDecisionTests
         rig.NextStatusLists();
 
         front.Release();
-        await inHandler.WaitAsync(LossRig.Bound);
+        await inHandler.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -302,11 +302,11 @@ public sealed class LossAwareTableDecisionTests
         using (var parked = StepParker.Install(rig.Manager, HandlerStep.AdmissionClosing, LossRig.ServerId))
         {
             admission = rig.AdmitAsync();
-            await Task.Run(() => parked.WaitUntilParked());
+            await Task.Run(() => parked.WaitUntilParked(), TestContext.Current.CancellationToken);
             await rig.HoldAndFillAsync();
             await rig.DropNewChannelAsync("Z", "L");
             parked.LetGo();
-            await admission.WaitAsync(LossRig.Bound);
+            await admission.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         }
 
         var call = rig.Manager.GetByLinkedId("L")!;
@@ -352,15 +352,15 @@ public sealed class LossAwareTableDecisionTests
         using (var parked = StepParker.Install(rig.Manager, HandlerStep.AdmissionClosing, LossRig.ServerId))
         {
             var admission = rig.AdmitAsync();
-            await Task.Run(() => parked.WaitUntilParked());
+            await Task.Run(() => parked.WaitUntilParked(), TestContext.Current.CancellationToken);
             call = rig.Manager.GetByLinkedId("L")!;
             // The dispatch is held, so the hangups reach Live through its own entry point, the path a Hangup takes.
             rig.ForgetChannel("X");
             rig.ForgetChannel("Y");
-            await Task.Run(() => rig.Server.Channels.OnHangup("X", HangupCause.NormalClearing));
-            await Task.Run(() => rig.Server.Channels.OnHangup("Y", HangupCause.NormalClearing));
+            await Task.Run(() => rig.Server.Channels.OnHangup("X", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
+            await Task.Run(() => rig.Server.Channels.OnHangup("Y", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
             parked.LetGo();
-            await admission.WaitAsync(LossRig.Bound);
+            await admission.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
             endedAtTheClose = rig.EndingsOf(call);
             unverifiedAtTheClose = call.Unverified;
         }

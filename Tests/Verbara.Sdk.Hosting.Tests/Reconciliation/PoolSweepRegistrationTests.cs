@@ -47,7 +47,7 @@ public sealed class PoolSweepRegistrationTests
         var a = rig.AddServer("a");
         a.LostCall(rig.Manager, "lost");
         a.AsteriskLists();
-        await rig.StartAsync();
+        await rig.StartAsync(TestContext.Current.CancellationToken);
 
         await rig.TickAsync();
 
@@ -62,7 +62,7 @@ public sealed class PoolSweepRegistrationTests
         await using var rig = new PoolSweepRig(pool: false);
         rig.PoolSweep.Should().NotBeNull("the multi-server registration registers the pool sweep with or without a pool");
 
-        var start = await Record.ExceptionAsync(() => rig.StartAsync());
+        var start = await Record.ExceptionAsync(() => rig.StartAsync(TestContext.Current.CancellationToken));
         rig.Clock.Advance(PoolSweepRig.Interval);
         var stop = await Record.ExceptionAsync(() => rig.PoolSweep!.StopAsync(CancellationToken.None));
 
@@ -81,7 +81,7 @@ public sealed class PoolSweepRegistrationTests
         a.AsteriskLists();
         var before = SweepRig.Look(call);
 
-        var start = await Record.ExceptionAsync(() => rig.StartAsync());
+        var start = await Record.ExceptionAsync(() => rig.StartAsync(TestContext.Current.CancellationToken));
         rig.Clock.Advance(PoolSweepRig.Interval);
         rig.Clock.Advance(PoolSweepRig.Interval);
 
@@ -105,7 +105,7 @@ public sealed class PoolSweepRegistrationTests
         a.LostCall(rig.Manager, "lost");
         a.AsteriskLists();
 
-        await rig.StartAsync();
+        await rig.StartAsync(TestContext.Current.CancellationToken);
         rig.Clock.Advance(PoolSweepRig.Interval);
 
         new { Bound = rig.Options.ReconciliationInterval, rig.Clock.TimersCreated, a.StatusRequests }
@@ -120,7 +120,7 @@ public sealed class PoolSweepRegistrationTests
         await using var rig = new PoolSweepRig(configure: o => o.ReconciliationInterval = TimeSpan.Zero);
         rig.AddServer("a");
 
-        var start = await Record.ExceptionAsync(() => rig.StartAsync());
+        var start = await Record.ExceptionAsync(() => rig.StartAsync(TestContext.Current.CancellationToken));
 
         start.Should().BeOfType<ArgumentOutOfRangeException>(
             "an interval of zero or less other than infinite fails the start, as the single-server sweep's does");
@@ -133,7 +133,7 @@ public sealed class PoolSweepRegistrationTests
         var di = rig.DiServer!;
         rig.Pool!.AddExistingServer("default", di.Server);
         var other = rig.AddServer("b");
-        await rig.StartAsync();
+        await rig.StartAsync(TestContext.Current.CancellationToken);
         // A call the DI server still lists stays a candidate for every sweep that looks at that server, so a second
         // sweep over it would show as a second Status.
         var onDi = di.LostCall(rig.Manager, "on-di");
@@ -143,7 +143,7 @@ public sealed class PoolSweepRegistrationTests
         var single = rig.HostedServices.OfType<SessionReconciliationService>().Single();
 
         await rig.TickAsync();
-        await single.SweepAsync(CancellationToken.None).WaitAsync(SweepRig.Bound);
+        await single.SweepAsync(CancellationToken.None).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         new { DiStatus = di.StatusRequests, OnDi = onDi.State, OnOther = onOther.State, OtherStatus = other.StatusRequests }
             .Should().BeEquivalentTo(

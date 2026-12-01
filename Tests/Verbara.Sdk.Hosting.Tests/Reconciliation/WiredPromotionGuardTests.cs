@@ -32,7 +32,7 @@ public sealed class WiredPromotionGuardTests
     {
         await using var rig = new PoolSweepRig();
         var server = rig.AddServer("a", attach: false);
-        await server.Server.ReconcileChannelsAsync();
+        await server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         ScopedSweepDecisionTests.Complete(server.Server).Should().BeTrue();
         server.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up,
             linkedId: outsideLinkedId ? "L-prime" : "L");
@@ -56,7 +56,7 @@ public sealed class WiredPromotionGuardTests
         }
 
         using var parked = StepParker.Install(rig.Manager, HandlerStep.RemovalFound, "a", "X");
-        var oldRemoval = Task.Run(() => server.Server.Channels.OnHangup("X", HangupCause.NormalClearing));
+        var oldRemoval = Task.Run(() => server.Server.Channels.OnHangup("X", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
         var pendingAfterAttach = false;
         var entriesBeforeOldReturn = 0;
         try
@@ -78,7 +78,7 @@ public sealed class WiredPromotionGuardTests
         finally
         {
             parked.LetGo();
-            await oldRemoval.WaitAsync(SweepRig.Bound);
+            await oldRemoval.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         }
         parked.ThrowIfFaulted();
         // OnHangup's return includes the posted removal's finally: X has left Live's departing set.

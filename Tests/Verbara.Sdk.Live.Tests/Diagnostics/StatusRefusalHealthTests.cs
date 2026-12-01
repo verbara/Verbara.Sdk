@@ -19,19 +19,19 @@ public sealed class StatusRefusalHealthTests
         await using var pool = new VerbaraServerPool(Substitute.For<IAmiConnectionFactory>(), NullLoggerFactory.Instance);
         pool.AddExistingServer("n1", run.Server);
         var check = new VerbaraServerPoolHealthCheck(pool);
-        var before = await check.CheckHealthAsync(new HealthCheckContext());
+        var before = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         peer.StatusRefusedFromAsk = 2;
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
-        var refused = await check.CheckHealthAsync(new HealthCheckContext());
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        var refused = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         before.Status.Should().Be(HealthStatus.Healthy);
         refused.Status.Should().Be(HealthStatus.Degraded, "the connected server's actual Status answer was a refusal");
         refused.Data.Should().ContainKey("n1").WhoseValue.Should().Be("Connected");
         refused.Data.Should().ContainKey("status-refused").WhoseValue.Should().Be("n1: Permission denied");
         peer.StatusRefusedFromAsk = 0;
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
-        var restored = await check.CheckHealthAsync(new HealthCheckContext());
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        var restored = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
         restored.Status.Should().Be(HealthStatus.Healthy);
         restored.Data.Should().NotContainKey("status-refused");
         restored.Data["n1"].Should().Be("Connected");
@@ -56,7 +56,7 @@ public sealed class StatusRefusalHealthTests
         var compoundId = firstId + ":status-refused";
         pool.AddExistingServer(compoundId, new VerbaraServer(connected, NullLogger<VerbaraServer>.Instance));
 
-        var result = await new VerbaraServerPoolHealthCheck(pool).CheckHealthAsync(new HealthCheckContext());
+        var result = await new VerbaraServerPoolHealthCheck(pool).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Degraded);
         result.Data.Should().HaveCount(4);
@@ -77,9 +77,9 @@ public sealed class StatusRefusalHealthTests
         await using var run = await Run.StartAsync(peer);
         await using var pool = new VerbaraServerPool(Substitute.For<IAmiConnectionFactory>(), NullLoggerFactory.Instance);
         pool.AddExistingServer("n1", run.Server);
-        await run.Connection.DisconnectAsync();
+        await run.Connection.DisconnectAsync(TestContext.Current.CancellationToken);
 
-        var result = await new VerbaraServerPoolHealthCheck(pool).CheckHealthAsync(new HealthCheckContext());
+        var result = await new VerbaraServerPoolHealthCheck(pool).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Unhealthy, "connection aggregation is preserved when a refusal is also retained");
         result.Data["n1"].Should().Be("Disconnected");

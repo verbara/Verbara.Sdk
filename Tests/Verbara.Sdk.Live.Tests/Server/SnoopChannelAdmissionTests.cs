@@ -24,7 +24,7 @@ public sealed class SnoopChannelAdmissionTests
         rig.Add("X");
         AddSnoop(rig, "S1", linkedId: "S1");
         rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
 
         rig.Manager.ActiveSessions.Should().ContainSingle().Which.LinkedId.Should().Be("L");
         rig.Manager.GetByChannelId("server", "S1").Should().BeNull();
@@ -45,7 +45,7 @@ public sealed class SnoopChannelAdmissionTests
         rig.Add("X"); rig.Add("Y");
         AddSnoop(rig, "S1", linkedId: "L");
         rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
 
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         rig.Manager.ActiveSessions.Should().ContainSingle().Which.Should().BeSameAs(call);
@@ -70,7 +70,7 @@ public sealed class SnoopChannelAdmissionTests
         await using var rig = await AdmissionRig.CreateAsync();
         rig.Add("X"); rig.Add("S1", linked: "S1");
         rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
 
         rig.Manager.ActiveSessions.Should().HaveCount(2);
         rig.Manager.GetByChannelId("server", "S1").Should().NotBeNull();
@@ -113,7 +113,7 @@ public sealed class SnoopChannelAdmissionTests
         rig.Add("X"); rig.Add("Y");
         AddSnoop(rig, "S1", linkedId: "L");
         rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         var call = rig.Manager.GetByLinkedId("server", "L")!;
 
         rig.Hangup("X"); rig.Hangup("Y");
@@ -213,7 +213,7 @@ public sealed class SnoopChannelAdmissionTests
         if (registerBeforeAttach) rig.Manager.RegisterReconstructedSession(restored).Should().BeTrue();
         rig.Attach();
         if (!registerBeforeAttach) rig.Manager.RegisterReconstructedSession(restored).Should().BeTrue();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         restored.Participants.Select(p => p.UniqueId).Should().BeEquivalentTo(["X", "Y"]);
 
         rig.Hangup("X");
@@ -253,7 +253,7 @@ public sealed class SnoopChannelAdmissionTests
         AddSnoop(rig, "S1", linkedId: "L");
         AddSnoop(rig, "S2", linkedId: "L", name: "Snoop/Z-00000001");
         rig.Attach();
-        await rig.Manager.AdmitExistingCalls("server");
+        await rig.Manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         var call = rig.Manager.GetByLinkedId("server", "L")!;
 
         rig.Hangup("X"); rig.Hangup("S1"); rig.Hangup("Y");

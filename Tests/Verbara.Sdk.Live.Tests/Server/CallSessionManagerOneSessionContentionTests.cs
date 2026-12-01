@@ -54,9 +54,9 @@ public sealed class CallSessionManagerOneSessionContentionTests : IAsyncLifetime
         _subscription = _sut.Events.Subscribe(new Collector(_events));
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

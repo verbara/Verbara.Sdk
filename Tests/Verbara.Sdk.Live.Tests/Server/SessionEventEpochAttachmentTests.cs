@@ -138,14 +138,14 @@ public sealed class SessionEventEpochAttachmentTests
         try
         {
             await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(Caller, CallerChannel, Caller));
-            await park.Entered.Task.WaitAsync(Run.Bound);
+            await park.Entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             manager.StepHook = null;
             // Off the parked dispatch thread: the detach keeps the call and the same instance is attached again.
             await Task.Run(() =>
             {
                 manager.DetachFromServer(ServerId, DetachedCalls.Keep);
                 manager.AttachToServer(run.Server, ServerId);
-            }).WaitAsync(Run.Bound);
+            }, TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var raisedBeforeRelease = recorder.Seen.Any(s =>
                 s.Notification is CallStartedEvent && s.Notification.SessionId != reference.SessionId);
             park.Release();

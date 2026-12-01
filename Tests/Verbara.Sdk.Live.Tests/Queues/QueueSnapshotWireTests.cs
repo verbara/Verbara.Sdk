@@ -37,9 +37,9 @@ public sealed class QueueSnapshotWireTests : IAsyncLifetime
     private readonly List<VerbaraServer> _servers = [];
     private readonly LiveQueueWaitSamples _samples = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => ReleaseAsync().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(ReleaseAsync().WaitAsync(CleanupBound));
 
     private async Task ReleaseAsync()
     {

@@ -14,9 +14,9 @@ public sealed class PoolSweepRigTests : IAsyncLifetime
 {
     private readonly PoolSweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public async Task Rig_ShouldCountOneStatusAndEndTheLostCall_WhenAServerReconcilesItsChannelsDirectly()
@@ -26,7 +26,7 @@ public sealed class PoolSweepRigTests : IAsyncLifetime
         var call = a.LostCall(_rig.Manager, "lost");
         a.AsteriskLists();
 
-        await a.Server.ReconcileChannelsAsync().AsTask().WaitAsync(SweepRig.Bound);
+        await a.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         new { a.StatusRequests, B = _rig["b"].StatusRequests, call.State, Cause = call.Metadata.GetValueOrDefault("cause"), Endings = _rig.EndingsOf(call) }
             .Should().BeEquivalentTo(
@@ -39,7 +39,7 @@ public sealed class PoolSweepRigTests : IAsyncLifetime
     {
         var a = _rig.AddServer("a");
         var b = _rig.AddServer("b");
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -51,15 +51,15 @@ public sealed class PoolSweepRigTests : IAsyncLifetime
     public async Task Clock_ShouldFireAPeriodicTimerOncePerAdvance_WhenAPeriodicTimerRunsOnIt()
     {
         using var timer = new PeriodicTimer(PoolSweepRig.Interval, _rig.Clock);
-        var first = timer.WaitForNextTickAsync().AsTask();
+        var first = timer.WaitForNextTickAsync(TestContext.Current.CancellationToken).AsTask();
         var beforeAdvance = first.IsCompleted;
 
         _rig.Clock.Advance(PoolSweepRig.Interval);
-        await first.WaitAsync(SweepRig.Bound);
-        var second = timer.WaitForNextTickAsync().AsTask();
+        await first.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+        var second = timer.WaitForNextTickAsync(TestContext.Current.CancellationToken).AsTask();
         var secondBeforeAdvance = second.IsCompleted;
         _rig.Clock.Advance(PoolSweepRig.Interval);
-        await second.WaitAsync(SweepRig.Bound);
+        await second.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         new { beforeAdvance, secondBeforeAdvance, _rig.Clock.TimersCreated }.Should().BeEquivalentTo(
             new { beforeAdvance = false, secondBeforeAdvance = false, TimersCreated = 1 },

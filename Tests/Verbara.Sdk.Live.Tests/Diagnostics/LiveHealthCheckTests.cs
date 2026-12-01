@@ -27,7 +27,7 @@ public class LiveHealthCheckTests
         var server = CreateServer();
         var check = new LiveHealthCheck(server);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Degraded);
         result.Data.Should().ContainKey("channels").WhoseValue.Should().Be(0);
@@ -41,7 +41,7 @@ public class LiveHealthCheckTests
         server.Channels.OnNewChannel("uid-1", "SIP/100-0001", Enums.ChannelState.Up, "100");
         var check = new LiveHealthCheck(server);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy);
         result.Data.Should().ContainKey("channels").WhoseValue.Should().Be(1);
@@ -138,7 +138,7 @@ public class LiveHealthCheckTests
         server.Channels.OnNewChannel("uid-1", "PJSIP/100-0001", ChannelState.Up, "100");
         var check = new LiveHealthCheck(server);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Healthy, "the connection is up and the table holds what it loaded");
     }
@@ -149,7 +149,7 @@ public class LiveHealthCheckTests
         var (server, _) = CreateServerOver(AmiConnectionState.Connected);
         var check = new LiveHealthCheck(server);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(HealthStatus.Degraded, "the connection is up and the table is still empty");
     }

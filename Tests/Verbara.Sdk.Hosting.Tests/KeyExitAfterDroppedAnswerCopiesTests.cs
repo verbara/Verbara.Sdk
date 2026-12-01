@@ -67,8 +67,8 @@ public sealed class KeyExitAfterDroppedAnswerCopiesTests
         await rig.JoinQueueAsync();
         await rig.HoldAndFillAsync();
 
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction()));
-        var id = await rig.StatusAsked.Task.WaitAsync(Bound);
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
+        var id = await rig.StatusAsked.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         await rig.Peer.WriteEventAsync("Status", StatusEntry(id, CallerChannel, CallerUid));
         await rig.Peer.WriteEventAsync("Status", StatusEntry(id, "PJSIP/agent-00000001", "1795000000.1"));
@@ -77,7 +77,7 @@ public sealed class KeyExitAfterDroppedAnswerCopiesTests
 
         await rig.ReleaseAsync();
         await rig.EndListAsync("StatusComplete", id, [new("ListItems", "3")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.LeaveByKeyAndHangUpAsync();
 
         using (new AssertionScope())

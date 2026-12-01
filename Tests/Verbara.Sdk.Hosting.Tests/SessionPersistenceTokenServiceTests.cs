@@ -36,9 +36,9 @@ public sealed class SessionPersistenceTokenServiceTests : IAsyncLifetime
         _server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _server.DisposeAsync().AsTask().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(_server.DisposeAsync().AsTask().WaitAsync(CleanupBound));
 
     // --- The start phase never cancels it ---
 

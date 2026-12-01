@@ -81,9 +81,9 @@ public sealed class VerbaraServerQueueCallerCompletedTests : IAsyncLifetime
         _sut = new VerbaraServer(_connection, NullLogger<VerbaraServer>.Instance);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _sut.DisposeAsync().AsTask().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(_sut.DisposeAsync().AsTask().WaitAsync(CleanupBound));
 
     [Fact]
     public async Task EventObserver_ShouldRaiseQueueCallerCompletedWithTheFramesQueue_WhenARecordedAgentCompleteArrives()

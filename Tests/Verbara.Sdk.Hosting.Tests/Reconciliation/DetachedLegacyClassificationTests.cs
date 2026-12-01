@@ -17,7 +17,7 @@ public sealed class DetachedLegacyClassificationTests
     {
         await using var rig = new PoolSweepRig();
         var server = rig.AddServer("a");
-        await server.Server.ReconcileChannelsAsync();
+        await server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         server.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L");
         var call = rig.Manager.GetByLinkedId("a", "L")!;
         SweepRig.CreatedAtField.SetValue(call, DateTimeOffset.UtcNow - TimeSpan.FromDays(1));
@@ -50,7 +50,7 @@ public sealed class DetachedLegacyClassificationTests
         var server = rig.AddServer("a", attach: false);
         if (linkedOnly)
         {
-            await server.Server.ReconcileChannelsAsync();
+            await server.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
             server.Server.Channels.OnNewChannel("X", "PJSIP/X", ChannelState.Up, linkedId: "L");
         }
         var call = new CallSession("legless", "L", "a", CallDirection.Inbound)

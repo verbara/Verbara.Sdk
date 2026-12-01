@@ -111,7 +111,7 @@ public sealed class VerbaraServerBootWindowTests
 
         var start = run.StartServerAsync();
         var refused = await CompletesWithinBoundAsync(peer.FirstRefusalAnswered);
-        var reported = await peer.BootAsync().WaitAsync(Run.Bound);
+        var reported = await peer.BootAsync().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var outcome = await Record.ExceptionAsync(() => start);
 
         var queue = run.Server.Queues.GetByName(BootingAsterisk.QueueName);
@@ -145,7 +145,7 @@ public sealed class VerbaraServerBootWindowTests
         first.CloseSession();
         var reconnected = await CompletesWithinBoundAsync(run.Reconnected);
         var refused = await CompletesWithinBoundAsync(second.FirstRefusalAnswered);
-        var reported = await second.BootAsync().WaitAsync(Run.Bound);
+        var reported = await second.BootAsync().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var reloaded = await CompletesWithinBoundAsync(run.ServerLog.Logged(StateLoaded, times: 2));
 
         var queue = run.Server.Queues.GetByName(BootingAsterisk.QueueName);
@@ -188,7 +188,7 @@ public sealed class VerbaraServerBootWindowTests
             waits.Add(timer.DueTime);
             asksWhenParked.Add(peer.Asked("QueueStatus"));
             if (step == stepsRefused)
-                await peer.BootAsync().WaitAsync(Run.Bound);
+                await peer.BootAsync().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             run.Clock.Advance(Interval);
         }
@@ -358,7 +358,7 @@ public sealed class VerbaraServerBootWindowTests
         peer.Close = PeerClose.DuringStatus;
         peer.StatusChannelsBeforeClose = 1;
         var outcome = await Record.ExceptionAsync(
-            () => run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound));
+            () => run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {
@@ -394,14 +394,14 @@ public sealed class VerbaraServerBootWindowTests
         peer.StatusAnsweredAfter = answer.Task;
         try
         {
-            var load = run.Server.RequestInitialStateAsync().AsTask();
+            var load = run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
             // The peer counts the Status before it answers, and the load opened its window before it sent it.
             var readOpen = await CompletesWithinBoundAsync(peer.AskedAtLeast("Status", 2));
             run.Server.Channels.OnHangup("1700000000.2", HangupCause.NormalClearing);
             run.Server.Channels.OnHangup("1700000000.9", HangupCause.NormalClearing);
             var recordedWhileOpen = ReadWindowRecord.Departures(run.Server.Channels);
             answer.SetResult();
-            var outcome = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => load.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -723,14 +723,14 @@ public sealed class VerbaraServerBootWindowTests
         if (firstConnectRunning)
         {
             // The connect writes Connecting before it creates its socket, and then waits for a banner nobody sends.
-            firstConnect = connection.ConnectAsync().AsTask();
-            await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Run.Bound);
+            firstConnect = connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await sockets.NextAsync(CancellationToken.None).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var stateAtStart = connection.State;
-        var outcome = await Record.ExceptionAsync(() => server.StartAsync().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
         await connection.DisposeAsync();
-        var connectOutcome = firstConnect is null ? null : await Record.ExceptionAsync(() => firstConnect.WaitAsync(Run.Bound));
+        var connectOutcome = firstConnect is null ? null : await Record.ExceptionAsync(() => firstConnect.WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         var expectedState = firstConnectRunning ? AmiConnectionState.Connecting : AmiConnectionState.Initial;
         using (new AssertionScope())
@@ -779,10 +779,10 @@ public sealed class VerbaraServerBootWindowTests
             var login = await socket.ReadActionAsync(peerCts.Token) ?? throw new InvalidOperationException("No login.");
             await socket.RespondAsync("Error", PipedSocket.ActionIdOf(login), [new("Message", "Authentication failed")]);
         }, peerCts.Token);
-        var connectOutcome = await Record.ExceptionAsync(() => connection.ConnectAsync().AsTask().WaitAsync(Run.Bound));
-        await peer.WaitAsync(Run.Bound);
+        var connectOutcome = await Record.ExceptionAsync(() => connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
+        await peer.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
-        var outcome = await Record.ExceptionAsync(() => server.StartAsync().WaitAsync(Run.Bound));
+        var outcome = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

@@ -51,7 +51,7 @@ public sealed class QueueCallerReconciledAwayTests
         run.Server.Queues.CallerJoined += (_, _) => joined.TrySetResult();
         await peer.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(CallerUid, CallerChannel, CallerUid, channelState: 4));
         await peer.SendEventAsync("QueueCallerJoin", AsteriskFrames.QueueCallerJoin(CallerUid, CallerChannel, Queue, 1, 1));
-        await joined.Task.WaitAsync(Run.Bound);
+        await joined.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         var callerLeft = new ConcurrentQueue<string>();
         var leaveReported = 0;
@@ -63,7 +63,7 @@ public sealed class QueueCallerReconciledAwayTests
         using var counters = new LiveCounters();
 
         peer.StatusChannels = [];
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         new
         {

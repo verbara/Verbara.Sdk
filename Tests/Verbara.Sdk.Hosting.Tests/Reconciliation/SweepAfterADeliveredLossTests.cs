@@ -93,13 +93,13 @@ public sealed class SweepAfterADeliveredLossTests
         await rig.NewChannelAsync("H", "H");
         var late = rig.Manager.GetByLinkedId("H")!;
         rig.AnswerNextStatusByHand();
-        var read = rig.Server.ReconcileChannelsAsync().AsTask();
+        var read = rig.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         var id = await rig.StatusIdAsync(1);
         await rig.HoldAndFillAsync();
         await rig.DropHangupAsync("H");
         await rig.DeliverAsync();
         await rig.AnswerStatusAsync(id, "K", "H");
-        await read.WaitAsync(LossRig.Bound);
+        await read.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
 
         var again = await rig.TickAsync(pool);
         var settled = await rig.TickAsync(pool);
@@ -127,11 +127,11 @@ public sealed class SweepAfterADeliveredLossTests
 
         // The read's Status is sent while N's Newchannel waits in the buffer: N is admitted above its window and kept.
         rig.AnswerNextStatusByHand();
-        var read = rig.Server.ReconcileChannelsAsync().AsTask();
+        var read = rig.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         var id = await rig.StatusIdAsync(1);
         await rig.AnswerStatusAsync(id, "K");
         await rig.DeliverAsync();
-        await read.WaitAsync(LossRig.Bound);
+        await read.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         var call = rig.Manager.GetByLinkedId("N")!;
 
         var again = await rig.TickAsync(pool);
@@ -158,13 +158,13 @@ public sealed class SweepAfterADeliveredLossTests
         await rig.DeliverAsync();
         rig.AnswerNextStatusByHand();
         rig.AnswerNextStatusByHand();
-        var first = rig.Server.ReconcileChannelsAsync().AsTask();
+        var first = rig.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         var firstId = await rig.StatusIdAsync(1);
-        var second = rig.Server.ReconcileChannelsAsync().AsTask();
+        var second = rig.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask();
         var secondId = await rig.StatusIdAsync(2);
         await rig.AnswerStatusAsync(secondId, "K");
         await rig.AnswerStatusAsync(firstId, "K");
-        await Task.WhenAll(first, second).WaitAsync(LossRig.Bound);
+        await Task.WhenAll(first, second).WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
 
         var again = await rig.TickAsync(pool);
 
@@ -224,7 +224,7 @@ public sealed class SweepAfterADeliveredLossTests
         await rig.NewChannelAsync("K", "K");
         var ghost = rig.Manager.GetByLinkedId("G")!;
         rig.AnswerNextStatusByHand();
-        var load = rig.Server.RequestInitialStateAsync().AsTask();
+        var load = rig.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask();
         var loadId = await rig.StatusIdAsync(1);
         await rig.HoldAndFillAsync();
         await rig.DropHangupAsync("G");
@@ -232,7 +232,7 @@ public sealed class SweepAfterADeliveredLossTests
 
         var skipped = await rig.TickAsync(pool);
         await rig.AnswerStatusAsync(loadId, "G", "K");
-        await load.WaitAsync(LossRig.Bound);
+        await load.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         var verified = await rig.TickAsync(pool);
 
         using (new AssertionScope())
@@ -413,14 +413,14 @@ public sealed class SweepAfterADeliveredLossTests
         await using var rig = await LossRig.StartAsync();
         await rig.NewChannelAsync("K", "K");
         await rig.HoldAndFillAsync();
-        var list = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction()));
-        var id = await rig.PresenceListAsked.WaitAsync(LossRig.Bound);
+        var list = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new PresenceStateListAction(), cancellationToken: TestContext.Current.CancellationToken));
+        var id = await rig.PresenceListAsked.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         for (var i = 0; i < 2; i++)
             await rig.Peer.WriteEventAsync("DeviceStateChange", [new("ActionID", id), new("Device", $"Custom:d-{i}"), new("State", "INUSE")]);
         await rig.Peer.WriteEventAsync("DeviceStateListComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "2")]);
         await rig.FenceAsync();
-        await list.WaitAsync(LossRig.Bound);
+        await list.WaitAsync(LossRig.Bound, TestContext.Current.CancellationToken);
 
         await rig.DeliverAsync();
         var tick = await rig.TickAsync(pool);

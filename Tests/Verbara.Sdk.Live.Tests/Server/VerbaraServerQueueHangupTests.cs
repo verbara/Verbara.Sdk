@@ -52,14 +52,14 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
         _sut.Queues.CallerLeaveReported += report => _reported.Add(report.UniqueId);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _sut.DisposeAsync().AsTask().WaitAsync(CleanupBound);
+    public ValueTask DisposeAsync() => new(_sut.DisposeAsync().AsTask().WaitAsync(CleanupBound));
 
     [Fact]
     public async Task Hangup_ShouldRemoveTheCallerAsNotObserved_WhenNoLeaveWasReported()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         using var counters = new LiveCounters();
 
@@ -76,7 +76,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldNotTouchTheRelievingChannel_WhenItLeavesLater()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         using var counters = new LiveCounters();
 
@@ -94,7 +94,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldRemoveNothingMore_WhenTheCallerLeftNormallyFirst()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         using var counters = new LiveCounters();
 
@@ -110,7 +110,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldLeaveACallerHeldWithoutAUniqueId_WhenItsChannelNameHangsUp()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         _sut.Queues.OnCallerJoined(Queue, Caller, "100", 1);
         using var counters = new LiveCounters();
 
@@ -129,7 +129,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [InlineData(null)]
     public async Task Hangup_ShouldChangeNoQueue_WhenNoQueueHoldsItsUniqueId(string? uniqueId)
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         using var counters = new LiveCounters();
 
@@ -145,7 +145,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldNotBringTheCallerBack_WhenASnapshotRowReadBeforeItIsApplied()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         _queueStatus = [Params(), SnapshotEntry(Caller, "u1")];
         _sut.QueueRowBuffered = () =>
@@ -159,7 +159,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         Held().Should().BeEmpty("the row was read before the caller hung up, so applying it would put back a caller who has gone");
@@ -170,7 +170,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldKeepAnotherCallerOnTheSameName_WhenTheSnapshotListsItAfterTheHangup()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u2");
         _queueStatus = [Params(), SnapshotEntry(Caller, "u2")];
         _sut.QueueRowBuffered = () =>
@@ -184,7 +184,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync();
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         Held().Should().Equal(["u2"], "the Hangup of u1 fences u1, not the channel name u2 now holds");
@@ -194,7 +194,7 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
     [Fact]
     public async Task Hangup_ShouldNotBeUndoneByASnapshotRowAppliedConcurrently()
     {
-        await _sut.StartAsync();
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
         Join(Caller, "u1");
         _queueStatus = [Params(), SnapshotEntry(Caller, "u1")];
         Task? hangup = null;
@@ -210,8 +210,8 @@ public sealed class VerbaraServerQueueHangupTests : IAsyncLifetime
             return default;
         };
 
-        await _sut.RequestInitialStateAsync().AsTask().WaitAsync(CleanupBound);
-        await hangup!.WaitAsync(CleanupBound);
+        await _sut.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
+        await hangup!.WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         Held().Should().BeEmpty("the row was read before the caller hung up, so applying it would put back a caller who has gone");

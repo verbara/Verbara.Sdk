@@ -21,9 +21,9 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
 {
     private readonly List<SweepRig> _rigs = [];
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var rig in _rigs)
             await rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
@@ -48,7 +48,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
 
         var startError = await Record.ExceptionAsync(() => sweep.StartAsync(CancellationToken.None));
         var started = new { Timer = Field(sweep, "_timer"), Loop = Field(sweep, "_runningTask") };
-        var stopError = await Record.ExceptionAsync(() => sweep.StopAsync(CancellationToken.None).WaitAsync(SweepRig.Bound));
+        var stopError = await Record.ExceptionAsync(() => sweep.StopAsync(CancellationToken.None).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken));
 
         new
         {
@@ -121,7 +121,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         var sweep = rig.BuildSweep();
 
         using var parked = StepParker.Install(rig.Manager, HandlerStep.RemovalFound, SweepRig.ServerId, unheld.Participants.Single().UniqueId);
-        var removal = Task.Run(() => rig.HangUp("unheld", HangupCause.NormalClearing));
+        var removal = Task.Run(() => rig.HangUp("unheld", HangupCause.NormalClearing), TestContext.Current.CancellationToken);
         try
         {
             parked.WaitUntilParked();
@@ -155,7 +155,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
             + $"and how many of its candidates ended. Measured: {rig.Describe()}");
             rig.EndingsOf(unheld).Should().Be(0);
         }
-        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound); }
+        finally { parked.LetGo(); await removal.WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken); }
         rig.EndingsOf(unheld).Should().Be(1);
         unheld.HangupCause.Should().Be(HangupCause.NormalClearing);
         unheld.Metadata.Should().NotContainKey("cause");
@@ -174,7 +174,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         var sweep = rig.BuildSweep();
 
         rig.Peers[0].CloseSession();
-        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound);
+        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var tags = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
 
         new { Verification = tags["verification"], Status = rig.Peers[1].Asked("Status") }.Should().BeEquivalentTo(
@@ -191,9 +191,9 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         var sweep = rig.BuildSweep();
 
         rig.Peers[0].CloseSession();
-        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound);
+        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         rig.ReleaseLoss();
-        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound);
+        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectHandled();
         var tags = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
 
@@ -210,9 +210,9 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         var sweep = rig.BuildSweep();
 
         rig.Peers[0].CloseSession();
-        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound);
+        await rig.LoggedIn(2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         rig.Peers[1].CloseSession();
-        await rig.LoggedIn(3).WaitAsync(SweepRig.Bound);
+        await rig.LoggedIn(3).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var pending = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
 
         new { Verification = pending["verification"], Status = rig.Peers[2].Asked("Status") }.Should().BeEquivalentTo(
@@ -220,7 +220,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
             "the third session's Reconnected waits behind the first loss's handler: a reconnect is pending from its login");
 
         rig.ReleaseLoss();
-        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound);
+        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectHandled();
         var after = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
         after["verification"].Should().Be("run", "once the third session's Reconnected handlers have returned the sweep verifies");
@@ -236,8 +236,8 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         try
         {
             rig.Peers[0].CloseSession();
-            await rig.ConnectionLog.Logged("[AMI] Disconnected").WaitAsync(SweepRig.Bound);
-            await rig.Connection.ConnectAsync().AsTask().WaitAsync(SweepRig.Bound);
+            await rig.ConnectionLog.Logged("[AMI] Disconnected").WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+            await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
             var pending = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
 
             // The ending count observes this window; the new connection also left the channel table incomplete.
@@ -258,7 +258,7 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
             rig.ReleaseLoss();
         }
 
-        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound);
+        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectHandled();
         var handled = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
         Console.WriteLine($"caller-route PIN handled: verification={handled["verification"]}; Status={rig.Peers[1].Asked("Status")}");
@@ -274,9 +274,9 @@ public sealed class SweepSwitchesAndReportsTests : IAsyncLifetime
         var sweep = rig.BuildSweep();
 
         rig.Peers[0].CloseSession();
-        await rig.ConnectionLog.Logged("[AMI] Disconnected").WaitAsync(SweepRig.Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(SweepRig.Bound);
-        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound);
+        await rig.ConnectionLog.Logged("[AMI] Disconnected").WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
+        await rig.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         await rig.ReconnectHandled();
         var tags = await SweepTagsAsync(() => SweepRig.SweepOnceAsync(sweep));
 

@@ -72,9 +72,9 @@ public sealed partial class ReloadEndingMarkerContractTests
         await run.StartServerAsync();
 
         first.CloseSession();
-        await run.SecondSocketCreated.WaitAsync(Run.Bound);
+        await run.SecondSocketCreated.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         run.ReleaseSecondPeer();
-        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound);
+        await run.ServerLog.Logged(StateLoaded, 2).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.ObservedCallAsync(second);
 
         rig.Measured().Should().BeEquivalentTo(MarkerRig.Contract, MarkerRig.Because("the reconnect's reload"));
@@ -93,7 +93,7 @@ public sealed partial class ReloadEndingMarkerContractTests
         await run.StartServerAsync();
 
         peer.StatusChannels = [];
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await rig.ObservedCallAsync(peer);
 
         rig.Measured().Should().BeEquivalentTo(MarkerRig.Contract, MarkerRig.Because("ReconcileChannelsAsync"));
@@ -122,7 +122,7 @@ public sealed partial class ReloadEndingMarkerContractTests
             await using var replacement = await Run.StartAsync(new BootingAsterisk { BootedAtLogin = true });
             await PreparePendingReplacement(run, rig, replacement);
             var asked = replacement.FirstPeer.Asked("Status");
-            await rig.Manager.AdmitExistingCalls(ServerId);
+            await rig.Manager.AdmitExistingCalls(ServerId, TestContext.Current.CancellationToken);
             rig.Manager.GetByLinkedId(GoneUid)!.EndingDelivered.Should().BeTrue();
             replacement.FirstPeer.Asked("Status").Should().Be(asked);
             await rig.ObservedCallAsync(replacement.FirstPeer, replacement);
@@ -141,7 +141,7 @@ public sealed partial class ReloadEndingMarkerContractTests
             if (route == LeftEndingRoute.Completion)
             {
                 rig.Manager.GetByLinkedId(GoneUid)!.EndingDelivered.Should().BeFalse();
-                await run.Server.ReconcileChannelsAsync();
+                await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
                 rig.Manager.GetByLinkedId(GoneUid)!.EndingDelivered.Should().BeTrue();
                 await run.StartServerAsync();
             }

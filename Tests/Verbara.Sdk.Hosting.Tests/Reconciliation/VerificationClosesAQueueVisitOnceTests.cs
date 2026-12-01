@@ -53,9 +53,9 @@ public sealed class VerificationClosesAQueueVisitOnceTests : IAsyncLifetime
 
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     /// <summary>What the queue counted for the call, and what the tracker still keeps.</summary>
     private sealed record Closed(int CallEndedEvents, int Offered, int Waiting, int Abandoned, int TrackerEntries);

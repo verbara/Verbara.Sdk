@@ -24,9 +24,9 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     /// <summary>Two old candidates whose channels Asterisk still lists: a dialing call and an unanswered one.</summary>
     private (CallSession Dialing, CallSession Created) TwoOldCandidates()
@@ -45,7 +45,7 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
         var (dialing, created) = TwoOldCandidates();
         var before = new { Dialing = SweepRig.Look(dialing), Created = SweepRig.Look(created) };
         _rig.ConnectionState = AmiConnectionState.Reconnecting;
-        var loop = await _rig.StartLoopAsync(_rig.BuildSweep());
+        var loop = await _rig.StartLoopAsync(_rig.BuildSweep(), TestContext.Current.CancellationToken);
 
         (await _rig.WaitUntilAsync(() => loop.Sweeps >= 2)).Should().BeTrue(
             $"premise: the loop completes its sweeps. Measured: {_rig.Describe()}");
@@ -75,7 +75,7 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
         _rig.StatusReply = (number, token) => number == 1
             ? HeldUntil(held.Task, token)
             : _rig.ListedNow(["dialing", "created"], token);
-        var loop = await _rig.StartLoopAsync(_rig.BuildSweep());
+        var loop = await _rig.StartLoopAsync(_rig.BuildSweep(), TestContext.Current.CancellationToken);
 
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 1 || loop.Sweeps >= 1)).Should().BeTrue(
             $"premise: the loop's first sweep runs. Measured: {_rig.Describe()}");
@@ -91,7 +91,7 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
             "the host's stop cancelled the snapshot before it completed, and an unfinished snapshot is no "
             + $"evidence that any channel is gone. Measured: {_rig.Describe()}");
 
-        await loop.StartAsync();
+        await loop.StartAsync(TestContext.Current.CancellationToken);
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 2)).Should().BeTrue(
             $"started again, the sweep verifies at its next tick. Measured: {_rig.Describe()}");
         await loop.StopAsync();
@@ -105,7 +105,7 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
         _rig.StatusReply = (number, token) => number == 1
             ? EventTimeoutElapses()
             : _rig.ListedNow(["dialing", "created"], token);
-        var loop = await _rig.StartLoopAsync(_rig.BuildSweep());
+        var loop = await _rig.StartLoopAsync(_rig.BuildSweep(), TestContext.Current.CancellationToken);
 
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 2 || loop.Sweeps >= 2)).Should().BeTrue(
             $"premise: the loop completes its sweeps. Measured: {_rig.Describe()}");
@@ -140,7 +140,7 @@ public sealed class SweepUntrustedVerificationTests : IAsyncLifetime
             ? _rig.ListedNow(["kept"], token)
             : ListedOnceReleased(later.Task, ["kept"], token);
         using var throwing = _rig.Manager.Events.Subscribe(new ThrowsOnCallEnded());
-        var loop = await _rig.StartLoopAsync(_rig.BuildSweep());
+        var loop = await _rig.StartLoopAsync(_rig.BuildSweep(), TestContext.Current.CancellationToken);
 
         (await _rig.WaitUntilAsync(() => _rig.StatusRequests >= 2)).Should().BeTrue(
             "the loop survives the first verification and asks Asterisk again for the call it still lists. "

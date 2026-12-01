@@ -16,9 +16,9 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
 {
     private readonly PoolSweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     private sealed record Ending(CallSessionState State, HangupCause? HangupCause, string? Cause, int CallEndedEvents);
 
@@ -34,7 +34,7 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         _rig.AddServer("b");
         var call = a.LostCall(_rig.Manager, "lost");
         a.AsteriskLists();
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
         await _rig.TickAsync();
@@ -54,7 +54,7 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         var call = b.LostCall(_rig.Manager, "live");
         b.AsteriskLists("live");
         var before = SweepRig.Look(call);
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -75,7 +75,7 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         var b = _rig.AddServer("b", attach: false);
         b.ChannelWithoutSession(a.UniqueIdsOf("same")[0]);
         _rig.Manager.AttachToServer(b.Server, "b");
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -97,7 +97,7 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         a.AsteriskLists();
         b.AsteriskLists();
         var second = _rig.PoolOrder[1];
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -116,7 +116,7 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         var call = gone.LostCall(_rig.Manager, "orphan");
         gone.AsteriskLists();
         var before = SweepRig.Look(call);
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
 
@@ -133,11 +133,11 @@ public sealed class PoolSweepEndsLostHangupsTests : IAsyncLifetime
         var live = a.LostCall(_rig.Manager, "live");
         var lost = a.LostCall(_rig.Manager, "lost");
         a.AsteriskLists("live");
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         // One interval of a host that still runs the 2.7.0 loop of its own beside the pool sweep.
         await _rig.TickAsync();
-        await a.Server.ReconcileChannelsAsync().AsTask().WaitAsync(SweepRig.Bound);
+        await a.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         new { a.StatusRequests, Lost = EndingOf(lost), Live = SweepRig.Look(live).State }.Should().BeEquivalentTo(
             new { StatusRequests = 2, Lost = EndedAsAReload, Live = CallSessionState.Connected },

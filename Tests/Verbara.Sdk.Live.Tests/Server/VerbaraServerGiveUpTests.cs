@@ -54,10 +54,10 @@ public sealed class VerbaraServerGiveUpTests
         var server = new VerbaraServer(connection, new SignalingLogger<VerbaraServer>());
         try
         {
-            await connection.ConnectAsync().AsTask().WaitAsync(Run.Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var reconnecting = await CompletesWithinBoundAsync(connectionLog.Logged("[AMI] Reconnecting"));
             var stateAtStart = connection.State;
-            var outcome = await Record.ExceptionAsync(() => server.StartAsync().WaitAsync(Run.Bound));
+            var outcome = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken));
 
             // Subscribed through the server, once its start has returned: what a consumer holding only the server does.
             var changes = new ConcurrentQueue<AmiConnectionStateChange>();
@@ -88,10 +88,10 @@ public sealed class VerbaraServerGiveUpTests
         finally
         {
             startReturned.TrySetResult();
-            await server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
-            await connection.DisposeAsync().AsTask().WaitAsync(Run.Bound);
+            await server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await connection.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await peerCts.CancelAsync();
-            await peers.WaitAsync(Run.Bound);
+            await peers.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
     }
 

@@ -24,7 +24,7 @@ public sealed class QueueSnapshotMemberWireOrderingTests
     public async Task Reload_ShouldKeepTheNewerLiveMemberStateAndIndex_WhenAnOlderRowPrecedesItOnTheWire(
         string mutation, bool expire)
     {
-        await using var rig = await QueueAdmissionRun.PrepareAsync();
+        await using var rig = await QueueAdmissionRun.PrepareAsync(ct: TestContext.Current.CancellationToken);
         rig.Peer.QueueEntries = [];
         var removed = new ConcurrentQueue<string>();
         var statuses = new ConcurrentQueue<(string Interface, QueueMemberState Status)>();
@@ -61,8 +61,8 @@ public sealed class QueueSnapshotMemberWireOrderingTests
         await tail;
         if (expire)
         {
-            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound);
-            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound);
+            await rig.Run.ServerLog.Logged(QueueAdmissionRun.StateLoaded, 3).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await rig.Run.Server.ScheduledReload.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
 
         var queue = rig.Run.Server.Queues.GetByName(QueueAdmissionRun.Queue)!;

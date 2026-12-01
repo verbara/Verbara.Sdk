@@ -124,7 +124,7 @@ public sealed class ChannelSubscriberIsolationTests
         connection.SendEventGeneratingActionAsync(Arg.Any<ManagerAction>(), Arg.Any<CancellationToken>())
             .Returns(Empty());
         await using var server = new VerbaraServer(connection, logger);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         observer.Should().NotBeNull();
         observer!.OnNext(new NewChannelEvent { UniqueId = "gone.1", Channel = "PJSIP/gone", ChannelState = "Up" });
         var failure = new InvalidOperationException("removed-handler");
@@ -201,14 +201,19 @@ public sealed class ChannelSubscriberIsolationTests
         for (var h = 0; h < handlers; h++)
             manager.ChannelStateChanged += _ => heard++;
 
-        for (var round = 0; round < 3; round++)
+        // On an empty execution context, so the bytes read are the manager's and not the test runner's
+        // (AllocationReadings.OnEmptyExecutionContext).
+        var allocated = Harness.AllocationReadings.OnEmptyExecutionContext(() =>
+        {
+            for (var round = 0; round < 3; round++)
+                foreach (var id in ids)
+                    manager.OnNewState(id, ChannelState.Up);
+            heard = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
             foreach (var id in ids)
                 manager.OnNewState(id, ChannelState.Up);
-        heard = 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (var id in ids)
-            manager.OnNewState(id, ChannelState.Up);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
 
         heard.Should().Be(channels * handlers);
         allocated.Should().BeLessThanOrEqualTo((long)observedEventBound * channels,

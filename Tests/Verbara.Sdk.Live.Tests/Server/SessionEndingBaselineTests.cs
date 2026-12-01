@@ -8,7 +8,6 @@ using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.Sessions.Extensions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Live.Tests.Server;
 
@@ -104,7 +103,7 @@ public sealed class IncompleteParticipantEndingTests(ITestOutputHelper output)
         await using var rig = await EndingBaselineRig.CreateAsync();
         rig.Add("X");
         rig.Run.FirstPeer.StatusChannels = [new StatusChannel("X", "PJSIP/X", "L")];
-        await rig.Run.Server.ReconcileChannelsAsync();
+        await rig.Run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken);
         using var gate = new NotificationGate();
         rig.Run.Server.Channels.ChannelAdded += c => { if (c.UniqueId == "Y") gate.Hold(); };
         rig.Attach();
@@ -364,13 +363,13 @@ public sealed class ChannelNotificationBoundaryTests(ITestOutputHelper output)
         int engineBefore;
         lock (channel.SyncRoot)
         {
-            worker = Task.Run(() => rig.Hangup("X"));
+            worker = Task.Run(() => rig.Hangup("X"), TestContext.Current.CancellationToken);
             // fence-allow: GUARD-TIMEOUT — observe actual table removal before unlocking the channel and permitting callbacks.
             removed = SpinWait.SpinUntil(() => channels.GetByUniqueId("X") is null, EndingBaselineRig.Bound);
             before = Volatile.Read(ref callbacks);
             engineBefore = rig.Ends(call);
         }
-        await worker.WaitAsync(EndingBaselineRig.Bound);
+        await worker.WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);
         new { Removed = removed, Before = before, EngineBefore = engineBefore, After = callbacks, EngineAfter = rig.Ends(call) }
             .Should().BeEquivalentTo(new { Removed = true, Before = 0, EngineBefore = 0, After = 1, EngineAfter = 1 });
         output.WriteLine("table removal observed while X.SyncRoot held; 0 callbacks/engine endings before unlock, 1 each after worker completion");
@@ -383,7 +382,7 @@ public sealed class NotificationGateCleanupTests
     public async Task RunAsync_ShouldReleaseAndJoinEveryWorker_WhenTheTestBodyThrows()
     {
         using var gate = new NotificationGate();
-        var workers = new List<Task> { Task.Run(gate.Hold) };
+        var workers = new List<Task> { Task.Run(gate.Hold, TestContext.Current.CancellationToken) };
         var error = await Record.ExceptionAsync(() => NotificationGate.RunAsync([gate], workers, async () =>
         {
             await gate.Entered.Task.WaitAsync(EndingBaselineRig.Bound);

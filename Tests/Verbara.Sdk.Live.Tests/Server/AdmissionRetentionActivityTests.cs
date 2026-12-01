@@ -36,7 +36,7 @@ public sealed class AdmissionRetentionActivityTests
         manager.GetById(old.SessionId).Should().BeSameAs(old, "attach itself did not run an arrival/retention walk");
         manager.GetByLinkedId("server", "admit-L").Should().BeNull("the new held channel has no session yet");
         var asks = run.FirstPeer.Asked("Status");
-        await manager.AdmitExistingCalls("server");
+        await manager.AdmitExistingCalls("server", TestContext.Current.CancellationToken);
         manager.GetById(old.SessionId).Should().BeNull("the real admission, not a direct helper call, drives retention activity");
         manager.GetByLinkedId("server", "expired-L").Should().BeNull();
         var admitted = manager.GetByLinkedId("server", "admit-L");

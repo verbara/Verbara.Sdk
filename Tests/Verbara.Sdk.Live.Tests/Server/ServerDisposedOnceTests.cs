@@ -30,7 +30,7 @@ public sealed class ServerDisposedOnceTests
         var server = NewServer(subscription, out _);
         var ari = Substitute.For<IAriClient>();
         server.SetAriClient(ari);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         await server.DisposeAsync();
         await server.DisposeAsync();
@@ -51,7 +51,7 @@ public sealed class ServerDisposedOnceTests
         ari.DisposeAsync().Returns(_ => throw new InvalidOperationException("ari"));
 #pragma warning restore CA2012
         server.SetAriClient(ari);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         var first = await Record.ExceptionAsync(() => server.DisposeAsync().AsTask());
 
         var second = await Record.ExceptionAsync(() => server.DisposeAsync().AsTask());
@@ -79,14 +79,14 @@ public sealed class ServerDisposedOnceTests
         });
 #pragma warning restore CA2012
         server.SetAriClient(ari);
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
 
         var first = server.DisposeAsync().AsTask();
-        await entered.Task.WaitAsync(Run.Bound);
+        await entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var second = server.DisposeAsync().AsTask();
         var secondFinishedBeforeTheFirst = second.IsCompleted;
         hold.SetResult();
-        await Task.WhenAll(first, second).WaitAsync(Run.Bound);
+        await Task.WhenAll(first, second).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -140,17 +140,17 @@ public sealed class ServerDisposedOnceTests
                 return;
             hold.Hold(Run.Bound);
         });
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         // The stream ends with the session, so the reconnect subscribes again: the path this race is on.
         observer!.OnCompleted();
 
-        var reconnect = Task.Run(() => connection.Reconnected += Raise.Event<Action>());
+        var reconnect = Task.Run(() => connection.Reconnected += Raise.Event<Action>(), TestContext.Current.CancellationToken);
         try
         {
-            await hold.Held.WaitAsync(Run.Bound);
+            await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var disposal = server.DisposeAsync().AsTask();
             hold.Release();
-            await Task.WhenAll(reconnect, disposal).WaitAsync(Run.Bound);
+            await Task.WhenAll(reconnect, disposal).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -174,14 +174,14 @@ public sealed class ServerDisposedOnceTests
         connection.Subscribe(Arg.Do<IObserver<ManagerEvent>>(o => observer ??= o)).Returns(old, fresh);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         old.When(s => s.Dispose()).Do(_ => entered.TrySetResult());
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         // The stream ends with the session, so the reconnect subscribes again: the path this race is on.
         observer!.OnCompleted();
 
-        var reconnect = Task.Run(() => connection.Reconnected += Raise.Event<Action>());
-        await entered.Task.WaitAsync(Run.Bound);
-        await server.DisposeAsync().AsTask().WaitAsync(Run.Bound);
-        await reconnect.WaitAsync(Run.Bound);
+        var reconnect = Task.Run(() => connection.Reconnected += Raise.Event<Action>(), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await server.DisposeAsync().AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await reconnect.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         DisposeCalls(fresh).Should().Be(1, "the subscription the reconnect made has an owner once the disposal returned");
     }
@@ -206,10 +206,10 @@ public sealed class ServerDisposedOnceTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await hold.Held.WaitAsync(Run.Bound);
+        await hold.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         await run.Server.DisposeAsync();
         hold.Release();
-        await after.Task.WaitAsync(Run.Bound);
+        await after.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         // A subscriber taken after the server's handler ran: an observer that handler subscribed is ahead of it, so by the
         // time this one sees the Newchannel, that observer has been handed it too.
@@ -221,7 +221,7 @@ public sealed class ServerDisposedOnceTests
         }));
         (await second.SendEventAsync("Newchannel", AsteriskFrames.Newchannel(StrayUid, StrayChannel, StrayUid)))
             .Should().BeTrue("the second session is live");
-        await seen.Task.WaitAsync(Run.Bound);
+        await seen.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         // The reload, had one run, ends on the agents it replaced; give it no chance to be read half done.
         SpinWait.SpinUntil(() => !run.Server.IsLoadInFlight, Run.Bound).Should().BeTrue(); // fence-allow: GUARD-TIMEOUT — failure bound on the end of a load, never the winning arm of a green run
 
@@ -249,13 +249,13 @@ public sealed class ServerDisposedOnceTests
 
         first.CloseSession();
         run.ReleaseSecondPeer();
-        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+        await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         // Bounded under Run.Bound, past which the peer gives up on the answer, and the answer released either way: a
         // reload that ignores the disposal must fail here, not hang here or in the run's own disposal.
         var disposal = run.Server.DisposeAsync().AsTask();
         var returnedWithoutTheAnswer = await BoundedWait.WhenAnyAsync(disposal, token => Task.Delay(TimeSpan.FromSeconds(3), token)) == disposal; // fence-allow: GUARD-TIMEOUT — failure bound: a green run wins on the disposal, the delay only turns a hang into a red
         hold.SetResult();
-        await disposal.WaitAsync(Run.Bound);
+        await disposal.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         SpinWait.SpinUntil(() => !run.Server.IsLoadInFlight, Run.Bound).Should().BeTrue(); // fence-allow: GUARD-TIMEOUT — failure bound on the end of a load, never the winning arm of a green run
 
         using (new AssertionScope())
@@ -295,7 +295,7 @@ public sealed class ServerDisposedOnceTests
         first.CloseSession();
         run.ReleaseSecondPeer();
 
-        (await returned.Task.WaitAsync(Run.Bound)).Should().BeTrue("the disposal called inside the reload returns inside the handler");
+        (await returned.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the disposal called inside the reload returns inside the handler");
     }
 
     /// <summary>
@@ -325,10 +325,10 @@ public sealed class ServerDisposedOnceTests
         {
             first.CloseSession();
             run.ReleaseSecondPeer();
-            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound);
+            await second.AskedAtLeast("Status", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             second.CloseSession();
 
-            (await returned.Task.WaitAsync(Run.Bound)).Should().BeTrue("the disposal a loss handler blocks on returns");
+            (await returned.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the disposal a loss handler blocks on returns");
         }
         finally
         {
@@ -364,12 +364,12 @@ public sealed class ServerDisposedOnceTests
         {
             first.CloseSession();
             run.ReleaseSecondPeer();
-            await outer.Held.WaitAsync(Run.Bound);
+            await outer.Held.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var disposal = run.Server.DisposeAsync().AsTask();
             outer.Release();
 
-            (await returned.Task.WaitAsync(Run.Bound)).Should().BeTrue("the second disposal returns inside the handler");
-            await disposal.WaitAsync(Run.Bound);
+            (await returned.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the second disposal returns inside the handler");
+            await disposal.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -389,10 +389,10 @@ public sealed class ServerDisposedOnceTests
         await run.Server.DisposeAsync();
 
         peer.StatusChannels = [new StatusChannel(ListedUid, ListedChannel, ListedUid)];
-        await run.Server.RequestInitialStateAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loaded = run.Server.Channels.GetByUniqueId(ListedUid) is not null;
         peer.StatusChannels = [];
-        await run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Run.Bound);
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -448,13 +448,13 @@ public sealed class ServerDisposedOnceTests
         {
             first.CloseSession();
             run.ReleaseSecondPeer();
-            var insideDisposal = await inside.Task.WaitAsync(Run.Bound);
-            await ariEntered.Task.WaitAsync(Run.Bound);
-            var joined = await (await outlives.Task.WaitAsync(Run.Bound)).WaitAsync(Run.Bound);
+            var insideDisposal = await inside.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            await ariEntered.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+            var joined = await (await outlives.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             // The ARI release is held, so the first disposal has not ended: a call that joined it cannot have returned.
             var returnedDuringTheRelease = joined.IsCompleted;
             ariHold.SetResult();
-            await Task.WhenAll(insideDisposal, joined).WaitAsync(Run.Bound);
+            await Task.WhenAll(insideDisposal, joined).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -498,7 +498,7 @@ public sealed class ServerDisposedOnceTests
         {
             first.CloseSession();
             run.ReleaseSecondPeer();
-            (await innerReturned.Task.WaitAsync(Run.Bound)).Should().BeTrue("the disposal called inside the reload returns inside the handler");
+            (await innerReturned.Task.WaitAsync(Run.Bound, TestContext.Current.CancellationToken)).Should().BeTrue("the disposal called inside the reload returns inside the handler");
 
             // The second disposal, from the test's own flow: no reload in its flow, so it joins the first.
             var outer = run.Server.DisposeAsync().AsTask();
@@ -506,7 +506,7 @@ public sealed class ServerDisposedOnceTests
             // delay only bounds how long the test looks.
             var returnedWhileTheReloadRan = await BoundedWait.WhenAnyAsync(outer, token => Task.Delay(TimeSpan.FromMilliseconds(500), token)) == outer; // fence-allow: SETTLE — the negative "has not returned while the reload is held" needs a bounded window; the hold below decides the positive
             hold.Release();
-            await outer.WaitAsync(Run.Bound);
+            await outer.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             var loadStillInFlight = run.Server.IsLoadInFlight;
 
             using (new AssertionScope())

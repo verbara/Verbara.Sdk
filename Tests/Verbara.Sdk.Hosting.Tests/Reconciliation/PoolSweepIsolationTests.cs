@@ -16,9 +16,9 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
 {
     private readonly PoolSweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     private bool EndedAsAReload(CallSession call) =>
         call.State == CallSessionState.Completed && call.Metadata.GetValueOrDefault("cause") == "reload"
@@ -42,7 +42,7 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
         failing.StatusReply = _ => RigServer.Throw(new InvalidOperationException("the Status of the failing server"));
         var first = healthy.LostCall(_rig.Manager, "first");
         healthy.AsteriskLists();
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         var firstTick = await _rig.TickAsync();
         var second = healthy.LostCall(_rig.Manager, "second");
@@ -70,7 +70,7 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
         down.AsteriskLists();
         up.AsteriskLists();
         down.ConnectionState = AmiConnectionState.Reconnecting;
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         await _rig.TickAsync();
         var whileDown = new { DownStatus = down.StatusRequests, DownState = onDown.State, UpEnded = EndedAsAReload(onUp) };
@@ -95,7 +95,7 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
         hanging.StatusReply = hanging.Hang;
         var call = healthy.LostCall(_rig.Manager, "on-healthy");
         healthy.AsteriskLists();
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         _rig.Clock.Advance(PoolSweepRig.Interval);
         var ended = await _rig.WaitUntilAsync(() => EndedAsAReload(call));
@@ -110,7 +110,7 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
     public async Task PoolSweep_ShouldVerifyAServerAddedToARunningHost_WhenItsCallLosesItsHangup()
     {
         _rig.AddServer("a");
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
         await _rig.TickAsync();
 
         var added = _rig.AddServer("b");
@@ -132,13 +132,13 @@ public sealed class PoolSweepIsolationTests : IAsyncLifetime
         removed.StatusReply = removed.Hang;
         var call = healthy.LostCall(_rig.Manager, "on-healthy");
         healthy.AsteriskLists();
-        await _rig.StartAsync();
+        await _rig.StartAsync(TestContext.Current.CancellationToken);
 
         var ticks = _rig.Ticks;
         _rig.Clock.Advance(PoolSweepRig.Interval);
         var held = await _rig.WaitUntilAsync(() => removed.StatusRequests == 1 && EndedAsAReload(call));
         _rig.Manager.DetachFromServer("a");
-        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Pool!.RemoveServerAsync("a").AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var tickCompleted = await _rig.WaitUntilAsync(() => _rig.Ticks > ticks);
         var nextTick = await _rig.TickAsync();
 

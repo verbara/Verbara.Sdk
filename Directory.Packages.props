@@ -130,6 +130,8 @@
       Verbara.Sdk.Config.Tests;
       Verbara.Sdk.Data.Npgsql.Tests;
       Verbara.Sdk.DocSnippets.Tests;
+      Verbara.Sdk.Hosting.Tests;
+      Verbara.Sdk.Live.Tests;
       Verbara.Sdk.OpenTelemetry.Tests;
       Verbara.Sdk.Push.Tests;
       Verbara.Sdk.Push.AspNetCore.Tests;

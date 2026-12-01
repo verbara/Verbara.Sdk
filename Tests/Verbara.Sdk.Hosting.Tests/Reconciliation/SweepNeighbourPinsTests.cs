@@ -17,9 +17,9 @@ public sealed class SweepNeighbourPinsTests : IAsyncLifetime
 {
     private readonly SweepRig _rig = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound);
+    public ValueTask DisposeAsync() => new(_rig.DisposeAsync().AsTask().WaitAsync(SweepRig.Bound));
 
     [Fact]
     public void Hangup_ShouldEndTheCallFailedWithItsCause_WhenTheHangupIsObserved()
@@ -51,7 +51,7 @@ public sealed class SweepNeighbourPinsTests : IAsyncLifetime
     [Fact]
     public async Task RequestInitialStateAsync_ShouldAskForTheChannelsTheQueuesAndTheAgents_WhenItRuns()
     {
-        await _rig.Server.RequestInitialStateAsync().AsTask().WaitAsync(SweepRig.Bound);
+        await _rig.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
 
         new
         {
@@ -69,7 +69,7 @@ public sealed class SweepNeighbourPinsTests : IAsyncLifetime
         var dropped = _rig.ConnectedCall("dropped");
         var kept = _rig.DialingCall("kept");
         _rig.AsteriskLists("dropped", "kept");
-        await _rig.Server.StartAsync().WaitAsync(SweepRig.Bound);
+        await _rig.Server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(SweepRig.Bound, TestContext.Current.CancellationToken);
         var keptBefore = SweepRig.Look(kept);
         var atStart = _rig.ActionsSent();
         atStart.Should().BeEquivalentTo(

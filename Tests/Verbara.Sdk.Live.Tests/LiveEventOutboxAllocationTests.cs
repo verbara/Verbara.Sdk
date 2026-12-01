@@ -69,7 +69,7 @@ public sealed class LiveEventOutboxAllocationTests
         }) { IsBackground = true, Name = "outbox-waiting-caller-B" };
 
         callerA.Start();
-        aRaising.Wait(WaitBound).Should().BeTrue("caller A's handler must start");
+        aRaising.Wait(WaitBound, TestContext.Current.CancellationToken).Should().BeTrue("caller A's handler must start");
         callerB.Start();
         // fence-allow: LOOP-DRIVER — waits for caller B to block on its turn before A's handler is released, so the wake-up is what releases B
         SpinWait.SpinUntil(() => outbox.WaitingDrains == 1, WaitBound)

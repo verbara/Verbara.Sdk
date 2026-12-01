@@ -39,14 +39,14 @@ public sealed class QueueSubscriberFaultPathTests : IAsyncLifetime
         _server = new VerbaraServer(_connection, NullLogger<VerbaraServer>.Instance);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => _server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+    public ValueTask DisposeAsync() => new(_server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30)));
 
     [Fact]
     public async Task EventObserver_ShouldReturnNormallyAndCountTheQueueFault_WhenACallerLeftHandlerThrowsOnALiveLeave()
     {
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         _observer!.OnNext(Join("u1", "PJSIP/caller-1"));
         var reported = new List<string>();
         var laterLeft = 0;
@@ -82,7 +82,7 @@ public sealed class QueueSubscriberFaultPathTests : IAsyncLifetime
         };
         using var faults = new Faults();
 
-        var thrown = await Record.ExceptionAsync(() => _server.StartAsync().WaitAsync(TimeSpan.FromSeconds(30)));
+        var thrown = await Record.ExceptionAsync(() => _server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         thrown.Should().BeNull("a subscriber's failure during the load does not fail the start");
@@ -99,7 +99,7 @@ public sealed class QueueSubscriberFaultPathTests : IAsyncLifetime
             new QueueParamsEvent { Queue = Queue, Max = 0, Strategy = "ringall", Calls = 1 },
             new QueueEntryEvent { Queue = Queue, Position = 1, Channel = "PJSIP/caller-1", Uniqueid = "u1", CallerIDNum = "100", Wait = 1 },
         ];
-        await _server.StartAsync();
+        await _server.StartAsync(TestContext.Current.CancellationToken);
         _server.Queues.GetByName(Queue)!.Entries.Should().ContainKey("PJSIP/caller-1", "premise: the start loaded the caller");
         var left = 0;
         _server.Queues.CallerLeft += (_, _) =>
@@ -110,7 +110,7 @@ public sealed class QueueSubscriberFaultPathTests : IAsyncLifetime
         _queueStatus = [new QueueParamsEvent { Queue = Queue, Max = 0, Strategy = "ringall", Calls = 0 }];
         using var faults = new Faults();
 
-        var thrown = await Record.ExceptionAsync(() => _server.ReconcileQueuesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30)));
+        var thrown = await Record.ExceptionAsync(() => _server.ReconcileQueuesAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
 
         using var scope = new AssertionScope();
         thrown.Should().BeNull("a subscriber's failure during a reload does not fail the reload");
