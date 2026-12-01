@@ -20,7 +20,7 @@ public sealed class NatsContainerFixture : IAsyncLifetime
     public string MonitorUrl =>
         $"http://{_container!.Hostname}:{_container.GetMappedPublicPort(8222)}";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // The image's default config (/etc/nats/nats-server.conf) serves monitoring on 8222.
         _container = new ContainerBuilder("nats:2.10-alpine")
@@ -35,7 +35,7 @@ public sealed class NatsContainerFixture : IAsyncLifetime
         await _container.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_container is not null)
             await _container.DisposeAsync();

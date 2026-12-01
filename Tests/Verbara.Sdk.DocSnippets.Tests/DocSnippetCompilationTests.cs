@@ -33,7 +33,7 @@ public sealed class DocSnippetCompilationTests
     public void Snippet_ShouldCompile(string filePath, int lineNumber, string snippet)
     {
         var source = WrapSnippet(snippet, filePath, lineNumber);
-        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest, kind: SourceCodeKind.Regular));
+        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest, kind: SourceCodeKind.Regular), cancellationToken: TestContext.Current.CancellationToken);
 
         // ConsoleApplication output kind enables top-level statements + class
         // declarations in the same compilation unit, which matches the shape
@@ -46,7 +46,7 @@ public sealed class DocSnippetCompilationTests
                 OutputKind.ConsoleApplication,
                 allowUnsafe: true));
 
-        var errors = compilation.GetDiagnostics()
+        var errors = compilation.GetDiagnostics(TestContext.Current.CancellationToken)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Id} at {d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
             .ToList();

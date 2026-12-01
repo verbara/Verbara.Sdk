@@ -14,20 +14,20 @@ public sealed class NpgsqlReaderExtensionsTests
     [Fact]
     public async Task GetGetters_ShouldReadTypedValues_WhenColumnsPresent()
     {
-        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var conn = await _dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using (var ddl = new NpgsqlCommand(
             "CREATE TEMP TABLE t (s text, n int, b boolean, ts timestamptz, g uuid, d date, nn int)", conn))
-            await ddl.ExecuteNonQueryAsync();
+            await ddl.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var g = Guid.NewGuid();
         await using (var ins = new NpgsqlCommand(
             "INSERT INTO t VALUES ('hi', 42, true, '2026-05-19T10:00:00Z', @g, '2026-05-19', NULL)", conn))
         {
             ins.Parameters.Add(new NpgsqlParameter("g", g));
-            await ins.ExecuteNonQueryAsync();
+            await ins.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
         await using var cmd = new NpgsqlCommand("SELECT s, n, b, ts, g, d, nn FROM t", conn);
-        await using var r = await cmd.ExecuteReaderAsync();
-        (await r.ReadAsync()).Should().BeTrue();
+        await using var r = await cmd.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        (await r.ReadAsync(TestContext.Current.CancellationToken)).Should().BeTrue();
 
         r.GetString("s").Should().Be("hi");
         r.GetInt32("n").Should().Be(42);
@@ -42,7 +42,7 @@ public sealed class NpgsqlReaderExtensionsTests
     [Fact]
     public async Task GetGetters_ShouldReadAllExtendedTypes_AndNullVariants()
     {
-        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var conn = await _dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         // Table: one value row + one all-null row to exercise every getter and its OrNull variant
         await using (var ddl = new NpgsqlCommand(
             "CREATE TEMP TABLE ext (" +
@@ -50,20 +50,20 @@ public sealed class NpgsqlReaderExtensionsTests
             "  ts timestamp, tstz timestamptz, i8n bigint, bn boolean, sn text," +
             "  dton timestamptz" +
             ")", conn))
-            await ddl.ExecuteNonQueryAsync();
+            await ddl.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
         await using (var ins = new NpgsqlCommand(
             "INSERT INTO ext VALUES " +
             "  (9876543210, 32767, 12345.67, 3.14, '2026-01-02T03:04:05', '2026-01-02T03:04:05Z', 42, true, 'hello', '2026-01-02T03:04:05Z')," +
             "  (NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)", conn))
-            await ins.ExecuteNonQueryAsync();
+            await ins.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
         await using var cmd = new NpgsqlCommand(
             "SELECT i8, i2, dec, dbl, ts, tstz, i8n, bn, sn, dton FROM ext ORDER BY i8 NULLS LAST", conn);
-        await using var r = await cmd.ExecuteReaderAsync();
+        await using var r = await cmd.ExecuteReaderAsync(TestContext.Current.CancellationToken);
 
         // --- Value row ---
-        (await r.ReadAsync()).Should().BeTrue();
+        (await r.ReadAsync(TestContext.Current.CancellationToken)).Should().BeTrue();
 
         r.GetInt64("i8").Should().Be(9876543210L);
         r.GetInt16("i2").Should().Be((short)32767);
@@ -78,7 +78,7 @@ public sealed class NpgsqlReaderExtensionsTests
         r.GetDateTimeOffsetOrNull("dton").Should().Be(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
 
         // --- All-null row ---
-        (await r.ReadAsync()).Should().BeTrue();
+        (await r.ReadAsync(TestContext.Current.CancellationToken)).Should().BeTrue();
 
         r.GetInt64OrNull("i8n").Should().BeNull();
         r.GetBooleanOrNull("bn").Should().BeNull();

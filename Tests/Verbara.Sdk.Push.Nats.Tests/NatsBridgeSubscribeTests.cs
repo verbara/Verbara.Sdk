@@ -81,13 +81,13 @@ public class NatsBridgeSubscribeTests
 
         // Wait until the fake observed its three-message stream and the bridge finished
         // dispatching them — the fake signals completion once the consumer finishes reading.
-        await fake.DrainedSignal.Task.WaitAsync(ObserveTimeout);
+        await fake.DrainedSignal.Task.WaitAsync(ObserveTimeout, TestContext.Current.CancellationToken);
 
         // Give the local bus dispatch loop a tick to flush to observers.
         var deadline = DateTime.UtcNow + ObserveTimeout;
         while (capturedRemotes.Count < 1 && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(20);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
 
         await bridge.StopAsync(cts.Token);
@@ -144,12 +144,12 @@ public class NatsBridgeSubscribeTests
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await bridge.StartAsync(cts.Token);
-        await fake.DrainedSignal.Task.WaitAsync(ObserveTimeout);
+        await fake.DrainedSignal.Task.WaitAsync(ObserveTimeout, TestContext.Current.CancellationToken);
 
         var deadline = DateTime.UtcNow + ObserveTimeout;
         while (captured.Count < 1 && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(20);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
 
         await bridge.StopAsync(cts.Token);
@@ -191,7 +191,7 @@ public class NatsBridgeSubscribeTests
             // The bridge's own consume loop logs, then subscribes, then parks on the bridge's stopping
             // token. Once it has subscribed, the subscriber is set, so the direct call below reaches
             // everything a consume loop does, and both counts start from one.
-            await subscriber.FirstSubscribe.WaitAsync(ObserveTimeout);
+            await subscriber.FirstSubscribe.WaitAsync(ObserveTimeout, TestContext.Current.CancellationToken);
             subscriber.Subjects.Should().Equal([filter], "the bridge's own consume loop subscribed once to its filter");
             logger.Messages.Where(IsSubscribingEntry).Should().ContainSingle(
                 "the bridge's own consume loop logged that it was subscribing, so the filter below is live");

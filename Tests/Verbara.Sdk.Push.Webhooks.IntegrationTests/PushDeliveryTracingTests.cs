@@ -216,7 +216,7 @@ public sealed class LazyBusTracingTests : IDisposable
 
         for (var i = 0; i < N; i++)
         {
-            using var response = await client.GetAsync(new Uri("/publish?i=" + i.ToString(CultureInfo.InvariantCulture), UriKind.Relative));
+            using var response = await client.GetAsync(new Uri("/publish?i=" + i.ToString(CultureInfo.InvariantCulture), UriKind.Relative), TestContext.Current.CancellationToken);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
         }
         await recorder.Received.WaitForAsync(N, Bound);

@@ -48,7 +48,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _container = new ContainerBuilder(Image)
             .WithPortBinding(5432, true)
@@ -90,7 +90,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         throw new InvalidOperationException("Could not open Postgres connection after retries.");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_dataSource is not null)
             await _dataSource.DisposeAsync();

@@ -112,7 +112,7 @@ public sealed class SseAdmissionTests
         }
         else if (response is not null)
         {
-            body = await response.Content.ReadAsStringAsync(abort.Token).WaitAsync(ReadBound);
+            body = await response.Content.ReadAsStringAsync(abort.Token).WaitAsync(ReadBound, TestContext.Current.CancellationToken);
         }
 
         await abort.CancelAsync();

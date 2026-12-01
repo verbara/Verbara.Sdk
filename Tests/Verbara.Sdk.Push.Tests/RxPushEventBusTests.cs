@@ -99,7 +99,7 @@ public class RxPushEventBusTests
         using var s1 = bus.AsObservable().Subscribe(obs1);
         using var s2 = bus.AsObservable().Subscribe(obs2);
 
-        await bus.PublishAsync(TestEventFactory.Create("hello"));
+        await bus.PublishAsync(TestEventFactory.Create("hello"), TestContext.Current.CancellationToken);
 
         await WaitFor(() => obs1.Items.Count == 1 && obs2.Items.Count == 1);
         obs1.Items.Should().HaveCount(1);
@@ -179,7 +179,7 @@ public class RxPushEventBusTests
         using var sub = bus.AsObservable().Subscribe(obs);
 
         for (var i = 0; i < 4; i++)
-            await bus.PublishAsync(TestEventFactory.Create($"e{i}"));
+            await bus.PublishAsync(TestEventFactory.Create($"e{i}"), TestContext.Current.CancellationToken);
 
         await WaitFor(() => obs.Items.Count == 4);
         obs.Items.Should().HaveCount(4);
@@ -194,13 +194,13 @@ public class RxPushEventBusTests
         using var s1 = bus.OfType<TestPushEvent>().Subscribe(test);
         using var s2 = bus.OfType<OtherTestPushEvent>().Subscribe(other);
 
-        await bus.PublishAsync(TestEventFactory.Create("a"));
+        await bus.PublishAsync(TestEventFactory.Create("a"), TestContext.Current.CancellationToken);
         await bus.PublishAsync(new OtherTestPushEvent
         {
             Value = 42,
             Metadata = new PushEventMetadata("tenant-1", null, DateTimeOffset.UtcNow, null),
-        });
-        await bus.PublishAsync(TestEventFactory.Create("b"));
+        }, TestContext.Current.CancellationToken);
+        await bus.PublishAsync(TestEventFactory.Create("b"), TestContext.Current.CancellationToken);
 
         await WaitFor(() => test.Items.Count == 2 && other.Items.Count == 1);
         test.Items.Should().HaveCount(2);
@@ -233,7 +233,7 @@ public class RxPushEventBusTests
         var obs = new CapturingObserver<PushEvent>();
         using var sub = bus.AsObservable().Subscribe(obs);
 
-        await bus.PublishAsync(TestEventFactory.Create("x"));
+        await bus.PublishAsync(TestEventFactory.Create("x"), TestContext.Current.CancellationToken);
         await WaitFor(() => obs.Items.Count == 1);
 
         bus.Dispose();
@@ -299,8 +299,8 @@ public class RxPushEventBusTests
         using var s2 = bus.AsObservable().Subscribe(capture);
         using var s3 = bus.AsObservable().Subscribe(second);
 
-        await bus.PublishAsync(TestEventFactory.Create("a"));
-        await bus.PublishAsync(TestEventFactory.Create("b"));
+        await bus.PublishAsync(TestEventFactory.Create("a"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(TestEventFactory.Create("b"), TestContext.Current.CancellationToken);
         await WaitFor(() => first.Calls == 2 && second.Calls == 2 && capture.Items.Count == 2);
 
         using var scope = new AssertionScope();
@@ -349,7 +349,7 @@ public class RxPushEventBusTests
         using var s1 = bus.AsObservable().Subscribe(oom);
         using var s2 = bus.AsObservable().Subscribe(capture);
 
-        await bus.PublishAsync(TestEventFactory.Create("a"));
+        await bus.PublishAsync(TestEventFactory.Create("a"), TestContext.Current.CancellationToken);
         await WaitFor(() => capture.Completed);
 
         using var scope = new AssertionScope();

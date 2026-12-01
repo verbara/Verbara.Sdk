@@ -55,7 +55,7 @@ public sealed class ActivityEndingTests
         using var caller = new CancellationTokenSource();
 
         var start = activity.StartAsync(caller.Token).AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         EndingActivities.CancelInline(deadline);
 
         var finishing = () => start.WaitAsync(SignalTimeout);
@@ -80,9 +80,9 @@ public sealed class ActivityEndingTests
         var statuses = new List<ActivityStatus>();
         using var subscription = activity.StatusChanges.Subscribe(statuses.Add);
 
-        var start = activity.StartAsync().AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
-        await activity.CancelAsync();
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
 
         var finishing = () => start.WaitAsync(SignalTimeout);
 
@@ -107,7 +107,7 @@ public sealed class ActivityEndingTests
         using var caller = new CancellationTokenSource();
 
         var start = activity.StartAsync(caller.Token).AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         EndingActivities.CancelInline(caller);
 
         var finishing = () => start.WaitAsync(SignalTimeout);
@@ -142,7 +142,7 @@ public sealed class ActivityEndingTests
                 cancelling = activity.CancelAsync().AsTask();
         });
 
-        var start = activity.StartAsync().AsTask();
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
 
         var finishing = () => start.WaitAsync(SignalTimeout);
 
@@ -150,7 +150,7 @@ public sealed class ActivityEndingTests
         await finishing.Should().NotThrowAsync(
             "a stop requested while starting ends the activity before it executes, so StartAsync returns");
         cancelling.Should().NotBeNull("the subscriber saw Starting and asked the activity to stop");
-        await (cancelling ?? Task.CompletedTask).WaitAsync(SignalTimeout);
+        await (cancelling ?? Task.CompletedTask).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         activity.Status.Should().Be(ActivityStatus.Cancelled);
         statuses.Should().Equal(
             [ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.Cancelled],
@@ -184,7 +184,7 @@ public sealed class ActivityEndingTests
         using var caller = new CancellationTokenSource();
 
         var start = activity.StartAsync(caller.Token).AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         EndingActivities.CancelInline(caller);
 
         var finishing = () => start.WaitAsync(SignalTimeout);
@@ -232,8 +232,8 @@ public sealed class ActivityEndingTests
         var completed = false;
         using var subscription = activity.StatusChanges.Subscribe(statuses.Add, () => completed = true);
 
-        var start = activity.StartAsync().AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await activity.DisposeAsync();
 
         var finishing = () => start.WaitAsync(SignalTimeout);

@@ -31,7 +31,7 @@ public sealed class PrometheusScrapeEndpointTests
         builder.Services.AddVerbaraOpenTelemetry(b => b.AddMeter(meterName).WithPrometheusExporter());
         await using var app = builder.Build();
         app.UseOpenTelemetryPrometheusScrapingEndpoint();
-        await app.StartAsync();
+        await app.StartAsync(TestContext.Current.CancellationToken);
 
         using var meter = new Meter(meterName);
         meter.CreateCounter<long>("scrape_probe_long").Add(7);
@@ -41,8 +41,8 @@ public sealed class PrometheusScrapeEndpointTests
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(app.Urls.First() + "/metrics"));
         if (accept is not null)
             request.Headers.TryAddWithoutValidation("Accept", accept);
-        using var response = await http.SendAsync(request);
-        var body = await response.Content.ReadAsStringAsync();
+        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -53,7 +53,7 @@ public sealed class PrometheusScrapeEndpointTests
             body.Should().Contain(string.Create(CultureInfo.InvariantCulture, $"scrape_probe_seconds_sum{{otel_scope_name=\"{meterName}\"}} 0.25"));
         }
 
-        await app.StopAsync();
+        await app.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -68,15 +68,15 @@ public sealed class PrometheusScrapeEndpointTests
         builder.Services.AddVerbaraOpenTelemetry(b => b.AddMeter(meterName).WithPrometheusExporter());
         await using var app = builder.Build();
         app.UseOpenTelemetryPrometheusScrapingEndpoint();
-        await app.StartAsync();
+        await app.StartAsync(TestContext.Current.CancellationToken);
         using var http = new HttpClient();
         var url = new Uri(app.Urls.First() + "/metrics");
 
         using var meter = new Meter(meterName);
         meter.CreateCounter<long>("scrape_probe_long").Add(7);
-        var before = await http.GetStringAsync(url);
+        var before = await http.GetStringAsync(url, TestContext.Current.CancellationToken);
         meter.CreateHistogram<double>("scrape_probe_seconds").Record(0.25);
-        var after = await http.GetStringAsync(url);
+        var after = await http.GetStringAsync(url, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -87,6 +87,6 @@ public sealed class PrometheusScrapeEndpointTests
             after.Should().Contain(string.Create(CultureInfo.InvariantCulture, $"scrape_probe_seconds_sum{{otel_scope_name=\"{meterName}\"}} 0.25"));
         }
 
-        await app.StopAsync();
+        await app.StopAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -25,8 +25,8 @@ public sealed class SseAdmissionLogTests
         });
 
         using var response = await host.OpenStreamAsync("?topic=billing.**&topic=bill%0D%0Aing.**", CancellationToken.None)
-            .WaitAsync(HeadersBound);
-        var body = await response.Content.ReadAsStringAsync().WaitAsync(HeadersBound);
+            .WaitAsync(HeadersBound, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken).WaitAsync(HeadersBound, TestContext.Current.CancellationToken);
 
         var refusals = host.Logs.Snapshot()
             .Where(static l => string.Equals(l.Category, SsePushLog.Category, StringComparison.Ordinal))
@@ -57,7 +57,7 @@ public sealed class SseAdmissionLogTests
         });
 
         using var abort = new CancellationTokenSource();
-        using var response = await host.OpenStreamAsync(query, abort.Token).WaitAsync(HeadersBound);
+        using var response = await host.OpenStreamAsync(query, abort.Token).WaitAsync(HeadersBound, TestContext.Current.CancellationToken);
         await abort.CancelAsync();
 
         using (new AssertionScope(query))

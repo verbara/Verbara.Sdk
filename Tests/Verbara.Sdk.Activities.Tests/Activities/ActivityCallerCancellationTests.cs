@@ -49,7 +49,7 @@ public sealed class ActivityCallerCancellationTests
         using var caller = new CancellationTokenSource();
 
         var start = activity.StartAsync(caller.Token).AsTask();
-        await running.Task.WaitAsync(SignalTimeout);
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await caller.CancelAsync();
 
         var finishing = () => start.WaitAsync(SignalTimeout);

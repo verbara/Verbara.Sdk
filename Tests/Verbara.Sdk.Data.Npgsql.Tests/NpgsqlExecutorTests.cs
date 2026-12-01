@@ -106,12 +106,12 @@ public sealed class NpgsqlExecutorTests
     {
         await _ds.ExecuteAsync("CREATE TABLE IF NOT EXISTS tx_items (id int primary key)", static _ => { }, CancellationToken.None);
         await _ds.ExecuteAsync("DELETE FROM tx_items", static _ => { }, CancellationToken.None);
-        await using (var conn = await _ds.OpenConnectionAsync())
-        await using (var tx = await conn.BeginTransactionAsync())
+        await using (var conn = await _ds.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        await using (var tx = await conn.BeginTransactionAsync(TestContext.Current.CancellationToken))
         {
             await conn.ExecuteAsync("INSERT INTO tx_items (id) VALUES (@Id)",
                 p => p.Add(new NpgsqlParameter("Id", 7)), tx, CancellationToken.None);
-            await tx.RollbackAsync();
+            await tx.RollbackAsync(TestContext.Current.CancellationToken);
         }
         var count = await _ds.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM tx_items", static _ => { }, CancellationToken.None);
         count.Should().Be(0);
@@ -123,14 +123,14 @@ public sealed class NpgsqlExecutorTests
         await _ds.ExecuteAsync("CREATE TABLE IF NOT EXISTS tx_commit (id int primary key)", static _ => { }, CancellationToken.None);
         await _ds.ExecuteAsync("DELETE FROM tx_commit", static _ => { }, CancellationToken.None);
 
-        await using (var conn = await _ds.OpenConnectionAsync())
-        await using (var tx = await conn.BeginTransactionAsync())
+        await using (var conn = await _ds.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        await using (var tx = await conn.BeginTransactionAsync(TestContext.Current.CancellationToken))
         {
             await conn.ExecuteAsync("INSERT INTO tx_commit (id) VALUES (@Id)",
                 p => p.Add(new NpgsqlParameter("Id", 11)), tx, CancellationToken.None);
             await conn.ExecuteAsync("INSERT INTO tx_commit (id) VALUES (@Id)",
                 p => p.Add(new NpgsqlParameter("Id", 13)), tx, CancellationToken.None);
-            await tx.CommitAsync();
+            await tx.CommitAsync(TestContext.Current.CancellationToken);
         }
 
         var count = await _ds.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM tx_commit", static _ => { }, CancellationToken.None);

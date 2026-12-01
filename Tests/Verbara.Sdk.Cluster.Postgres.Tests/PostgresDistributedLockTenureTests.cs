@@ -37,7 +37,7 @@ public sealed class PostgresDistributedLockTenureTests
         var resource = NewResource();
 
         var before = await LockRows.ServerClockAsync(_fixture.DataSource);
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var after = await LockRows.ServerClockAsync(_fixture.DataSource);
 
         var row = await LockRows.ReadAsync(_fixture.DataSource, resource);
@@ -51,11 +51,11 @@ public sealed class PostgresDistributedLockTenureTests
         var lk = CreateLock(_fixture.DataSource);
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var first = await LockRows.ReadAsync(_fixture.DataSource, resource);
         await LockRows.WaitForServerClockPastAsync(_fixture.DataSource, first.AcquiredAt!.Value);
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var renewed = await LockRows.ReadAsync(_fixture.DataSource, resource);
 
         renewed.ExpiresAt.Should().BeAfter(first.ExpiresAt, "the renewal still extends the expiry");
@@ -68,12 +68,12 @@ public sealed class PostgresDistributedLockTenureTests
         var lk = CreateLock(_fixture.DataSource);
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken)).Should().BeTrue();
         var first = await LockRows.ReadAsync(_fixture.DataSource, resource);
         await LockRows.WaitPastExpiryAsync(_fixture.DataSource, resource);
 
         var before = await LockRows.ServerClockAsync(_fixture.DataSource);
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var again = await LockRows.ReadAsync(_fixture.DataSource, resource);
 
         again.AcquiredAt.Should().NotBeNull();
@@ -87,11 +87,11 @@ public sealed class PostgresDistributedLockTenureTests
         var lk = CreateLock(_fixture.DataSource);
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken)).Should().BeTrue();
         await LockRows.WaitPastExpiryAsync(_fixture.DataSource, resource);
 
         var before = await LockRows.ServerClockAsync(_fixture.DataSource);
-        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var taken = await LockRows.ReadAsync(_fixture.DataSource, resource);
 
         taken.Owner.Should().Be("owner-B");
@@ -105,10 +105,10 @@ public sealed class PostgresDistributedLockTenureTests
         var lk = CreateLock(_fixture.DataSource);
         var resource = NewResource();
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
         var held = await LockRows.ReadAsync(_fixture.DataSource, resource);
 
-        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30))).Should().BeFalse();
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeFalse();
         var after = await LockRows.ReadAsync(_fixture.DataSource, resource);
 
         after.Should().Be(held, "a rejected contender writes nothing");
@@ -123,7 +123,7 @@ public sealed class PostgresDistributedLockTenureTests
         var resource = NewResource();
         await LockRows.PreviousSdkAcquireAsync(_fixture.DataSource, resource, "owner-A", TimeSpan.FromSeconds(30));
 
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
 
         var row = await LockRows.ReadAsync(_fixture.DataSource, resource);
         row.Owner.Should().Be("owner-A");
@@ -139,7 +139,7 @@ public sealed class PostgresDistributedLockTenureTests
         await LockRows.WaitPastExpiryAsync(_fixture.DataSource, resource);
 
         var before = await LockRows.ServerClockAsync(_fixture.DataSource);
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
 
         var row = await LockRows.ReadAsync(_fixture.DataSource, resource);
         row.AcquiredAt.Should().NotBeNull("an acquisition after expiry starts a tenure this SDK saw");
@@ -153,7 +153,7 @@ public sealed class PostgresDistributedLockTenureTests
         // only sets owner and expires_at, so its takeover after expiry leaves the previous tenure's time.
         var lk = CreateLock(_fixture.DataSource);
         var resource = NewResource();
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken)).Should().BeTrue();
         var first = await LockRows.ReadAsync(_fixture.DataSource, resource);
         await LockRows.WaitPastExpiryAsync(_fixture.DataSource, resource);
 
@@ -177,15 +177,15 @@ public sealed class PostgresDistributedLockTenureTests
         LockRow beforeCrash;
         await using (var crashed = NpgsqlDataSource.Create(_fixture.ConnectionString))
         {
-            (await CreateLock(crashed).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30))).Should().BeTrue();
+            (await CreateLock(crashed).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
             beforeCrash = await LockRows.ReadAsync(crashed, resource);
         } // dies here: no ReleaseAsync, its connections are gone
 
         await using var restarted = NpgsqlDataSource.Create(_fixture.ConnectionString);
         var lk = CreateLock(restarted);
-        (await lk.TryAcquireAsync(resource, "node-2", TimeSpan.FromSeconds(30)))
+        (await lk.TryAcquireAsync(resource, "node-2", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))
             .Should().BeFalse("the dead process's row still holds the lock until it expires");
-        (await lk.TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
 
         var afterRestart = await LockRows.ReadAsync(restarted, resource);
         afterRestart.Owner.Should().Be("node-1");
@@ -201,13 +201,13 @@ public sealed class PostgresDistributedLockTenureTests
         LockRow beforeCrash;
         await using (var crashed = NpgsqlDataSource.Create(_fixture.ConnectionString))
         {
-            (await CreateLock(crashed).TryAcquireAsync(resource, "node-1", TimeSpan.FromMilliseconds(300))).Should().BeTrue();
+            (await CreateLock(crashed).TryAcquireAsync(resource, "node-1", TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken)).Should().BeTrue();
             beforeCrash = await LockRows.ReadAsync(crashed, resource);
         }
 
         await LockRows.WaitPastExpiryAsync(_fixture.DataSource, resource);
         await using var restarted = NpgsqlDataSource.Create(_fixture.ConnectionString);
-        (await CreateLock(restarted).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30))).Should().BeTrue();
+        (await CreateLock(restarted).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
 
         var afterRestart = await LockRows.ReadAsync(restarted, resource);
         afterRestart.AcquiredAt.Should().NotBeNull();

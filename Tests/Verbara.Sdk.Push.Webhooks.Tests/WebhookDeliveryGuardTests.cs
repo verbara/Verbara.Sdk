@@ -51,6 +51,9 @@ public sealed class WebhookDeliveryGuardTests
 
             await run.PublishAsync("fail.x");
             deadLettered = await run.DeadLetters.WaitForAsync(1, Bound);
+            // The service counts the dead letter before it writes the Error entry, so the counter's signal can
+            // arrive first: wait for the entry as well before reading the log. A missing entry still fails below.
+            _ = await run.Log.Errors.WaitForAsync(1, Bound);
             calls = run.Endpoint.Calls;
             deadLetterCount = run.Metrics.DeadLetter;
             errors = run.Log.Entries.Where(e => e.Level >= LogLevel.Error).ToArray();
@@ -134,12 +137,19 @@ internal sealed class CapturingLogger : ILogger<WebhookDeliveryService>
 
     public IReadOnlyList<CapturedLogEntry> Entries => _entries.ToArray();
 
+    /// <summary>Counts the entries at <see cref="LogLevel.Error"/> or above, after each is in <see cref="Entries"/>.</summary>
+    public CountSignal Errors { get; } = new();
+
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
     public bool IsEnabled(LogLevel logLevel) => true;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        => _entries.Enqueue(new CapturedLogEntry(logLevel, eventId.Id, formatter(state, exception), exception));
+    {
+        _entries.Enqueue(new CapturedLogEntry(logLevel, eventId.Id, formatter(state, exception), exception));
+        if (logLevel >= LogLevel.Error)
+            Errors.Add(1);
+    }
 }
 
 /// <summary>

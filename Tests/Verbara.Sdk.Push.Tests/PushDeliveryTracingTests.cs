@@ -55,7 +55,7 @@ public sealed class PushDeliveryTracingTests : IDisposable
 
         using var handler = Api.StartActivity("api.handler");
         handler.Should().NotBeNull("the test listener samples its own source");
-        await bus.PublishAsync(TestEventFactory.Create(payload: "adr0019"));
+        await bus.PublishAsync(TestEventFactory.Create(payload: "adr0019"), TestContext.Current.CancellationToken);
         await rec.WaitForAsync(1, Bound);
 
         rec.Seen["adr0019"].TraceContext.Should().Be(handler!.Id,
@@ -72,7 +72,7 @@ public sealed class PushDeliveryTracingTests : IDisposable
         using (var handler = Api.StartActivity("api.handler"))
         {
             handler.Should().NotBeNull();
-            await bus.PublishAsync(Event("explicit", ExplicitTraceparent));
+            await bus.PublishAsync(Event("explicit", ExplicitTraceparent), TestContext.Current.CancellationToken);
         }
         await rec.WaitForAsync(1, Bound);
 
@@ -133,7 +133,7 @@ public sealed class PushDeliveryTracingTests : IDisposable
 
         Activity.Current.Should().BeNull("the scenario publishes with no activity current");
         for (var i = 0; i < N; i++)
-            await bus.PublishAsync(TestEventFactory.Create(payload: Key("s3", i)));
+            await bus.PublishAsync(TestEventFactory.Create(payload: Key("s3", i)), TestContext.Current.CancellationToken);
         await rec.WaitForAsync(N, Bound);
 
         var delivers = rec.Seen.Values.Select(v => v.Ambient).ToArray();
@@ -153,7 +153,7 @@ public sealed class PushDeliveryTracingTests : IDisposable
         var rec = new DeliveryRecorder();
         using var sub = bus.AsObservable().Subscribe(rec);
 
-        await bus.PublishAsync(Event("malformed", "not-a-traceparent"));
+        await bus.PublishAsync(Event("malformed", "not-a-traceparent"), TestContext.Current.CancellationToken);
         await rec.WaitForAsync(1, Bound);
 
         var seen = rec.Seen["malformed"];

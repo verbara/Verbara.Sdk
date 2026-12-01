@@ -22,7 +22,7 @@ public sealed class ConfBridgeActivityTests
     {
         var activity = new ConfBridgeActivity(_channel) { RoomNumber = "100" };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ConfBridge", "100", Arg.Any<CancellationToken>());
         activity.Status.Should().Be(ActivityStatus.Completed);
@@ -48,7 +48,7 @@ public sealed class ConfBridgeActivityTests
             Menu = menu,
         };
 
-        await activity.StartAsync();
+        await activity.StartAsync(TestContext.Current.CancellationToken);
 
         await _channel.Received(1).ExecAsync("ConfBridge", expected, Arg.Any<CancellationToken>());
     }
@@ -97,7 +97,7 @@ public sealed class ConfBridgeActivityTests
                 throw new InvalidOperationException("completed-handler");
         });
 
-        var starting = await Record.ExceptionAsync(() => activity.StartAsync().AsTask());
+        var starting = await Record.ExceptionAsync(() => activity.StartAsync(TestContext.Current.CancellationToken).AsTask());
 
         using var scope = new AssertionScope();
         starting.Should().BeNull("a status subscriber's failure is its own");

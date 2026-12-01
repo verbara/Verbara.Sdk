@@ -110,15 +110,44 @@
   </ItemGroup>
 
   <!-- Test dependencies -->
+  <PropertyGroup>
+    <!-- xunit v3 migration, project by project. Every project named in XunitV3TestProjects references
+         xunit.v3 in its csproj and takes xunit.runner.visualstudio 4.x (xunit.v3 needs 3.x or later on the
+         VSTest path); every other project stays on xunit 2.9.3 with runner 2.8.2. The runner version is
+         chosen here rather than through a VersionOverride, so every version stays declared in this file.
+         Only projects that reference xunit or the runner are listed: the shared test helpers
+         (Tests/Verbara.Sdk.TestInfrastructure*, Tests/Shared) reference neither, so the v2 and v3 projects
+         that use them need nothing from this switch. Delete the list and the 2.8.2 line once it names every
+         test project. -->
+    <XunitV3TestProjects>
+      Verbara.Sdk.Agi.Tests;
+      Verbara.Sdk.Activities.Tests;
+      Verbara.Sdk.Audio.Tests;
+      Verbara.Sdk.Cluster.Postgres.Tests;
+      Verbara.Sdk.Cluster.Primitives.Tests;
+      Verbara.Sdk.Config.Tests;
+      Verbara.Sdk.Data.Npgsql.Tests;
+      Verbara.Sdk.DocSnippets.Tests;
+      Verbara.Sdk.OpenTelemetry.Tests;
+      Verbara.Sdk.Push.Tests;
+      Verbara.Sdk.Push.AspNetCore.Tests;
+      Verbara.Sdk.Push.Nats.Tests;
+      Verbara.Sdk.Push.Nats.IntegrationTests;
+      Verbara.Sdk.Push.Webhooks.Tests;
+      Verbara.Sdk.Push.Webhooks.IntegrationTests;
+      Verbara.Sdk.Resilience.Tests;
+      Verbara.Sdk.VoiceAi.Testing.Tests;
+      Verbara.Sdk.VoiceAi.TurnDetection.Tests;
+    </XunitV3TestProjects>
+    <IsXunitV3TestProject>false</IsXunitV3TestProject>
+    <IsXunitV3TestProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(XunitV3TestProjects)', '(^|[\s;])$([System.Text.RegularExpressions.Regex]::Escape('$(MSBuildProjectName)'))\s*(;|$)'))">true</IsXunitV3TestProject>
+  </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <!-- xunit v3 trial: one test project only (see its csproj). The rest stay on xunit 2.9.3. -->
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" Condition="'$(MSBuildProjectName)' != 'Verbara.Sdk.Agi.Tests'" />
-    <!-- xunit.v3 needs runner.visualstudio 3.x or later on the VSTest path. Only the trial project takes it,
-         from here rather than through a VersionOverride, so the version stays declared in this file. -->
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" Condition="'$(MSBuildProjectName)' == 'Verbara.Sdk.Agi.Tests'" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" Condition="'$(IsXunitV3TestProject)' != 'true'" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" Condition="'$(IsXunitV3TestProject)' == 'true'" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="FluentAssertions" Version="7.2.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
