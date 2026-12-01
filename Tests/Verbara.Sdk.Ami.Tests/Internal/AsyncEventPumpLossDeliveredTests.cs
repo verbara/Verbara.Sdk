@@ -117,7 +117,9 @@ public sealed class AsyncEventPumpLossDeliveredTests
         // The buffer is complete and the consumer has returned: the refusal itself passes the drop, on the writer's
         // thread. The writer is a dedicated thread, never a pool one: xunit v3 runs a test on pool threads, and once
         // the test awaits, its own thread can go back to the pool and run the signal there, which would read as the
-        // writer's thread although the signal was raised after the writer returned.
+        // writer's thread although the signal was raised after the writer returned. The writer also stays alive, blocked,
+        // until the signal is raised: a thread that has exited gives its id back, and a pool thread started after it
+        // can be handed the same id, which would read as the writer's thread although it is another one.
         var writer = 0;
         var refused = true;
         var passedByTheWriter = false;
@@ -126,11 +128,13 @@ public sealed class AsyncEventPumpLossDeliveredTests
             writer = Environment.CurrentManagedThreadId;
             refused = !pump.TryEnqueue(new HangupEvent { Channel = "late" }, collected: false);
             passedByTheWriter = pump.DeliveredThroughLastLoss;
+            // A promise task: waiting on it runs nothing inline, so no other work reaches this thread meanwhile.
+            calledOn.Task.Wait(Bound);
         }) { IsBackground = true, Name = "pump-writer" };
         writerThread.Start();
+        var thread = await calledOn.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         writerThread.Join(Bound).Should().BeTrue("the writer finished within the bound");
         refused.Should().BeTrue("the pump is drained, so the write is refused");
-        var thread = await calledOn.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
