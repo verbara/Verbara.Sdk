@@ -1,14 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- xunit v3 (see XunitV3TestProjects in Directory.Packages.props). xunit.v3 marks the project as a
-         Microsoft.Testing.Platform application, which the .NET 10 SDK `dotnet test` will not run on VSTest;
-         turning the flag off keeps it on VSTest with the rest of the solution (xunit.runner.visualstudio,
-         coverlet.collector + coverlet.runsettings, the CI Category filter). -->
-    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
-  </PropertyGroup>
-
-  <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

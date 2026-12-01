@@ -1,13 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <!-- xunit v3 trial. xunit.v3 marks the project as a Microsoft.Testing.Platform application, and on the
-         .NET 10 SDK `dotnet test` then refuses the VSTest path the rest of the solution still uses. Turning
-         the flag off keeps this project on VSTest (xunit.runner.visualstudio + coverlet.collector), so it runs
-         in the same `dotnet test Verbara.Sdk.slnx` invocation, filter and coverage settings as the others. -->
-    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
-  </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\..\src\Verbara.Sdk.Agi\Verbara.Sdk.Agi.csproj" />
   </ItemGroup>

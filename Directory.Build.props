@@ -106,6 +106,11 @@
     <IsTestProject>true</IsTestProject>
     <!-- Allow underscores in test method names (Method_Should_When pattern) -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- xunit.v3 marks a test project as a Microsoft.Testing.Platform application, and the .NET 10 SDK
+         `dotnet test` will not run such a project on VSTest. Turning the flag off keeps every test project
+         on VSTest (xunit.runner.visualstudio, coverlet.collector + coverlet.runsettings, the CI Category
+         filter). xunit.v3 only sets it when it is empty, so this value wins. -->
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
   </PropertyGroup>
 
   <!-- Example projects -->

@@ -69,7 +69,8 @@ Scope is optional but recommended. Common scopes: `ami`, `agi`, `ari`, `live`, `
 - **File-scoped namespaces** (warning-level enforcement).
 - **TreatWarningsAsErrors** is on globally — build must be 0 warnings.
 - **Test naming:** `Method_ShouldExpected_WhenCondition`.
-- **Test stack:** xUnit, FluentAssertions and NSubstitute. Their versions are pinned in `Directory.Packages.props`; read them there, because a copy here goes stale.
+- **Test stack:** xUnit v3 (`xunit.v3`), FluentAssertions and NSubstitute. Their versions are pinned in `Directory.Packages.props`; read them there, because a copy here goes stale.
+- **xUnit v3 on VSTest:** every test project runs through `xunit.runner.visualstudio` (`IsTestingPlatformApplication` is `false` in `Directory.Build.props`), so `dotnet test`, the Category filter and `coverlet.runsettings` work as before. Pass `TestContext.Current.CancellationToken` to calls that take a token (analyzer rule xUnit1051; the build treats it as an error, and it is fixed, never suppressed), and do test cleanup in `IAsyncLifetime.DisposeAsync`: v3 never calls `Dispose` on a class that also implements `IAsyncLifetime`.
 - **Central package management:** All NuGet versions in `Directory.Packages.props`.
 
 ### Build & Test
