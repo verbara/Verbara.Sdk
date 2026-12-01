@@ -100,6 +100,47 @@ public sealed class CircuitOpenedCountTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldAddOneToCircuitOpened_WhenAnotherCallTakesTheProbeBetweenAStaleReadAndTheTrip()
+    {
+        using var opened = new OpenedCounter();
+        var clock = new CircuitBreakerHalfOpenTests.HookClock();
+        var policy = NewPolicy(clock, threshold: 1);
+        var key = NewKey();
+        var releaseFailure = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseProbe = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = policy.ExecuteAsync(key, async _ => await releaseFailure.Task.ConfigureAwait(false), CancellationToken.None).AsTask();
+
+        await FailAsync(policy, key);
+        opened.Read(key).Should().Be(1, "the first failure tripped the circuit while the other call was in flight");
+
+        clock.Now += OpenWindow;
+        var probeStarted = false;
+        Task<int>? probe = null;
+        clock.Hook = () =>
+        {
+            clock.Now += TimeSpan.FromSeconds(1);
+            probe = policy.ExecuteAsync(
+                key,
+                async _ =>
+                {
+                    probeStarted = true;
+                    return await releaseProbe.Task.ConfigureAwait(false);
+                },
+                CancellationToken.None).AsTask();
+        };
+        releaseFailure.SetException(new TimeoutException("dependency down"));
+        var act = async () => await failure;
+        await act.Should().ThrowAsync<TimeoutException>();
+
+        probeStarted.Should().BeTrue("the window had elapsed, so the other call took the probe during the failure's clock read");
+        opened.Read(key).Should().Be(2, "the failure read the circuit open, and finds it half-open with the other call's probe, which it re-opens");
+        policy.GetCircuitState(key).Should().Be(ResilienceMetrics.CircuitStateValue.Open);
+
+        releaseProbe.SetResult(1);
+        (await probe!.WaitAsync(BarrierLimit, TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
     public void ExecuteAsync_ShouldCountATrip_WhenASuccessClosesTheCircuitRightAfterIt()
     {
         using var opened = new OpenedCounter();

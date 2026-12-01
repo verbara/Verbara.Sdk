@@ -13,6 +13,8 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
 
 ## Before you start: move every package at once
 
@@ -267,6 +269,61 @@ Nothing reports a compiler error.
 **What to do.** Make test doubles, saved replies and proxies keep these keys with their exact spelling. To notice a
 skipped Realtime event, watch `openai_realtime.frames.unparseable`. A function call the vendor sent without its
 `call_id`, `name` or `arguments` gets no function output from the bridge.
+
+## Circuit breaker
+
+`CircuitBreakerState` now keeps a circuit's phase, its opening time and its probe's admission time in one value, and
+every change of phase replaces that value in one atomic step from the exact value the call read. A call can no longer
+act on a phase that changed under it, or read a phase without its time. Two outcomes of calls that overlap each other
+change because of it; each is a narrow race, and neither changes a public signature. Every outcome not listed here is
+what 2.11.x does.
+
+### A probe whose circuit a failure re-opened is rejected
+
+**What changed.** The call that takes the probe once the open window has elapsed reads the clock once more before
+`ShouldAllow` returns, so that the probe's window runs from that reading. If the circuit moved in that gap, the call is
+now decided by what it finds:
+
+| Found in the gap | 2.12.0 | 2.11.x |
+|---|---|---|
+| A failure re-opened the circuit | rejected | admitted, when less than an open window had passed since the call took the slot |
+| A success closed the circuit | admitted, as every call on a closed circuit is | admitted only when less than an open window had passed since the call took the slot |
+| Another call took the slot over | rejected | rejected |
+
+Rejected means what it means everywhere else: `false` from `CircuitBreakerState.ShouldAllow`,
+`CircuitBreakerOpenException` from `ResiliencePolicy.ExecuteAsync`, and a skipped delivery
+(`asterisk.push.webhooks.circuit.skipped`) in webhook delivery. In 2.11.x the admitted call ran against a circuit that
+had just re-opened, and the next window's probe could land right after it: two calls reached the failing dependency in
+one open window.
+
+**Who is affected.** Only a call whose admission overlaps a failure of another call to the same key. Expect, in that
+race, one more `CircuitBreakerOpenException` or skipped delivery and one fewer real call. Nothing reports a compiler
+error.
+
+**What to do.** Nothing. A direct caller of `ShouldAllow` already handles `false`; it now gets it in this case too.
+
+### A failure that overlaps the taking of the probe re-opens the circuit
+
+**What changed.** A failure recorded against an open circuit, at or above the threshold, reads the clock before it
+decides. If another call takes the probe during that reading (the circuit moves from open to half-open), the failure now
+re-opens the circuit for a full open window from a new clock reading, `RecordFailureReportingTrip` returns `true`, and
+`circuit.opened` (and `asterisk.push.webhooks.circuit.opened` in webhook delivery) counts one opening. In 2.11.x the
+failure returned `false`, moved nothing and counted nothing, and the probe went on.
+
+The call that took the probe is rejected if it has not returned from `ShouldAllow` yet (the previous section). If it has,
+its call runs, and its result lands on the re-opened circuit: a success closes it, and a failure leaves it open.
+
+As in 2.11.x, a failure that read the circuit open and finds that a success closed it during the same reading opens the
+closed circuit and counts the opening. With a threshold above one, that opening uses the failure's own count, taken
+before the success reset it, so `ConsecutiveFailures` reads `0` on the open circuit. 2.12.0 keeps this behaviour
+unchanged.
+
+**Who is affected.** A reader of `circuit.opened` or `asterisk.push.webhooks.circuit.opened`, which can count one more
+opening in this race, and a direct caller of `RecordFailureReportingTrip`, which gets `true` for it. Nothing reports a
+compiler error.
+
+**What to do.** Nothing in code. An alert on the rate of openings sees each such race as a real opening, which it is:
+the circuit is open again for a full window.
 
 ## Span tags
 
