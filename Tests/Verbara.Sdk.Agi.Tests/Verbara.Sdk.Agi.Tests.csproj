@@ -27,4 +27,9 @@
     <PackageReference Include="coverlet.collector" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.OneShotTimeProvider" Alias="FakeTimeProvider" />
+  </ItemGroup>
+
 </Project>

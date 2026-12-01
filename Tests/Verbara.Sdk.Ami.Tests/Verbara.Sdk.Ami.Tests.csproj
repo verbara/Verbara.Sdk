@@ -37,4 +37,9 @@
     <Compile Include="..\Shared\Logging\ReportThrowingLogger.cs" Link="Shared\Logging\ReportThrowingLogger.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Logging" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.OneShotTimeProvider" Alias="FakeTimeProvider" />
+  </ItemGroup>
+
 </Project>

@@ -24,7 +24,6 @@
     <!-- The in-memory AMI peer, so a sweep can run over a real AmiConnection across a reconnect. -->
     <Compile Include="..\Verbara.Sdk.Ami.Tests\Connection\PipedSocketFactory.cs" Link="Harness\PipedSocketFactory.cs" />
     <Compile Include="..\Verbara.Sdk.Live.Tests\Harness\BootingAsterisk.cs" Link="Harness\BootingAsterisk.cs" />
-    <Compile Include="..\Verbara.Sdk.Live.Tests\Harness\FakeTimeProvider.cs" Link="Harness\FakeTimeProvider.cs" />
     <Compile Include="..\Verbara.Sdk.Live.Tests\Harness\HeldDispatch.cs" Link="Harness\HeldDispatch.cs" />
     <Compile Include="..\Shared\Threading\ThreadHold.cs" Link="Shared\Threading\ThreadHold.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Threading" />
@@ -41,4 +40,10 @@
          wiring end to end through a real IHost. Version comes from Directory.Packages.props. -->
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.TimestampTimeProvider" Alias="FakeTimeProvider" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Timing.UtcOnlyTimeProvider" Alias="ManualClock" />
+  </ItemGroup>
+
 </Project>

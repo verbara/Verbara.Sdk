@@ -93,8 +93,7 @@ public sealed class AmiConnectionSendRacingEndingTests
     /// connection as not connected.
     /// </summary>
     /// <remarks>
-    /// Over the real transport only: the in-memory <see cref="PipedSocket"/> never completes the pipe the connection
-    /// writes on, so a write blocked on it stays blocked after the connection disposes it. The payload is far larger than
+    /// The real transport exercises both pipe and socket backpressure. The payload is far larger than
     /// the pipe's pause threshold and the loopback socket's buffers, with the peer's receive buffer shrunk, so the send's
     /// flush is still waiting when the call returns to the test.
     /// </remarks>

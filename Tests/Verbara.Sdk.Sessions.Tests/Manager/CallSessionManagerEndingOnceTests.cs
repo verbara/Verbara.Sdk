@@ -11,6 +11,7 @@ using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Sessions.Diagnostics;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Manager;
+using ManualClock = Verbara.Sdk.Tests.Shared.Timing.UtcOnlyTimeProvider;
 
 namespace Verbara.Sdk.Sessions.Tests.Manager;
 
@@ -160,7 +161,6 @@ public sealed class CallSessionManagerEndingOnceTests : IAsyncLifetime
     private void LegLeaves(string uniqueId) =>
         _server.Channels.OnHangup(uniqueId, HangupCause.NormalClearing);
 
-
     /// <summary>
     /// What the ending of a call records on the session meter and activity source, counted only on the
     /// thread that created the capture: the instruments are process-wide and untagged, and other test
@@ -246,26 +246,4 @@ public sealed class CallSessionManagerEndingOnceTests : IAsyncLifetime
             ValueTask.FromResult<CallSession?>(null);
     }
 
-    /// <summary>The manager's release clock; moves only when the test moves it.</summary>
-    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
-    {
-        private readonly Lock _gate = new();
-        private DateTimeOffset _now = start;
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate)
-            {
-                return _now;
-            }
-        }
-
-        public void Advance(TimeSpan by)
-        {
-            lock (_gate)
-            {
-                _now += by;
-            }
-        }
-    }
 }

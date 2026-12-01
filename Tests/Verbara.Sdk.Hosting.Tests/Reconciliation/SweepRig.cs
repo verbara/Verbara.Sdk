@@ -689,26 +689,3 @@ internal sealed class RecordingStore : SessionStoreBase
     public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
         ValueTask.FromResult<CallSession?>(null);
 }
-
-/// <summary>A clock that moves only when the test moves it; the manager's release cutoff.</summary>
-internal sealed class ManualClock(DateTimeOffset start) : TimeProvider
-{
-    private readonly Lock _gate = new();
-    private DateTimeOffset _now = start;
-
-    public override DateTimeOffset GetUtcNow()
-    {
-        lock (_gate)
-        {
-            return _now;
-        }
-    }
-
-    public void Advance(TimeSpan by)
-    {
-        lock (_gate)
-        {
-            _now += by;
-        }
-    }
-}

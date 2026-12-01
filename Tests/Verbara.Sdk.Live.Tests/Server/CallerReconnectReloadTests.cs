@@ -1274,6 +1274,7 @@ public sealed class CallerReconnectReloadTests
         var third = PeerAfter();
         await using var rig = await Rig.StartAsync(PeerBefore(), retired, route, laterPeers: [third]);
         using var hold = new HandlerHold();
+        using var applying = new HandlerHold();
         var loadedAtTheLoss = 1;
         if (explicitLoad)
         {
@@ -1283,12 +1284,19 @@ public sealed class CallerReconnectReloadTests
             loadedAtTheLoss = 2;
         }
 
-        // The load's own flow is held inside the login handler of the first row.
+        // Fast replies can take a load into its blocking observer before its initiating call returns. Hold its awaitable
+        // fence until that call and the notification callback have returned, so the observer blocks neither the test's
+        // driver nor the queue that must deliver the successor's reload.
+        rig.Run.Server.AgentsListFenced = applying.BlockAsync;
         rig.Run.Server.Agents.AgentLoggedIn += _ => hold.Block();
         var load = explicitLoad ? rig.Run.Server.RequestInitialStateAsync(TestContext.Current.CancellationToken).AsTask() : Task.CompletedTask;
         if (!explicitLoad)
             await rig.LoseAndComeBackAsync(route);
 
+        await applying.Held.WaitAsync(Run.Bound);
+        await PendingNotificationsAsync(rig.Run);
+        rig.Run.Server.AgentsListFenced = null;
+        applying.Release();
         var held = await CompletesWithinBoundAsync(hold.Held);
         if (held)
         {
@@ -1833,14 +1841,20 @@ public sealed class CallerReconnectReloadTests
         }
     }
 
-    /// <summary>See the class remarks: after it, nothing already started is still to be counted.</summary>
-    private static async Task SettleAsync(Run run)
+    /// <summary>Drains the notification queue without waiting for a load the test may be holding.</summary>
+    private static async Task PendingNotificationsAsync(Run run)
     {
         // Internal to the connection and not part of what Live binds to, so it is read the way these tests read its pump.
         var pending = (Task)typeof(AmiConnection)
             .GetProperty("PendingNotifications", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(run.Connection)!;
         await pending.WaitAsync(Run.Bound);
+    }
+
+    /// <summary>See the class remarks: after it, nothing already started is still to be counted.</summary>
+    private static async Task SettleAsync(Run run)
+    {
+        await PendingNotificationsAsync(run);
         SpinWait.SpinUntil(() => !run.Server.IsLoadInFlight, Run.Bound) // fence-allow: GUARD-TIMEOUT — failure bound on the end of a load, never the winning arm of a green run
             .Should().BeTrue("every load ends");
         if (run.Connection.State == AmiConnectionState.Connected)

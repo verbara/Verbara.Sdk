@@ -255,6 +255,32 @@ public class HttpProviderMockServerTests
         await disposeAgain.Should().NotThrowAsync("dispose is idempotent");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposeAsync_ShouldReleaseEveryCreatedClient_WhenTheServerEnds(bool disposeFirstEarly)
+    {
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(AuthenticatedTranscription(), HttpProviderResponse.Json(TranscriptionJson));
+        using var first = server.CreateClient();
+        using var second = server.CreateClient();
+
+        foreach (var client in new[] { first, second })
+        {
+            using var response = await client.SendAsync(Authenticated(HttpMethod.Post, TranscriptionPath));
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        if (disposeFirstEarly)
+            first.Dispose();
+
+        await server.DisposeAsync();
+        await server.DisposeAsync();
+
+        first.Invoking(client => client.CancelPendingRequests()).Should().Throw<ObjectDisposedException>();
+        second.Invoking(client => client.CancelPendingRequests()).Should().Throw<ObjectDisposedException>();
+    }
+
     private static string CreateTemporaryRecordingsFolder()
     {
         var folder = Path.Join(Path.GetTempPath(), "verbara-recordings-" + Guid.NewGuid().ToString("N"));
