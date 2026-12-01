@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Verbara.Sdk.Sessions.Internal;
 using Verbara.Sdk.Sessions.Manager;
+using FixedClock = Verbara.Sdk.Tests.Shared.Timing.UtcOnlyTimeProvider;
 
 namespace Verbara.Sdk.Sessions.Tests.Manager;
 
@@ -165,9 +166,4 @@ public sealed class CallSessionManagerReleaseTests
     private static bool IsHeld(CallSessionManager sut, CallSession session) =>
         sut.GetById(session.SessionId) is not null || sut.GetByLinkedId(session.LinkedId) is not null;
 
-    /// <summary>The manager's release clock, standing still: the tests move nothing, they place calls in time.</summary>
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

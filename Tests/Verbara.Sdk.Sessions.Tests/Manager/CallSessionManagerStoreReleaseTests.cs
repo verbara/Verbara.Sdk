@@ -9,6 +9,7 @@ using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Internal;
 using Verbara.Sdk.Sessions.Manager;
+using ManualClock = Verbara.Sdk.Tests.Shared.Timing.UtcOnlyTimeProvider;
 
 namespace Verbara.Sdk.Sessions.Tests.Manager;
 
@@ -345,26 +346,4 @@ public sealed class CallSessionManagerStoreReleaseTests : IAsyncLifetime
             Inner.DeleteAsync(sessionId, ct);
     }
 
-    /// <summary>The manager's release clock; moves only when the test moves it.</summary>
-    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
-    {
-        private readonly Lock _gate = new();
-        private DateTimeOffset _now = start;
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate)
-            {
-                return _now;
-            }
-        }
-
-        public void Advance(TimeSpan by)
-        {
-            lock (_gate)
-            {
-                _now += by;
-            }
-        }
-    }
 }

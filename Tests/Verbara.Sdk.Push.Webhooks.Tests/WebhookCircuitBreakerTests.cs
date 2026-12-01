@@ -8,19 +8,13 @@ using Verbara.Sdk.Push.Webhooks;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using FakeTime = Verbara.Sdk.Tests.Shared.Timing.UtcOnlyTimeProvider;
 
 namespace Verbara.Sdk.Push.Webhooks.Tests;
 
 public sealed class WebhookCircuitBreakerTests
 {
     // ---------- Test doubles ----------
-
-    private sealed class FakeTime : TimeProvider
-    {
-        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan d) => _now = _now.Add(d);
-    }
 
     private sealed class CountingHandler : HttpMessageHandler
     {
@@ -301,7 +295,6 @@ public sealed class WebhookCircuitBreakerTests
 
         handler.Calls.Should().Be(4, "success must reset the consecutive-failure counter");
     }
-
 
     private sealed class HoldingHandler : HttpMessageHandler
     {
