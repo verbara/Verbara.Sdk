@@ -203,6 +203,10 @@ public sealed class CircuitBreakerState
     /// Does what <see cref="RecordFailure"/> does, and returns <see langword="true"/> only for the one call
     /// that moved the circuit to open, from closed or from half-open, so that an opening is counted once
     /// however many failures land together. A failure on a circuit that is already open returns
+    /// <see langword="false"/>. A failure that read the circuit open and finds it moved after its clock read acts on
+    /// what it finds, with a new clock reading: a circuit a success closed is tripped (with the failure's own count,
+    /// taken before that success reset it), and a circuit another call moved to half-open is re-opened for a full
+    /// window, each returning <see langword="true"/> when its own swap wins; a circuit it finds open again returns
     /// <see langword="false"/>.
     /// </summary>
     /// <param name="threshold">Consecutive failures that open a closed circuit; at least 1.</param>
@@ -239,9 +243,15 @@ public sealed class CircuitBreakerState
 
             var openedAtTicks = time.GetUtcNow().UtcTicks;
 
-            // An open circuit stays as it is; the reading is still taken, so a clock that throws here propagates.
+            // An open circuit stays as it is; the reading is still taken, so a clock that throws here propagates. If the
+            // circuit moved during that reading (a success closed it, or another call took the probe), act on what is
+            // there now, with a new reading.
             if (seen.Phase == Open)
+            {
+                if (Volatile.Read(ref _snapshot) != seen)
+                    continue;
                 return false;
+            }
 
             // Closed → open, by one winner, from the closed circuit this failure read.
             var opened = new Snapshot(Open, openedAtTicks, NullTicksSentinel);
