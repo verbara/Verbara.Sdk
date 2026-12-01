@@ -38,25 +38,35 @@ public sealed class QueueCallerTests : FunctionalTestBase
                 callerJoinedTcs.TrySetResult(true);
         };
 
-        // Originate a call to extension 500 (Queue test-queue) with no members — caller will wait
-        await connection.SendActionAsync(new OriginateAction
+        try
         {
-            Channel = "Local/500@test-functional",
-            Context = "test-functional",
-            Exten = "500",
-            Priority = 1,
-            IsAsync = true,
-            Timeout = 10000
-        }, TestContext.Current.CancellationToken);
+            // Originate a call to extension 500 (Queue test-queue) with no members — caller will wait
+            await connection.SendActionAsync(new OriginateAction
+            {
+                Channel = "Local/500@test-functional",
+                Context = "test-functional",
+                Exten = "500",
+                Priority = 1,
+                IsAsync = true,
+                Timeout = 10000
+            }, TestContext.Current.CancellationToken);
 
-        // Wait for the caller to join the queue
-        var joined = await BoundedWait.WhenAnyAsync(callerJoinedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
-        joined.Should().Be(callerJoinedTcs.Task, "caller should join the queue within timeout");
+            // Wait for the caller to join the queue
+            var joined = await BoundedWait.WhenAnyAsync(callerJoinedTcs.Task, token => Task.Delay(TimeSpan.FromSeconds(10), token));
+            joined.Should().Be(callerJoinedTcs.Task, "caller should join the queue within timeout");
 
-        // Verify the entry is tracked in QueueManager
-        var queue = server.Queues.GetByName(TestQueue);
-        queue.Should().NotBeNull();
-        queue!.Entries.Should().NotBeEmpty("queue should have at least one caller entry");
+            // Verify the entry is tracked in QueueManager
+            var queue = server.Queues.GetByName(TestQueue);
+            queue.Should().NotBeNull();
+            queue!.Entries.Should().NotBeEmpty("queue should have at least one caller entry");
+        }
+        finally
+        {
+            // Both legs of the Local call are still waiting in test-queue (up to 30 s) when the assertions end, and
+            // the collection shares one Asterisk: a later test that adds a member to test-queue gets them bridged to
+            // it (ext 100's Wait(30)), and their events then land in whatever test runs next.
+            await BestEffort.SendAsync(connection, new CommandAction { Command = "channel request hangup all" }, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
