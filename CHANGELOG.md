@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Changed — BREAKING: the circuit breaker changes phase in one atomic step, and two overlapping-call races end differently (#)
+### Changed — BREAKING: the circuit breaker changes phase in one atomic step, and two overlapping-call races end differently (#705)
 
 `CircuitBreakerState` now keeps a circuit's phase, opening time and probe admission time in one value, and every phase
 change swaps that value in one compare-exchange from the exact value the call read. A call can no longer act on a phase
