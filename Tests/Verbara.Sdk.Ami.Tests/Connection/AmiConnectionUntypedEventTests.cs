@@ -75,15 +75,14 @@ public sealed class AmiConnectionUntypedEventTests
         await using var connection = Create(factory, new DispatchLogger());
         var peer = await ConnectAsync(connection, factory, peerCts);
 
-        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new IaxPeerListAction()));
-        var action = await peer.ReadActionAsync(peerCts.Token).WaitAsync(Bound)
-            ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
+        var ended = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new IaxPeerListAction(), cancellationToken: TestContext.Current.CancellationToken));
+        var action = await peer.ReadActionAsync(peerCts.Token).WaitAsync(Bound, TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("The session ended before the connection sent its action.");
         var id = PipedSocket.ActionIdOf(action);
         (await peer.RespondAsync("Success", id, [new("EventList", "start")])).Should().BeTrue();
         (await peer.WriteEventAsync(UntypedListItem, [new("ActionID", id), new("Conference", "200")])).Should().BeTrue();
         (await peer.WriteEventAsync(UntypedListItem + "Complete",
             [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "1")])).Should().BeTrue();
-        var events = await ended.WaitAsync(Bound);
+        var events = await ended.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

@@ -52,7 +52,7 @@ public sealed class AudioSocketFrameDropTests
 
         // Act — the buffer fills, then `overflow` more frames arrive, then the far end hangs up
         session.Start();
-        await session.Ended.WaitAsync(SignalTimeout);
+        await session.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         var read = new List<int>(BufferCapacity);
         using var bound = new CancellationTokenSource(SignalTimeout);
         while (true)
@@ -87,7 +87,7 @@ public sealed class AudioSocketFrameDropTests
 
         // Act
         session.Start();
-        await session.Ended.WaitAsync(SignalTimeout);
+        await session.Ended.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())

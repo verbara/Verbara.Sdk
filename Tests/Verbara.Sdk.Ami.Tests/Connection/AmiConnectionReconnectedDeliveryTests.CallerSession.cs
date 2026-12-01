@@ -31,12 +31,12 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await gate.Held.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var pendingBehindTheLoss = rig.Connection.ReconnectPending;
         var deliveredBehindTheLoss = string.Join(", ", delivered);
         gate.Release();
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         new
         {
@@ -65,7 +65,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         var pending = rig.Connection.ReconnectPending;
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         new { Delivered = delivered.ToArray(), Pending = pending }.Should().BeEquivalentTo(
             new { Delivered = Array.Empty<long>(), Pending = false },
@@ -89,13 +89,13 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await gate.Held.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var pending = rig.Connection.ReconnectPending;
         var delivered = new ConcurrentQueue<long>();
         rig.Connection.CallerReconnected += delivered.Enqueue;
         gate.Release();
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         new { Pending = pending, Delivered = delivered.ToArray() }.Should().BeEquivalentTo(
             new { Pending = false, Delivered = Array.Empty<long>() },
@@ -123,11 +123,11 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         connection.Reconnected += () => reconnected.TrySetResult();
         connection.CallerReconnected += delivered.Enqueue;
 
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         sockets.Created[0].CloseFromPeer();
         var heard = await CompletesWithinBoundAsync(reconnected.Task);
-        await connection.PendingNotifications.WaitAsync(Bound);
-        await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await peerCts.CancelAsync();
         await serving;
 
@@ -145,14 +145,14 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await rig.LossDisconnected.WaitAsync(Bound);
+        await rig.LossDisconnected.WaitAsync(Bound, TestContext.Current.CancellationToken);
         rig.Sockets.RefuseConnects = true;
-        var refused = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync().AsTask());
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        var refused = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask());
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var afterTheFailure = delivered.ToArray();
         rig.Sockets.RefuseConnects = false;
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -180,15 +180,15 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await gate.Held.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         rig.Sockets.Created[1].CloseFromPeer();
         // Read directly: the held queue delivers no StateChanged.
         SpinWait.SpinUntil(() => rig.Connection.State != AmiConnectionState.Connected, Bound) // fence-allow: GUARD-TIMEOUT — failure bound on an observed state, never the winning arm of a green run
             .Should().BeTrue("the peer closed the second session");
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         gate.Release();
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         delivered.Should().Equal([3L], "the session lost before its notice was delivered has no reload owed to it");
     }
@@ -207,11 +207,11 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await gate.Held.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await rig.Connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         gate.Release();
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         delivered.Should().BeEmpty("an ending recorded while the notice waited ends the connection for good");
     }
@@ -226,9 +226,9 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await rig.LossDisconnected.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.LossDisconnected.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -251,14 +251,14 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await rig.LossDisconnecting.WaitAsync(Bound);
-        var connect = rig.Connection.ConnectAsync().AsTask();
+        await rig.LossDisconnecting.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var connect = rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
         var parked = await rig.ParkedAsync(connect);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var heldDelivery = new { Delivered = delivered.ToArray(), Sockets = rig.Sockets.Created.Count };
         rig.OpenTheGate();
-        await connect.WaitAsync(Bound);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await connect.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

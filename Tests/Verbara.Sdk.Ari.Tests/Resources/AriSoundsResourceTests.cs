@@ -30,7 +30,7 @@ public sealed class AriSoundsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriSoundsResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Id.Should().Be("hello-world");
@@ -54,7 +54,7 @@ public sealed class AriSoundsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriSoundsResource(http);
 
-        var result = await sut.GetAsync("tt-weasels");
+        var result = await sut.GetAsync("tt-weasels", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("tt-weasels");
         result.Text.Should().Contain("Weasels");
@@ -74,7 +74,7 @@ public sealed class AriSoundsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriSoundsResource(http);
 
-        await sut.GetAsync("custom/hello");
+        await sut.GetAsync("custom/hello", TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().Contain("sounds/custom%2Fhello");
     }
@@ -86,7 +86,7 @@ public sealed class AriSoundsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriSoundsResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().BeEmpty();
     }

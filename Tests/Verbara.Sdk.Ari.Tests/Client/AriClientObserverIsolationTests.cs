@@ -48,7 +48,7 @@ public sealed class AriClientObserverIsolationTests
         using var secondSubscription = sut.Subscribe(second);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             for (var i = 0; i < events; i++)
                 await farEnd.SendAsync($"Probe-{i}");
 
@@ -78,7 +78,7 @@ public sealed class AriClientObserverIsolationTests
         using var otherSubscription = sut.Subscribe(other);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await thrower.WhenCalled(1);
             await farEnd.SendAsync("Probe-1");
@@ -113,12 +113,12 @@ public sealed class AriClientObserverIsolationTests
         using var otherSubscription = sut.Subscribe(other);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await thrower.WhenCalled(1);
 
             farEnd.Drop();
-            await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit);
+            await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await farEnd.SendAsync("After-reconnect");
 
             var both = await other.WhenSaw("After-reconnect") && await thrower.WhenSaw("After-reconnect");
@@ -140,7 +140,7 @@ public sealed class AriClientObserverIsolationTests
         var other = new Recorder();
         sut.Subscribe(thrower);
         sut.Subscribe(other);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
         var dispose = async () => await sut.DisposeAsync();
         var escaped = await Record(dispose);
@@ -191,7 +191,7 @@ public sealed class AriClientObserverIsolationTests
         using var otherSubscription = sut.Subscribe(other);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await other.WhenReceived(1);
 
@@ -243,7 +243,7 @@ public sealed class AriClientObserverIsolationTests
         using var otherSubscription = sut.Subscribe(other);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await farEnd.SendAsync("Probe-1");
 
@@ -280,7 +280,7 @@ public sealed class AriClientObserverIsolationTests
         using var directSubscription = sut.Subscribe(direct);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await farEnd.SendAsync("Probe-1");
             await farEnd.SendAsync("Probe-2");
@@ -314,7 +314,7 @@ public sealed class AriClientObserverIsolationTests
         using var markerSubscription = sut.Subscribe(marker);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             for (var i = 0; i < events; i++)
                 await farEnd.SendAsync($"Probe-{i}");
             await farEnd.SendAsync("Marker");
@@ -352,7 +352,7 @@ public sealed class AriClientObserverIsolationTests
         using var staysSubscription = sut.Subscribe(stays);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await farEnd.SendAsync("Probe-0");
             await stays.WhenReceived(1);
             subscription.Dispose();

@@ -39,14 +39,14 @@ public sealed class AmiConnectionConnectTokenTests
         using var connectCts = new CancellationTokenSource();
         var peer = PlayLoginThenPingsAsync(sockets, peerCts.Token);
 
-        await connection.ConnectAsync(connectCts.Token).AsTask().WaitAsync(Bound);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.ConnectAsync(connectCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var changesBeforeCancel = changes.Count;
 
         await connectCts.CancelAsync();
 
         var ping = await PingAsync(connection);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -80,12 +80,12 @@ public sealed class AmiConnectionConnectTokenTests
             await socket.RespondAsync("Success", PipedSocket.ActionIdOf(challenge ?? ""), [new("Challenge", "abc123")]);
             await socket.ReadActionAsync(peerCts.Token);
             loginRead.TrySetResult();
-        });
+        }, TestContext.Current.CancellationToken);
 
         var connect = ConnectAndCatchAsync(connection, connectCts.Token);
-        await loginRead.Task.WaitAsync(Bound);
+        await loginRead.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await connectCts.CancelAsync();
-        var (thrown, stateInCatch) = await connect.WaitAsync(Bound);
+        var (thrown, stateInCatch) = await connect.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -126,20 +126,20 @@ public sealed class AmiConnectionConnectTokenTests
                 await socket.RespondAsync("Success", PipedSocket.ActionIdOf(action), [new("EventList", "start")]);
                 actionRead.TrySetResult();
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await connection.ConnectAsync(CancellationToken.None).AsTask().WaitAsync(Bound);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.ConnectAsync(CancellationToken.None).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var changesBeforeCancel = changes.Count;
 
         using var actionCts = new CancellationTokenSource();
         var action = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new StatusAction(), actionCts.Token));
-        await actionRead.Task.WaitAsync(Bound);
+        await actionRead.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await actionCts.CancelAsync();
-        var thrown = await action.WaitAsync(Bound);
+        var thrown = await action.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var ping = await PingAsync(connection);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

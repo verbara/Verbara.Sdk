@@ -126,7 +126,7 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         using var client = await ConnectAsync(harness.Port, SharedSegment);
         var waiting = TimerDueAsync(time, DefaultMediaStartTimeout);
-        await Task.WhenAny(waiting, announced).WaitAsync(WaitLimit);
+        await Task.WhenAny(waiting, announced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert — admitted and waiting: it holds its place, and nothing lists, counts or finds it
         using (new AssertionScope())
@@ -141,7 +141,7 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         // Act — the first frame names the call
         await SendTextAsync(client, frame);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert — from its announcement it is listed, counted and found
         using (new AssertionScope())
@@ -204,7 +204,7 @@ public sealed class WebSocketAudioServerMediaStartTests
         await client.Client.SendAsync(
             Encoding.UTF8.GetBytes(secondOfAnotherFormat), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
         await client.Client.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var audio = await client.Stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        var audio = await client.Stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -241,8 +241,8 @@ public sealed class WebSocketAudioServerMediaStartTests
         await SendTextAsync(client, naming);
         await SendTextAsync(client, second);
         await client.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
-        var audio = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        var audio = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -281,14 +281,14 @@ public sealed class WebSocketAudioServerMediaStartTests
         var first = new byte[640];
         first[0] = 0x5A;
         await client.SendAsync(first, WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var published = 0;
         using var controls = ((IChanWebSocketSession)stream).ControlMessages.Subscribe(_ => Interlocked.Increment(ref published));
         await SendTextAsync(client, frame);
         await client.SendAsync(new byte[320], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
 
-        var firstRead = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
-        var secondRead = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        var firstRead = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        var secondRead = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -323,9 +323,9 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         // Act — a text frame that is not MEDIA_START, then audio
         await client.SendAsync(Encoding.UTF8.GetBytes("MEDIA_XOFF"), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         await client.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var audio = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        var audio = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -356,7 +356,7 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         // Act
         await client.SendAsync(Encoding.UTF8.GetBytes(withoutChannelId), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -437,7 +437,7 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         // Act
         using var client = await harness.ConnectNamedAsync(SharedSegment, frame);
-        var observed = await seen.Task.WaitAsync(WaitLimit);
+        var observed = await seen.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert — what the observer saw inside OnNext
         using (new AssertionScope(frame.Source))
@@ -450,9 +450,9 @@ public sealed class WebSocketAudioServerMediaStartTests
         }
 
         // Assert — what the peer received
-        await observed.Send!.WaitAsync(WaitLimit);
+        await observed.Send!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var buffer = new byte[256];
-        var received = await client.Client.ReceiveAsync(buffer.AsMemory(), CancellationToken.None).AsTask().WaitAsync(WaitLimit);
+        var received = await client.Client.ReceiveAsync(buffer.AsMemory(), CancellationToken.None).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var expectedBytes = format == ChanWebSocketCaptureFormat.PlainText
             ? ChanWebSocketCommandSpelling.MarkPlain("m")
             : ChanWebSocketCommandSpelling.MarkJson("m");
@@ -493,7 +493,7 @@ public sealed class WebSocketAudioServerMediaStartTests
         var announced = harness.Announcements.NextAsync();
         using var client = await ConnectAsync(harness.Port, "seg-late-format");
         await client.SendAsync(new byte[160], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var session = (IChanWebSocketSession)stream;
         using var started = new ManualResetEventSlim();
         var deadline = DateTime.UtcNow + WaitLimit;
@@ -514,13 +514,13 @@ public sealed class WebSocketAudioServerMediaStartTests
             }
         }) { IsBackground = true, Name = "format-reader" };
         reader.Start();
-        started.Wait(WaitLimit).Should().BeTrue("the reader runs before the MEDIA_START is sent");
+        started.Wait(WaitLimit, TestContext.Current.CancellationToken).Should().BeTrue("the reader runs before the MEDIA_START is sent");
 
         // Act — the late MEDIA_START, then a second audio frame
         await SendTextAsync(client, frame);
         await client.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        _ = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
-        _ = await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit);
+        _ = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        _ = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         reader.Join(WaitLimit).Should().BeTrue("the reader sees the format leave the default and stops");
 
         // Assert
@@ -656,10 +656,10 @@ public sealed class WebSocketAudioServerMediaStartTests
     {
         await using var harness = await Harness.StartAsync();
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(IPAddress.Loopback, harness.Port);
+        await tcp.ConnectAsync(IPAddress.Loopback, harness.Port, TestContext.Current.CancellationToken);
         var network = tcp.GetStream();
 
-        await network.WriteAsync(Encoding.ASCII.GetBytes(UpgradeRequest(SharedSegment, offered)));
+        await network.WriteAsync(Encoding.ASCII.GetBytes(UpgradeRequest(SharedSegment, offered)), TestContext.Current.CancellationToken);
         var response = await ReadResponseHeadAsync(network);
 
         using (new AssertionScope())
@@ -696,12 +696,12 @@ public sealed class WebSocketAudioServerMediaStartTests
         var announced = harness.Announcements.NextAsync();
         using var client = await ConnectAsync(harness.Port, "seg-silent");
         var bound = TimerDueAsync(time, DefaultMediaStartTimeout);
-        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit);
+        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         announced.IsCompleted.Should().BeFalse("a connection is announced only when its wait ends");
 
         // Act — the bound elapses
         time.Advance(DefaultMediaStartTimeout);
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -727,10 +727,10 @@ public sealed class WebSocketAudioServerMediaStartTests
         var announced = harness.Announcements.NextAsync();
         using var client = await ConnectAsync(harness.Port, "seg-stop");
         var bound = TimerDueAsync(time, DefaultMediaStartTimeout);
-        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit);
+        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Act
-        await harness.Server.StopAsync().AsTask().WaitAsync(WaitLimit);
+        await harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope())
@@ -759,7 +759,7 @@ public sealed class WebSocketAudioServerMediaStartTests
                 var client = new ClientWebSocket();
                 try
                 {
-                    await client.ConnectAsync(Endpoint(harness.Port, SharedSegment), CancellationToken.None).WaitAsync(WaitLimit);
+                    await client.ConnectAsync(Endpoint(harness.Port, SharedSegment), CancellationToken.None).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
                     admitted.Add(client);
                 }
                 catch (WebSocketException)
@@ -841,13 +841,13 @@ public sealed class WebSocketAudioServerMediaStartTests
         var announced = harness.Announcements.NextAsync();
         using var binary = await ConnectAsync(harness.Port, "q-binary");
         await binary.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        await announced.WaitAsync(WaitLimit);
+        await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // a text first frame that is not MEDIA_START
         announced = harness.Announcements.NextAsync();
         using var text = await ConnectAsync(harness.Port, "q-text");
         await text.SendAsync(Encoding.UTF8.GetBytes("MEDIA_XOFF"), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-        await announced.WaitAsync(WaitLimit);
+        await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // nothing, until the bound elapses. A connection whose first frame arrived before its wait began armed no
         // timer, so the first two may have armed one each or none: their waits are over, so every timer they armed
@@ -856,9 +856,9 @@ public sealed class WebSocketAudioServerMediaStartTests
         announced = harness.Announcements.NextAsync();
         var bound = TimerDueAsync(time, DefaultMediaStartTimeout);
         using var silent = await ConnectAsync(harness.Port, "q-bound");
-        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit);
+        await Task.WhenAny(bound, announced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         time.Advance(DefaultMediaStartTimeout);
-        await announced.WaitAsync(WaitLimit);
+        await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Assert
         var entries = logger.Entries;
@@ -888,7 +888,7 @@ public sealed class WebSocketAudioServerMediaStartTests
         // Act — the peer upgrades and closes before any frame
         using (var closing = await ConnectAsync(harness.Port, "s-closed"))
         {
-            await Task.WhenAny(waiting, harness.Announcements.FirstAnnounced).WaitAsync(WaitLimit);
+            await Task.WhenAny(waiting, harness.Announcements.FirstAnnounced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             harness.Announcements.Count.Should().Be(0, "the connection is in its wait, so it is not announced yet");
             await closing.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
         }
@@ -909,11 +909,11 @@ public sealed class WebSocketAudioServerMediaStartTests
         // Act
         using (var tcp = new TcpClient())
         {
-            await tcp.ConnectAsync(IPAddress.Loopback, harness.Port);
+            await tcp.ConnectAsync(IPAddress.Loopback, harness.Port, TestContext.Current.CancellationToken);
             var network = tcp.GetStream();
-            await network.WriteAsync(Encoding.ASCII.GetBytes(UpgradeRequest("s-reset", "media")));
+            await network.WriteAsync(Encoding.ASCII.GetBytes(UpgradeRequest("s-reset", "media")), TestContext.Current.CancellationToken);
             (await ReadResponseHeadAsync(network)).Should().StartWith("HTTP/1.1 101");
-            await Task.WhenAny(waiting, harness.Announcements.FirstAnnounced).WaitAsync(WaitLimit);
+            await Task.WhenAny(waiting, harness.Announcements.FirstAnnounced).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             harness.Announcements.Count.Should().Be(0, "the connection is in its wait, so it is not announced yet");
             tcp.LingerState = new LingerOption(true, 0);
             tcp.Close();
@@ -983,7 +983,7 @@ public sealed class WebSocketAudioServerMediaStartTests
 
         // Act
         using var client = await ConnectAsync(harness.Port, "seg-zero");
-        var (stream, _) = await announced.WaitAsync(WaitLimit);
+        var (stream, _) = await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var timers = DrainTimers(time);
 
         // Assert — the upgrade's IdleTimeout timer, armed for every connection, and nothing else
@@ -999,7 +999,7 @@ public sealed class WebSocketAudioServerMediaStartTests
         var frame = ExternalMediaPlain;
         await SendTextAsync(client, frame);
         await client.SendAsync(new byte[640], WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
-        (await stream.ReadFrameAsync().AsTask().WaitAsync(WaitLimit)).Length.Should().Be(640);
+        (await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken)).Length.Should().Be(640);
 
         // Assert — zero never re-keys, and the MEDIA_START is state
         using (new AssertionScope())
@@ -1024,13 +1024,13 @@ public sealed class WebSocketAudioServerMediaStartTests
         using var client = await ConnectAsync(harness.Port, "seg-positive");
         var timers = new List<FakeTimeProvider.FakeTimer>();
         while (!timers.Any(t => t.DueTime == DefaultMediaStartTimeout))
-            timers.Add(await time.TimersCreated.ReadAsync().AsTask().WaitAsync(WaitLimit));
+            timers.Add(await time.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
         timers.Select(t => t.DueTime).Should().Equal(IdleTimeout, DefaultMediaStartTimeout);
         announced.IsCompleted.Should().BeFalse();
 
         await SendTextAsync(client, DialPlain);
-        (await announced.WaitAsync(WaitLimit)).Stream.ChannelId.Should().Be(DialPlain.ChannelId);
+        (await announced.WaitAsync(WaitLimit, TestContext.Current.CancellationToken)).Stream.ChannelId.Should().Be(DialPlain.ChannelId);
     }
 
     [Fact]

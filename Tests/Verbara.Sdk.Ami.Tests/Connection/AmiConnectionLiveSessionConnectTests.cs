@@ -39,10 +39,10 @@ public sealed class AmiConnectionLiveSessionConnectTests
         try
         {
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            var first = await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            var first = await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync().AsTask().WaitAsync(Bound));
+            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -70,14 +70,14 @@ public sealed class AmiConnectionLiveSessionConnectTests
             var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             connection.Lost += _ => lost.TrySetResult();
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            var first = await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            var first = await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
             // Lost is queued once the state has left Connected: from here the connection reads Reconnecting, and the
             // loop waits out its one-minute backoff.
             first.CloseFromPeer();
-            await lost.Task.WaitAsync(Bound);
+            await lost.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync().AsTask().WaitAsync(Bound));
+            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -106,13 +106,13 @@ public sealed class AmiConnectionLiveSessionConnectTests
         try
         {
             var served = ServeFirstAsync(sockets, peerCts.Token);
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            var first = await served.WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            var first = await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
             first.CloseFromPeer();
             // The attempt writes Connecting before it creates its socket.
-            await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+            await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync().AsTask().WaitAsync(Bound));
+            var thrown = await Record.ExceptionAsync(() => connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {

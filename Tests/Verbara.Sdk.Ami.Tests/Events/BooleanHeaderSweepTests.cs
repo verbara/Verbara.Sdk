@@ -5,7 +5,6 @@ using Verbara.Sdk.Ami.Generated;
 using Verbara.Sdk.Ami.Internal;
 using Verbara.Sdk.Attributes;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Ami.Tests.Events;
 

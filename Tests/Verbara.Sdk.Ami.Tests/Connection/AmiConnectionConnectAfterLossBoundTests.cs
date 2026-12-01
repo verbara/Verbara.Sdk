@@ -41,7 +41,7 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var job = await cycle.Posted.WaitAsync(Bound);
+        var job = await cycle.Posted.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var parked = await rig.ParkedAsync(job);
         var doneJustBeforeTheBound = true;
@@ -52,9 +52,9 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
             rig.Clock.Advance(TimeSpan.FromTicks(1));
         }
 
-        var atTheBound = await job.WaitAsync(Bound);
+        var atTheBound = await job.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var handlerReturned = await CompletesWithinBoundAsync(cycle.HandlerReturned);
-        var retry = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync().AsTask());
+        var retry = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask());
         var stateAfterRetry = rig.Connection.State;
         await rig.EndAndDrainAsync();
         var (created, released) = rig.SocketCounts();
@@ -82,7 +82,7 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
         await rig.LoseTheFirstSessionAsync();
         // The lost socket is disposed by the loss's release before it waits for the held delivery: from here the loss's
         // ending is recorded and in progress, on today's code and on the fixed code alike.
-        await rig.First.Disposed.WaitAsync(Bound);
+        await rig.First.Disposed.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var callerCts = new CancellationTokenSource();
         var connect = rig.Connection.ConnectAsync(callerCts.Token).AsTask();
@@ -117,16 +117,16 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
         rig.HoldTheFirstEvent();
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await rig.First.Disposed.WaitAsync(Bound);
+        await rig.First.Disposed.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        var connect = rig.Connection.ConnectAsync().AsTask();
+        var connect = rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
         var parked = await rig.ParkedAsync(connect);
         var dispose = rig.Connection.DisposeAsync().AsTask();
         var outcome = await LostSessionRig.OutcomeAsync(connect);
         var disposedBeforeTheDeliveryReturned = dispose.IsCompleted;
         rig.OpenTheGate();
         var disposed = await CompletesWithinBoundAsync(dispose);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var (created, released) = rig.SocketCounts();
 
         using (new AssertionScope())
@@ -179,7 +179,7 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var retry = await retryStarted.Task.WaitAsync(Bound);
+        var retry = await retryStarted.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var retryOutcome = await LostSessionRig.OutcomeAsync(retry);
         var stateAfterRetry = rig.Connection.State;
         var disposed = await CompletesWithinBoundAsync(rig.EndAndDrainAsync());
@@ -217,7 +217,7 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
         rig.HoldTheFirstEvent();
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await rig.First.Disposed.WaitAsync(Bound);
+        await rig.First.Disposed.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using var context = new SingleThreadContext();
         var blocked = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -262,16 +262,16 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var job = await cycle.Posted.WaitAsync(Bound);
+        var job = await cycle.Posted.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var parked = await rig.ParkedAsync(job);
         var clockBefore = rig.Clock.GetUtcNow();
         var dispose = rig.Connection.DisposeAsync().AsTask();
-        var outcome = await job.WaitAsync(Bound);
+        var outcome = await job.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var handlerReturned = await CompletesWithinBoundAsync(cycle.HandlerReturned);
         var disposed = await CompletesWithinBoundAsync(dispose);
         var clockMoved = rig.Clock.GetUtcNow() != clockBefore;
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var (created, released) = rig.SocketCounts();
 
         using (new AssertionScope())
@@ -340,14 +340,14 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        var blocked = await blockedStarted.Task.WaitAsync(Bound);
+        var blocked = await blockedStarted.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var parked = await rig.ParkedAsync(blocked);
         var lostDeliveredDuringTheWait = lostDelivered.Task.IsCompleted;
         if (parked)
             rig.Clock.Advance(LostSessionRig.ConnectionTimeout);
         var lossEnded = await CompletesWithinBoundAsync(rig.LossDisconnected);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
-        var retry = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync().AsTask());
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var retry = await LostSessionRig.OutcomeAsync(rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask());
         var stateAfterRetry = rig.Connection.State;
         await rig.EndAndDrainAsync();
         var sequence = order.ToList();

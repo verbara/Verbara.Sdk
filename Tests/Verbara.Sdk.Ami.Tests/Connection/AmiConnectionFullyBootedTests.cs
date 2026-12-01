@@ -165,7 +165,7 @@ public sealed class AmiConnectionFullyBootedTests
         var serving = PlayNextConnectAsync(factory, ReportAt.Never, peerCts);
         first.CloseFromPeer();
         var reconnectedInBound = await CompletesWithinBoundAsync(reconnected.Task);
-        var second = await serving.WaitAsync(Bound);
+        var second = await serving.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await PingAsync(connection, second, peerCts);
         var secondReport = connection.FullyBooted;
         var secondCompleteBeforeItsReport = secondReport.IsCompleted;
@@ -218,7 +218,7 @@ public sealed class AmiConnectionFullyBootedTests
             var rejecting = RejectNextLoginAsync(factory, peerCts);
             var attemptFailed = logger.Logged("[AMI] Reconnect attempt failed");
             first.CloseFromPeer();
-            await rejecting.WaitAsync(Bound);
+            await rejecting.WaitAsync(Bound, TestContext.Current.CancellationToken);
             (await CompletesWithinBoundAsync(attemptFailed)).Should().BeTrue("the reconnect attempt fails at the login");
         }
         else
@@ -226,7 +226,7 @@ public sealed class AmiConnectionFullyBootedTests
             var rejecting = RejectNextLoginAsync(factory, peerCts);
             var connect = async () => await connection.ConnectAsync().AsTask().WaitAsync(Bound);
             await connect.Should().ThrowAsync<AmiAuthenticationException>("the peer rejects the login");
-            await rejecting.WaitAsync(Bound);
+            await rejecting.WaitAsync(Bound, TestContext.Current.CancellationToken);
         }
 
         var ended = await ResultWithinBoundAsync(connection.FullyBooted.ContinueWith(

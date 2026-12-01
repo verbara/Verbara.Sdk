@@ -75,7 +75,7 @@ public class WebSocketAudioSessionTests
         var sut = CreateSession(ws);
         sut.Start();
 
-        var frame = await sut.ReadFrameAsync();
+        var frame = await sut.ReadFrameAsync(TestContext.Current.CancellationToken);
 
         frame.ToArray().Should().Equal(payload);
         await sut.DisposeAsync();
@@ -91,9 +91,9 @@ public class WebSocketAudioSessionTests
         sut.Start();
 
         // Give the read pump time to process the close frame
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
-        var frame = await sut.ReadFrameAsync();
+        var frame = await sut.ReadFrameAsync(TestContext.Current.CancellationToken);
 
         frame.IsEmpty.Should().BeTrue();
         await sut.DisposeAsync();
@@ -128,7 +128,7 @@ public class WebSocketAudioSessionTests
         // Deliberately generous and never reached on the happy path — the wait returns the moment
         // the read pump publishes the state. Removing the close frame makes it throw here in 5 s
         // instead of asserting on an empty list, which is how this wait was checked.
-        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await sut.DisposeAsync();
 
         // Read after the disposal, which every owner performs: it must not publish the ending again
@@ -164,7 +164,7 @@ public class WebSocketAudioSessionTests
         var sut = CreateSession(ws);
         var data = new byte[] { 10, 20, 30 };
 
-        await sut.WriteFrameAsync(data);
+        await sut.WriteFrameAsync(data, TestContext.Current.CancellationToken);
 
         ws.SentData.Should().ContainSingle()
             .Which.Should().Equal(data);
@@ -221,8 +221,8 @@ public class WebSocketAudioSessionTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var peer = new TcpClient();
-        var accepting = listener.AcceptTcpClientAsync();
-        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+        var accepting = listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
         using var accepted = await accepting;
         using var serverSocket = WebSocket.CreateFromStream(accepted.GetStream(), new WebSocketCreationOptions { IsServer = true });
         var sut = new WebSocketAudioSession(serverSocket, "ch-silent-peer", "slin16", new CapturingLogger<WebSocketAudioSession>());
@@ -230,7 +230,7 @@ public class WebSocketAudioSessionTests
         using var sub = sut.StateChanges.Subscribe(static _ => { }, () => stateCompleted.TrySetResult());
 
         // Bounded, so a close handshake that waits forever fails here instead of hanging the run.
-        await sut.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await sut.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         stateCompleted.Task.IsCompleted.Should().BeTrue("disposal completes the state stream once the close handshake is abandoned");
     }
@@ -539,7 +539,7 @@ public class WebSocketAudioSessionTests
 
         // Act
         sut.Start();
-        await ended.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Assert
         Volatile.Read(ref published).Should().Be(0, "the ending is published on StateChanges, never as a control message");
@@ -977,7 +977,7 @@ public class WebSocketAudioSessionTests
         ws.EnqueueReceive([1, 2, 3]);
 
         // Assert
-        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         result.Count.Should().Be(3);
         buffer[..3].Should().Equal(1, 2, 3);
     }
@@ -1014,7 +1014,7 @@ public class WebSocketAudioSessionTests
         try
         {
             // Act
-            await s.Session.SendMarkAsync(mark);
+            await s.Session.SendMarkAsync(mark, TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope())
@@ -1105,7 +1105,7 @@ public class WebSocketAudioSessionTests
         var s = await NegotiatedAsync(ChanWebSocketCaptureFormat.PlainText);
         try
         {
-            await s.Session.SendMarkAsync("");
+            await s.Session.SendMarkAsync("", TestContext.Current.CancellationToken);
 
             s.Ws.Sent.Should().ContainSingle().Which.Data.Should().Equal(ChanWebSocketCommandSpelling.MarkPlain("")).And.HaveCount(11);
         }
@@ -1125,7 +1125,7 @@ public class WebSocketAudioSessionTests
         var s = await NegotiatedAsync(ChanWebSocketCaptureFormat.Json);
         try
         {
-            await s.Session.SendMarkAsync(MarkWithALoneSurrogate);
+            await s.Session.SendMarkAsync(MarkWithALoneSurrogate, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1148,7 +1148,7 @@ public class WebSocketAudioSessionTests
         var s = await NegotiatedAsync(ChanWebSocketCaptureFormat.PlainText);
         try
         {
-            await s.Session.SendMarkAsync(MarkWithALoneSurrogate);
+            await s.Session.SendMarkAsync(MarkWithALoneSurrogate, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1173,7 +1173,7 @@ public class WebSocketAudioSessionTests
         var s = await NegotiatedAsync(ChanWebSocketCaptureFormat.Json);
         try
         {
-            await s.Session.SendSetMediaDirectionAsync(direction);
+            await s.Session.SendSetMediaDirectionAsync(direction, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1259,8 +1259,8 @@ public class WebSocketAudioSessionTests
             // Act — (i)/(j): the captured MEDIA_START and an audio frame arrive on the session already parked in its receive
             s.Ws.EnqueueReceive(CapturedMediaStart("24.0.0-rc2", format).Payload(), WebSocketMessageType.Text);
             s.Ws.EnqueueReceive(new byte[640]);
-            var frame = await s.Session.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-            await s.Session.SendMarkAsync("m");
+            var frame = await s.Session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await s.Session.SendMarkAsync("m", TestContext.Current.CancellationToken);
 
             // Assert
             using (new AssertionScope("after MEDIA_START"))
@@ -1289,9 +1289,9 @@ public class WebSocketAudioSessionTests
         ws.EnqueueReceive(new byte[640]);
         var sut = CreateSession(ws);
         sut.Start();
-        (await sut.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5))).Length.Should().Be(640);
+        (await sut.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Length.Should().Be(640);
         var audio = new byte[] { 1, 2, 3 };
-        await sut.WriteFrameAsync(audio);
+        await sut.WriteFrameAsync(audio, TestContext.Current.CancellationToken);
 
         // Act — never awaited
         var mark = Synchronously<InvalidOperationException>(() => _ = sut.SendMarkAsync("m"));
@@ -1456,7 +1456,7 @@ public class WebSocketAudioSessionTests
             : "{\"command\":\"STOP_MEDIA_BUFFERING\",\"correlation_id\":\"" + id + "\"}";
         try
         {
-            await ((IChanWebSocketSession)s.Session).SendStopMediaBufferingAsync(id);
+            await ((IChanWebSocketSession)s.Session).SendStopMediaBufferingAsync(id, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1516,14 +1516,14 @@ public class WebSocketAudioSessionTests
         var published = new ConcurrentQueue<ChanWebSocketControlMessage>();
         using var subscription = sut.ControlMessages.Subscribe(published.Enqueue);
         sut.Start();
-        (await sut.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5))).Length.Should().Be(640);
+        (await sut.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Length.Should().Be(640);
         ((IChanWebSocketSession)sut).MediaStart!.Passthrough.Should().BeTrue(mediaStart.Source);
 
         // Act — the session writes; Asterisk's refusal follows, then an audio marker
-        var thrown = await Record.ExceptionAsync(() => ((IChanWebSocketSession)sut).SendFlushMediaAsync().AsTask());
+        var thrown = await Record.ExceptionAsync(() => ((IChanWebSocketSession)sut).SendFlushMediaAsync(TestContext.Current.CancellationToken).AsTask());
         ws.EnqueueReceive(refusal.Payload(), WebSocketMessageType.Text);
         ws.EnqueueReceive(AudioMarker);
-        var marker = await sut.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var marker = await sut.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope(refusal.Source))
@@ -1562,7 +1562,7 @@ public class WebSocketAudioSessionTests
         sut.Start();
 
         // Act — the marker is read only if the pump read past the unreadable frame
-        var marker = await sut.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var marker = await sut.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Assert
         using (new AssertionScope(synthetic))

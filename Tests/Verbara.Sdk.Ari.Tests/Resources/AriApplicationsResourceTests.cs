@@ -30,7 +30,7 @@ public sealed class AriApplicationsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriApplicationsResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Name.Should().Be("app1");
@@ -49,7 +49,7 @@ public sealed class AriApplicationsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriApplicationsResource(http);
 
-        var result = await sut.GetAsync("myapp");
+        var result = await sut.GetAsync("myapp", TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("myapp");
         result.BridgeIds.Should().Contain("br-1");
@@ -67,7 +67,7 @@ public sealed class AriApplicationsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriApplicationsResource(http);
 
-        await sut.GetAsync("my/app");
+        await sut.GetAsync("my/app", TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().Contain("applications/my%2Fapp");
     }
@@ -79,7 +79,7 @@ public sealed class AriApplicationsResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriApplicationsResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().BeEmpty();
     }

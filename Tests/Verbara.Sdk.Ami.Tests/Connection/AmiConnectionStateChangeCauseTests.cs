@@ -27,7 +27,7 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// option's contract, pinned where the option is.
 /// </para>
 /// </remarks>
-public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDisposable
+public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime
 {
     /// <summary>A hang bound. Every wait ends on its signal long before it; only a defect reaches it.</summary>
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
@@ -36,19 +36,25 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
     private readonly ConcurrentBag<AmiConnection> _connections = [];
     private readonly ConcurrentBag<Task> _peers = [];
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    // xunit v3 calls only DisposeAsync on a class that also implements IDisposable, so the token source is
+    // disposed here rather than in a Dispose the runner would never call.
+    public async ValueTask DisposeAsync()
     {
-        foreach (var connection in _connections)
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        try
+        {
+            foreach (var connection in _connections)
+                await connection.DisposeAsync().AsTask().WaitAsync(Bound);
 
-        await _peerCts.CancelAsync();
-        await Task.WhenAll(_peers).WaitAsync(Bound);
+            await _peerCts.CancelAsync();
+            await Task.WhenAll(_peers).WaitAsync(Bound);
+        }
+        finally
+        {
+            _peerCts.Dispose();
+        }
     }
-
-    // Called by the runner after DisposeAsync.
-    public void Dispose() => _peerCts.Dispose();
 
     [Fact]
     public async Task StateChanged_ShouldCarryATimeoutException_WhenTheHeartbeatGoesUnanswered()
@@ -63,7 +69,7 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
             if (change.IsLoss)
                 loss.TrySetResult(change);
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var announced = await CompletesWithinBoundAsync(loss.Task);
 
@@ -94,7 +100,7 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
             if (change is { Previous: AmiConnectionState.Connecting, Current: AmiConnectionState.Reconnecting })
                 failed.TrySetResult(change);
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var announced = await CompletesWithinBoundAsync(failed.Task);
@@ -131,7 +137,7 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
         };
         var lost = 0;
         connection.Lost += _ => Interlocked.Increment(ref lost);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var gaveUp = await CompletesWithinBoundAsync(final.Task);
@@ -177,7 +183,7 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
         };
         var lostCause = NewSignal<Exception?>();
         connection.Lost += cause => lostCause.TrySetResult(cause);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var error = new IOException("the transport broke mid-read");
         sockets.Created[0].FaultFromPeer(error);
@@ -214,7 +220,7 @@ public sealed class AmiConnectionStateChangeCauseTests : IAsyncLifetime, IDispos
         var connection = Create(sockets);
         var changes = new ConcurrentQueue<AmiConnectionStateChange>();
         connection.StateChanged += changes.Enqueue;
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var disposed = await CompletesWithinBoundAsync(connection.DisposeAsync().AsTask());
         var drained = await CompletesWithinBoundAsync(connection.PendingNotifications);

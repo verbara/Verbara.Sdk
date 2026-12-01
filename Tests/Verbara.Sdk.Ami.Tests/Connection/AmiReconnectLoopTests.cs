@@ -84,8 +84,8 @@ public sealed class AmiReconnectLoopTests
             await peer.CompleteLoginAsync(peerCts.Token);
             return peer;
         }, peerCts.Token);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        var firstPeer = await loggedIn.WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var firstPeer = await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         firstPeer.CloseFromPeer();
         var ended = await CompletesWithinBoundAsync(gaveUp);
@@ -229,7 +229,7 @@ public sealed class AmiReconnectLoopTests
         first.CloseFromPeer();
         // The loop's attempt. Its peer withholds the banner, so the attempt stays in flight until something
         // ends it.
-        var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+        var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         AmiConnectionState? stateAtRelease = null;
         attempt.DuringFirstDispose = () => stateAtRelease = connection.State;
 
@@ -618,7 +618,7 @@ public sealed class AmiReconnectLoopTests
             {
                 // The test is over.
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         first.CloseFromPeer();
         var ended = await CompletesWithinBoundAsync(gaveUp);

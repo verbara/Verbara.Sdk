@@ -160,7 +160,7 @@ public sealed class AriClientExtendedTests
 
         using var guard = new CancellationTokenSource(WaitLimit);
         await sut.GenerateUserEventAsync("probe", "test-app", cancellationToken: guard.Token);
-        var requestHead = await served.WaitAsync(WaitLimit);
+        var requestHead = await served.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         requestHead.Should().StartWith("POST /ari/events/user/probe?application=test-app HTTP/1.1\r\n");
         requestHead.Should().Contain("Authorization: Basic ");

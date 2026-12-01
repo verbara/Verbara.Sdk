@@ -76,7 +76,7 @@ public partial class AsyncEventPumpTests
                 if (outcome == DispatchBarrierOutcome.Reached)
                     reachedWaits.Enqueue((ordinal, Volatile.Read(ref completedMax)));
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         for (var i = 1; i <= n; i++)
         {
@@ -85,9 +85,9 @@ public partial class AsyncEventPumpTests
                 Thread.SpinWait(rnd.Next(5_000)); // fence-allow: SIMULATED-WORK — a reader pause, so the buffer drains between bursts
         }
 
-        var drained = await pump.WaitDispatchedThroughAsync(n, Bound, TimeProvider.System);
+        var drained = await pump.WaitDispatchedThroughAsync(n, Bound, TimeProvider.System, TestContext.Current.CancellationToken);
         await stop.CancelAsync();
-        await waiter.WaitAsync(Bound);
+        await waiter.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await pump.DisposeAsync();
 
         var expectedOrder = Enumerable.Range(1, n).Where(i => accepted[i]).Select(i => (long)i).ToArray();
@@ -188,20 +188,20 @@ public partial class AsyncEventPumpTests
         ValueTask<DispatchBarrierOutcome> wait;
         if (registerBeforeTheReturn)
         {
-            wait = pump.WaitDispatchedThroughAsync(1, Bound, TimeProvider.System);
+            wait = pump.WaitDispatchedThroughAsync(1, Bound, TimeProvider.System, TestContext.Current.CancellationToken);
             held.Release("E1");
         }
         else
         {
             held.Release("E1");
-            wait = pump.WaitDispatchedThroughAsync(1, Bound, TimeProvider.System);
+            wait = pump.WaitDispatchedThroughAsync(1, Bound, TimeProvider.System, TestContext.Current.CancellationToken);
         }
 
         var waiting = wait.AsTask();
         var endedWhileHeld = await ArrivesWithinAsync(waiting, LaterEventWindow + LaterEventWindow);
         var secondReturned = held.HasReturned("E2");
         held.Release("E2");
-        var outcome = await waiting.WaitAsync(Bound);
+        var outcome = await waiting.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -235,12 +235,12 @@ public partial class AsyncEventPumpTests
         });
 
         Accept(pump, "E1");
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         Accept(pump, "E2");
         Refuse(pump, "R3", collected: false);
-        var wait = pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System).AsTask();
+        var wait = pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System, TestContext.Current.CancellationToken).AsTask();
         gate.TrySetResult();
-        var outcome = await wait.WaitAsync(Bound);
+        var outcome = await wait.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await pump.DisposeAsync();
 
         using (new AssertionScope())

@@ -41,11 +41,11 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
             delivered.Enqueue($"settled {session} pending={connection.ReconnectPending}");
             settled.TrySetResult();
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var raised = await CompletesWithinBoundAsync(settled.Task);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var sequence = string.Join(", ", delivered);
         await peerCts.CancelAsync();
         await serving;
@@ -77,7 +77,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
             settled.TrySetResult();
             throw new InvalidOperationException("the settled subscriber fails");
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var raised = await CompletesWithinBoundAsync(settled.Task);
@@ -109,9 +109,9 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         await rig.ConnectFirstAsync();
         await rig.LoseTheFirstSessionAsync();
-        await lost.Task.WaitAsync(Bound);
-        await rig.Connection.ConnectAsync().AsTask().WaitAsync(Bound);
-        await rig.Connection.PendingNotifications.WaitAsync(Bound);
+        await lost.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await rig.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         string.Join(", ", delivered).Should().Be("session 2, settled 2 pending=False",
             "the caller's connect owes its session's handlers too, and their end is announced once, after them");
@@ -164,20 +164,20 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
 
         try
         {
-            await connection.ConnectAsync().AsTask().WaitAsync(Bound);
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+            await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             sockets.Created[0].CloseFromPeer();
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-            await gate.Held.WaitAsync(Bound);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await gate.Held.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             sockets.Created[1].CloseFromPeer();
-            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound);
-            await thirdConnected.Task.WaitAsync(Bound);
+            await logins.Reader.ReadAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+            await thirdConnected.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             gate.Release();
             var raised = await CompletesWithinBoundAsync(thirdSettled.Task);
-            await connection.PendingNotifications.WaitAsync(Bound);
+            await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -189,7 +189,7 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         finally
         {
             gate.Free();
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+            await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             await peerCts.CancelAsync();
             await serving;
         }
@@ -202,9 +202,9 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         var settled = new ConcurrentQueue<long>();
         run.Connection.ReconnectSettled += settled.Enqueue;
 
-        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await run.Connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         run.Gate.Release();
-        await run.Connection.PendingNotifications.WaitAsync(Bound);
+        await run.Connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await run.StopPeersAsync();
 
         settled.Should().BeEmpty("an ending recorded while the Reconnected waited delivers nothing, so it ends nothing");
@@ -229,11 +229,11 @@ public sealed partial class AmiConnectionReconnectedDeliveryTests
         }), sockets, logger);
         connection.ReconnectSettled += _ => throw new InvalidOperationException("a subscriber that throws");
         var errorLogged = logger.Logged("[AMI] Reconnect handler error");
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var logged = await CompletesWithinBoundAsync(errorLogged);
-        await connection.PendingNotifications.WaitAsync(Bound);
+        await connection.PendingNotifications.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var pending = connection.ReconnectPending;
         await peerCts.CancelAsync();
         await serving;

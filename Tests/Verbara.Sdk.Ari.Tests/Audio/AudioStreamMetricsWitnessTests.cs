@@ -133,8 +133,8 @@ public sealed class AudioStreamMetricsWitnessTests
 
         // Act
         await call.SendAsync(Verbara.Sdk.TestInfrastructure.Wire.AudioSocketWireCapture.IdentificationFrame());
-        var stop = await stopBegun.WaitAsync(ServedAudioCall.SignalTimeout);
-        await stop.WaitAsync(ServedAudioCall.SignalTimeout);
+        var stop = await stopBegun.WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
+        await stop.WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
         await call.WaitUntilReleasedAsync();
 
         // Assert
@@ -260,9 +260,9 @@ public sealed class AudioStreamMetricsWitnessTests
         var stream = await call.IdentifyAsync();
 
         // Act
-        await stream.WriteFrameAsync(CapturedPayload());
-        await stream.WriteFrameAsync(ReadOnlyMemory<byte>.Empty);
-        await stream.WriteFrameAsync(CapturedPayload());
+        await stream.WriteFrameAsync(CapturedPayload(), TestContext.Current.CancellationToken);
+        await stream.WriteFrameAsync(ReadOnlyMemory<byte>.Empty, TestContext.Current.CancellationToken);
+        await stream.WriteFrameAsync(CapturedPayload(), TestContext.Current.CancellationToken);
         var received = await call.ReceiveAsync(2 * (3 + CapturedPayloadLength) + 3);
         await call.SendAsync(AudioSocketCall.HangupFrame());
         await call.WaitUntilReleasedAsync();
@@ -334,7 +334,7 @@ public sealed class AudioStreamMetricsWitnessTests
         // Act
         for (var i = 0; i < 2; i++)
         {
-            var frame = await stream.ReadFrameAsync().AsTask().WaitAsync(ServedAudioCall.SignalTimeout);
+            var frame = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
             frame.Length.Should().Be(CapturedPayloadLength, "each read returns one captured frame's audio");
         }
 
@@ -359,7 +359,7 @@ public sealed class AudioStreamMetricsWitnessTests
         // Act — the consumer reads all three
         var lengths = new List<int>();
         for (var i = 0; i < 3; i++)
-            lengths.Add((await stream.ReadFrameAsync().AsTask().WaitAsync(ServedAudioCall.SignalTimeout)).Length);
+            lengths.Add((await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken)).Length);
 
         await call.SendAsync(AudioSocketCall.HangupFrame());
         await call.WaitUntilReleasedAsync();
@@ -443,8 +443,8 @@ public sealed class AudioStreamMetricsWitnessTests
 
         // Act
         await call.SendUpgradeAsync();
-        var stop = await stopBegun.WaitAsync(ServedAudioCall.SignalTimeout);
-        await stop.WaitAsync(ServedAudioCall.SignalTimeout);
+        var stop = await stopBegun.WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
+        await stop.WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
         await call.WaitUntilReleasedAsync();
 
         // Assert
@@ -520,9 +520,9 @@ public sealed class AudioStreamMetricsWitnessTests
         var stream = await call.UpgradeAsync();
 
         // Act
-        await stream.WriteFrameAsync(CapturedPayload());
-        await stream.WriteFrameAsync(ReadOnlyMemory<byte>.Empty);
-        await stream.WriteFrameAsync(CapturedPayload());
+        await stream.WriteFrameAsync(CapturedPayload(), TestContext.Current.CancellationToken);
+        await stream.WriteFrameAsync(ReadOnlyMemory<byte>.Empty, TestContext.Current.CancellationToken);
+        await stream.WriteFrameAsync(CapturedPayload(), TestContext.Current.CancellationToken);
         var lengths = new List<int>();
         for (var i = 0; i < 3; i++)
             lengths.Add((await call.ReceiveBinaryAsync()).Length);
@@ -553,7 +553,7 @@ public sealed class AudioStreamMetricsWitnessTests
         // Act
         for (var i = 0; i < 2; i++)
         {
-            var frame = await stream.ReadFrameAsync().AsTask().WaitAsync(ServedAudioCall.SignalTimeout);
+            var frame = await stream.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
             frame.Length.Should().Be(CapturedPayloadLength, "each read returns one message's audio");
         }
 
@@ -642,7 +642,7 @@ public sealed class AudioStreamMetricsWitnessTests
         var stream = await call.UpgradeAsync();
 
         // Act
-        await stream.DisposeAsync().AsTask().WaitAsync(ServedAudioCall.SignalTimeout);
+        await stream.DisposeAsync().AsTask().WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
         await call.WaitUntilReleasedAsync();
 
         // Assert
@@ -662,7 +662,7 @@ public sealed class AudioStreamMetricsWitnessTests
         await call.UpgradeAsync();
 
         // Act
-        await call.StopServerAsync().WaitAsync(ServedAudioCall.SignalTimeout);
+        await call.StopServerAsync().WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
         await call.WaitUntilReleasedAsync();
 
         // Assert
@@ -684,7 +684,7 @@ public sealed class AudioStreamMetricsWitnessTests
         // Act — the second connection is refused and closed
         using var refused = await ConnectAsync(server.Port);
         await ReadToEndAsync(refused);
-        await server.WhenRefusalReported.WaitAsync(ServedAudioCall.SignalTimeout);
+        await server.WhenRefusalReported.WaitAsync(ServedAudioCall.SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         MeterAssert.CountedOnce(recorder, ConnectionsRefused, transport == Transport.AudioSocket ? AudioSocket : WebSocket,

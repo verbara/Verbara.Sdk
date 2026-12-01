@@ -25,14 +25,14 @@ public sealed class AmiConnectionListSnapshotMarkTests
         await using var rig = await Rig.StartAsync(holdOn: null);
 
         var mark = new ListSnapshotMark();
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), null, mark));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), null, mark, cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.WriteEventAsync("Hangup", [new("Channel", "PJSIP/a-1"), new("Uniqueid", "1.1"), new("Cause", "16")]);
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         await rig.Peer.WriteEventAsync("Status", [new("ActionID", id), new("Channel", "PJSIP/b-1"), new("Uniqueid", "2.1")]);
         await rig.Peer.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "1")]);
-        var received = await read.WaitAsync(Bound);
-        var outcome = await mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System).AsTask().WaitAsync(Bound * 2);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var outcome = await mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System, TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound * 2, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -52,19 +52,19 @@ public sealed class AmiConnectionListSnapshotMarkTests
         await using var rig = await Rig.StartAsync(holdOn: "Hangup");
 
         var mark = new ListSnapshotMark();
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), null, mark));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), null, mark, cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.WriteEventAsync("Hangup", [new("Channel", "PJSIP/a-1"), new("Uniqueid", "1.1"), new("Cause", "17")]);
-        await rig.Entered.WaitAsync(Bound);
+        await rig.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.RespondAsync("Success", id, [new("EventList", "start")]);
         await rig.Peer.WriteEventAsync("StatusComplete", [new("ActionID", id), new("EventList", "Complete"), new("ListItems", "0")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        var wait = mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System).AsTask();
+        var wait = mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System, TestContext.Current.CancellationToken).AsTask();
         var completedWhileHeld = wait.IsCompleted;
         var throughWhileHeld = mark.Pump?.DispatchedThrough;
         rig.Release();
-        var outcome = await wait.WaitAsync(Bound * 2);
+        var outcome = await wait.WaitAsync(Bound * 2, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -86,17 +86,17 @@ public sealed class AmiConnectionListSnapshotMarkTests
 
         var mark = new ListSnapshotMark();
         var outcomeOfAction = new EventActionOutcome();
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), outcomeOfAction, mark));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), outcomeOfAction, mark, cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.WriteEventAsync("Hangup", [new("Channel", "PJSIP/a-1"), new("Uniqueid", "1.1"), new("Cause", "16")]);
-        await rig.Entered.WaitAsync(Bound);
+        await rig.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         await rig.Peer.RespondAsync("Error", id, [new("Message", "No active conferences.")]);
-        var received = await read.WaitAsync(Bound);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        var wait = mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System).AsTask();
+        var wait = mark.WaitDispatchedThroughAsync(Bound, TimeProvider.System, TestContext.Current.CancellationToken).AsTask();
         var completedWhileHeld = wait.IsCompleted;
         rig.Release();
-        var outcome = await wait.WaitAsync(Bound * 2);
+        var outcome = await wait.WaitAsync(Bound * 2, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -117,11 +117,11 @@ public sealed class AmiConnectionListSnapshotMarkTests
 
         var mark = new ListSnapshotMark();
         var outcomeOfAction = new EventActionOutcome();
-        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), outcomeOfAction, mark));
+        var read = ReadAllAsync(rig.Connection.SendEventGeneratingActionAsync(new StatusAction(), outcomeOfAction, mark, cancellationToken: TestContext.Current.CancellationToken));
         var id = await rig.ReadActionIdAsync();
         await rig.Peer.RespondAsync("Error", id, [new("Message", "Permission denied")]);
-        var received = await read.WaitAsync(Bound);
-        var wait = mark.WaitDispatchedThroughAsync(Timeout.InfiniteTimeSpan, TimeProvider.System);
+        var received = await read.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var wait = mark.WaitDispatchedThroughAsync(Timeout.InfiniteTimeSpan, TimeProvider.System, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

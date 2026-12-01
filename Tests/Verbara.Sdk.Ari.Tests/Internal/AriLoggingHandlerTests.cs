@@ -42,7 +42,7 @@ public sealed class AriLoggingHandlerTests
         var handler = new AriLoggingHandler(NullLogger.Instance) { InnerHandler = new FakeHandler(response) };
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088") };
-        var result = await client.GetAsync("/ari/channels");
+        var result = await client.GetAsync("/ari/channels", TestContext.Current.CancellationToken);
 
         result.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -58,7 +58,7 @@ public sealed class AriLoggingHandlerTests
         var handler = new AriLoggingHandler(NullLogger.Instance) { InnerHandler = new FakeHandler(response) };
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088") };
-        var result = await client.GetAsync("/ari/channels/nonexistent");
+        var result = await client.GetAsync("/ari/channels/nonexistent", TestContext.Current.CancellationToken);
 
         result.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -74,7 +74,7 @@ public sealed class AriLoggingHandlerTests
         var handler = new AriLoggingHandler(NullLogger.Instance) { InnerHandler = new FakeHandler(response) };
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088") };
-        var result = await client.PostAsync("/ari/channels", null);
+        var result = await client.PostAsync("/ari/channels", null, TestContext.Current.CancellationToken);
 
         result.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
     }

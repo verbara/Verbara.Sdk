@@ -62,7 +62,7 @@ public sealed class AriClientEventDeliveryTests
         using var observer = new GatedObserver();
         var sut = new AriClient(Options(peer.Port), new RecordingLogger());
         using var subscription = sut.Subscribe(observer);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         var pump = await HeldWithBufferedAsync(sut, observer, Buffered);
 
         observer.MarkEnding();
@@ -70,7 +70,7 @@ public sealed class AriClientEventDeliveryTests
         var stopped = await StopRequestedAsync(pump, dispose);
         var returnedWhileHeld = dispose.IsCompleted;
         observer.Open();
-        await dispose.WaitAsync(WaitLimit);
+        await dispose.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -89,13 +89,13 @@ public sealed class AriClientEventDeliveryTests
         var logger = new RecordingLogger();
         var sut = new AriClient(Options(peer.Port), logger);
         using var subscription = sut.Subscribe(observer);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         var pump = await HeldWithBufferedAsync(sut, observer, Buffered);
 
         var dispose = sut.DisposeAsync().AsTask();
         await StopRequestedAsync(pump, dispose);
         observer.Open();
-        await dispose.WaitAsync(WaitLimit);
+        await dispose.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -115,12 +115,12 @@ public sealed class AriClientEventDeliveryTests
         var logger = new RecordingLogger();
         var sut = new AriClient(Options(peer.Port), logger);
         using var subscription = sut.Subscribe(observer);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await HeldWithBufferedAsync(sut, observer, 0);
 
         var dispose = sut.DisposeAsync().AsTask();
         observer.Open();
-        await dispose.WaitAsync(WaitLimit);
+        await dispose.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -140,15 +140,15 @@ public sealed class AriClientEventDeliveryTests
         using var subscription = sut.Subscribe(observer);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var pump = await HeldWithBufferedAsync(sut, observer, Buffered);
 
             observer.MarkEnding();
-            var disconnect = sut.DisconnectAsync().AsTask();
+            var disconnect = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
             var stopped = await StopRequestedAsync(pump, disconnect);
             var returnedWhileHeld = disconnect.IsCompleted;
             observer.Open();
-            await disconnect.WaitAsync(WaitLimit);
+            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await WaitForAsync(() => observer.Total == Buffered + 1 || ((Task?)PumpConsumerField.GetValue(pump))?.IsCompleted == true);
 
             using (new AssertionScope())
@@ -176,16 +176,16 @@ public sealed class AriClientEventDeliveryTests
         var logger = new RecordingLogger();
         var sut = new AriClient(Options(peer.Port), logger);
         using var subscription = sut.Subscribe(observer);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         var pump = await HeldWithBufferedAsync(sut, observer, Buffered);
 
         observer.MarkEnding();
-        var disconnect = sut.DisconnectAsync().AsTask();
+        var disconnect = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         await StopRequestedAsync(pump, disconnect);
         var dispose = sut.DisposeAsync().AsTask();
         observer.Open();
-        await disconnect.WaitAsync(WaitLimit);
-        await dispose.WaitAsync(WaitLimit);
+        await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        await dispose.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -210,8 +210,8 @@ public sealed class AriClientEventDeliveryTests
         using var subscription = sut.Subscribe(observer);
         try
         {
-            await sut.ConnectAsync();
-            var returned = await observer.Disconnected.WaitAsync(WaitLimit);
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var returned = await observer.Disconnected.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var reported = await WaitForAsync(() => dropped.Tagged("caller_ending").Count == 1);
 
             using (new AssertionScope())
@@ -239,7 +239,7 @@ public sealed class AriClientEventDeliveryTests
         using var subscription = sut.Subscribe(observer);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await HeldWithBufferedAsync(sut, observer, Buffered);
 
             peer.Close();
@@ -271,10 +271,10 @@ public sealed class AriClientEventDeliveryTests
         using var subscription = sut.Subscribe(observer);
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var firstConsumer = ConsumerOf(sut);
-            await sut.DisconnectAsync();
-            await sut.ConnectAsync();
+            await sut.DisconnectAsync(TestContext.Current.CancellationToken);
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var secondConsumer = ConsumerOf(sut);
             var all = await WaitForAsync(() => observer.Total == events);
             var firstEnded = await BoundedWait.WhenAnyAsync(firstConsumer, token => Task.Delay(WaitLimit, token)) == firstConsumer; // fence-allow: GUARD-TIMEOUT — bounds a wait on a task that should already have ended
@@ -307,8 +307,8 @@ public sealed class AriClientEventDeliveryTests
         using var subscription = sut.Subscribe(observer);
         try
         {
-            await sut.ConnectAsync();
-            await observer.Held.WaitAsync(WaitLimit);
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await observer.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             peer.SendRest();
             var counted = await BoundedWait.WhenAnyAsync(dropped.BufferFullReached, token => Task.Delay(WaitLimit, token)) == dropped.BufferFullReached; // fence-allow: GUARD-TIMEOUT — bounds the wait for the counter
 
@@ -332,7 +332,7 @@ public sealed class AriClientEventDeliveryTests
         using var dropped = new DroppedCapture();
         await using var peer = new EventPeer(0);
         var sut = new AriClient(Options(peer.Port), new RecordingLogger());
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         var pump = (AriEventPump)PumpField.GetValue(sut)!;
         await sut.DisposeAsync();
 

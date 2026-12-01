@@ -40,7 +40,7 @@ public partial class AsyncEventPumpTests
             return ValueTask.CompletedTask;
         });
         // A's handler runs only once A has been read, so the buffer of one is empty from then on.
-        await firstDispatched.Task.WaitAsync(Bound);
+        await firstDispatched.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(CreateEvent("E")).Should().BeTrue();
 
         using (new AssertionScope())
@@ -92,7 +92,7 @@ public partial class AsyncEventPumpTests
             dispatched.TrySetResult();
             return ValueTask.CompletedTask;
         });
-        await dispatched.Task.WaitAsync(Bound);
+        await dispatched.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(CreateEvent("C")).Should().BeTrue("premise: the buffer accepts again, which ends the episode");
         await pump.DrainAndDisposeAsync();
 

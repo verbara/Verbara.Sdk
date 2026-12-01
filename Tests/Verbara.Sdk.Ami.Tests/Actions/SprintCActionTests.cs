@@ -251,10 +251,10 @@ public class SprintCActionTests
         var writer = new AmiProtocolWriter(pipe.Writer);
 
         await writer.WriteActionAsync(
-            GeneratedActionSerializer.GetActionName(action), "flash-1", GeneratedActionSerializer.Serialize(action));
+            GeneratedActionSerializer.GetActionName(action), "flash-1", GeneratedActionSerializer.Serialize(action), cancellationToken: TestContext.Current.CancellationToken);
 
         await pipe.Writer.CompleteAsync();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var wire = Encoding.UTF8.GetString(result.Buffer.ToArray());
         wire.Should().Be("Action: SendFlash\r\nActionID: flash-1\r\nChannel: Local/100@default-00000000;2\r\n\r\n");
     }
@@ -269,10 +269,10 @@ public class SprintCActionTests
         var writer = new AmiProtocolWriter(pipe.Writer);
 
         await writer.WriteActionAsync(
-            GeneratedActionSerializer.GetActionName(action), "flash-2", GeneratedActionSerializer.Serialize(action));
+            GeneratedActionSerializer.GetActionName(action), "flash-2", GeneratedActionSerializer.Serialize(action), cancellationToken: TestContext.Current.CancellationToken);
 
         await pipe.Writer.CompleteAsync();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var wire = Encoding.UTF8.GetString(result.Buffer.ToArray());
         wire.Should().Be("Action: SendFlash\r\nActionID: flash-2\r\nChannel: PJSIP/flash-00000000\r\nReceive: true\r\n\r\n");
     }

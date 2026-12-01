@@ -314,7 +314,7 @@ public sealed class WebSocketSessionEndingTests
         peer.Reset();
         await recording.Completed.WaitAsync(bound.Token);
         var thrown = await Record.ExceptionAsync(() => recording.Stream.DisposeAsync().AsTask().WaitAsync(bound.Token));
-        await harness.Server.StopAsync().AsTask().WaitAsync(bound.Token);
+        await harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(bound.Token);
         UnobservedServerFaults.CollectDiscardedTasks();
 
         // Assert
@@ -533,7 +533,7 @@ public sealed class WebSocketSessionEndingTests
 
             // Act
             var clock = Stopwatch.StartNew();
-            await harness.Server.StopAsync().AsTask().WaitAsync(bound.Token);
+            await harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(bound.Token);
             var stop = clock.Elapsed;
             await Task.WhenAll(calls.Select(c => c.Peer.Ended)).WaitAsync(bound.Token);
 
@@ -564,7 +564,7 @@ public sealed class WebSocketSessionEndingTests
         var closeSeen = await WaitForCloseAsync(peer, CloseBound + Slack);
 
         // Act — the server stops, and the peer answers inside the bound
-        var stop = harness.Server.StopAsync().AsTask();
+        var stop = harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask();
         var stopReturnedAt = stop.ContinueWith(t => Stopwatch.GetTimestamp(), TaskScheduler.Default);
         await Task.Delay(CloseBound / 4, bound.Token); // fence-allow: SIMULATED-WORK — the peer's answer comes a quarter of the bound after the stop starts, so a stop that releases the connection early is seen
         var answeredAt = Stopwatch.GetTimestamp();

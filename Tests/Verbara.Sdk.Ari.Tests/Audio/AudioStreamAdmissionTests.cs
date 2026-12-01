@@ -90,7 +90,7 @@ public sealed class AudioStreamAdmissionTests
                 threads[w].Start();
             }
 
-            polling.Wait(SignalTimeout).Should().BeTrue("every worker passes the barrier and polls the flag");
+            polling.Wait(SignalTimeout, TestContext.Current.CancellationToken).Should().BeTrue("every worker passes the barrier and polls the flag");
             Volatile.Write(ref go, 1);
 
             foreach (var thread in threads)

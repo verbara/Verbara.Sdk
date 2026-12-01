@@ -131,7 +131,7 @@ public sealed class AmiConnectionFactoryTests
         var thrown = await connect.Should().ThrowAsync<Exception>($"{failure}, so the connect fails");
         // Read at once: whatever releases the connection has run before the error reached this caller.
         var unreleased = Unreleased(sockets.Created);
-        var socket = await peer.WaitAsync(Bound);
+        var socket = await peer.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var peerSeesItOpen = socket.IsConnected;
 
         using (new AssertionScope())
@@ -162,7 +162,7 @@ public sealed class AmiConnectionFactoryTests
 
         // The peer withholds the banner, so the connect waits for it until the caller cancels.
         var connecting = sut.CreateAndConnectAsync(ConnectOptions(), callerCts.Token).AsTask();
-        var socket = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound);
+        var socket = await sockets.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         await callerCts.CancelAsync();
 
         var connect = async () => await connecting.WaitAsync(Bound);
@@ -199,8 +199,8 @@ public sealed class AmiConnectionFactoryTests
             return socket;
         }, peerCts.Token);
 
-        var connection = await sut.CreateAndConnectAsync(ConnectOptions()).AsTask().WaitAsync(Bound);
-        var socket = await loggedIn.WaitAsync(Bound);
+        var connection = await sut.CreateAndConnectAsync(ConnectOptions(), TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var socket = await loggedIn.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

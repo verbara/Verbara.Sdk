@@ -39,7 +39,7 @@ public class AmiHealthCheckTests
         connection.State.Returns(state);
         var check = new AmiHealthCheck(connection);
 
-        var result = await check.CheckHealthAsync(new HealthCheckContext());
+        var result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -53,9 +53,9 @@ public class AmiHealthCheckTests
     [Fact]
     public void Table_ShouldMapEveryState_WhenAStateIsAdded()
     {
-        IEnumerable<object[]> rows = Table;
+        var states = Table.Select(row => row.Data.Item1);
 
-        rows.Select(row => (AmiConnectionState)row[0]).Should().BeEquivalentTo(Enum.GetValues<AmiConnectionState>(),
+        states.Should().BeEquivalentTo(Enum.GetValues<AmiConnectionState>(),
             "a state added later has a row here, and a status, before it ships");
     }
 }

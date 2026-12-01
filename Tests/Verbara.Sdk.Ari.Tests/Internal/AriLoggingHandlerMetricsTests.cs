@@ -28,7 +28,7 @@ public sealed class AriLoggingHandlerMetricsTests
         using var meter = new RestMeasurements();
         using var client = CreateClient(NullLogger.Instance, new StubHandler(HttpStatusCode.OK, delay: TimeSpan.FromMilliseconds(30)));
 
-        var response = await client.GetAsync("/ari/channels");
+        var response = await client.GetAsync("/ari/channels", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         meter.Sent.Should().Equal(1L);
@@ -42,7 +42,7 @@ public sealed class AriLoggingHandlerMetricsTests
         using var meter = new RestMeasurements();
         using var client = CreateClient(NullLogger.Instance, new StubHandler(HttpStatusCode.InternalServerError));
 
-        var response = await client.PostAsync("/ari/channels", null);
+        var response = await client.PostAsync("/ari/channels", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         meter.Sent.Should().Equal(1L);

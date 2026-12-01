@@ -25,7 +25,7 @@ public sealed class TestSupportTests
         using var socket = new ClientWebSocket();
 
         await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{farEnd.Port}/ari/events"), CancellationToken.None);
-        await farEnd.WhenUpgraded(1).WaitAsync(SignalTimeout);
+        await farEnd.WhenUpgraded(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         new { farEnd.Dials, farEnd.Upgrades, RequestCount = farEnd.Requests.Count }.Should().Be(
             new { Dials = 1, Upgrades = 1, RequestCount = 0 }, "a socket is one dial and one upgrade, and no REST request");
@@ -37,7 +37,7 @@ public sealed class TestSupportTests
         await using var farEnd = new AriFarEnd { Respond = _ => (503, "busy") };
         using var http = new HttpClient();
 
-        using var response = await http.GetAsync(new Uri($"{farEnd.BaseUrl}/ari/asterisk/ping"));
+        using var response = await http.GetAsync(new Uri($"{farEnd.BaseUrl}/ari/asterisk/ping"), TestContext.Current.CancellationToken);
 
         new { Status = (int)response.StatusCode, Upgrades = farEnd.Upgrades }.Should().Be(new { Status = 503, Upgrades = 0 });
         farEnd.Requests.Should().Equal(["GET /ari/asterisk/ping HTTP/1.1"]);
@@ -49,7 +49,7 @@ public sealed class TestSupportTests
         await using var farEnd = new AriFarEnd();
         using var socket = new ClientWebSocket();
         await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{farEnd.Port}/ari/events"), CancellationToken.None);
-        await farEnd.WhenUpgraded(1).WaitAsync(SignalTimeout);
+        await farEnd.WhenUpgraded(1).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         farEnd.Drop();
         var receive = async () => await socket.ReceiveAsync(new byte[16], CancellationToken.None);
@@ -125,9 +125,9 @@ public sealed class TestSupportTests
         await using var stream = new ScriptedStream([[1, 2, 3], [4, 5]], failure);
         var buffer = new byte[16];
 
-        (await stream.ReadAsync(buffer)).Should().Be(3);
+        (await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)).Should().Be(3);
         buffer[..3].Should().Equal(1, 2, 3);
-        (await stream.ReadAsync(buffer)).Should().Be(2);
+        (await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)).Should().Be(2);
         buffer[..2].Should().Equal(4, 5);
         stream.ScriptSpent.IsCompleted.Should().BeFalse("no read has gone past the script yet");
 
@@ -144,8 +144,8 @@ public sealed class TestSupportTests
         await using var stream = new ScriptedStream([7], then: null);
         var buffer = new byte[16];
 
-        (await stream.ReadAsync(buffer)).Should().Be(1);
-        (await stream.ReadAsync(buffer)).Should().Be(0);
+        (await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)).Should().Be(1);
+        (await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)).Should().Be(0);
     }
 
     [Fact]
@@ -166,10 +166,10 @@ public sealed class TestSupportTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var stream = new ScriptedStream([[1]], failure, release.Task);
         var buffer = new byte[16];
-        (await stream.ReadAsync(buffer)).Should().Be(1);
+        (await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)).Should().Be(1);
 
-        var held = stream.ReadAsync(buffer).AsTask();
-        await stream.ScriptSpent.WaitAsync(SignalTimeout);
+        var held = stream.ReadAsync(buffer, TestContext.Current.CancellationToken).AsTask();
+        await stream.ScriptSpent.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         held.IsCompleted.Should().BeFalse("the read past the script waits for its release");
         release.SetResult();
 
@@ -183,7 +183,7 @@ public sealed class TestSupportTests
         await using var stream = new ScriptedStream([], new IOException("never thrown"), new TaskCompletionSource().Task);
 
         var held = stream.ReadAsync(new byte[16], cts.Token).AsTask();
-        await stream.ScriptSpent.WaitAsync(SignalTimeout);
+        await stream.ScriptSpent.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 
         await held.Invoking(t => t.WaitAsync(SignalTimeout)).Should().ThrowAsync<OperationCanceledException>();
@@ -265,7 +265,7 @@ public sealed class TestSupportTests
 
         TransportFailed(logger, "chan-2", null);
 
-        var entry = await waiting.WaitAsync(SignalTimeout);
+        var entry = await waiting.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         entry.Value("ChannelId").Should().Be("chan-2");
     }
 
@@ -275,7 +275,7 @@ public sealed class TestSupportTests
         var logger = new CapturingLogger<TestSupportTests>();
         TransportFailed(logger, "chan-3", null);
 
-        var entry = await logger.WhenLogged(e => e.EventName == "TransportFailed").WaitAsync(SignalTimeout);
+        var entry = await logger.WhenLogged(e => e.EventName == "TransportFailed").WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         entry.Value("ChannelId").Should().Be("chan-3");
     }

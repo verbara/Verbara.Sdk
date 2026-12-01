@@ -47,13 +47,13 @@ public sealed class AmiConnectionEventActionDurationTests
 
         // The witness: an enumeration of the public overload, started after the originate's, that nothing completes.
         // DefaultEventTimeout ends it; by then the originate has waited longer than DefaultEventTimeout as well.
-        var witness = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new StatusAction()));
+        var witness = ReadToEndAsync(connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken: TestContext.Current.CancellationToken));
         var witnessId = await ReadActionIdAsync(peer, peerCts);
         (await peer.RespondAsync("Success", witnessId, [new("EventList", "start")])).Should().BeTrue();
-        var witnessEnded = await witness.WaitAsync(Bound);
+        var witnessEnded = await witness.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         (await WriteOriginateResponseAsync(peer, id, "Success")).Should().BeTrue("the destination answered");
-        var result = await originate.WaitAsync(Bound);
+        var result = await originate.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var outcome = result.Events.OfType<OriginateResponseEvent>().ToList();
         using (new AssertionScope())

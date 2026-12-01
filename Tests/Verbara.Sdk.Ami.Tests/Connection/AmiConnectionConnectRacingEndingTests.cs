@@ -52,13 +52,13 @@ public sealed class AmiConnectionConnectRacingEndingTests
         await using var connection = Create(sockets);
         var peer = Task.Run(() => PlayUntilAsync(sockets, point, peerCts.Token), peerCts.Token);
 
-        var connecting = connection.ConnectAsync().AsTask();
-        var input = await peer.WaitAsync(Bound);
+        var connecting = connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+        var input = await peer.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        await connection.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var stateAfterEnding = connection.State;
         input.Release();
-        var thrown = await Record.ExceptionAsync(() => connecting.WaitAsync(Bound));
+        var thrown = await Record.ExceptionAsync(() => connecting.WaitAsync(Bound, TestContext.Current.CancellationToken));
 
         using (new AssertionScope())
         {

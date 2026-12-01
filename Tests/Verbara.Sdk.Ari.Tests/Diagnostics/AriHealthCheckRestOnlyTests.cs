@@ -30,7 +30,7 @@ public sealed class AriHealthCheckRestOnlyTests
         await using var farEnd = new AriFarEnd { Respond = _ => (200, Pong) };
         await using var client = RestOnly(farEnd.BaseUrl);
 
-        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -50,7 +50,7 @@ public sealed class AriHealthCheckRestOnlyTests
         await using var farEnd = new AriFarEnd { Respond = _ => (status, body) };
         await using var client = RestOnly(farEnd.BaseUrl);
 
-        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -67,7 +67,7 @@ public sealed class AriHealthCheckRestOnlyTests
     {
         await using var client = RestOnly(UnreachableBaseUrl());
 
-        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext());
+        var result = await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -90,14 +90,14 @@ public sealed class AriHealthCheckRestOnlyTests
         });
         var sut = new AriHealthCheck(client) { TimeProvider = clock };
 
-        var check = sut.CheckHealthAsync(new HealthCheckContext());
+        var check = sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
         // The token, not the task: the clock cancels it inside Advance, and the task completes later on another thread.
-        var token = await asking.Task.WaitAsync(WaitLimit);
+        var token = await asking.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         clock.Advance(Bound - TimeSpan.FromMilliseconds(1));
         var endedBeforeTheBound = token.IsCancellationRequested;
         clock.Advance(TimeSpan.FromMilliseconds(1));
         var endedAtTheBound = token.IsCancellationRequested;
-        var result = await check.WaitAsync(WaitLimit);
+        var result = await check.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -123,7 +123,7 @@ public sealed class AriHealthCheckRestOnlyTests
         using var caller = new CancellationTokenSource();
 
         var check = sut.CheckHealthAsync(new HealthCheckContext(), caller.Token);
-        await asking.Task.WaitAsync(WaitLimit);
+        await asking.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         await caller.CancelAsync();
         var outcome = async () => await check.WaitAsync(WaitLimit);
 
@@ -139,9 +139,9 @@ public sealed class AriHealthCheckRestOnlyTests
         var sut = new AriHealthCheck(client);
 
         Volatile.Write(ref answers, false);
-        var down = await sut.CheckHealthAsync(new HealthCheckContext());
+        var down = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
         Volatile.Write(ref answers, true);
-        var back = await sut.CheckHealthAsync(new HealthCheckContext());
+        var back = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -165,7 +165,7 @@ public sealed class AriHealthCheckRestOnlyTests
         var asterisk = Substitute.For<IAriAsteriskResource>();
         client.Asterisk.Returns(asterisk);
 
-        await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext());
+        await new AriHealthCheck(client).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         await asterisk.DidNotReceive().PingAsync(Arg.Any<CancellationToken>());
     }
@@ -182,9 +182,9 @@ public sealed class AriHealthCheckRestOnlyTests
         await using var client = RestOnly(farEnd.BaseUrl);
         var sut = new AriHealthCheck(client);
 
-        var before = await sut.CheckHealthAsync(new HealthCheckContext());
-        await client.Channels.OriginateAsync("PJSIP/100");
-        var after = await sut.CheckHealthAsync(new HealthCheckContext());
+        var before = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+        await client.Channels.OriginateAsync("PJSIP/100", cancellationToken: TestContext.Current.CancellationToken);
+        var after = await sut.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

@@ -30,7 +30,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         result[0].Id.Should().Be("br-1");
@@ -49,7 +49,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.CreateAsync(type: "holding", name: "park");
+        var result = await sut.CreateAsync(type: "holding", name: "park", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("br-new");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -67,7 +67,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.CreateAsync();
+        var result = await sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("br-default");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -83,7 +83,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.GetAsync("br-42");
+        var result = await sut.GetAsync("br-42", TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("br-42");
         result.Channels.Should().HaveCount(2);
@@ -97,7 +97,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.DestroyAsync("br-1");
+        await sut.DestroyAsync("br-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("bridges/br-1");
@@ -110,7 +110,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.AddChannelAsync("br-1", "ch-42");
+        await sut.AddChannelAsync("br-1", "ch-42", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("bridges/br-1/addChannel");
@@ -124,7 +124,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.RemoveChannelAsync("br-1", "ch-42");
+        await sut.RemoveChannelAsync("br-1", "ch-42", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("bridges/br-1/removeChannel");
@@ -141,8 +141,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.PlayAsync("br-1", "sound:hello-world",
-            lang: "en", offsetms: 100, skipms: 3000, playbackId: "pb-1");
+        var result = await sut.PlayAsync("br-1", "sound:hello-world", lang: "en", offsetms: 100, skipms: 3000, playbackId: "pb-1", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("pb-1");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -164,8 +163,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.RecordAsync("br-1", "rec-1", "wav",
-            maxDurationSeconds: 60, beep: true, terminateOn: "#");
+        var result = await sut.RecordAsync("br-1", "rec-1", "wav", maxDurationSeconds: 60, beep: true, terminateOn: "#", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("rec-1");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -191,7 +189,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440", announcerFormat: "slin16");
+        var result = await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440", announcerFormat: "slin16", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("833dcc33-7238-4e81-9af1-4d42b233551c");
         var pairs = QueryPairs(handler.LastRequestQuery!);
@@ -206,7 +204,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440");
+        await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440", cancellationToken: TestContext.Current.CancellationToken);
 
         QueryPairs(handler.LastRequestQuery!).Select(p => p.Key + "=" + p.Value).Should().Equal("media=tone:440");
     }
@@ -224,8 +222,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.RecordAsync(
-            "497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav", recorderFormat: "slin16");
+        var result = await sut.RecordAsync("497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav", recorderFormat: "slin16", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("c04d-037f4ffe-0-declared");
         var pairs = QueryPairs(handler.LastRequestQuery!);
@@ -241,7 +238,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.RecordAsync("497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav");
+        await sut.RecordAsync("497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav", cancellationToken: TestContext.Current.CancellationToken);
 
         QueryPairs(handler.LastRequestQuery!).Select(p => p.Key + "=" + p.Value)
             .Should().Equal("name=c04d-037f4ffe-0-declared", "format=wav");
@@ -257,11 +254,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.RecordAsync(
-            bridgeId: "497c55a4-f29f-45de-a433-90be5694a208",
-            recorderFormat: "slin16",
-            name: "c04d-037f4ffe-0-declared",
-            recordingFormat: "wav");
+        await sut.RecordAsync(bridgeId: "497c55a4-f29f-45de-a433-90be5694a208", recorderFormat: "slin16", name: "c04d-037f4ffe-0-declared", recordingFormat: "wav", cancellationToken: TestContext.Current.CancellationToken);
 
         var pairs = QueryPairs(handler.LastRequestQuery!);
         pairs.Should().ContainSingle(p => p.Key == "format").Which.Value.Should().Be("wav");
@@ -276,7 +269,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.PlayAsync(announcerFormat: "slin16", bridgeId: "45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", media: "tone:440");
+        await sut.PlayAsync(announcerFormat: "slin16", bridgeId: "45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", media: "tone:440", cancellationToken: TestContext.Current.CancellationToken);
 
         QueryPairs(handler.LastRequestQuery!).Select(p => p.Key + "=" + p.Value)
             .Should().Equal("media=tone:440", "announcer_format=slin16");
@@ -292,7 +285,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440", "en", 250, 500, "pb-1", "slin16");
+        await sut.PlayAsync("45f040b2-cefc-4dc9-9d4d-ecf5c7752ebd", "tone:440", "en", 250, 500, "pb-1", "slin16", TestContext.Current.CancellationToken);
 
         QueryPairs(handler.LastRequestQuery!).Select(p => p.Key + "=" + p.Value).Should().Equal(
             "media=tone:440", "lang=en", "offsetms=250", "skipms=500", "playbackId=pb-1", "announcer_format=slin16");
@@ -305,9 +298,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.RecordAsync(
-            "497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav", 30, 5, "overwrite", true, "#",
-            "slin16");
+        await sut.RecordAsync("497c55a4-f29f-45de-a433-90be5694a208", "c04d-037f4ffe-0-declared", "wav", 30, 5, "overwrite", true, "#", "slin16", TestContext.Current.CancellationToken);
 
         QueryPairs(handler.LastRequestQuery!).Select(p => p.Key + "=" + p.Value).Should().Equal(
             "name=c04d-037f4ffe-0-declared", "format=wav", "maxDurationSeconds=30", "maxSilenceSeconds=5",
@@ -324,7 +315,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        var result = await sut.CreateWithIdAsync("my-bridge", type: "mixing", name: "conf-1");
+        var result = await sut.CreateWithIdAsync("my-bridge", type: "mixing", name: "conf-1", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Id.Should().Be("my-bridge");
         handler.LastMethod.Should().Be(HttpMethod.Post);
@@ -340,7 +331,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.SetVideoSourceAsync("br-1", "ch-video");
+        await sut.SetVideoSourceAsync("br-1", "ch-video", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("bridges/br-1/videoSource/ch-video");
@@ -353,7 +344,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.ClearVideoSourceAsync("br-1");
+        await sut.ClearVideoSourceAsync("br-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("bridges/br-1/videoSource");
@@ -366,7 +357,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.StartMohAsync("br-1", mohClass: "jazz");
+        await sut.StartMohAsync("br-1", mohClass: "jazz", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("bridges/br-1/moh");
@@ -380,7 +371,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.StartMohAsync("br-1");
+        await sut.StartMohAsync("br-1", cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("bridges/br-1/moh");
@@ -394,7 +385,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.StopMohAsync("br-1");
+        await sut.StopMohAsync("br-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("bridges/br-1/moh");
@@ -410,7 +401,7 @@ public sealed class AriBridgesResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriBridgesResource(http, DefaultOptions);
 
-        await sut.GetAsync("bridge/special");
+        await sut.GetAsync("bridge/special", TestContext.Current.CancellationToken);
 
         handler.LastRequestUri.Should().Contain("bridges/bridge%2Fspecial");
     }

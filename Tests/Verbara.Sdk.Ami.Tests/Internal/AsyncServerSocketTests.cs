@@ -29,8 +29,8 @@ public class AsyncServerSocketTests
         using var client = new TcpClient();
 
         // Act
-        var acceptTask = server.AcceptAsync();
-        await client.ConnectAsync("127.0.0.1", server.Port);
+        var acceptTask = server.AcceptAsync(TestContext.Current.CancellationToken);
+        await client.ConnectAsync("127.0.0.1", server.Port, TestContext.Current.CancellationToken);
         await using var conn = await acceptTask;
 
         // Assert
@@ -46,17 +46,17 @@ public class AsyncServerSocketTests
         server.Start();
 
         using var client = new TcpClient();
-        var acceptTask = server.AcceptAsync();
-        await client.ConnectAsync("127.0.0.1", server.Port);
+        var acceptTask = server.AcceptAsync(TestContext.Current.CancellationToken);
+        await client.ConnectAsync("127.0.0.1", server.Port, TestContext.Current.CancellationToken);
         await using var serverConn = await acceptTask;
 
         // Act: client sends data
         var message = "agi_network: yes\r\n\r\n"u8.ToArray();
-        await client.GetStream().WriteAsync(message);
-        await client.GetStream().FlushAsync();
+        await client.GetStream().WriteAsync(message, TestContext.Current.CancellationToken);
+        await client.GetStream().FlushAsync(TestContext.Current.CancellationToken);
 
         // Server reads via pipeline
-        var readResult = await serverConn.Input.ReadAsync();
+        var readResult = await serverConn.Input.ReadAsync(TestContext.Current.CancellationToken);
         var received = Encoding.UTF8.GetString(readResult.Buffer.FirstSpan.ToArray());
         serverConn.Input.AdvanceTo(readResult.Buffer.End);
 

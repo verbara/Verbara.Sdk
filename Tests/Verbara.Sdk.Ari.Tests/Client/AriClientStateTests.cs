@@ -97,8 +97,8 @@ public sealed class AriClientStateTests
             var stream = accepted.GetStream();
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
-        });
-        await sut.ConnectAsync();
+        }, TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
         (await WaitForAsync(() => sut.State == AriConnectionState.Reconnecting, TimeSpan.FromSeconds(5)))
@@ -144,8 +144,8 @@ public sealed class AriClientStateTests
             var stream = accepted.GetStream();
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
-        });
-        await sut.ConnectAsync();
+        }, TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
         // Reconnect dials are refused with 503, then 403, both worth retrying, and from then on with 401,
@@ -160,12 +160,12 @@ public sealed class AriClientStateTests
                 var dial = Interlocked.Increment(ref dials);
                 await RefuseUpgradeAsync(accepted.GetStream(), refusals[Math.Min(dial, refusals.Length) - 1], serverStop.Token);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             // The loop ends on its own, at the 401 or at the backstop; nothing here cancels it first.
-            await sut.EventLoop!.WaitAsync(WaitLimit);
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -225,14 +225,14 @@ public sealed class AriClientStateTests
             var stream = accepted.GetStream();
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
-        });
-        await sut.ConnectAsync();
+        }, TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
         try
         {
             // Nothing awaits the events loop for its outcome, so it ends without throwing and the state carries it.
-            await sut.EventLoop!.WaitAsync(WaitLimit);
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -259,11 +259,10 @@ public sealed class AriClientStateTests
         var logger = new ThrowOnceLogger("EventReceived");
         await using var peer = new ClosePeer(answerClose: true);
         var sut = new AriClient(CloseOptions(peer.Port), logger);
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         var loop = sut.EventLoop!;
 
-        await loop.WaitAsync(WaitLimit)
-            .ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        await loop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
 
         using (new AssertionScope())
         {
@@ -341,25 +340,25 @@ public sealed class AriClientStateTests
                 using var extra = await server.AcceptTcpClientAsync(serverStop.Token);
                 await RefuseUpgradeAsync(extra.GetStream(), "503 Service Unavailable", serverStop.Token);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         Task? concurrentConnect = null;
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
             // Captured before the second ConnectAsync: that call replaces _cts, and on any path where
             // its dial completed it would replace _eventLoop too. This is the reconnect loop's task.
             var reconnectLoop = sut.EventLoop!;
             dropFirst.SetResult();
-            await reconnectDialed.Task.WaitAsync(WaitLimit);
+            await reconnectDialed.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             // Replaces _webSocket synchronously, before its only await: the field the filter would
             // read is this socket from here on, while the iteration in flight still owns dial 2's.
             concurrentConnect = sut.ConnectAsync(concurrentCaller.Token).AsTask();
 
             // The loop ends on its own, at the 401 or at the backstop; nothing here cancels it first.
-            await reconnectLoop.WaitAsync(WaitLimit);
+            await reconnectLoop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -420,13 +419,13 @@ public sealed class AriClientStateTests
         {
             using var accepted = await server.AcceptTcpClientAsync();
             await RefuseUpgradeAsync(accepted.GetStream(), status, CancellationToken.None);
-        });
+        }, TestContext.Current.CancellationToken);
 
         var connect = async () => await sut.ConnectAsync();
         await connect.Should().ThrowAsync<WebSocketException>("a refused upgrade never becomes a connection");
         await refusal;
 
-        var health = await new AriHealthCheck(sut).CheckHealthAsync(new HealthCheckContext());
+        var health = await new AriHealthCheck(sut).CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -495,13 +494,13 @@ public sealed class AriClientStateTests
             using var held = await server.AcceptTcpClientAsync();
             accepted.SetResult();
             await release.Task;
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             using var caller = new CancellationTokenSource();
             var connect = sut.ConnectAsync(caller.Token).AsTask();
-            await accepted.Task.WaitAsync(WaitLimit);
+            await accepted.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await caller.CancelAsync();
 
             var withdrawn = async () => await connect;
@@ -519,7 +518,7 @@ public sealed class AriClientStateTests
         finally
         {
             release.TrySetResult();
-            await silence.WaitAsync(WaitLimit).ConfigureAwait(
+            await silence.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(
                 ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         }
     }
@@ -549,11 +548,11 @@ public sealed class AriClientStateTests
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
             await release.Task;
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -566,7 +565,7 @@ public sealed class AriClientStateTests
         finally
         {
             release.TrySetResult();
-            await upgrade.WaitAsync(WaitLimit).ConfigureAwait(
+            await upgrade.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(
                 ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
             await sut.DisposeAsync();
         }
@@ -597,7 +596,7 @@ public sealed class AriClientStateTests
         {
             using var accepted = await server.AcceptTcpClientAsync();
             await RefuseUpgradeAsync(accepted.GetStream(), "503 Service Unavailable", CancellationToken.None);
-        });
+        }, TestContext.Current.CancellationToken);
 
         var connect = async () => await sut.ConnectAsync();
         await connect.Should().ThrowAsync<WebSocketException>("a refused upgrade never becomes a connection");
@@ -641,14 +640,14 @@ public sealed class AriClientStateTests
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
             await release.Task;
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             var first = async () => await sut.ConnectAsync();
             await first.Should().ThrowAsync<WebSocketException>("the first dial is refused");
 
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -661,7 +660,7 @@ public sealed class AriClientStateTests
         finally
         {
             release.TrySetResult();
-            await dials.WaitAsync(WaitLimit).ConfigureAwait(
+            await dials.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(
                 ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
             await sut.DisposeAsync();
         }
@@ -682,7 +681,7 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await peer.NextDialAsync();
 
             // The dial's bound is on the clock before its request goes out, so moving the clock now
@@ -721,7 +720,7 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var callerDial = DrainTheCallerDialBound(clock);
 
             // Each dial's bound is on the clock before its request goes out: read what it was armed
@@ -735,7 +734,7 @@ public sealed class AriClientStateTests
             }
 
             // The loop ends on its own, at MaxReconnectAttempts; nothing here cancels it.
-            await sut.EventLoop!.WaitAsync(WaitLimit);
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -780,10 +779,10 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var loop = sut.EventLoop!;
             // Bounded; neither a timeout nor the loop's own exception is thrown here: both are asserted below.
-            await loop.WaitAsync(WaitLimit).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+            await loop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
             var ended = loop.IsCompleted;
 
             var backoffFailed = logger.Entries.Where(e => e.EventId.Name == "ReconnectBackoffFailed").ToList();
@@ -834,8 +833,8 @@ public sealed class AriClientStateTests
             var stream = accepted.GetStream();
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
-        });
-        await sut.ConnectAsync();
+        }, TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
         // Every reconnect dial's upgrade request is read, counted, then refused with 503, a refusal worth retrying.
@@ -850,12 +849,12 @@ public sealed class AriClientStateTests
                 Interlocked.Increment(ref upgradeRequests);
                 await stream.WriteAsync(RefusalBytes("503 Service Unavailable"), serverStop.Token);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             // The loop ends on its own, at MaxReconnectAttempts; nothing here cancels it.
-            await sut.EventLoop!.WaitAsync(WaitLimit);
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -898,8 +897,8 @@ public sealed class AriClientStateTests
             var stream = accepted.GetStream();
             var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(stream, CancellationToken.None);
             await WebSocketAudioServer.SendUpgradeResponseAsync(stream, wsKey!, CancellationToken.None);
-        });
-        await sut.ConnectAsync();
+        }, TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
         // Every later connection is accepted and closed at once, before anything is read or answered.
@@ -912,12 +911,12 @@ public sealed class AriClientStateTests
                 Interlocked.Increment(ref accepts);
                 accepted.Client.LingerState = new LingerOption(true, 0);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
             // The loop ends on its own, at MaxReconnectAttempts; nothing here cancels it.
-            await sut.EventLoop!.WaitAsync(WaitLimit);
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -954,12 +953,12 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await peer.NextDialAsync();
         }
         finally
         {
-            await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit);
+            await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         }
 
         using (new AssertionScope())
@@ -990,18 +989,18 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var callerDial = DrainTheCallerDialBound(clock);
             await logger.HeldAsync();
-            var disconnect = sut.DisconnectAsync().AsTask();
+            var disconnect = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
             logger.Release();
 
             // The bound is on the clock before the close frame goes out: once Asterisk holds the frame,
             // read what the bound was armed with, then run it out.
-            await peer.CloseSeen.WaitAsync(WaitLimit);
+            await peer.CloseSeen.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var armed = clock.TimersCreated.TryRead(out var bound) ? bound.DueTime : (TimeSpan?)null;
             clock.Advance(CloseBound);
-            await disconnect.WaitAsync(WaitLimit);
+            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1034,7 +1033,7 @@ public sealed class AriClientStateTests
         TimeSpan? callerDial;
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             callerDial = DrainTheCallerDialBound(clock);
             await logger.HeldAsync();
             dispose = sut.DisposeAsync().AsTask();
@@ -1044,10 +1043,10 @@ public sealed class AriClientStateTests
             logger.Free();
         }
 
-        await peer.CloseSeen.WaitAsync(WaitLimit);
+        await peer.CloseSeen.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         var armed = clock.TimersCreated.TryRead(out var bound) ? bound.DueTime : (TimeSpan?)null;
         clock.Advance(CloseBound);
-        await dispose.WaitAsync(WaitLimit);
+        await dispose.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -1071,12 +1070,12 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await logger.HeldAsync();
-            var disconnect = sut.DisconnectAsync().AsTask();
+            var disconnect = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
             logger.Release();
 
-            await disconnect.WaitAsync(WaitLimit);
+            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -1107,14 +1106,14 @@ public sealed class AriClientStateTests
 
         try
         {
-            await sut.ConnectAsync();
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
             await logger.HeldAsync();
             var disconnect = sut.DisconnectAsync(caller.Token).AsTask();
             logger.Release();
 
-            await peer.CloseSeen.WaitAsync(WaitLimit);
+            await peer.CloseSeen.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await caller.CancelAsync();
-            await disconnect.WaitAsync(WaitLimit);
+            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             sut.State.Should().Be(
                 AriConnectionState.Disconnected, "a caller that stops waiting for the close still gets an ordinary disconnect");
@@ -1162,7 +1161,7 @@ public sealed class AriClientStateTests
             var armed = clock.TimersCreated.TryRead(out var bound) ? bound.DueTime : (TimeSpan?)null;
             clock.Advance(CallerDialBound);
 
-            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit));
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -1225,7 +1224,7 @@ public sealed class AriClientStateTests
             await peer.NextDialAsync();
             await caller.CancelAsync();
 
-            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit));
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -1255,10 +1254,10 @@ public sealed class AriClientStateTests
         {
             await peer.NextDialAsync();
             clock.Advance(CallerDialBound);
-            var firstFault = await Record.ExceptionAsync(() => first.WaitAsync(WaitLimit));
+            var firstFault = await Record.ExceptionAsync(() => first.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
             var afterFirst = sut.State;
 
-            var secondFault = await Record.ExceptionAsync(() => sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit));
+            var secondFault = await Record.ExceptionAsync(() => sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -1289,9 +1288,9 @@ public sealed class AriClientStateTests
         try
         {
             await peer.NextDialAsync();
-            await sut.DisconnectAsync().AsTask().WaitAsync(WaitLimit);
+            await sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
-            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit));
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
             var beforeTheBound = sut.State;
             clock.Advance(CallerDialBound + TimeSpan.FromSeconds(1));
 
@@ -1322,9 +1321,9 @@ public sealed class AriClientStateTests
         try
         {
             await peer.NextDialAsync();
-            var disposal = await Record.ExceptionAsync(() => sut.DisposeAsync().AsTask().WaitAsync(WaitLimit));
+            var disposal = await Record.ExceptionAsync(() => sut.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
-            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit));
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
             using (new AssertionScope())
             {
@@ -1365,7 +1364,7 @@ public sealed class AriClientStateTests
                     (CancellationTokenSource)AttemptSourceField.GetValue(sut)!,
                     (ClientWebSocket)AttemptSocketField.GetValue(sut)!));
                 clock.Advance(CallerDialBound);
-                _ = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit));
+                _ = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
             }
 
             var undisposedSources = held.Count(h => !IsDisposed(h.Source));
@@ -1417,7 +1416,7 @@ public sealed class AriClientStateTests
         try
         {
             for (var attempt = 1; attempt <= attempts; attempt++)
-                _ = await Record.ExceptionAsync(() => sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit));
+                _ = await Record.ExceptionAsync(() => sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
             var held = capture.Attempts;
             var undisposedSources = held.Count(h => h.Source is not null && !IsDisposed(h.Source));
@@ -1466,7 +1465,7 @@ public sealed class AriClientStateTests
             Username = "asterisk",
             Password = "asterisk",
             Application = "test-app",
-        }).AsTask().WaitAsync(WaitLimit));
+        }, TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
 
         // Read at once: whatever releases the client has run before the error reached this caller.
         var subscribe = Record.Exception(() => created?.Subscribe(new NullObserver()).Dispose());

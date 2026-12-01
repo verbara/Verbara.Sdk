@@ -261,7 +261,7 @@ public sealed partial class AmiConnectionBufferedEventsTests
         }, peerCts.Token);
 
         lost.CloseFromPeer();
-        var socket = await relogin.WaitAsync(Bound);
+        var socket = await relogin.WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(reconnected.Task)).Should().BeTrue(
             "the reconnect loop logs in on the second socket and reports the reconnect");
         await BufferBehindTheHeldDispatchAsync(connection, socket, dispatches, Buffered, peerCts);

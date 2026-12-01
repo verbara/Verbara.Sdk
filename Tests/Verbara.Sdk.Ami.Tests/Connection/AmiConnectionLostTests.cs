@@ -52,7 +52,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token,
             beforeLogin: socket => socket == 2 ? lost.Task : Task.CompletedTask);
         var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var reconnected = NewSignal();
         connection.Lost += cause =>
         {
@@ -91,7 +91,7 @@ public sealed class AmiConnectionLostTests
         var connection = Create(sockets, heartbeat: true);
         var lost = NewSignal<Exception?>();
         connection.Lost += cause => lost.TrySetResult(cause);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var raised = await CompletesWithinBoundAsync(lost.Task);
         var drained = await EndAndDrainAsync(connection);
@@ -119,7 +119,7 @@ public sealed class AmiConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var lost = NewSignal<Exception?>();
         var raisedCount = 0;
         connection.Lost += cause =>
@@ -155,7 +155,7 @@ public sealed class AmiConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var raised = 0;
         // Subscribed while the caller ends the connection, as a live server is when a host stops the connection first.
         connection.Lost += _ => Interlocked.Increment(ref raised);
@@ -193,7 +193,7 @@ public sealed class AmiConnectionLostTests
             await EndAsync(connection, ending);
             handlerEnded.TrySetResult();
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         var written = await sockets.Created[0].WriteEventAsync("FullyBooted");
         var ended = await CompletesWithinBoundAsync(handlerEnded.Task);
@@ -222,7 +222,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new SignalingLogger<AmiConnection>();
         var connection = Create(sockets, logger: logger, maxReconnectAttempts: 3);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var causes = new ConcurrentQueue<Exception?>();
         connection.Lost += causes.Enqueue;
         // Nothing else ends this connection, so the line is the loop giving up, written once it has released.
@@ -254,7 +254,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new SignalingLogger<AmiConnection>();
         var connection = Create(sockets, logger: logger, autoReconnect: false);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var causes = new ConcurrentQueue<Exception?>();
         connection.Lost += causes.Enqueue;
         var endedForGood = logger.Logged("[AMI] Disconnected");
@@ -283,7 +283,7 @@ public sealed class AmiConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var trail = new ConcurrentQueue<string>();
         var reconnected = new[] { NewSignal(), NewSignal() };
         var reconnects = 0;
@@ -328,7 +328,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new SignalingLogger<AmiConnection>();
         var connection = Create(sockets, logger: logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var second = NewSignal();
         var reconnected = NewSignal();
         connection.Lost += _ => throw new InvalidOperationException("a handler that throws");
@@ -361,7 +361,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new SignalingLogger<AmiConnection>();
         var connection = Create(sockets, logger: logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var trail = new ConcurrentQueue<string>();
         var release = new ThreadHold();
         var reconnected = NewSignal();
@@ -410,7 +410,7 @@ public sealed class AmiConnectionLostTests
         var sockets = new PipedSocketFactory();
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var connection = Create(sockets);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var handled = NewSignal<DisposeSeen>();
         connection.Lost += _ =>
         {
@@ -454,7 +454,7 @@ public sealed class AmiConnectionLostTests
         var serving = ServeEverySocketAsync(sockets, peerCts.Token);
         var logger = new SignalingLogger<AmiConnection>();
         var connection = Create(sockets, logger: logger);
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var release = new ThreadHold();
         var secondReconnect = NewSignal();
         var reconnects = 0;

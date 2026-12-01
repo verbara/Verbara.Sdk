@@ -21,10 +21,10 @@ public sealed class AmiProtocolReaderEndOfStreamTests
     {
         var pipe = new Pipe();
         var reader = new AmiProtocolReader(pipe.Reader);
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(fragment));
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(fragment), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
 
         msg.Should().BeNull("the stream ended before the blank line that ends the message: what was read is a fragment");
     }
@@ -35,11 +35,11 @@ public sealed class AmiProtocolReaderEndOfStreamTests
         var pipe = new Pipe();
         var reader = new AmiProtocolReader(pipe.Reader);
         await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(
-            "Event: Newstate\r\nChannel: PJSIP/a-1\r\n\r\nEvent: Hangup\r\nChannel: PJSIP/t-1\r\n"));
+            "Event: Newstate\r\nChannel: PJSIP/a-1\r\n\r\nEvent: Hangup\r\nChannel: PJSIP/t-1\r\n"), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
-        var first = await reader.ReadMessageAsync();
-        var second = await reader.ReadMessageAsync();
+        var first = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
+        var second = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

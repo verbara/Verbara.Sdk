@@ -10,7 +10,6 @@ using Verbara.Sdk.Tests.Shared.Sockets;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
-using Xunit.Abstractions;
 
 namespace Verbara.Sdk.Ari.Tests.Audio;
 
@@ -124,7 +123,7 @@ public sealed class CompositeAudioServerObserverTests(ITestOutputHelper output)
         try
         {
             using var call = await Call.OpenAsync(rig, first);
-            var stream = await blocked.Task.WaitAsync(WaitLimit);
+            var stream = await blocked.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var states = stream.StateChanges.Subscribe(state =>
             {
@@ -133,7 +132,7 @@ public sealed class CompositeAudioServerObserverTests(ITestOutputHelper output)
             });
 
             call.Dispose();
-            await disconnected.Task.WaitAsync(WaitLimit);
+            await disconnected.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             // Held on every poll over the whole bounded window, not read once: a release that is merely a few
             // milliseconds late would pass a single read taken right after Disconnected.
@@ -213,7 +212,7 @@ public sealed class CompositeAudioServerObserverTests(ITestOutputHelper output)
         try
         {
             using var callA = await Call.OpenAsync(rig, first);
-            (await firstEntered.Task.WaitAsync(WaitLimit)).Should().Be(callA.Key, "the observer is entered for A and blocks there");
+            (await firstEntered.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken)).Should().Be(callA.Key, "the observer is entered for A and blocks there");
 
             using var callB = await Call.OpenAsync(rig, second);
             enteredForSecond = await entered.WaitAsync(callB.Key, QuietWindow);

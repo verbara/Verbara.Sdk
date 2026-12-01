@@ -59,7 +59,7 @@ public sealed class AudioServerAnnouncementFaultTests
         // Act — a stream connects
         using var call = await door.ConnectAsync();
         // A wait that ends at the bound fails the test here: the later observer never received the stream.
-        var announced = await later.Task.WaitAsync(SignalTimeout);
+        var announced = await later.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — the stream the first observer threw on is announced to the later one, and it stays open
         var audioFlows = await call.AudioFlowsAsync(announced);
@@ -102,7 +102,7 @@ public sealed class AudioServerAnnouncementFaultTests
         // Act — a stream connects
         using var call = await door.ConnectAsync();
         // A wait that ends at the bound fails the test here: the exception reached the connection's handler.
-        var announced = await later.Task.WaitAsync(SignalTimeout);
+        var announced = await later.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — the guard reports it as any other observer failure; the connection never sees it
         var audioFlows = await call.AudioFlowsAsync(announced);
@@ -180,7 +180,7 @@ public sealed class AudioServerAnnouncementFaultTests
         // Act
         using var call = await door.ConnectAsync();
         // A wait that ends at the bound fails the test here: the logger's failure left the report.
-        var announced = await later.Task.WaitAsync(SignalTimeout);
+        var announced = await later.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert — a failing report changes nothing: the later observer, the stream and the count are as without it
         var audioFlows = await call.AudioFlowsAsync(announced);
@@ -213,8 +213,8 @@ public sealed class AudioServerAnnouncementFaultTests
 
         // Act
         using (await door.ConnectAsync())
-            await later.Task.WaitAsync(SignalTimeout);
-        await door.DisposeAsync().AsTask().WaitAsync(SignalTimeout);
+            await later.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await door.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Assert
         using (var scope = new AssertionScope())

@@ -37,9 +37,9 @@ public partial class AsyncEventPumpTests
                 last.TrySetResult();
             return ValueTask.CompletedTask;
         });
-        await second.Task.WaitAsync(Bound);
+        await second.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(CreateEvent("E3"), collected: false).Should().BeTrue();
-        await last.Task.WaitAsync(Bound);
+        await last.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

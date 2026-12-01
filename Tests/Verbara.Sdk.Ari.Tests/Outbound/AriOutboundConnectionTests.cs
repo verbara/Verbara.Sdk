@@ -32,13 +32,13 @@ public sealed class AriOutboundConnectionTests
         var connection = session.Connection;
         connection.TimeProvider = connectionClock;
 
-        var disconnect = connection.DisconnectAsync().AsTask();
+        var disconnect = connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
 
         // The bound is on the clock before the close frame goes out: read what it was armed with, then
         // run it out.
         var armed = connectionClock.TimersCreated.TryRead(out var bound) ? bound.DueTime : (TimeSpan?)null;
         connectionClock.Advance(CloseBound);
-        await disconnect.WaitAsync(SignalTimeout);
+        await disconnect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -58,8 +58,8 @@ public sealed class AriOutboundConnectionTests
         connection.TimeProvider = connectionClock;
 
         var answered = session.AnswerCloseAsync();
-        await connection.DisconnectAsync().AsTask().WaitAsync(SignalTimeout);
-        await answered.WaitAsync(SignalTimeout);
+        await connection.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await answered.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         connection.IsConnected.Should().BeFalse("the far end answered the close");
     }
@@ -78,7 +78,7 @@ public sealed class AriOutboundConnectionTests
 
         var disconnect = connection.DisconnectAsync(caller.Token).AsTask();
         await caller.CancelAsync();
-        await disconnect.WaitAsync(SignalTimeout);
+        await disconnect.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         connection.IsConnected.Should().BeFalse("a caller that stops waiting for the close still gets an ordinary disconnect");
     }

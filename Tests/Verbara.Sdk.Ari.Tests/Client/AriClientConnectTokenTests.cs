@@ -48,12 +48,12 @@ public sealed class AriClientConnectTokenTests
 
         try
         {
-            await sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit);
+            await sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var connection = await peer.NextConnectionAsync();
 
             caller.Cancel();
             var sendFault = await Record.ExceptionAsync(() => connection.SendTextAsync(StasisStart));
-            await Task.WhenAny(observer.FirstEvent, connection.Ended).WaitAsync(WaitLimit);
+            await Task.WhenAny(observer.FirstEvent, connection.Ended).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -81,7 +81,7 @@ public sealed class AriClientConnectTokenTests
 
         try
         {
-            await sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit);
+            await sut.ConnectAsync(caller.Token).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var first = await peer.NextConnectionAsync();
             var loop = sut.EventLoop!;
 
@@ -91,7 +91,7 @@ public sealed class AriClientConnectTokenTests
             // The reconnect runs inside the events loop's task, so that task ends before a second dial only when no
             // reconnect was started.
             var second = peer.NextConnectionAsync();
-            await Task.WhenAny(second, loop).WaitAsync(WaitLimit);
+            await Task.WhenAny(second, loop).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {

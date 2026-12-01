@@ -154,8 +154,8 @@ public class AmiConnectionOptionsValidatorTests
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var row in UnusableReconnectValues)
-                data.Add((string)row[0], (string)row[1]);
+            foreach (var (value, option) in UnusableReconnectValues.Select(row => row.Data))
+                data.Add(value, option);
             data.Add("MaxReconnectAttempts = -1", nameof(AmiConnectionOptions.MaxReconnectAttempts));
             return data;
         }
@@ -209,9 +209,9 @@ public class AmiConnectionOptionsValidatorTests
     [Fact]
     public void Validate_ShouldAgreeWithTheBackoffScheduleAndTheWaitLimit_OverTheBoundarySet()
     {
-        IEnumerable<object[]> unusable = UnusableReconnectValues;
-        IEnumerable<object[]> boundary = BoundaryReconnectValues;
-        var values = unusable.Concat(boundary).Select(row => (string)row[0]);
+        var unusable = UnusableReconnectValues.Select(row => row.Data.Item1);
+        var boundary = BoundaryReconnectValues.Select(row => row.Data);
+        var values = unusable.Concat(boundary);
 
         using (new AssertionScope())
         {

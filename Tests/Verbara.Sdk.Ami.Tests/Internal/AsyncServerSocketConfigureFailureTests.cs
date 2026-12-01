@@ -85,9 +85,9 @@ public sealed class AsyncServerSocketConfigureFailureTests
 
         server.AcceptOverride = null;
         using var client = new TcpClient();
-        var accept = server.AcceptAsync().AsTask();
-        await client.ConnectAsync("127.0.0.1", server.Port).WaitAsync(Bound);
-        await using var connection = await accept.WaitAsync(Bound);
+        var accept = server.AcceptAsync(TestContext.Current.CancellationToken).AsTask();
+        await client.ConnectAsync("127.0.0.1", server.Port, TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await using var connection = await accept.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var received = await SendAndReceiveAsync(client, connection, "agi_network: yes\r\n\r\n");
 
         using (new AssertionScope())
@@ -106,9 +106,9 @@ public sealed class AsyncServerSocketConfigureFailureTests
         server.Start();
         using var client = new TcpClient();
 
-        var accept = server.AcceptAsync().AsTask();
-        await client.ConnectAsync("127.0.0.1", server.Port).WaitAsync(Bound);
-        await using var connection = await accept.WaitAsync(Bound);
+        var accept = server.AcceptAsync(TestContext.Current.CancellationToken).AsTask();
+        await client.ConnectAsync("127.0.0.1", server.Port, TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await using var connection = await accept.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var received = await SendAndReceiveAsync(client, connection, "hello\r\n");
 
         using (new AssertionScope())

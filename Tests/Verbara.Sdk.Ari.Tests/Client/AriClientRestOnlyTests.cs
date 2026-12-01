@@ -48,10 +48,10 @@ public sealed class AriClientRestOnlyTests
         var received = new TaskCompletionSource<AriEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = sut.Subscribe(new FirstEvent(received));
 
-        await sut.ConnectAsync();
-        await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
+        await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
         await farEnd.SendAsync("Probe");
-        var evt = await received.Task.WaitAsync(WaitLimit);
+        var evt = await received.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -69,7 +69,7 @@ public sealed class AriClientRestOnlyTests
         await using var sut = new AriClient(Options.Create(options), NullLogger<AriClient>.Instance);
 
         options.EventsEnabled = true;
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -90,8 +90,8 @@ public sealed class AriClientRestOnlyTests
         options.ReconnectMaxDelay = ReconnectInterval;
         await using var sut = new AriClient(Options.Create(options), NullLogger<AriClient>.Instance);
 
-        await sut.ConnectAsync();
-        await Task.Delay(NegativeWindow); // fence-allow: SETTLE — the claim is that no dial happens, so the delay is the window; a dial at the reconnect interval lands inside it (mutation control)
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(NegativeWindow, TestContext.Current.CancellationToken); // fence-allow: SETTLE — the claim is that no dial happens, so the delay is the window; a dial at the reconnect interval lands inside it (mutation control)
 
         using (new AssertionScope())
         {
@@ -110,7 +110,7 @@ public sealed class AriClientRestOnlyTests
         var logger = new CapturingLogger<AriClient>();
         await using var sut = new AriClient(Options.Create(RestOnly("http://127.0.0.1:1")), logger);
 
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -134,12 +134,12 @@ public sealed class AriClientRestOnlyTests
             NullLogger<AriClient>.Instance);
         await using (other)
         {
-            await other.ConnectAsync();
-            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit);
+            await other.ConnectAsync(TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await using var sut = new AriClient(Options.Create(RestOnly(farEnd.BaseUrl)), NullLogger<AriClient>.Instance);
 
-            await sut.Channels.HoldAsync("ch-1");
-            await sut.Channels.UnholdAsync("ch-1");
+            await sut.Channels.HoldAsync("ch-1", TestContext.Current.CancellationToken);
+            await sut.Channels.UnholdAsync("ch-1", TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
@@ -173,7 +173,7 @@ public sealed class AriClientRestOnlyTests
         await using var farEnd = new AriFarEnd { Respond = _ => (200, Channel) };
         await using var sut = new AriClient(Options.Create(RestOnly(farEnd.BaseUrl)), NullLogger<AriClient>.Instance);
 
-        var channel = await sut.Channels.OriginateAsync("PJSIP/100");
+        var channel = await sut.Channels.OriginateAsync("PJSIP/100", cancellationToken: TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -214,8 +214,8 @@ public sealed class AriClientRestOnlyTests
         await using var farEnd = new AriFarEnd();
         await using var sut = new AriClient(Options.Create(RestOnly(farEnd.BaseUrl)), NullLogger<AriClient>.Instance);
 
-        await sut.ConnectAsync();
-        await sut.ConnectAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -242,9 +242,9 @@ public sealed class AriClientRestOnlyTests
         await using var farEnd = new AriFarEnd { Respond = _ => (200, """{"ping":"pong","timestamp":"t","asterisk_id":"a"}""") };
         await using var sut = new AriClient(Options.Create(RestOnly(farEnd.BaseUrl)), NullLogger<AriClient>.Instance);
 
-        await sut.ConnectAsync();
-        await sut.DisconnectAsync();
-        await sut.Asterisk.PingAsync();
+        await sut.ConnectAsync(TestContext.Current.CancellationToken);
+        await sut.DisconnectAsync(TestContext.Current.CancellationToken);
+        await sut.Asterisk.PingAsync(TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -262,8 +262,8 @@ public sealed class AriClientRestOnlyTests
         var counted = RestOnly(farEnd.BaseUrl);
         var factory = new AriClientFactory(NullLoggerFactory.Instance);
 
-        await using var first = await factory.CreateAndConnectAsync(unreachable);
-        await using var second = await factory.CreateAndConnectAsync(counted);
+        await using var first = await factory.CreateAndConnectAsync(unreachable, TestContext.Current.CancellationToken);
+        await using var second = await factory.CreateAndConnectAsync(counted, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {

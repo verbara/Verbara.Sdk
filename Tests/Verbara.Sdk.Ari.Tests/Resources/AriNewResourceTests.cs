@@ -44,7 +44,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.GetInfoAsync();
+        var result = await sut.GetInfoAsync(TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.Build.Should().NotBeNull();
@@ -69,7 +69,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.PingAsync();
+        var result = await sut.PingAsync(TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.AsteriskId.Should().Be("srv-1");
@@ -88,7 +88,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.GetVariableAsync("FOO");
+        var result = await sut.GetVariableAsync("FOO", TestContext.Current.CancellationToken);
 
         result.Should().Be("test");
         handler.LastMethod.Should().Be(HttpMethod.Get);
@@ -103,7 +103,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.SetVariableAsync("MY_VAR", "hello");
+        await sut.SetVariableAsync("MY_VAR", "hello", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("asterisk/variable");
@@ -125,7 +125,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.ListModulesAsync();
+        var result = await sut.ListModulesAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Name.Should().Be("res_pjsip");
@@ -144,7 +144,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.GetModuleAsync("res_pjsip");
+        var result = await sut.GetModuleAsync("res_pjsip", TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.Name.Should().Be("res_pjsip");
@@ -160,7 +160,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.LoadModuleAsync("res_pjsip");
+        await sut.LoadModuleAsync("res_pjsip", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Post);
         handler.LastRequestUri.Should().Contain("asterisk/modules/res_pjsip");
@@ -173,7 +173,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.UnloadModuleAsync("chan_sip");
+        await sut.UnloadModuleAsync("chan_sip", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("asterisk/modules/chan_sip");
@@ -186,7 +186,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.ReloadModuleAsync("res_pjsip");
+        await sut.ReloadModuleAsync("res_pjsip", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("asterisk/modules/res_pjsip");
@@ -206,7 +206,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        var result = await sut.ListLoggingAsync();
+        var result = await sut.ListLoggingAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Channel.Should().Be("console");
@@ -222,7 +222,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriAsteriskResource(http);
 
-        await sut.RotateLogChannelAsync("messages");
+        await sut.RotateLogChannelAsync("messages", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("asterisk/logging/messages/rotate");
@@ -244,7 +244,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriMailboxesResource(http);
 
-        var result = await sut.ListAsync();
+        var result = await sut.ListAsync(TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Name.Should().Be("1000");
@@ -265,7 +265,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriMailboxesResource(http);
 
-        var result = await sut.GetAsync("1000");
+        var result = await sut.GetAsync("1000", TestContext.Current.CancellationToken);
 
         result.Name.Should().Be("1000");
         result.OldMessages.Should().Be(5);
@@ -281,7 +281,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriMailboxesResource(http);
 
-        await sut.UpdateAsync("1000", oldMessages: 3, newMessages: 1);
+        await sut.UpdateAsync("1000", oldMessages: 3, newMessages: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
         handler.LastRequestUri.Should().Contain("mailboxes/1000");
@@ -296,7 +296,7 @@ public class AriNewResourceTests
         using var http = CreateHttpClient(handler);
         var sut = new AriMailboxesResource(http);
 
-        await sut.DeleteAsync("1000");
+        await sut.DeleteAsync("1000", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Delete);
         handler.LastRequestUri.Should().Contain("mailboxes/1000");

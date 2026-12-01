@@ -22,7 +22,7 @@ public class AriEventPumpTests
         var ariEvent = new AriEvent { Type = "Test" };
         pump.TryEnqueue(ariEvent).Should().BeTrue();
 
-        var result = await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var result = await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         result.Type.Should().Be("Test");
         pump.ProcessedEvents.Should().BeGreaterOrEqualTo(1);
     }
@@ -47,7 +47,7 @@ public class AriEventPumpTests
         for (var i = 0; i < 5; i++)
             pump.TryEnqueue(new AriEvent { Type = $"Event-{i}" });
 
-        await allDispatched.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await allDispatched.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         pump.ProcessedEvents.Should().BeGreaterOrEqualTo(2);
     }
 
@@ -82,7 +82,7 @@ public class AriEventPumpTests
         pump.TryEnqueue(new AriEvent { Type = "Test" });
 
         var disposeTask = pump.DisposeAsync().AsTask();
-        await disposeTask.WaitAsync(TimeSpan.FromSeconds(2));
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         disposeTask.IsCompletedSuccessfully.Should().BeTrue();
     }
@@ -117,7 +117,7 @@ public class AriEventPumpTests
         pump.TryEnqueue(new AriEvent { Type = "E2" });
         pump.TryEnqueue(new AriEvent { Type = "E3" });
 
-        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         pump.ProcessedEvents.Should().BeGreaterOrEqualTo(3);
     }
 

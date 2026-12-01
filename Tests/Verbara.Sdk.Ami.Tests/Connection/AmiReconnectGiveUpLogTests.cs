@@ -20,7 +20,7 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// every entry's level, line and exception in order. Every wait is bounded by <see cref="AmiDispatchTestKit.Bound"/> and
 /// ends on the signal it asserts.
 /// </remarks>
-public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime, IDisposable
+public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime
 {
     private const string GaveUp = "Reconnect gave up after";
 
@@ -28,19 +28,25 @@ public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime, IDisposable
     private readonly ConcurrentBag<AmiConnection> _connections = [];
     private readonly ConcurrentBag<Task> _peers = [];
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    // xunit v3 calls only DisposeAsync on a class that also implements IDisposable, so the token source is
+    // disposed here rather than in a Dispose the runner would never call.
+    public async ValueTask DisposeAsync()
     {
-        foreach (var connection in _connections)
-            await connection.DisposeAsync().AsTask().WaitAsync(Bound);
+        try
+        {
+            foreach (var connection in _connections)
+                await connection.DisposeAsync().AsTask().WaitAsync(Bound);
 
-        await _peerCts.CancelAsync();
-        await Task.WhenAll(_peers).WaitAsync(Bound);
+            await _peerCts.CancelAsync();
+            await Task.WhenAll(_peers).WaitAsync(Bound);
+        }
+        finally
+        {
+            _peerCts.Dispose();
+        }
     }
-
-    // Called by the runner after DisposeAsync.
-    public void Dispose() => _peerCts.Dispose();
 
     [Fact]
     public async Task GiveUp_ShouldWriteOneErrorBeforeDisconnected_WhenEveryReconnectLoginIsRejected()
@@ -60,7 +66,7 @@ public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime, IDisposable
             Volatile.Write(ref errorsWhenFinal, GiveUpLines(logger).Count);
             final.TrySetResult();
         };
-        await connection.ConnectAsync().AsTask().WaitAsync(Bound);
+        await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var gaveUp = await CompletesWithinBoundAsync(final.Task);

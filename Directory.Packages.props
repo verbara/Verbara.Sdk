@@ -121,6 +121,8 @@
          test project. -->
     <XunitV3TestProjects>
       Verbara.Sdk.Agi.Tests;
+      Verbara.Sdk.Ami.Tests;
+      Verbara.Sdk.Ari.Tests;
       Verbara.Sdk.Activities.Tests;
       Verbara.Sdk.Audio.Tests;
       Verbara.Sdk.Cluster.Postgres.Tests;

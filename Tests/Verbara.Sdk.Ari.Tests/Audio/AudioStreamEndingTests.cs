@@ -72,7 +72,7 @@ public sealed class AudioStreamEndingTests
                     call.Peer.ShutdownSend();
                 break;
             case AudioSocketEnding.ServerStop:
-                await harness.Server.StopAsync().AsTask().WaitAsync(bound.Token);
+                await harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(bound.Token);
                 break;
         }
 
@@ -131,7 +131,7 @@ public sealed class AudioStreamEndingTests
                     call.Peer.Abort();
                 break;
             case WebSocketEnding.ServerStop:
-                await harness.Server.StopAsync().AsTask().WaitAsync(bound.Token);
+                await harness.Server.StopAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(bound.Token);
                 break;
         }
 
@@ -315,7 +315,7 @@ public sealed class AudioStreamEndingTests
         }
         finally
         {
-            await harness.DisposeAsync().AsTask().WaitAsync(SignalTimeout);
+            await harness.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         }
 
         UnobservedServerFaults.CollectDiscardedTasks();

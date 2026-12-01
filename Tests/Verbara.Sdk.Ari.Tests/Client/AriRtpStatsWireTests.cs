@@ -85,7 +85,7 @@ public sealed class AriRtpStatsWireTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:8088/ari/") };
         var sut = new AriChannelsResource(http, Options);
 
-        var stats = await sut.GetRtpStatisticsAsync("lab-peer-0");
+        var stats = await sut.GetRtpStatisticsAsync("lab-peer-0", TestContext.Current.CancellationToken);
 
         stats.Txcount.Should().Be(600);
         stats.Rxcount.Should().Be(600);

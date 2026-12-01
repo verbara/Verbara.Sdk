@@ -16,10 +16,10 @@ public class AmiProtocolWriterTests
         var pipe = new Pipe();
         var writer = new AmiProtocolWriter(pipe.Writer);
 
-        await writer.WriteActionAsync("Ping", "1");
+        await writer.WriteActionAsync("Ping", "1", cancellationToken: TestContext.Current.CancellationToken);
 
         pipe.Writer.Complete();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var output = Encoding.UTF8.GetString(result.Buffer.FirstSpan);
 
         output.Should().Be("Action: Ping\r\nActionID: 1\r\n\r\n");
@@ -31,16 +31,15 @@ public class AmiProtocolWriterTests
         var pipe = new Pipe();
         var writer = new AmiProtocolWriter(pipe.Writer);
 
-        await writer.WriteActionAsync("Originate", "42",
-        [
+        await writer.WriteActionAsync("Originate", "42", [
             new("Channel", "SIP/2000"),
             new("Context", "default"),
             new("Exten", "1234"),
             new("Priority", "1")
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         pipe.Writer.Complete();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var output = Encoding.UTF8.GetString(result.Buffer.FirstSpan);
 
         output.Should().Contain("Action: Originate\r\n");
@@ -58,15 +57,14 @@ public class AmiProtocolWriterTests
         var pipe = new Pipe();
         var writer = new AmiProtocolWriter(pipe.Writer);
 
-        await writer.WriteFieldsAsync(
-        [
+        await writer.WriteFieldsAsync([
             new("Action", "Login"),
             new("Username", "admin"),
             new("Secret", "pass123")
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         pipe.Writer.Complete();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var output = Encoding.UTF8.GetString(result.Buffer.FirstSpan);
 
         output.Should().Contain("Action: Login\r\n");
@@ -81,11 +79,10 @@ public class AmiProtocolWriterTests
         var pipe = new Pipe();
         var writer = new AmiProtocolWriter(pipe.Writer);
 
-        await writer.WriteActionAsync("UserEvent", "99",
-            [new("UserEvent", "TestEvent"), new("Data", "valor-especial")]);
+        await writer.WriteActionAsync("UserEvent", "99", [new("UserEvent", "TestEvent"), new("Data", "valor-especial")], TestContext.Current.CancellationToken);
 
         pipe.Writer.Complete();
-        var result = await pipe.Reader.ReadAsync();
+        var result = await pipe.Reader.ReadAsync(TestContext.Current.CancellationToken);
         var output = Encoding.UTF8.GetString(result.Buffer.FirstSpan);
 
         output.Should().Contain("Data: valor-especial\r\n");
@@ -98,11 +95,10 @@ public class AmiProtocolWriterTests
         var writer = new AmiProtocolWriter(pipe.Writer);
         var reader = new AmiProtocolReader(pipe.Reader);
 
-        await writer.WriteActionAsync("QueueStatus", "77",
-            [new("Queue", "sales")]);
+        await writer.WriteActionAsync("QueueStatus", "77", [new("Queue", "sales")], TestContext.Current.CancellationToken);
         pipe.Writer.Complete();
 
-        var msg = await reader.ReadMessageAsync();
+        var msg = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
 
         msg.Should().NotBeNull();
         msg!["Action"].Should().Be("QueueStatus");
@@ -263,7 +259,7 @@ public class AmiProtocolWriterTests
         var pipe = new Pipe();
         var writer = new AmiProtocolWriter(pipe.Writer);
 
-        await writer.WriteActionAsync("UpdateConfig", "1", ManyFields(40, lineBreakAt: -1));
+        await writer.WriteActionAsync("UpdateConfig", "1", ManyFields(40, lineBreakAt: -1), TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         var expected = new StringBuilder("Action: UpdateConfig\r\nActionID: 1\r\n");
@@ -281,7 +277,7 @@ public class AmiProtocolWriterTests
         var writer = new AmiProtocolWriter(pipe.Writer);
         var fields = new ChangingFields();
 
-        await writer.WriteActionAsync("Originate", "1", fields);
+        await writer.WriteActionAsync("Originate", "1", fields, TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         fields.Enumerations.Should().Be(1, "the strings written must be the strings that were checked");
@@ -366,7 +362,7 @@ public class AmiProtocolWriterTests
         var actionName = "UserEvent" + Cp(0x85);
         var actionId = "id:" + Cp(0x2029) + "\t1";
 
-        await writer.WriteActionAsync(actionName, actionId, fields);
+        await writer.WriteActionAsync(actionName, actionId, fields, TestContext.Current.CancellationToken);
         await pipe.Writer.CompleteAsync();
 
         var expected = new StringBuilder()

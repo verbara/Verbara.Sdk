@@ -42,7 +42,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
         });
 
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false).Should().BeTrue();
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false).Should().BeTrue();
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         pump.TryEnqueue(new HangupEvent { Channel = "d" }, collected: false).Should().BeFalse();
@@ -50,8 +50,8 @@ public sealed class AsyncEventPumpLossDeliveredTests
         var watchingWhileHeld = !pump.LossWatcher.IsCompleted;
 
         open.TrySetResult();
-        await called.Task.WaitAsync(Bound);
-        await pump.LossWatcher.WaitAsync(Bound);
+        await called.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -86,20 +86,20 @@ public sealed class AsyncEventPumpLossDeliveredTests
         });
 
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered["a"].Task.WaitAsync(Bound);
+        await entered["a"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         gates["a"].TrySetResult();
-        await signals.Reader.ReadAsync().AsTask().WaitAsync(Bound);
-        await pump.LossWatcher.WaitAsync(Bound);
+        await signals.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         pump.TryEnqueue(new HangupEvent { Channel = "e" }, collected: false);
-        await entered["e"].Task.WaitAsync(Bound);
+        await entered["e"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "f" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "g" }, collected: false).Should().BeFalse();
         gates["e"].TrySetResult();
-        await signals.Reader.ReadAsync().AsTask().WaitAsync(Bound);
-        await pump.LossWatcher.WaitAsync(Bound);
+        await signals.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         signals.Reader.TryRead(out _).Should().BeFalse("one signal per drop passed, and no more");
     }
@@ -118,7 +118,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
         var writer = Environment.CurrentManagedThreadId;
         pump.TryEnqueue(new HangupEvent { Channel = "late" }, collected: false).Should().BeFalse();
         var passedByTheWriter = pump.DeliveredThroughLastLoss;
-        var thread = await calledOn.Task.WaitAsync(Bound);
+        var thread = await calledOn.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -144,7 +144,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
             }
         });
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         var watcher = pump.LossWatcher;
@@ -152,8 +152,8 @@ public sealed class AsyncEventPumpLossDeliveredTests
         // The release stops delivery after the event in its handler: b, received before the drop, is never dispatched.
         var release = pump.DisposeAsync().AsTask();
         open.TrySetResult();
-        await release.WaitAsync(Bound);
-        await watcher.WaitAsync(Bound);
+        await release.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await watcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -190,16 +190,16 @@ public sealed class AsyncEventPumpLossDeliveredTests
             }
         });
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         open.TrySetResult();
-        await inCallback.Task.WaitAsync(Bound);
+        await inCallback.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         pump.TryEnqueue(new HangupEvent { Channel = "later" }, collected: false).Should().BeTrue();
-        var delivered = await Record.ExceptionAsync(() => later.Task.WaitAsync(Bound)) is null;
+        var delivered = await Record.ExceptionAsync(() => later.Task.WaitAsync(Bound, TestContext.Current.CancellationToken)) is null;
         releaseCallback.TrySetResult();
-        await pump.LossWatcher.WaitAsync(Bound);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         delivered.Should().BeTrue("the signal runs on its own thread, so a held callback holds no dispatch");
     }
@@ -229,7 +229,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
 
         // a (1) in its handler, b (2) buffered, c (3) dropped: the watcher waits for 3.
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered["a"].Task.WaitAsync(Bound);
+        await entered["a"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         // fence-allow: LOOP-DRIVER — waits for the watcher to register its wait for the first drop, so the second drop falls while it waits
@@ -237,21 +237,21 @@ public sealed class AsyncEventPumpLossDeliveredTests
 
         // b (2) in its handler, d (4) buffered, e (5) dropped while the watcher still waits for 3.
         gates["a"].TrySetResult();
-        await entered["b"].Task.WaitAsync(Bound);
+        await entered["b"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "d" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "e" }, collected: false).Should().BeFalse();
 
         // d (4) returns, which passes c; f (6), received after e, is held, so e is not passed yet.
         gates["b"].TrySetResult();
-        await entered["d"].Task.WaitAsync(Bound);
+        await entered["d"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "f" }, collected: false);
         gates["d"].TrySetResult();
-        await entered["f"].Task.WaitAsync(Bound);
+        await entered["f"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         // fence-allow: LOOP-DRIVER — waits for the watcher, woken by c's passing, to register its wait for e
         SpinWait.SpinUntil(() => WaiterCount(pump) == 1, Bound).Should().BeTrue("premise: the watcher now waits for e");
         var passedTheFirstDrop = pump.DispatchedThrough >= 3;
         gates["f"].TrySetResult();
-        await pump.LossWatcher.WaitAsync(Bound);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -286,21 +286,21 @@ public sealed class AsyncEventPumpLossDeliveredTests
         });
 
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered["a"].Task.WaitAsync(Bound);
+        await entered["a"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         gates["a"].TrySetResult();
-        await inCallback.Task.WaitAsync(Bound);
+        await inCallback.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         // While the first signal's callback runs, the watcher is still marked running: this drop starts none.
         pump.TryEnqueue(new HangupEvent { Channel = "g" }, collected: false);
-        await entered["g"].Task.WaitAsync(Bound);
+        await entered["g"].Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "h" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "i" }, collected: false).Should().BeFalse();
         var secondDropStartedNoWatcher = WaiterCount(pump) == 0;
         gates["g"].TrySetResult();
         releaseCallback.Set();
-        await pump.LossWatcher.WaitAsync(Bound);
+        await pump.LossWatcher.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -329,12 +329,12 @@ public sealed class AsyncEventPumpLossDeliveredTests
         var idle = pump.LossWatcher;
 
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: true).Should().BeFalse();
         var watcherAfterTheDrop = pump.LossWatcher;
         open.TrySetResult();
-        await watcherAfterTheDrop.WaitAsync(Bound);
+        await watcherAfterTheDrop.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new AssertionScope())
         {
@@ -362,7 +362,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
             }
         });
         pump.TryEnqueue(new HangupEvent { Channel = "a" }, collected: false);
-        await entered.Task.WaitAsync(Bound);
+        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(new HangupEvent { Channel = "b" }, collected: false);
 
         // As a writer inside an event dispatch carries that dispatch's frame: none of it may reach the watcher.
@@ -370,7 +370,7 @@ public sealed class AsyncEventPumpLossDeliveredTests
         pump.TryEnqueue(new HangupEvent { Channel = "c" }, collected: false).Should().BeFalse();
         writersValue.Value = null;
         open.TrySetResult();
-        var inCallback = await seen.Task.WaitAsync(Bound);
+        var inCallback = await seen.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         inCallback.Should().BeNull("the watcher starts with the writer's execution context suppressed");
     }

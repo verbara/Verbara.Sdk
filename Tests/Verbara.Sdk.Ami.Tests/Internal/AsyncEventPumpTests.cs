@@ -125,7 +125,7 @@ public partial class AsyncEventPumpTests
         });
 
         pump.TryEnqueue(CreateEvent("Ping"));
-        var result = await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var result = await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         result.EventType.Should().Be("Ping");
     }
 
@@ -170,9 +170,9 @@ public partial class AsyncEventPumpTests
                 fourth.TrySetResult();
             return ValueTask.CompletedTask;
         });
-        await second.Task.WaitAsync(Bound);
+        await second.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(CreateEvent("E4")).Should().BeTrue();
-        await fourth.Task.WaitAsync(Bound);
+        await fourth.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         lock (seen)
         {
@@ -210,7 +210,7 @@ public partial class AsyncEventPumpTests
         for (var i = 0; i < 5; i++)
             pump.TryEnqueue(CreateEvent());
 
-        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         pump.ProcessedEvents.Should().BeGreaterThanOrEqualTo(5);
     }
 
@@ -235,7 +235,7 @@ public partial class AsyncEventPumpTests
         pump.Start(_ => ValueTask.CompletedTask);
 
         pump.TryEnqueue(CreateEvent());
-        await Task.Delay(50); // Let consumer process
+        await Task.Delay(50, TestContext.Current.CancellationToken); // Let consumer process
 
         await pump.DisposeAsync();
 
@@ -266,14 +266,14 @@ public partial class AsyncEventPumpTests
             await gate.Task;
         });
         pump.TryEnqueue(CreateEvent("held")).Should().BeTrue();
-        await entered.Task.WaitAsync(bound);
+        await entered.Task.WaitAsync(bound, TestContext.Current.CancellationToken);
         for (var i = 0; i < buffered; i++)
             pump.TryEnqueue(CreateEvent($"E{i}")).Should().BeTrue();
 
         var asked = Volatile.Read(ref dispatched);
         var dispose = pump.DisposeAsync().AsTask();
         gate.TrySetResult();
-        await dispose.WaitAsync(bound);
+        await dispose.WaitAsync(bound, TestContext.Current.CancellationToken);
 
         (Volatile.Read(ref dispatched) - asked).Should().Be(0,
             $"a disposed pump dispatches none of the {buffered} events still buffered behind the dispatch in progress");
@@ -285,12 +285,12 @@ public partial class AsyncEventPumpTests
         using var stop = new CancellationTokenSource();
         var pump = new AsyncEventPump(100) { StopToken = stop.Token };
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         var expected = EnqueueBuffered(pump);
 
         var drain = pump.DrainAndDisposeAsync().AsTask();
         held.Release();
-        await drain.WaitAsync(Bound);
+        await drain.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         held.Received.Should().Equal(["held", .. expected],
             "a drain with StopToken not cancelled delivers the event in progress and then every buffered event, in order");
@@ -310,7 +310,7 @@ public partial class AsyncEventPumpTests
         using var stop = new CancellationTokenSource();
         var pump = new AsyncEventPump(100) { StopToken = stop.Token };
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         EnqueueBuffered(pump);
 
         await stop.CancelAsync();
@@ -323,7 +323,7 @@ public partial class AsyncEventPumpTests
 
         for (var i = 0; i < writtenAfterStop; i++)
             pump.TryEnqueue(CreateEvent($"After{i}")).Should().BeTrue();
-        await pump.DisposeAsync().AsTask().WaitAsync(Bound);
+        await pump.DisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         held.Count.Should().Be(1);
         pump.DroppedOnDispose.Should().Be(Buffered + writtenAfterStop,
@@ -338,13 +338,13 @@ public partial class AsyncEventPumpTests
         using var stop = new CancellationTokenSource();
         var pump = new AsyncEventPump(100) { StopToken = stop.Token };
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         EnqueueBuffered(pump);
 
         await stop.CancelAsync();
         var drain = pump.DrainAndDisposeAsync().AsTask();
         held.Release();
-        await drain.WaitAsync(Bound);
+        await drain.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         held.Count.Should().Be(1, "a drain cut by StopToken delivers nothing after the event in progress");
         pump.DroppedOnDispose.Should().Be(Buffered);
@@ -365,7 +365,7 @@ public partial class AsyncEventPumpTests
             return ValueTask.CompletedTask;
         });
 
-        await pump.DrainAndDisposeAsync().AsTask().WaitAsync(Bound);
+        await pump.DrainAndDisposeAsync().AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         Volatile.Read(ref dispatched).Should().Be(0, "a pump started with StopToken already cancelled dispatches nothing");
         pump.DroppedOnDispose.Should().Be(Buffered);
@@ -377,12 +377,12 @@ public partial class AsyncEventPumpTests
     {
         var pump = new AsyncEventPump(100);
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         EnqueueBuffered(pump);
 
         var dispose = pump.DisposeAsync().AsTask();
         held.Release();
-        await dispose.WaitAsync(Bound);
+        await dispose.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         held.Count.Should().Be(1);
         pump.DroppedOnDispose.Should().Be(Buffered,
@@ -394,12 +394,12 @@ public partial class AsyncEventPumpTests
     {
         var pump = new AsyncEventPump(100);
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         EnqueueBuffered(pump);
 
         var dispose = pump.DisposeAsync().AsTask();
         held.Release();
-        await dispose.WaitAsync(Bound);
+        await dispose.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         pump.ProcessedEvents.Should().Be(1, "only the event whose handler ran is processed; the buffered ones were not delivered");
     }
@@ -410,17 +410,17 @@ public partial class AsyncEventPumpTests
         // Capacity 1: e1 ("held") is in its handler, e2 fills the buffer, e3 is dropped, and nothing follows e3.
         await using var pump = new AsyncEventPump(capacity: 1);
         var held = new HeldFirstDispatch(pump);
-        await held.Entered.WaitAsync(Bound);
+        await held.Entered.WaitAsync(Bound, TestContext.Current.CancellationToken);
         pump.TryEnqueue(CreateEvent("e2")).Should().BeTrue("the one-slot buffer is empty while e1 is in its handler");
         pump.TryEnqueue(CreateEvent("e3")).Should().BeFalse("the buffer is full");
 
         var lastReceived = pump.LastReceived;
         var throughWhileHeld = pump.DispatchedThrough;
-        var barrier = pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System).AsTask();
+        var barrier = pump.WaitDispatchedThroughAsync(3, Bound, TimeProvider.System, TestContext.Current.CancellationToken).AsTask();
         var completedWhileHeld = barrier.IsCompleted;
 
         held.Release();
-        var outcome = await barrier.WaitAsync(Bound * 2);
+        var outcome = await barrier.WaitAsync(Bound * 2, TestContext.Current.CancellationToken);
 
         using (new FluentAssertions.Execution.AssertionScope())
         {
@@ -440,18 +440,18 @@ public partial class AsyncEventPumpTests
         // Never started: no consumer will ever run, so only the release can end a wait for an ordinal not yet reached.
         var pump = new AsyncEventPump();
         pump.TryEnqueue(CreateEvent("e1")).Should().BeTrue();
-        var barrier = pump.WaitDispatchedThroughAsync(1, Timeout.InfiniteTimeSpan, TimeProvider.System).AsTask();
+        var barrier = pump.WaitDispatchedThroughAsync(1, Timeout.InfiniteTimeSpan, TimeProvider.System, TestContext.Current.CancellationToken).AsTask();
         var completedBeforeRelease = barrier.IsCompleted;
 
         await pump.DisposeAsync();
-        var outcome = await barrier.WaitAsync(Bound);
+        var outcome = await barrier.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         using (new FluentAssertions.Execution.AssertionScope())
         {
             completedBeforeRelease.Should().BeFalse("e1 was never dispatched and the pump has not been released");
             outcome.Should().Be(DispatchBarrierOutcome.Ended,
                 "a pump released without ever starting will dispatch nothing, so its waiters end instead of hanging");
-            (await pump.WaitDispatchedThroughAsync(1, Timeout.InfiniteTimeSpan, TimeProvider.System))
+            (await pump.WaitDispatchedThroughAsync(1, Timeout.InfiniteTimeSpan, TimeProvider.System, TestContext.Current.CancellationToken))
                 .Should().Be(DispatchBarrierOutcome.Ended, "a wait that begins after the release ends at once");
         }
     }
@@ -482,7 +482,7 @@ public partial class AsyncEventPumpTests
         for (var i = 0; i < 5; i++)
             pump.TryEnqueue(CreateEvent($"E{i}"));
 
-        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         received.Should().ContainInOrder("E0", "E1", "E2", "E3", "E4");
     }
 
@@ -508,7 +508,7 @@ public partial class AsyncEventPumpTests
             .ToArray();
 
         await Task.WhenAll(tasks);
-        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await allDone.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         pump.ProcessedEvents.Should().BeGreaterThanOrEqualTo(writerCount);
     }
