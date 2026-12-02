@@ -26,6 +26,9 @@ internal static partial class AudioSocketServerLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] Stream limit reached ({Limit}), rejecting connection")]
     public static partial void StreamLimitReached(ILogger logger, int limit);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] Stream for channel {ChannelId} was not read or written within UnservedStreamTimeout ({Timeout}); hanging up")]
+    public static partial void StreamUnserved(ILogger logger, string channelId, TimeSpan timeout);
 }
 
 /// <summary>
@@ -58,6 +61,18 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     private int _running;
     private int _disposed;
 
+    /// <summary>The longest <see cref="AudioServerOptions.UnservedStreamTimeout"/> a timer can be armed for.</summary>
+    internal static readonly TimeSpan MaxUnservedStreamTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+
+    /// <summary>
+    /// How long the hangup frame of an unserved stream may take to be written before the connection is closed
+    /// without it. Of the order of the Voice AI server's bound on its own endings.
+    /// </summary>
+    internal static readonly TimeSpan UnservedHangupBound = TimeSpan.FromSeconds(1);
+
+    // The deadline the running server arms for each announced stream, read from the options and validated by StartAsync.
+    private TimeSpan _unservedStreamTimeout = Timeout.InfiniteTimeSpan;
+
     /// <summary>Observable that emits each new audio stream when a connection is established.</summary>
     /// <remarks>
     /// Observers are called as <see cref="IAudioServer.OnStreamConnected"/> states. On this server a
@@ -65,6 +80,10 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     /// registration, so <see cref="GetStream(string)"/> no longer finds it, and returns while the observer still
     /// runs. The connection's place in <see cref="AudioServerOptions.MaxConcurrentStreams"/> comes back only when
     /// the observer returns.
+    /// <para>
+    /// A stream announced here that nobody reads or writes within <see cref="AudioServerOptions.UnservedStreamTimeout"/>
+    /// is hung up by the server (see that option).
+    /// </para>
     /// </remarks>
     public IObservable<IAudioStream> OnStreamConnected => _announcements;
 
@@ -120,6 +139,48 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         _logger = logger;
         _timeProvider = timeProvider;
         _announcements = new StreamAnnouncements(logger, "[AudioSocket]", AudioStreamMetrics.AudioSocketTransport);
+        _onUnserved = OnUnserved;
+    }
+
+    /// <summary><see cref="OnUnserved"/>, allocated once for every stream the server arms.</summary>
+    private readonly Action<AudioSocketSession> _onUnserved;
+
+    /// <summary>
+    /// The unserved-stream deadline ran out and this stream's expiry won the claim: counted first, then logged at
+    /// Warning, then hung up with one hangup frame under <see cref="UnservedHangupBound"/> and disposed, which publishes
+    /// the stream's ending and gives back its registration and its place. Runs on the timer's thread; the hangup
+    /// continues without it.
+    /// </summary>
+    private void OnUnserved(AudioSocketSession session)
+    {
+        AudioStreamMetrics.StreamsUnserved.Add(1, AudioStreamMetrics.AudioSocketTransport);
+        try
+        {
+            AudioSocketServerLog.StreamUnserved(_logger, session.ChannelId, _unservedStreamTimeout);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The host's logger failed on the report: the line is lost, the count already carries it, and the stream
+            // is still hung up below.
+        }
+
+        _ = HangUpUnservedAsync(session);
+    }
+
+    private async Task HangUpUnservedAsync(AudioSocketSession session)
+    {
+        try
+        {
+            using var bound = new CancellationTokenSource(UnservedHangupBound, _timeProvider);
+            await session.WriteHangupFrameAsync(bound.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The frame could not be written within the bound, or the connection is already gone (a stop or the far
+            // end closed it): the disposal below still closes it, which also returns AudioSocket() to the dialplan.
+        }
+
+        await session.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -146,8 +207,28 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     /// binds nothing. The server serves until <see cref="StopAsync"/> or <see cref="DisposeAsync"/>.
     /// </summary>
     /// <param name="cancellationToken">Unused: this start begins nothing that can be aborted.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <see cref="AudioServerOptions.UnservedStreamTimeout"/> is zero, negative other than
+    /// <see cref="Timeout.InfiniteTimeSpan"/>, or longer than a timer can be armed for. Nothing is bound.
+    /// </exception>
     public ValueTask StartAsync(CancellationToken cancellationToken = default)
     {
+        // There is no validator for AudioServerOptions, so the bound is checked here, before anything binds, as the
+        // WebSocket server checks MediaStartTimeout: a value no timer can honour would fail every stream instead of
+        // the start.
+        var unservedStreamTimeout = _options.UnservedStreamTimeout;
+        if (unservedStreamTimeout != Timeout.InfiniteTimeSpan
+            && (unservedStreamTimeout <= TimeSpan.Zero || unservedStreamTimeout > MaxUnservedStreamTimeout))
+        {
+#pragma warning disable CA2208, MA0015 // The value at fault is the option this start reads, named as the consumer sets it.
+            throw new ArgumentOutOfRangeException(
+                nameof(AudioServerOptions.UnservedStreamTimeout),
+                unservedStreamTimeout,
+                "UnservedStreamTimeout must be a positive duration a timer can be armed for (at most 4294967294 ms), " +
+                "or Timeout.InfiniteTimeSpan for no deadline.");
+#pragma warning restore CA2208, MA0015
+        }
+
         // The parameter is deliberately unused: it means the start was aborted, and this start begins
         // nothing that can be aborted. The accept loop and every connection handler get the token this
         // server owns, which the server's own stop cancels; a source linked to the start's token would
@@ -175,6 +256,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
                 Volatile.Write(ref _running, 0);
         }
 
+        _unservedStreamTimeout = unservedStreamTimeout;
         _cts = new CancellationTokenSource();
         AudioSocketServerLog.ServerStarted(_logger, _options.AudioSocketPort);
 
@@ -474,6 +556,10 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
                 Interlocked.MemoryBarrier();
                 if (ct.IsCancellationRequested || !entry.TryAdmit())
                     return;
+
+                // The unserved-stream clock starts now, before the observers run, so a read or write from inside
+                // one is seen as the stream's first touch. Nothing arms when the option is Timeout.InfiniteTimeSpan.
+                session.ArmUnservedClock(_unservedStreamTimeout, _timeProvider, _onUnserved);
 
                 // Each observer stands behind its own guard, so what one throws is reported there and the
                 // announcement goes on to the next: nothing an observer throws reaches this handler.

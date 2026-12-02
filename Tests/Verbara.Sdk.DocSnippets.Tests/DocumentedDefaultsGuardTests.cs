@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 using FluentAssertions;
 using Verbara.Sdk.Activities.Activities;
 using Verbara.Sdk.Ami.Connection;
+using Verbara.Sdk.Ari.Audio;
 using Verbara.Sdk.Resilience;
 using Verbara.Sdk.Sessions.Manager;
+using Verbara.Sdk.VoiceAi.AudioSocket;
 using Xunit;
 
 namespace Verbara.Sdk.DocSnippets.Tests;
@@ -42,9 +44,14 @@ public sealed class DocumentedDefaultsGuardTests
     private const string ExternalMediaMigration = "docs/guides/externalmedia-channel-id-migration.md";
     private const string Troubleshooting = "docs/guides/troubleshooting.md";
     private const string CallSessionEnding = "docs/guides/call-session-ending-migration.md";
+    private const string AudioSocketReadme = "src/Verbara.Sdk.VoiceAi.AudioSocket/README.md";
+    private const string AriReadme = "src/Verbara.Sdk.Ari/README.md";
+    private const string Migration2120 = "docs/guides/migration-2.12.0.md";
 
     private static readonly SessionOptions Sessions = new();
     private static readonly AmiConnectionOptions Ami = new();
+    private static readonly AudioSocketOptions VoiceAiAudioSocket = new();
+    private static readonly AudioServerOptions AriAudio = new();
 
     /// <summary>One documented constant: where it is written, how, and what the code says it is.</summary>
     /// <param name="File">Repo-relative path of the document.</param>
@@ -109,6 +116,15 @@ public sealed class DocumentedDefaultsGuardTests
         new(CallSessionEnding, "older than `DialingTimeout` ({0} s by default), holding a channel",
             "SessionOptions.DialingTimeout",
             () => Of(Seconds(Sessions.DialingTimeout))),
+        new(AudioSocketReadme, "A session nobody touches within `UnservedSessionTimeout` ({0} s by default) is hung up",
+            "AudioSocketOptions.UnservedSessionTimeout",
+            () => Of(Seconds(VoiceAiAudioSocket.UnservedSessionTimeout))),
+        new(AriReadme, "within `AudioServerOptions.UnservedStreamTimeout` ({0} s by default)",
+            "AudioServerOptions.UnservedStreamTimeout",
+            () => Of(Seconds(AriAudio.UnservedStreamTimeout))),
+        new(Migration2120, "| Default | {0} s | {1} s |",
+            "AudioSocketOptions.UnservedSessionTimeout, AudioServerOptions.UnservedStreamTimeout",
+            () => Of(Seconds(VoiceAiAudioSocket.UnservedSessionTimeout), Seconds(AriAudio.UnservedStreamTimeout))),
     ];
 
     public static TheoryData<int> RowIndexes() => [.. Enumerable.Range(0, Rows.Length)];

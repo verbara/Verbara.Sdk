@@ -27,7 +27,8 @@ namespace Verbara.Sdk.Ari.Diagnostics;
 /// whenever they arrive, before the identification frame too, since they were received from Asterisk (a
 /// connection that ends that way never opened, so it counts no <see cref="StreamsOpened"/> or
 /// <see cref="StreamsClosed"/>). A WebSocket has no such frames; its hangup is a close frame,
-/// counted by neither.</description></item>
+/// counted by neither. Since 2.12.0, <c>audio.streams.unserved</c>: each announced stream the AudioSocket server hung
+/// up because nobody read or wrote it within <c>AudioServerOptions.UnservedStreamTimeout</c>.</description></item>
 /// <item><description>Both transports, since 2.11.0 for AudioSocket: <c>audio.frames.dropped</c>, each frame received
 /// and then discarded because the stream's receive buffer was full (the consumer fell behind, and the oldest frame
 /// goes), counted at the discard and also counted in <see cref="FramesReceived"/>.</description></item>
@@ -107,6 +108,15 @@ public static class AudioStreamMetrics
     public static readonly Counter<long> ErrorFrames =
         Meter.CreateCounter<long>("audio.error.frames", "frames",
             "AudioSocket error frames received");
+
+    /// <summary>
+    /// AudioSocket streams <c>AudioSocketServer</c> hung up because nobody read or wrote them within
+    /// <c>AudioServerOptions.UnservedStreamTimeout</c> of their announcement, one per stream, tagged
+    /// <c>audio.transport=audiosocket</c>. Each is also logged once at Warning.
+    /// </summary>
+    internal static readonly Counter<long> StreamsUnserved =
+        Meter.CreateCounter<long>("audio.streams.unserved", "streams",
+            "AudioSocket streams hung up because nobody read or wrote them within UnservedStreamTimeout of their announcement");
 
     /// <summary>
     /// Audio sessions, AudioSocket or WebSocket, whose transport failed while the session was live. On

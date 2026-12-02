@@ -34,6 +34,12 @@ internal static partial class AudioSocketLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] An OnSessionStarted subscriber failed for channel {ChannelId}")]
     public static partial void SessionStartedSubscriberFailed(ILogger logger, Exception exception, Guid channelId);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] Session for channel {ChannelId} was not served within UnservedSessionTimeout ({Timeout}); hanging up")]
+    public static partial void SessionUnserved(ILogger logger, Guid channelId, TimeSpan timeout);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] No OnSessionStarted subscriber for channel {ChannelId}; hanging up")]
+    public static partial void NoSessionStartedSubscriber(ILogger logger, Guid channelId);
+
     // ── Session ──
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] Read loop ended for channel {ChannelId}")]

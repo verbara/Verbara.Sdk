@@ -22,4 +22,22 @@ public sealed class AudioSocketServiceCollectionExtensionsTests
         var hostedServices = provider.GetServices<IHostedService>();
         hostedServices.Should().ContainSingle(s => s is AudioSocketServer);
     }
+
+    [Theory]
+    [InlineData(5_000L)]
+    [InlineData(-1L)]
+    public async Task AddAudioSocketServer_ShouldDeliverUnservedSessionTimeout_WhenSetInTheCallback(long milliseconds)
+    {
+        // The package binds no configuration section: its options reach the server through this callback only.
+        // -1 ms is Timeout.InfiniteTimeSpan.
+        var expected = TimeSpan.FromMilliseconds(milliseconds);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAudioSocketServer(opts => opts.UnservedSessionTimeout = expected);
+
+        await using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<AudioSocketOptions>().UnservedSessionTimeout.Should().Be(expected);
+        provider.GetRequiredService<AudioSocketServer>().Should().NotBeNull("the server accepts the delivered value");
+    }
 }

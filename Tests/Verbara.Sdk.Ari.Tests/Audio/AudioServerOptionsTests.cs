@@ -19,6 +19,14 @@ public sealed class AudioServerOptionsTests
     }
 
     [Fact]
+    public void UnservedStreamTimeout_ShouldDefaultToThirtySeconds_WhenNotSet()
+    {
+        var options = new AudioServerOptions();
+
+        options.UnservedStreamTimeout.Should().Be(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public void Properties_ShouldBeSettable()
     {
         var options = new AudioServerOptions

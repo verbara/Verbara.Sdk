@@ -19,6 +19,14 @@ public sealed class AudioSocketOptionsTests
     }
 
     [Fact]
+    public void UnservedSessionTimeout_ShouldDefaultToSixtySeconds_WhenNotSet()
+    {
+        var opts = new AudioSocketOptions();
+
+        opts.UnservedSessionTimeout.Should().Be(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
     public void Port_ShouldBeSettable()
     {
         var opts = new AudioSocketOptions { Port = 9999 };

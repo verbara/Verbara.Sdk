@@ -54,6 +54,30 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// </summary>
     private int _transportFailureReported;
 
+    // The unserved-session claim: one int that says whether the session has been served, changed only by a
+    // compare-and-swap, so a first touch, the deadline's expiry and any other ending decide between them once.
+    private const int ServeWaiting = 0;   // the clock has not started (a subscriber may still be running)
+    private const int ServeArmed = 1;     // the clock runs
+    private const int ServeTouched = 2;   // read, written or hung up: served for good
+    private const int ServeExpired = 3;   // the deadline won: the server ends the session
+    private const int ServeEnded = 4;     // ended some other way before any touch: the clock is retired
+
+    private int _serveState = ServeWaiting;
+    private ITimer? _unservedTimer;
+    private Action<AudioSocketSession>? _onUnserved;
+
+    /// <summary>
+    /// Test seam at the unserved-session claim point: runs just before a claim reads the state. Settable by tests
+    /// (via InternalsVisibleTo) to widen the window between a touch and the deadline's expiry; null otherwise.
+    /// </summary>
+    internal static Action? AtUnservedClaim { get; set; }
+
+    /// <summary>
+    /// Test seam: runs after a claim moved the session's unserved state, with the state it moved to (1 armed,
+    /// 2 touched, 3 expired, 4 ended). Settable by tests (via InternalsVisibleTo) to see which of two racing claims won.
+    /// </summary>
+    internal static Action<AudioSocketSession, int>? UnservedClaimed { get; set; }
+
     /// <summary>UUID received from Asterisk (from the first UUID frame).</summary>
     public Guid ChannelId { get; }
 
@@ -134,6 +158,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     {
         // An iterator body would defer this to the first MoveNextAsync, which is the whole defect.
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _consumerDisposed) == 1, this);
+        Touch();
         return ReadAudioCoreAsync(ct);
     }
 
@@ -180,6 +205,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// </remarks>
     public async ValueTask WriteAudioAsync(ReadOnlyMemory<byte> pcmData, AudioSocketFrameType frameType, CancellationToken ct = default)
     {
+        Touch();
         try
         {
             await WriteFrameAsync(pcmData, frameType, ct).ConfigureAwait(false);
@@ -202,8 +228,11 @@ public sealed class AudioSocketSession : IAsyncDisposable
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // Re-read under the lock: a hangup that held it may have ended the session meanwhile.
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+            // Re-read under the lock: a hangup that held it may have ended the session meanwhile, and the unserved
+            // deadline may have claimed it before this write's touch, in which case its hangup frame is next on the
+            // wire and this frame must not precede it.
+            ObjectDisposedException.ThrowIf(
+                Volatile.Read(ref _disposed) == 1 || Volatile.Read(ref _serveState) == ServeExpired, this);
             AudioSocketFrameCodec.WriteFrame(_writer, frameType, pcmData.Span);
             await _writer.FlushAsync(ct).ConfigureAwait(false);
         }
@@ -254,7 +283,11 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// <see cref="OperationCanceledException"/>.
     /// </para>
     /// </remarks>
-    public ValueTask HangupAsync(CancellationToken ct = default) => EndCoreAsync(ct);
+    public ValueTask HangupAsync(CancellationToken ct = default)
+    {
+        Touch();
+        return EndCoreAsync(ct);
+    }
 
     /// <summary>
     /// Ends the connection from the server's side, exactly as <see cref="HangupAsync"/> does: a hangup
@@ -265,6 +298,11 @@ public sealed class AudioSocketSession : IAsyncDisposable
 
     private async ValueTask EndCoreAsync(CancellationToken ct)
     {
+        // Every ending retires the unserved clock first, so a deadline that runs out while this ending writes its
+        // frame finds the session already claimed and neither logs nor counts it. The deadline's own ending finds the
+        // session expired and changes nothing.
+        RetireUnservedClock();
+
         if (Volatile.Read(ref _disposed) != 0)
             return; // already ended, by whichever side: nothing to tell the far end, nothing to release
 
@@ -444,8 +482,88 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// Release the transport. Idempotent, and shared by the owner's disposal and by every
     /// session-initiated ending.
     /// </summary>
-    private ValueTask TerminateAsync() =>
-        Interlocked.CompareExchange(ref _disposed, 1, 0) != 0 ? ValueTask.CompletedTask : ReleaseTransportAsync();
+    private ValueTask TerminateAsync()
+    {
+        if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0)
+            return ValueTask.CompletedTask;
+
+        RetireUnservedClock();
+        return ReleaseTransportAsync();
+    }
+
+    // ── the unserved-session deadline ──
+
+    /// <summary>
+    /// Starts the unserved-session clock, once, if nobody has touched the session and it has not ended. Called by
+    /// the server after every session-start subscriber returned and the connection is kept. When it runs out before
+    /// a touch, <paramref name="onUnserved"/> runs once, on the timer's thread, for the session whose expiry won the
+    /// claim; it ends the session. <see cref="Timeout.InfiniteTimeSpan"/> arms nothing.
+    /// </summary>
+    internal void ArmUnservedClock(TimeSpan timeout, TimeProvider timeProvider, Action<AudioSocketSession> onUnserved)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return;
+
+        _onUnserved = onUnserved;
+        if (!TryClaimUnserved(ServeWaiting, ServeWaiting, ServeArmed))
+            return; // touched before every subscriber returned, or already ended: no clock
+
+        var timer = timeProvider.CreateTimer(
+            static state => ((AudioSocketSession)state!).OnUnservedDeadline(), this, timeout, Timeout.InfiniteTimeSpan);
+        Volatile.Write(ref _unservedTimer, timer);
+
+        // A touch or an ending that claimed the session between the arm and the store found no timer to release.
+        if (Volatile.Read(ref _serveState) != ServeArmed)
+            ReleaseUnservedTimer();
+    }
+
+    /// <summary>The first read, write or hangup: served for good. After it, one volatile read and nothing else.</summary>
+    private void Touch()
+    {
+        if (Volatile.Read(ref _serveState) == ServeTouched)
+            return;
+
+        if (TryClaimUnserved(ServeWaiting, ServeArmed, ServeTouched))
+            ReleaseUnservedTimer();
+    }
+
+    /// <summary>An ending that is not the deadline's: the clock will never run out on this session.</summary>
+    private void RetireUnservedClock()
+    {
+        if (TryClaimUnserved(ServeWaiting, ServeArmed, ServeEnded))
+            ReleaseUnservedTimer();
+    }
+
+    private void OnUnservedDeadline()
+    {
+        if (!TryClaimUnserved(ServeArmed, ServeArmed, ServeExpired))
+            return; // a touch or another ending won
+
+        ReleaseUnservedTimer();
+        _onUnserved?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Moves the claim from <paramref name="from"/> or <paramref name="orFrom"/> to <paramref name="to"/> in one
+    /// atomic step. True only for the caller whose step made the move.
+    /// </summary>
+    private bool TryClaimUnserved(int from, int orFrom, int to)
+    {
+        AtUnservedClaim?.Invoke();
+        while (true)
+        {
+            var current = Volatile.Read(ref _serveState);
+            if (current != from && current != orFrom)
+                return false;
+            if (Interlocked.CompareExchange(ref _serveState, to, current) == current)
+            {
+                UnservedClaimed?.Invoke(this, to);
+                return true;
+            }
+        }
+    }
+
+    private void ReleaseUnservedTimer() => Interlocked.Exchange(ref _unservedTimer, null)?.Dispose();
 
     /// <summary>The teardown itself, run once by whichever ending set <c>_disposed</c>.</summary>
     private async ValueTask ReleaseTransportAsync()

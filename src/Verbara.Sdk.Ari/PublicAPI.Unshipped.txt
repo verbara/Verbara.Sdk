@@ -1,1 +1,3 @@
 #nullable enable
+Verbara.Sdk.Ari.Audio.AudioServerOptions.UnservedStreamTimeout.get -> System.TimeSpan
+Verbara.Sdk.Ari.Audio.AudioServerOptions.UnservedStreamTimeout.set -> void
