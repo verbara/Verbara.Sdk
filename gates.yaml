@@ -60,9 +60,11 @@ gates:
       Tests/Verbara.Sdk.DocSnippets.Tests DocSnippetCompilationTests (every ```csharp doc block must
       still compile against the real API); ci.yml "Audit Test Asserts" (audit-test-asserts) via
       tools/audit-test-asserts.sh (no assertion-free [Fact]/[Theory]).
-      DocSnippetCompilationTests runs inside the verbara-meta/ADR-0016-gated "Unit Tests" job, so the six Markdown
-      files it compiles are explicitly carved OUT of the fast-path allowlist
-      (scripts/ci/classify-docs-only.sh, BEGIN docsnippets-carveout), pinned by a drift test;
+      DocSnippetCompilationTests runs inside the verbara-meta/ADR-0016-gated "Unit Tests" job, so the Markdown
+      files a test in that job reads (README.md, docs/README-technical.md, every src/*/README.md and
+      every docs/guides/*.md, which DocSnippets compiles or DocumentedDefaultsGuardTests pins) are
+      explicitly carved OUT of the fast-path allowlist
+      (scripts/ci/classify-docs-only.sh, BEGIN unit-tests-carveout), pinned by a drift test;
       "Audit Test Asserts" is verbara-meta/ADR-0016-gated and does not run on docs-only diffs.
 
   - id: G6
