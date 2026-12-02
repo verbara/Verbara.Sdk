@@ -257,12 +257,12 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
         var logger = new RecordingLogger();
         using var shutdown = new CancellationTokenSource();
         await using var manager = new CallSessionManager(Options.Create(new SessionOptions()), logger, store);
-        manager.SetShutdownToken(shutdown.Token);
+        manager.SetPersistenceToken(shutdown.Token);
         manager.AttachToServer(_server, "srv-1");
         _server.Channels.OnNewChannel("uid-1", "PJSIP/100-001", ChannelState.Ring,
             linkedId: "linked-1");
         var save = store.Saves.Should().ContainSingle().Subject;
-        save.Token.Should().Be(shutdown.Token, "the manager saves under its shutdown token");
+        save.Token.Should().Be(shutdown.Token, "the manager saves under its persistence token");
         save.IsObserved.Should().BeFalse("the save is still in flight");
 
         shutdown.Cancel();
@@ -283,7 +283,7 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
         var logger = new RecordingLogger();
         using var shutdown = new CancellationTokenSource();
         await using var manager = new CallSessionManager(Options.Create(new SessionOptions()), logger, store);
-        manager.SetShutdownToken(shutdown.Token);
+        manager.SetPersistenceToken(shutdown.Token);
         manager.AttachToServer(_server, "srv-1");
         shutdown.Cancel();
 
@@ -309,7 +309,7 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
         var logger = new RecordingLogger();
         using var shutdown = new CancellationTokenSource();
         await using var manager = new CallSessionManager(Options.Create(new SessionOptions()), logger, store);
-        manager.SetShutdownToken(shutdown.Token);
+        manager.SetPersistenceToken(shutdown.Token);
         manager.AttachToServer(_server, "srv-1");
         _server.Channels.OnNewChannel("uid-1", "PJSIP/100-001", ChannelState.Ring,
             linkedId: "linked-1");

@@ -47,7 +47,7 @@ The SDK is ported from asterisk-java, the most mature Asterisk library in any la
 
 ## Technical Foundation
 
-**.NET 10 with Native AOT** -- The SDK targets .NET 10 and is fully compatible with Native AOT publishing. Applications start in under 10 milliseconds, use minimal memory, and require no runtime reflection or just-in-time compilation. Every type is statically analyzed and verified at build time.
+**.NET 10 with Native AOT** -- The SDK targets .NET 10 and is fully compatible with Native AOT publishing. Two of the bundled examples, published with Native AOT, reach their first line of work in a median of 4.8 ms (the FastAGI server listening) and 6.7 ms (the dependency-injection container built and the AMI connection resolved), with a 95th percentile of 5.2 ms and 7.2 ms over 50 runs each, measured on 2026-12-01 on an AMD Ryzen 9 9900X under Linux with the binary already in the page cache. Applications use minimal memory and require no runtime reflection or just-in-time compilation. Every type is statically analyzed and verified at build time.
 
 **Zero-copy TCP parsing** -- AMI and AGI protocol communication uses System.IO.Pipelines, the same high-performance I/O foundation that powers Kestrel. Incoming data is parsed directly from rental memory buffers without intermediate string allocations, reducing garbage collection pressure under high event throughput.
 
@@ -55,7 +55,7 @@ The SDK is ported from asterisk-java, the most mature Asterisk library in any la
 
 **29 composable NuGet packages** -- The SDK is modular by design. Install only the packages your application needs. The core alone is under 200 KB. Voice AI, cluster, data-access, and observability packages are completely separate from the AMI/AGI/ARI stack. Every package declares its dependencies explicitly, so your deployment includes only what you use.
 
-**7,400+ unit tests and 25 example applications** -- Every protocol parser, every event mapping, every state machine transition is covered by more than 7,400 unit tests, plus functional and integration suites against a real Asterisk PBX (Testcontainers; CI runs them against Asterisk 22 and 23 in the merge queue before anything lands). The repository includes 25 runnable example applications demonstrating common integration patterns (including OpenTelemetry wiring and custom STT/TTS providers).
+**7,400+ unit tests and 25 example applications** -- Every protocol parser, every event mapping, every state machine transition is covered by more than 7,400 unit tests, plus functional and integration suites against a real Asterisk PBX (Testcontainers; CI runs them against Asterisk 22, 23 and 24 in the merge queue before anything lands). The repository includes 25 runnable example applications demonstrating common integration patterns (including OpenTelemetry wiring and custom STT/TTS providers).
 
 
 ## Enterprise Extension

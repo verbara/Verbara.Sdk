@@ -156,7 +156,7 @@ internal sealed partial class SessionPersistenceTokenService : IHostedLifecycleS
                 _lifecycleDriven = true;
             if (_engine is not null)
             {
-                _engine.SetShutdownToken(_shutdown.Token);
+                _engine.SetPersistenceToken(_shutdown.Token);
                 return;
             }
 

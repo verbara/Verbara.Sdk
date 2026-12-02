@@ -1,6 +1,6 @@
 # VoiceAiCartesiaExample
 
-Cartesia-powered voice agent: Ink-Whisper STT for conversational telephony + Sonic-3 TTS. The headline showcase for "ultra-low-latency voice agents" on Asterisk.
+Cartesia-powered voice agent: Ink-Whisper STT for conversational telephony + Sonic-3 TTS, both from a vendor that markets itself on low latency.
 
 Shows the same pipeline shape as [`VoiceAiExample`](../VoiceAiExample/) (Deepgram + ElevenLabs) but with both STT and TTS from a single vendor — no split-bill, no latency stitching across two provider connections.
 
@@ -45,4 +45,4 @@ Point Asterisk's `AudioSocket()` dialplan at `127.0.0.1:9092` (or the host/IP wh
 
 ## Why Cartesia
 
-Cartesia publishes **sub-90 ms** time-to-first-audio for Sonic ([cartesia.ai/sonic](https://www.cartesia.ai/sonic), accessed 2026-09-20) — the lowest figure any vendor in this SDK's TTS catalog publishes. End-to-end turn latency on this example has not been measured under stated conditions, so no figure is published for it here. No official C# SDK exists for Cartesia, so the provider is hand-rolled over WebSocket + JSON (see ADR-0014).
+Cartesia publishes first audio "in under 90ms" for Sonic ([cartesia.ai/sonic](https://www.cartesia.ai/sonic), accessed 2026-12-01). That is the vendor's figure, not a measurement of this example, and vendors do not measure the same quantity, so it does not rank Cartesia against the other providers in this SDK. End-to-end turn latency on this example has not been measured under stated conditions, so no figure is published for it here. No official C# SDK exists for Cartesia, so the provider is hand-rolled over WebSocket + JSON.
