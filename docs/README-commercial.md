@@ -47,7 +47,7 @@ The SDK is ported from asterisk-java, the most mature Asterisk library in any la
 
 ## Technical Foundation
 
-**.NET 10 with Native AOT** -- The SDK targets .NET 10 and is fully compatible with Native AOT publishing. Startup takes milliseconds: two of the bundled examples, published with Native AOT, reach their first line of work in a median of 4.8 ms (the FastAGI server listening) and 6.7 ms (the dependency-injection container built and the AMI connection resolved), with a 95th percentile of 5.2 ms and 7.2 ms over 50 runs each, measured on 2026-12-01 on an AMD Ryzen 9 9900X under Linux with the binary already in the page cache. Applications use minimal memory and require no runtime reflection or just-in-time compilation. Every type is statically analyzed and verified at build time.
+**.NET 10 with Native AOT** -- The SDK targets .NET 10 and is fully compatible with Native AOT publishing. Two of the bundled examples, published with Native AOT, reach their first line of work in a median of 4.8 ms (the FastAGI server listening) and 6.7 ms (the dependency-injection container built and the AMI connection resolved), with a 95th percentile of 5.2 ms and 7.2 ms over 50 runs each, measured on 2026-12-01 on an AMD Ryzen 9 9900X under Linux with the binary already in the page cache. Applications use minimal memory and require no runtime reflection or just-in-time compilation. Every type is statically analyzed and verified at build time.
 
 **Zero-copy TCP parsing** -- AMI and AGI protocol communication uses System.IO.Pipelines, the same high-performance I/O foundation that powers Kestrel. Incoming data is parsed directly from rental memory buffers without intermediate string allocations, reducing garbage collection pressure under high event throughput.
 
