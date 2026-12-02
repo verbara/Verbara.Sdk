@@ -351,8 +351,9 @@ Both options take a value more than zero and at most 4 294 967 294 ms (49.71 day
   hung up) once is never ended by it, however long it is quiet afterwards. A session that ends any other way before the
   deadline (the caller hangs up, its owner disposes it, the server stops) is not counted.
 - **Voice AI: a subscriber still running serves the session.** The clock does not run until every `OnSessionStarted`
-  subscriber has returned, however long one takes. The Voice AI pipeline and the session broker read the session before
-  their subscriber returns, so their sessions never start the clock. The default is ten times the slowest time measured
+  subscriber has returned, however long one takes. The session broker's subscriber returns once it has started its
+  handler: `VoiceAiPipeline` reads before that, so its sessions never start the clock, and `OpenAiRealtimeBridge` reads
+  once its vendor connection is up, so the clock runs until then. The default is ten times the slowest time measured
   from a session's start to its first touch by the SDK's own consumers under load (a bridge whose vendor connection took
   about 5.6 s), rounded up; that is why it is not lower.
 - **Voice AI: no subscriber at all ends every session at once.** A server with no `OnSessionStarted` subscriber now ends

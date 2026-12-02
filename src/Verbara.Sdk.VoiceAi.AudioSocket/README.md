@@ -68,8 +68,8 @@ so on Asterisk 20 and later the caller goes back to the dialplan instead of bein
 Warning naming the channel id and counts the session on `audiosocket.sessions.unserved`.
 
 - **The clock starts when every `OnSessionStarted` subscriber has returned.** While a subscriber is still running,
-  the session is served. A subscriber that starts reading before it returns (the Voice AI pipeline and broker do)
-  never starts the clock.
+  the session is served. A subscriber that reads before it returns never starts it. Behind the session broker,
+  `VoiceAiPipeline` does; `OpenAiRealtimeBridge` reads once its vendor connection is up, so the clock runs until then.
 - **It is a deadline for the first touch, not an inactivity timeout.** A session that was read, written or hung up
   once is never ended by it, however quiet it is afterwards. A session that ends any other way first (the caller hangs
   up, its owner disposes it, the server stops) is not counted.
