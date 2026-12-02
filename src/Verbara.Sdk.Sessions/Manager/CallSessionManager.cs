@@ -68,7 +68,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     private readonly IWrapUpDurationProvider? _wrapUpDurations;
     private readonly Meter _residencyMeter;
     private readonly SubscriberGuardedObservable<SessionDomainEvent> _guardedEvents;
-    private CancellationToken _shutdownToken;
+    private CancellationToken _persistenceToken;
 
     public CallSessionManager(
         IOptions<SessionOptions> options,
@@ -163,7 +163,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// one Warning at start saying so.
     /// </para>
     /// </summary>
-    internal void SetShutdownToken(CancellationToken token) => _shutdownToken = token;
+    internal void SetPersistenceToken(CancellationToken token) => _persistenceToken = token;
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to persist session {SessionId}")]
     private partial void LogPersistError(Exception ex, string sessionId);
@@ -187,9 +187,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
         try
         {
-            await _store.SaveAsync(session, _shutdownToken);
+            await _store.SaveAsync(session, _persistenceToken);
         }
-        catch (OperationCanceledException) when (_shutdownToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (_persistenceToken.IsCancellationRequested)
         {
             // The persistence token was cancelled — on an SDK sessions host, by the host withdrawing
             // its graceful shutdown or by the token-only persistence service's teardown. The save was cut

@@ -58,7 +58,7 @@ namespace Verbara.Sdk.Governance.Tests;
 /// <para>
 /// The rule reaches the <b>first hop</b> only, which is what the spec states. A token copied into a
 /// local and the local then stored, or handed to a constructor, a method or a component that keeps it
-/// — the shape ADR-0059 itself fixed, <c>SetShutdownToken(cancellationToken)</c> — is out of reach of
+/// — the shape ADR-0059 itself fixed, <c>SetPersistenceToken(cancellationToken)</c> — is out of reach of
 /// a syntactic scan that cannot see what the callee does with it. So is a hosted service whose
 /// interface arrives through a base class of its own, and a partial part declared in another file.
 /// </para>
