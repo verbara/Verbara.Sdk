@@ -98,11 +98,11 @@ decision records, specs, plans and research notes are kept locally and are not t
 
 ## `docs/README-commercial.md`
 
-> **CI gap:** this file is **not** in the `docsnippets-carveout` block of
-> `scripts/ci/classify-docs-only.sh:25`, so a PR touching only this file classifies `docs_only=true`
+> **CI gap:** this file is **not** in the `unit-tests-carveout` block of
+> `scripts/ci/classify-docs-only.sh:29-31`, so a PR touching only this file classifies `docs_only=true`
 > and skips `Unit Tests` — where every COHERENCE guard lives. Any guard on these rows is decorative
-> until the file is added to that carve-out (and to the superset assertion in
-> `scripts/tests/test_classify_docs_only.sh`).
+> until the file is added to that carve-out (and named by the test that reads it, so that
+> `scripts/tests/test_classify_docs_only.sh` checks the classification).
 
 | line | claim | class | guard | status |
 |---|---|---|---|---|
@@ -422,9 +422,10 @@ that asked whether D1 covers them.
   fails if one would skip `Unit Tests`.
 - **First rows.** The rows parked until this ruling: `Verbara.Sdk.Resilience/README.md:8`,
   `Verbara.Sdk.Hosting/README.md:235`, `Verbara.Sdk.Sessions/README.md:196,259`, `high-load-tuning.md:248`,
-  `externalmedia-channel-id-migration.md:155-156`, `troubleshooting.md:242,304,337,341` and
+  `externalmedia-channel-id-migration.md:155-156`, `troubleshooting.md:304,337,341` and
   `call-session-ending-migration.md:138,163,248,250`, each re-verified against the tree on 2026-12-01 and
-  all true; six were re-pointed because their lines had moved.
+  all true; six were re-pointed because their lines had moved. One row was added with them,
+  `troubleshooting.md:242`, which states the same default as `:304` and had none.
 - **What follows.** The sweep for the remaining constants in those files (the 10 s backlog wait at
   `high-load-tuning.md:254`, an originate's 30 s `Timeout` at `troubleshooting.md:246`, and the rest)
   follows after 2.12.0. Each one found gets a row and a line in the guard's table.
