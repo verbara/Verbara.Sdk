@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed: an AudioSocket session nobody serves is hung up (#NNN)
+
+Up to 2.11.x, an AudioSocket session that no code ever read or wrote stayed open until the caller hung up, and
+Asterisk's `AudioSocket()` never returned. Both AudioSocket servers now hang such a session up after a deadline: they
+write one hangup frame and close the connection, so `AudioSocket()` returns and the dialplan continues. Each expiry logs
+one Warning that names the channel and counts once on a new counter. A session that ends any other way first is not
+counted.
+
+- **`Verbara.Sdk.VoiceAi.AudioSocket`: new `AudioSocketOptions.UnservedSessionTimeout`, default 60 s.**
+  - The clock starts once every `OnSessionStarted` subscriber has returned, and the first `ReadAudioAsync`,
+    `WriteAudioAsync` or `HangupAsync` stops it for good.
+  - `VoiceAiPipeline` reads before its subscriber returns, so it never starts the clock. `OpenAiRealtimeBridge` reads
+    once its vendor connection is up, so the clock runs until then.
+  - Counter: `audiosocket.sessions.unserved`.
+  - A server with no `OnSessionStarted` subscriber now ends every session at once, even with the deadline off.
+- **`Verbara.Sdk.Ari`: new `AudioServerOptions.UnservedStreamTimeout`, default 30 s.**
+  - It applies to `AudioSocketServer` only; `WebSocketAudioServer` ignores it.
+  - The clock starts when the stream is announced, and the first `ReadFrameAsync` or `WriteFrameAsync` stops it.
+  - Counter: `audio.streams.unserved`, tagged `audio.transport=audiosocket`.
+  - A write that loses the race to the expiry throws `ObjectDisposedException`.
+- **`IdleTimeout` documentation corrected.** The documentation no longer says it closes idle streams: it only bounds
+  the identification wait and the WebSocket upgrade read. Its behaviour is unchanged.
+
+Accepted values are greater than zero and up to 4,294,967,294 ms, or `Timeout.InfiniteTimeSpan` to turn the deadline
+off. Each default is at least ten times the 99th-percentile time from identification to first read or write, measured on Asterisk 22,
+23 and 24. The [2.12.0 migration guide](docs/guides/migration-2.12.0.md#an-audiosocket-session-nobody-serves-is-hung-up)
+covers both servers.
+
 ### Changed — BREAKING: the circuit breaker changes phase in one atomic step, and two overlapping-call races end differently (#705)
 
 `CircuitBreakerState` now keeps a circuit's phase, opening time and probe admission time in one value, and every phase
