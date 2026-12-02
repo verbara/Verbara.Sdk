@@ -122,9 +122,8 @@ When a divergence is detected by running the 23 matrix, file it here with an exp
 
 The `Functional Tests (Testcontainers)` job of `.github/workflows/ci.yml` runs the Functional and Integration suites
 against 22, 23 and 24 in the merge queue; on a pull request they run only when it carries the `ci:functional` label.
-The 23 leg is a required check, so a 23 failure in the queue blocks the merge; the 22 and 24 legs are not required
-checks, so a failure only on 22 or 24 has to be read from the queue run. Each leg builds its image on the build that
-`docker/asterisk-base-images.txt` pins for that version.
+All three legs are required checks, so a failure on any of 22, 23 or 24 in the queue blocks the merge. Each leg builds
+its image on the build that `docker/asterisk-base-images.txt` pins for that version.
 
 ## Migration guidance for consumers
 
