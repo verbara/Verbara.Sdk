@@ -52,7 +52,10 @@ internal enum HandlerStep
     /// <summary>A queue join wrote the call's visit, under the call's lock and before the queued raise.</summary>
     QueueVisitWritten,
 
-    /// <summary>An arriving leg's new call is published by id and <c>linkedid</c>, before the channel-id write and the start raise.</summary>
+    /// <summary>
+    /// An arriving leg's new call is published by session id, channel id and <c>linkedid</c>, under that call's lock and
+    /// in the same hold as its start raise, before the read that decides between announcing and withdrawing it.
+    /// </summary>
     ArrivalPublished,
 
     /// <summary>A release has drained the server's handlers and is about to take the first call's lock.</summary>

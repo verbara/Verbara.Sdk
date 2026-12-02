@@ -28,9 +28,11 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
         using var published = new NotificationGate();
         rig.Run.Server.Channels.ChannelAdded += c => { if (c.UniqueId == "X") added.Hold(); };
         rig.Attach();
+        var zFound = new TaskCompletionSource<Thread>(TaskCreationOptions.RunContinuationsAsynchronously);
         rig.Manager.StepHook = (step, _, id) =>
         {
             if (step == HandlerStep.ArrivalPublished && id == "X") published.Hold();
+            if (step == HandlerStep.JoinFound && id == "Z") zFound.TrySetResult(Thread.CurrentThread);
         };
         var workers = new List<Task>();
         CallSession? zCall = null;
@@ -48,11 +50,16 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
                 await published.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
                 var second = Task.Run(() => rig.Add("Z"));
                 workers.Add(second);
-                await second.WaitAsync(EndingBaselineRig.Bound);
-                output.WriteLine("Z arrived while X's call was published and not yet decided: "
-                    + Describe(rig, rig.Manager.GetByChannelId(ServerId, "Z")));
+                // Z found X's call by L. It joins that call at once if nothing holds the call's lock, or it waits for
+                // the lock, which X's arrival holds from its publish to its decision; wait for one of the two.
+                var zThread = await zFound.Task.WaitAsync(EndingBaselineRig.Bound);
+                await UntilAsync(() => second.IsCompleted
+                    || zThread.ThreadState.HasFlag(System.Threading.ThreadState.WaitSleepJoin));
+                output.WriteLine($"Z found X's call while X's call was published and not yet decided (Z returned: "
+                    + $"{second.IsCompleted}): " + Describe(rig, rig.Manager.GetByChannelId(ServerId, "Z")));
                 published.Release();
                 await workers[0].WaitAsync(EndingBaselineRig.Bound);
+                await second.WaitAsync(EndingBaselineRig.Bound);
                 zCall = rig.Manager.GetByChannelId(ServerId, "Z");
                 output.WriteLine("after X's arrival returned: " + Describe(rig, zCall));
                 rig.Hangup("Z");
@@ -85,7 +92,8 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
         string stepName)
     {
         var point = Enum.Parse<HandlerStep>(stepName);
-        var clock = new UtcOnlyTimeProvider();
+        // An ending stamps its completion with the wall clock, so the release walk's clock starts there.
+        var clock = new UtcOnlyTimeProvider(DateTimeOffset.UtcNow);
         await using var rig = await EndingBaselineRig.CreateAsync(clock: clock);
         using var added = new NotificationGate();
         using var removed = new NotificationGate();
@@ -201,6 +209,16 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             Starts = 1,
             Endings = 1,
         }, "a removal the engine handled refuses the late join even when that removal's own decision recorded nothing");
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + EndingBaselineRig.Bound;
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("the condition did not hold within the bound");
+            await Task.Delay(1);
+        }
     }
 
     private static int StartsOf(EndingBaselineRig rig, CallSession call) =>

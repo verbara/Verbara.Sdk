@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Verbara.Sdk;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Diagnostics;
@@ -1094,6 +1095,42 @@ public sealed class AsteriskChannel : LiveObjectBase
     internal bool IsOutsideTable => Volatile.Read(ref _outsideTable);
     internal void MarkInsideTable() => Volatile.Write(ref _outsideTable, false);
     internal void MarkOutsideTable() => Volatile.Write(ref _outsideTable, true);
+
+    // Which session engines' own ChannelRemoved handler has already run for this instance: 0 none, a positive engine
+    // mark for the one engine, or -1 when more than one has, listed in MultiEngineMarks. An int, not a reference, so the
+    // instance keeps its size: it fills the padding after the other 4-byte and 1-byte fields. It only grows, and it
+    // lives exactly as long as the instance: a new admission of the same id is a new instance with no mark.
+    private int _removalHandledBy;
+    private static readonly ConditionalWeakTable<AsteriskChannel, int[]> MultiEngineMarks = new();
+    private static readonly Lock MultiEngineGate = new();
+
+    /// <summary>
+    /// Records that the removal handler of the engine marked <paramref name="engine"/> (a positive number unique to that
+    /// engine) has run for this instance. Every path through it ends in an interlocked operation, a full fence: a load
+    /// the caller makes afterwards is not satisfied before this write is visible to other threads.
+    /// </summary>
+    internal void MarkRemovalHandled(int engine)
+    {
+        var seen = Interlocked.CompareExchange(ref _removalHandledBy, engine, 0);
+        if (seen == 0 || seen == engine) return;
+        // A second engine watches this table. Rare: the list is kept beside the instance, never in it.
+        lock (MultiEngineGate)
+        {
+            var current = Volatile.Read(ref _removalHandledBy);
+            int[] engines = current == -1 && MultiEngineMarks.TryGetValue(this, out var listed) ? listed : [current];
+            if (Array.IndexOf(engines, engine) < 0) engines = [.. engines, engine];
+            MultiEngineMarks.AddOrUpdate(this, engines);
+            Interlocked.Exchange(ref _removalHandledBy, -1);
+        }
+    }
+
+    /// <summary>True when the removal handler of the engine marked <paramref name="engine"/> has already run for this instance.</summary>
+    internal bool IsRemovalHandled(int engine)
+    {
+        var marks = Volatile.Read(ref _removalHandledBy);
+        if (marks == engine) return true;
+        return marks == -1 && MultiEngineMarks.TryGetValue(this, out var engines) && Array.IndexOf(engines, engine) >= 0;
+    }
 
 
     /// <summary>
