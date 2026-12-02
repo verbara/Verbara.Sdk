@@ -445,7 +445,7 @@ Verbara.Sdk/
 |-- Examples/     # 25 runnable example applications (see Examples/README.md)
 |-- Tests/        # unit, functional and integration test projects, plus the benchmarks
 |-- tools/        # AOT canary and repository scripts
-+-- docker/       # Asterisk test image and Docker Compose stacks for 22 and 23
++-- docker/       # Asterisk test image and Docker Compose stacks for 22, 23 and 24
 ```
 
 ---
