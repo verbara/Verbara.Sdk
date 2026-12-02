@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Changed: an AudioSocket session nobody serves is hung up (#NNN)
+### Changed: an AudioSocket session nobody serves is hung up (#709)
 
 Up to 2.11.x, an AudioSocket session that no code ever read or wrote stayed open until the caller hung up, and
 Asterisk's `AudioSocket()` never returned. Both AudioSocket servers now hang such a session up after a deadline: they
