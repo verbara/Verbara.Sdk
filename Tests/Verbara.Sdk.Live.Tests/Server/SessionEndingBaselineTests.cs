@@ -16,19 +16,21 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
 {
     public static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
     public Run Run { get; }
-    public CallSessionManager Manager { get; } = new(Options.Create(new SessionOptions()),
-        NullLogger<CallSessionManager>.Instance, new Store());
+    public CallSessionManager Manager { get; }
     public ConcurrentQueue<SessionDomainEvent> Events { get; } = new();
+    private readonly Store _store = new();
     private readonly IDisposable _subscription;
-    private EndingBaselineRig(Run run)
+    private EndingBaselineRig(Run run, TimeProvider clock)
     {
         Run = run;
+        Manager = new(Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance, _store, clock);
         _subscription = Manager.Events.Subscribe(new Observer(Events.Enqueue));
     }
-    public static async Task<EndingBaselineRig> CreateAsync(BootingAsterisk? second = null)
+    public static async Task<EndingBaselineRig> CreateAsync(BootingAsterisk? second = null, TimeProvider? clock = null)
     {
         var peer = new BootingAsterisk { BootedAtLogin = true };
-        var rig = new EndingBaselineRig(await Run.StartAsync(peer, second, autoReconnect: second is not null));
+        var rig = new EndingBaselineRig(await Run.StartAsync(peer, second, autoReconnect: second is not null),
+            clock ?? TimeProvider.System);
         try
         {
             await rig.Run.Server.ReconcileChannelsAsync().AsTask().WaitAsync(Bound);
@@ -45,6 +47,8 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
         ChannelState.Up, linkedId: linked);
     public void Hangup(string id) => Run.Server.Channels.OnHangup(id, HangupCause.NormalClearing);
     public int Starts(string linked = "L") => Events.OfType<CallStartedEvent>().Count(e => Manager.GetById(e.SessionId)?.LinkedId == linked);
+    /// <summary>Whether any save the manager made carried a participant with this channel id.</summary>
+    public bool Persisted(string id) => _store.Saved.Any(participants => participants.Contains(id));
     public int Ends(CallSession call) => Events.OfType<CallEndedEvent>().Count(e => e.SessionId == call.SessionId);
     public string Describe(CallSession call) => $"original={call.SessionId}/{call.State}; participants=[{string.Join(',', call.Participants.Select(p => p.UniqueId))}]; startsL={Starts()}; endingsOriginal={Ends(call)}; activeL={Manager.ActiveSessions.Count(s => s.LinkedId == "L")}; currentL={Manager.GetByLinkedId("L")?.SessionId}; table=[{string.Join(',', Run.Server.Channels.ActiveChannels.Select(c => c.UniqueId))}]; cause={call.Metadata.GetValueOrDefault("cause") ?? "null"}; hangup={call.HangupCause?.ToString() ?? "null"}";
     public async ValueTask DisposeAsync()
@@ -61,7 +65,12 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
     }
     private sealed class Store : SessionStoreBase
     {
-        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
+        public ConcurrentQueue<string[]> Saved { get; } = new();
+        public override ValueTask SaveAsync(CallSession session, CancellationToken ct)
+        {
+            Saved.Enqueue([.. session.Participants.Select(p => p.UniqueId)]);
+            return ValueTask.CompletedTask;
+        }
         public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) => ValueTask.FromResult<CallSession?>(null);
     }
 }
@@ -226,31 +235,26 @@ public sealed class ConcurrentDepartureEndingTests(ITestOutputHelper output)
 }
 
 /// <summary>
-/// A known residual of the session engine, recorded as a test that fails on purpose. Its <c>Spike</c> category keeps it
-/// out of every CI lane; it is run by name.
+/// A late arrival: the session engine handles a channel's <c>ChannelAdded</c> after it already handled that channel's
+/// <c>ChannelRemoved</c>. Such an arrival must open no call and join none; an arrival whose removal has not reached the
+/// engine yet must still open its call, which that removal then ends.
 /// </summary>
 /// <remarks>
 /// <para>
-/// What it measures. W is in call L. Channel X joins L, and a subscriber that runs before the session engine holds X's
-/// <c>ChannelAdded</c>. X then hangs up. The live outbox makes X's <c>ChannelRemoved</c> wait for the held arrival only
-/// up to its bounded turn wait (one second), then raises it, so the engine handles X's removal before X's arrival.
-/// W hangs up and L ends. Then the held arrival is released.
+/// How the order is produced. A subscriber that runs before the session engine holds X's <c>ChannelAdded</c>. X then
+/// hangs up on a second thread. The live outbox makes X's <c>ChannelRemoved</c> wait for the held arrival only up to
+/// its bounded turn wait (one second), then raises it, so the engine handles X's removal before X's arrival. A
+/// subscriber after the engine holds that removal, so X still counts as departing while the arrival runs. The order
+/// needs that second posting thread: on one thread a held arrival also holds the removal behind it.
 /// </para>
 /// <para>
-/// Why it fails. It is not a flake: the gates force this order on every run, and it fails every time. The engine joins
-/// a <c>ChannelAdded</c> under the call lock only, after the channel lock that ordered the notification was released.
-/// Nothing refuses an arrival whose channel already left the table, and nothing replays the removal. So the late
-/// arrival opens a second session for L with X as its participant (<c>LateParticipant</c>, <c>Replacement</c>,
-/// <c>Starts</c> = 2). A complete reconcile against an empty snapshot does not end that session either
-/// (<c>LeakedAfterComplete</c>). Every assertion reads <c>true</c> or 2 where the desired value is <c>false</c> or 1.
-/// </para>
-/// <para>
-/// The assertions state the desired behaviour, not today's. Asserting the leak would make CI require the defect. The
-/// remedy is a change to how the session engine handles a late arrival, and it is not made here. The trait comes off
-/// in the change that makes that fix, and this test then becomes its regression test.
+/// Before the fix every fact but the in-order one failed on every run, never as a flake: nothing in the engine told a
+/// late arrival from a fresh one, so the arrival opened a second call for L, or joined the live one, with X as a
+/// present leg that no removal would ever end. The in-order fact guards the other side: absence from the channel table
+/// alone does not make an arrival late, because a channel that hangs up while its own arrival is being handled has
+/// already left the table and its removal is still queued behind that arrival.
 /// </para>
 /// </remarks>
-[Trait("Category", "Spike")]
 public sealed class DelayedArrivalEndingResidualTests(ITestOutputHelper output)
 {
     [Fact]
@@ -287,8 +291,114 @@ public sealed class DelayedArrivalEndingResidualTests(ITestOutputHelper output)
             leakedAfterComplete = rig.Manager.ActiveSessions.Any(s => s.LinkedId == "L");
             output.WriteLine("after explicit empty complete snapshot: " + rig.Describe(original));
         });
-        new { LateParticipant = lateParticipant, Replacement = replacement, LeakedAfterComplete = leakedAfterComplete, Starts = rig.Starts() }
-            .Should().BeEquivalentTo(new { LateParticipant = false, Replacement = false, LeakedAfterComplete = false, Starts = 1 }, "the desired behaviour, which the session engine does not provide yet (see the class remarks)");
+        new { LateParticipant = lateParticipant, Replacement = replacement, LeakedAfterComplete = leakedAfterComplete, Starts = rig.Starts(), PersistedX = rig.Persisted("X") }
+            .Should().BeEquivalentTo(new { LateParticipant = false, Replacement = false, LeakedAfterComplete = false, Starts = 1, PersistedX = false },
+                "an arrival whose removal the engine already handled opens nothing, announces nothing and saves nothing");
+    }
+
+    [Fact]
+    public async Task OnChannelAdded_ShouldNotJoinTheLiveCall_WhenItsRemovalAlreadyDecidedThatCall()
+    {
+        await using var rig = await EndingBaselineRig.CreateAsync();
+        using var added = new NotificationGate();
+        using var removed = new NotificationGate();
+        AsteriskChannel? x = null;
+        rig.Run.Server.Channels.ChannelAdded += c =>
+        {
+            if (c.UniqueId != "X") return;
+            x = c;
+            added.Hold();
+        };
+        rig.Attach(); rig.Add("W"); rig.Add("Y");
+        var call = rig.Manager.GetByLinkedId("L")!;
+        rig.Run.Server.Channels.ChannelRemoved += c => { if (c.UniqueId == "X") removed.Hold(); };
+        var workers = new List<Task>();
+        var recordedBeforeArrival = false;
+        var presentAfterArrival = false;
+        var recordedAfterArrival = false;
+        var inProgressAfterArrival = false;
+        await NotificationGate.RunAsync([added, removed], workers, async () =>
+        {
+            workers.Add(Task.Run(() => rig.Add("X")));
+            await added.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
+            workers.Add(Task.Run(() => rig.Hangup("X")));
+            await removed.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
+            recordedBeforeArrival = DepartureRecorded(call, x!);
+            output.WriteLine("removal decided the call, arrival held: " + rig.Describe(call));
+            added.Release();
+            await workers[0].WaitAsync(EndingBaselineRig.Bound);
+            lock (call.SyncRoot)
+                presentAfterArrival = call.Participants.Any(p => p.UniqueId == "X" && p.LeftAt is null);
+            recordedAfterArrival = DepartureRecorded(call, x!);
+            inProgressAfterArrival = rig.Manager.ActiveSessions.Contains(call);
+            output.WriteLine("late arrival, removal still held: " + rig.Describe(call));
+            removed.Release();
+            await workers[1].WaitAsync(EndingBaselineRig.Bound);
+            rig.Hangup("W");
+            rig.Hangup("Y");
+            output.WriteLine("after W and Y hang up: " + rig.Describe(call));
+        });
+        new
+        {
+            RecordedBeforeArrival = recordedBeforeArrival,
+            PresentAfterArrival = presentAfterArrival,
+            RecordedAfterArrival = recordedAfterArrival,
+            InProgressAfterArrival = inProgressAfterArrival,
+            Starts = rig.Starts(),
+            Endings = rig.Ends(call),
+            OtherCallForL = rig.Manager.GetByLinkedId("L") is { } current && !ReferenceEquals(current, call),
+        }.Should().BeEquivalentTo(new
+        {
+            RecordedBeforeArrival = true,
+            PresentAfterArrival = false,
+            RecordedAfterArrival = true,
+            InProgressAfterArrival = true,
+            Starts = 1,
+            Endings = 1,
+            OtherCallForL = false,
+        }, "a join of a channel whose removal already decided the call adds no leg, and the remaining legs end it once");
+    }
+
+    [Fact]
+    public async Task OnChannelAdded_ShouldOpenAndThenEndTheCall_WhenTheChannelHangsUpWhileItsOwnArrivalIsHandled()
+    {
+        await using var rig = await EndingBaselineRig.CreateAsync();
+        rig.Attach();
+        var hungUp = 0;
+        var absentDuringArrival = false;
+        rig.Manager.StepHook = (step, _, id) =>
+        {
+            if (step != HandlerStep.ArrivalBuilt || id != "X" || Interlocked.Exchange(ref hungUp, 1) != 0) return;
+            // On the arrival's own thread, inside its notification: the removal is queued behind this arrival.
+            rig.Hangup("X");
+            absentDuringArrival = rig.Run.Server.Channels.GetByUniqueId("X") is null;
+        };
+        try
+        {
+            rig.Add("X");
+        }
+        finally
+        {
+            rig.Manager.StepHook = null;
+        }
+        var call = rig.Manager.GetByLinkedId("server", "L");
+        output.WriteLine(call is null ? "no call for L" : "after the arrival and its queued removal: " + rig.Describe(call));
+        new
+        {
+            HungUp = hungUp,
+            AbsentDuringArrival = absentDuringArrival,
+            Opened = call is not null,
+            Starts = rig.Starts(),
+            Endings = call is null ? 0 : rig.Ends(call),
+            Active = rig.Manager.ActiveSessions.Count(s => s.LinkedId == "L"),
+        }.Should().BeEquivalentTo(new { HungUp = 1, AbsentDuringArrival = true, Opened = true, Starts = 1, Endings = 1, Active = 0 },
+            "a channel whose removal is still queued behind its own arrival opens its call, which that removal then ends");
+    }
+
+    private static bool DepartureRecorded(CallSession call, AsteriskChannel channel)
+    {
+        lock (call.SyncRoot)
+            return call.HasRecordedDeparture(channel.UniqueId, channel.AdmissionMark);
     }
 }
 
@@ -345,6 +455,70 @@ public sealed class ChannelNotificationBoundaryTests(ITestOutputHelper output)
         else rig.Hangup("X");
         callbackCount.Should().Be(1);
         output.WriteLine($"snapshot={snapshot}; removal visible, channel lock free, independent manager mutation completed");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChannelRemoved_ShouldBePostedOnlyAfterTheTableRemoval_WhenDepartureIsHangupOrSnapshot(bool snapshot)
+    {
+        await using var rig = await EndingBaselineRig.CreateAsync();
+        rig.Attach(); rig.Add("X");
+        var channels = rig.Run.Server.Channels;
+        var x = channels.GetByUniqueId("X")!;
+        var heldWhenPosted = new ConcurrentQueue<bool>();
+        // Read on the posting thread, at the post itself: a handler runs later and cannot tell a removal made before
+        // the post from one made between the post and the drain.
+        channels.Events.Posted = (arg, _) => { if (ReferenceEquals(arg, x)) heldWhenPosted.Enqueue(channels.GetByUniqueId("X") is not null); };
+        try
+        {
+            if (snapshot)
+            {
+                using var window = channels.OpenReadWindow();
+                channels.ReconcileWithSnapshot([], window);
+            }
+            else rig.Hangup("X");
+        }
+        finally
+        {
+            channels.Events.Posted = null;
+        }
+        heldWhenPosted.Should().Equal([false], "the channel leaves the table before its removal is posted");
+        output.WriteLine($"snapshot={snapshot}; posts for X: [{string.Join(',', heldWhenPosted)}] (true = still in the table)");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnChannelRemoved_ShouldFindTheChannelOutsideTheTable_WhenTheSessionEngineHandlesItsRemoval(bool snapshot)
+    {
+        await using var rig = await EndingBaselineRig.CreateAsync();
+        rig.Attach(); rig.Add("X");
+        var channels = rig.Run.Server.Channels;
+        var x = channels.GetByUniqueId("X")!;
+        var call = rig.Manager.GetByLinkedId("L")!;
+        var seen = new ConcurrentQueue<(bool Held, bool MarkedOutside)>();
+        rig.Manager.StepHook = (step, _, id) =>
+        {
+            if (step == HandlerStep.RemovalFound && id == "X")
+                seen.Enqueue((channels.GetByUniqueId("X") is not null, x.IsOutsideTable));
+        };
+        try
+        {
+            if (snapshot)
+            {
+                using var window = channels.OpenReadWindow();
+                channels.ReconcileWithSnapshot([], window);
+            }
+            else rig.Hangup("X");
+        }
+        finally
+        {
+            rig.Manager.StepHook = null;
+        }
+        seen.Should().Equal([(false, true)], "the engine's own removal handler runs once, for an instance already outside the table");
+        rig.Ends(call).Should().Be(1);
+        output.WriteLine($"snapshot={snapshot}; engine handler saw: [{string.Join(',', seen)}]");
     }
 
     [Fact]

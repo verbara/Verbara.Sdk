@@ -121,6 +121,24 @@ internal enum HandlerStep
     AdmissionCandidateHeld,
     /// <summary>On the admission worker with its attachment gate entered, immediately before trigger (iv).</summary>
     AdmissionClosing,
+
+    /// <summary>
+    /// An arrival withdrawing its published call, under that call's lock, found the ended call its <c>linkedid</c>
+    /// publish replaced still held and has not yet written it back; the id is the arriving channel id.
+    /// </summary>
+    WithdrawalRollingBack,
+
+    /// <summary>
+    /// An arrival withdrawing its published call, under that call's lock, wrote the replaced call back by
+    /// <c>linkedid</c> and has not yet checked again that it is held; the id is the arriving channel id.
+    /// </summary>
+    WithdrawalRolledBack,
+
+    /// <summary>
+    /// An arrival withdrew its published call and finished its <c>linkedid</c> rollback, still under that call's lock;
+    /// the id is the arriving channel id.
+    /// </summary>
+    WithdrawalFinished,
 }
 
 public sealed partial class CallSessionManager
