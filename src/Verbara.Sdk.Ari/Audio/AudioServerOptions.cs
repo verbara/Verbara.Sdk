@@ -32,13 +32,57 @@ public sealed class AudioServerOptions
     /// <summary>Default audio format when not specified by the connection. Default: "slin16".</summary>
     public string DefaultFormat { get; set; } = "slin16";
 
-    /// <summary>Inactivity timeout before closing a stream. Default: 60 seconds.</summary>
+    /// <summary>
+    /// How long a new connection has to say what it is: the wait for an AudioSocket connection's identification
+    /// frame, and the read of a WebSocket connection's upgrade request. Default: 60 seconds.
+    /// </summary>
     /// <remarks>
-    /// It also bounds the wait for an AudioSocket connection to identify itself and the read of a
-    /// WebSocket connection's upgrade request: a connection that sends neither within it is closed, and
-    /// its place under <see cref="MaxConcurrentStreams"/> is given back.
+    /// <para>
+    /// A connection that sends neither within it is closed, and its place under <see cref="MaxConcurrentStreams"/>
+    /// is given back. Those two waits are all it bounds: once a connection has identified itself (AudioSocket) or
+    /// upgraded (WebSocket), this value no longer applies to it, and a stream that then carries no audio either way
+    /// stays open, whatever this value is.
+    /// </para>
+    /// <para>
+    /// For an AudioSocket stream that nobody reads or writes, see <see cref="UnservedStreamTimeout"/>.
+    /// </para>
     /// </remarks>
     public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long an announced AudioSocket stream may go without its first read or write before
+    /// <see cref="AudioSocketServer"/> hangs it up and the call goes on in the dialplan. Default: 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A one-shot deadline for the first touch, not an inactivity timeout. The clock starts when the server
+    /// announces the stream on <see cref="AudioSocketServer.OnStreamConnected"/>, and the first
+    /// <see cref="IAudioStream.ReadFrameAsync"/> or <see cref="IAudioStream.WriteFrameAsync"/> on the stream, by an
+    /// observer or by a consumer that found it through <see cref="AudioSocketServer.GetStream(string)"/>, cancels it for
+    /// the rest of the stream's life, however long the stream is quiet after it. A stream with no observer is kept
+    /// like any other: a consumer can still find it through <see cref="AudioSocketServer.GetStream(string)"/> before
+    /// the deadline. A stream that ends any other way before the deadline (the far end hangs up, it is disposed, the
+    /// server stops) is not touched by the clock.
+    /// </para>
+    /// <para>
+    /// When the clock runs out, the server writes one AudioSocket hangup frame and closes the connection, so on
+    /// Asterisk 20 and later <c>AudioSocket()</c> returns and the dialplan continues. The stream publishes its ending,
+    /// leaves <see cref="AudioSocketServer.ActiveStreams"/> and gives back its place under
+    /// <see cref="MaxConcurrentStreams"/>; the server logs one Warning naming the channel id and counts the stream once
+    /// on <c>audio.streams.unserved</c>, tagged <c>audio.transport=audiosocket</c>.
+    /// </para>
+    /// <para>
+    /// More than zero and no longer than a timer can be armed for (4 294 967 294 milliseconds, 49.71 days), or
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> for no deadline, which keeps an untouched stream open
+    /// until the far end leaves or the server stops, as before 2.12.0. <see cref="AudioSocketServer.StartAsync"/>
+    /// throws <see cref="ArgumentOutOfRangeException"/> for any other value and binds nothing.
+    /// </para>
+    /// <para>
+    /// It applies to <see cref="AudioSocketServer"/> only. <see cref="WebSocketAudioServer"/> reads these options too,
+    /// and ignores this one: a WebSocket stream nobody reads or writes is kept as before.
+    /// </para>
+    /// </remarks>
+    public TimeSpan UnservedStreamTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long a WebSocket connection has, after its upgrade, to send its first frame before

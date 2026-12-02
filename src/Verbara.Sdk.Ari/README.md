@@ -155,6 +155,22 @@ The option's name says less than it takes away. Measured with no WebSocket open,
 
   That host starts and stops with no Asterisk reachable, and its `ari` check reads `Unhealthy` until Asterisk answers.
 
+## An AudioSocket stream nobody reads or writes
+
+`AudioSocketServer` hangs up an announced stream whose first `ReadFrameAsync` or `WriteFrameAsync` has not come within
+`AudioServerOptions.UnservedStreamTimeout` (30 s by default): it writes one AudioSocket hangup frame and closes the
+connection, so on Asterisk 20 and later the caller goes back to the dialplan instead of being held in silence. It logs a
+Warning naming the channel id and counts the stream on `audio.streams.unserved` (tag `audio.transport=audiosocket`).
+
+- The clock starts when the stream is announced on `OnStreamConnected`. A stream with no observer is kept until the
+  deadline like any other, so a consumer can still find it through `GetStream` and read it.
+- It is a deadline for the first touch, not an inactivity timeout: a stream read or written once is never ended by it.
+- `Timeout.InfiniteTimeSpan` turns it off. Zero, a negative value other than that, or one longer than a timer can be
+  armed for makes `StartAsync` throw `ArgumentOutOfRangeException`.
+- It applies to the AudioSocket server only: `WebSocketAudioServer` ignores it.
+- `IdleTimeout` does not close an idle stream. It bounds only the wait for an AudioSocket connection's identification
+  frame and the read of a WebSocket connection's upgrade request.
+
 ## Observers
 
 An observer that throws stops neither the other observers nor the client. The event goes on to the next observer, later

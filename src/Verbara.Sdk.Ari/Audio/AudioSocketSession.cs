@@ -42,6 +42,30 @@ internal sealed class AudioSocketSession : IAudioStream
     private int _disposed;
     private bool _secondIdentificationReported;
 
+    // The unserved-stream claim: one int that says whether the stream has been served, changed only by a
+    // compare-and-swap, so a first read or write, the deadline's expiry and any other ending decide between them once.
+    private const int ServeWaiting = 0;   // not announced yet: the clock has not started
+    private const int ServeArmed = 1;     // the clock runs
+    private const int ServeTouched = 2;   // read or written: served for good
+    private const int ServeExpired = 3;   // the deadline won: the server hangs the stream up
+    private const int ServeEnded = 4;     // ended some other way before any touch: the clock is retired
+
+    private int _serveState = ServeWaiting;
+    private ITimer? _unservedTimer;
+    private Action<AudioSocketSession>? _onUnserved;
+
+    /// <summary>
+    /// Test seam at the unserved-stream claim point: runs just before a claim reads the state. Settable by tests
+    /// (via InternalsVisibleTo) to widen the window between a first read or write and the deadline's expiry.
+    /// </summary>
+    internal static Action? AtUnservedClaim { get; set; }
+
+    /// <summary>
+    /// Test seam: runs after a claim moved the stream's unserved state, with the state it moved to (1 armed,
+    /// 2 touched, 3 expired, 4 ended). Settable by tests (via InternalsVisibleTo) to see which of two racing claims won.
+    /// </summary>
+    internal static Action<AudioSocketSession, int>? UnservedClaimed { get; set; }
+
     /// <summary>The id of the connection's first identification frame; empty until it arrives, and never changed after.</summary>
     public string ChannelId { get; private set; } = string.Empty;
     public string Format { get; }
@@ -189,6 +213,7 @@ internal sealed class AudioSocketSession : IAudioStream
 
                         case AudioFrameType.Hangup:
                             AudioStreamMetrics.HangupFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            RetireUnservedClock();
                             _state.TryEnd(error: false);
                             _audioInChannel.Writer.TryComplete();
                             return;
@@ -197,6 +222,7 @@ internal sealed class AudioSocketSession : IAudioStream
                             // Error and then Disconnected, in this one step: the disposal publishes the
                             // ending only when no one has, so a Disconnected left to it would be lost.
                             AudioStreamMetrics.ErrorFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            RetireUnservedClock();
                             _state.TryEnd(error: true);
                             _audioInChannel.Writer.TryComplete();
                             return;
@@ -240,7 +266,10 @@ internal sealed class AudioSocketSession : IAudioStream
 
             _audioInChannel.Writer.TryComplete();
             if (endsLive)
+            {
+                RetireUnservedClock();
                 _state.TryEnd(error: false);
+            }
 
             // A read that ended before any identification frame: the server's wait ends now, and the
             // connection gives its place back instead of holding it until the idle deadline.
@@ -278,6 +307,10 @@ internal sealed class AudioSocketSession : IAudioStream
 
     public async ValueTask<ReadOnlyMemory<byte>> ReadFrameAsync(CancellationToken cancellationToken = default)
     {
+        // The first read serves the stream; one the unserved deadline already hung up reads the end of the stream.
+        if (!Touch())
+            return ReadOnlyMemory<byte>.Empty;
+
         if (await _audioInChannel.Reader.WaitToReadAsync(cancellationToken)
             && _audioInChannel.Reader.TryRead(out var frame))
         {
@@ -296,6 +329,11 @@ internal sealed class AudioSocketSession : IAudioStream
 
     public async ValueTask WriteFrameAsync(ReadOnlyMemory<byte> audioData, CancellationToken cancellationToken = default)
     {
+        // The first write serves the stream. One the unserved deadline already hung up fails before it touches the
+        // connection: the deadline's hangup frame is the only frame written after it won, so no audio frame can
+        // interleave with it.
+        ObjectDisposedException.ThrowIf(!Touch(), this);
+
         var buffer = new byte[AudioSocketProtocol.HeaderSize + audioData.Length];
         var writer = new ArrayBufferWriter<byte>(buffer.Length);
         AudioSocketProtocol.WriteFrame(writer, AudioFrameType.Audio, audioData.Span);
@@ -310,6 +348,100 @@ internal sealed class AudioSocketSession : IAudioStream
             AudioStreamMetrics.BytesSent.Add(audioData.Length, AudioStreamMetrics.AudioSocketTransport);
         }
     }
+
+    // ── the unserved-stream deadline ──
+
+    /// <summary>
+    /// Starts the unserved-stream clock, once, if nobody has read or written the stream and it has not ended. Called
+    /// by the server just before it announces the stream, so a read or write from inside an observer is seen. When it
+    /// runs out first, <paramref name="onUnserved"/> runs once, on the timer's thread; it hangs the stream up.
+    /// </summary>
+    internal void ArmUnservedClock(TimeSpan timeout, TimeProvider timeProvider, Action<AudioSocketSession> onUnserved)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return;
+
+        _onUnserved = onUnserved;
+        if (!TryClaimUnserved(ServeWaiting, ServeWaiting, ServeArmed))
+            return;
+
+        var timer = timeProvider.CreateTimer(
+            static state => ((AudioSocketSession)state!).OnUnservedDeadline(), this, timeout, Timeout.InfiniteTimeSpan);
+        Volatile.Write(ref _unservedTimer, timer);
+
+        // A touch or an ending that claimed the stream between the arm and the store found no timer to release.
+        if (Volatile.Read(ref _serveState) != ServeArmed)
+            ReleaseUnservedTimer();
+    }
+
+    /// <summary>
+    /// Writes one AudioSocket hangup frame, for the server's unserved-stream expiry, the only writer once the expiry
+    /// won the claim. <paramref name="cancellationToken"/> bounds it; the caller disposes the session afterwards.
+    /// </summary>
+    internal async Task WriteHangupFrameAsync(CancellationToken cancellationToken)
+    {
+        var frame = new byte[AudioSocketProtocol.HeaderSize];
+        var writer = new ArrayBufferWriter<byte>(frame.Length);
+        AudioSocketProtocol.WriteFrame(writer, AudioFrameType.Hangup, ReadOnlySpan<byte>.Empty);
+        await _stream.WriteAsync(writer.WrittenMemory, cancellationToken).AsTask().WaitAsync(cancellationToken);
+        await _stream.FlushAsync(cancellationToken).WaitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// A read or write: served for good. False only when the unserved deadline already won the claim. After the first
+    /// touch, one volatile read and nothing else.
+    /// </summary>
+    private bool Touch()
+    {
+        if (Volatile.Read(ref _serveState) == ServeTouched)
+            return true;
+
+        if (TryClaimUnserved(ServeWaiting, ServeArmed, ServeTouched))
+        {
+            ReleaseUnservedTimer();
+            return true;
+        }
+
+        return Volatile.Read(ref _serveState) != ServeExpired;
+    }
+
+    /// <summary>An ending that is not the deadline's: the clock will never run out on this stream.</summary>
+    private void RetireUnservedClock()
+    {
+        if (TryClaimUnserved(ServeWaiting, ServeArmed, ServeEnded))
+            ReleaseUnservedTimer();
+    }
+
+    private void OnUnservedDeadline()
+    {
+        if (!TryClaimUnserved(ServeArmed, ServeArmed, ServeExpired))
+            return; // a first read or write, or another ending, won
+
+        ReleaseUnservedTimer();
+        _onUnserved?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Moves the claim from <paramref name="from"/> or <paramref name="orFrom"/> to <paramref name="to"/> in one
+    /// atomic step. True only for the caller whose step made the move.
+    /// </summary>
+    private bool TryClaimUnserved(int from, int orFrom, int to)
+    {
+        AtUnservedClaim?.Invoke();
+        while (true)
+        {
+            var current = Volatile.Read(ref _serveState);
+            if (current != from && current != orFrom)
+                return false;
+            if (Interlocked.CompareExchange(ref _serveState, to, current) == current)
+            {
+                UnservedClaimed?.Invoke(this, to);
+                return true;
+            }
+        }
+    }
+
+    private void ReleaseUnservedTimer() => Interlocked.Exchange(ref _unservedTimer, null)?.Dispose();
 
     private static string ParseUuid(ReadOnlySequence<byte> payload)
     {
@@ -335,6 +467,7 @@ internal sealed class AudioSocketSession : IAudioStream
         // stop walking its sessions, and a consumer holding it as an IAudioStream.
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
+        RetireUnservedClock();
         await _cts.CancelAsync();
         _audioInChannel.Writer.TryComplete();
 

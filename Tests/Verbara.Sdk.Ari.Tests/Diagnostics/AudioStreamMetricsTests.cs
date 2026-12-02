@@ -44,6 +44,7 @@ public sealed class AudioStreamMetricsTests
                 ("audio.hangup.frames", "frames"),
                 ("audio.error.frames", "frames"),
                 ("audio.transport.failures", "sessions"),
+                ("audio.streams.unserved", "streams"),
                 ("audio.connections.refused", "connections"),
                 ("audio.control_messages.subscriber_faults", "faults"),
                 ("audio.stream_connected.subscriber_faults", "faults"),
