@@ -15,6 +15,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
+| `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
 
 ## Before you start: move every package at once
 
@@ -324,6 +325,74 @@ compiler error.
 
 **What to do.** Nothing in code. An alert on the rate of openings sees each such race as a real opening, which it is:
 the circuit is open again for a full window.
+
+## AudioSocket servers
+
+### An AudioSocket session nobody serves is hung up
+
+**What changed.** Up to 2.11.x both AudioSocket servers read a connection that no application ever touched and never
+answered it, so the caller was held in silence until Asterisk's write failed or the caller hung up: `AudioSocket()` did
+not return while the caller kept sending audio. In 2.12.0 each server hangs such a session up after a deadline. It
+writes one AudioSocket hangup frame and closes the connection, so on Asterisk 20 and later `AudioSocket()` returns and
+the dialplan continues. It logs one Warning naming the channel id and counts the session once.
+
+| | Voice AI (`Verbara.Sdk.VoiceAi.AudioSocket`) | ARI (`Verbara.Sdk.Ari`) |
+|---|---|---|
+| Option | `AudioSocketOptions.UnservedSessionTimeout` | `AudioServerOptions.UnservedStreamTimeout` |
+| Default | 60 s | 30 s |
+| The clock starts | once every `OnSessionStarted` subscriber has returned and the server keeps the connection | when the stream is announced on `OnStreamConnected` |
+| A touch, which cancels it for good | the first `ReadAudioAsync`, `WriteAudioAsync` or `HangupAsync` | the first `ReadFrameAsync` or `WriteFrameAsync` |
+| Counter | `audiosocket.sessions.unserved` | `audio.streams.unserved`, tag `audio.transport=audiosocket` |
+| Invalid value | the server's constructor throws `ArgumentOutOfRangeException` | `StartAsync` throws `ArgumentOutOfRangeException` |
+
+Both options take a value more than zero and at most 4 294 967 294 ms (49.71 days), or `Timeout.InfiniteTimeSpan`.
+
+- **A deadline for the first touch, not an inactivity timeout.** A session that was read, written (or, Voice AI only,
+  hung up) once is never ended by it, however long it is quiet afterwards. A session that ends any other way before the
+  deadline (the caller hangs up, its owner disposes it, the server stops) is not counted.
+- **Voice AI: a subscriber still running serves the session.** The clock does not run until every `OnSessionStarted`
+  subscriber has returned, however long one takes. The Voice AI pipeline and the session broker read the session before
+  their subscriber returns, so their sessions never start the clock. The default is ten times the slowest time measured
+  from a session's start to its first touch by the SDK's own consumers under load (a bridge whose vendor connection took
+  about 5.6 s), rounded up; that is why it is not lower.
+- **Voice AI: no subscriber at all ends every session at once.** A server with no `OnSessionStarted` subscriber now ends
+  each session as soon as it is admitted, with one hangup frame and a Warning, as it already ended one whose every
+  subscriber failed. `UnservedSessionTimeout = Timeout.InfiniteTimeSpan` does not change this: nobody could ever serve
+  such a session.
+- **ARI: a stream with no observer is kept until the deadline.** A consumer can find it through `GetStream` and read it,
+  as `ExternalMediaActivity` does.
+- **ARI: the AudioSocket server only.** `WebSocketAudioServer` reads the same `AudioServerOptions` and ignores
+  `UnservedStreamTimeout`: a WebSocket stream nobody serves is kept as before.
+- **ARI: `IdleTimeout` was documented as an inactivity timeout and never was one.** It bounds only the wait for an
+  AudioSocket connection's identification frame and the read of a WebSocket connection's upgrade request; an identified
+  stream that carries nothing is not closed by it, in 2.11.x or now. Its documentation says so from 2.12.0.
+
+**Who is affected.** An application that keeps a session or a stream without reading or writing it for longer than the
+default, for example one that parks a call and serves it later, and a Voice AI server run with no `OnSessionStarted`
+subscriber. Applications that read or write within the deadline (the SDK's own pipeline, broker, bridge and
+`ExternalMediaActivity` do, within a fraction of a second to a few seconds) see no difference. Nothing reports a
+compiler error.
+
+**What to do.** Watch the Warning (`was not served within UnservedSessionTimeout` / `was not read or written within
+UnservedStreamTimeout`) and the counters. If an application touches its sessions later than the default, raise the
+option above that delay. To keep the 2.11.x behaviour for a session nobody touches, set it to
+`Timeout.InfiniteTimeSpan`:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Verbara.Sdk.Ari.Audio;
+using Verbara.Sdk.VoiceAi.AudioSocket;
+using Verbara.Sdk.VoiceAi.AudioSocket.DependencyInjection;
+
+static void KeepUntouchedSessions(IServiceCollection services, AudioServerOptions ariAudio)
+{
+    services.AddAudioSocketServer(options => options.UnservedSessionTimeout = Timeout.InfiniteTimeSpan);
+    ariAudio.UnservedStreamTimeout = Timeout.InfiniteTimeSpan;
+}
+```
+
+A Voice AI server with no `OnSessionStarted` subscriber has no setting that keeps its sessions: subscribe the handler
+that serves them.
 
 ## Span tags
 
