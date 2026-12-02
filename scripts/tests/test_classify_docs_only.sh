@@ -10,6 +10,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLASSIFY="$SCRIPT_DIR/../ci/classify-docs-only.sh"
 CS="$SCRIPT_DIR/../../Tests/Verbara.Sdk.DocSnippets.Tests/DocSnippetCompilationTests.cs"
+GUARD_CS="$SCRIPT_DIR/../../Tests/Verbara.Sdk.DocSnippets.Tests/DocumentedDefaultsGuardTests.cs"
 fails=0; pass=0
 ok()   { pass=$((pass + 1)); }
 bad()  { echo "FAIL: $1"; fails=$((fails + 1)); }
@@ -45,25 +46,35 @@ run_case() { # run_case <expected> <description>
 [ -x "$CLASSIFY" ] && ok || bad "classifier must be committed executable (mode 100755)"
 
 # --- true cases (allowlisted) ---
-new_repo; commit_many docs/guides/asterisk-version-matrix.md; run_case true "docs/ nested"
+new_repo; commit_many docs/operations/sub/x.md;              run_case true  "docs/ nested"
 new_repo; commit_many docs/operations/x.md;                  run_case true  "docs/operations"
 new_repo; commit_many CHANGELOG.md;                          run_case true  "top-level CHANGELOG.md (PRs #113/#114)"
-new_repo; commit_many src/Verbara.Sdk.Ami/README.md;         run_case true  "nested README (packed, NOT DocSnippets-compiled)"
 new_repo; commit_many Examples/SessionExample/README.md;     run_case true  "Examples README (PR #93 shape)"
 new_repo; commit_many SECURITY.md;                           run_case true  "top-level *.md"
 new_repo; commit_many docs/ci-docs-fast-path.md;             run_case true  "the verbara-meta/ADR-0016 §6 canary payload itself"
-new_repo; commit_many docs/guides/README.md;                 run_case true  "docs/guides README is NOT a snippet source"
-new_repo; commit_many docs/guides/log-analysis-reference.md; run_case true  "non-snippet guide (carve-out is a FILE LIST, not docs/guides/*)"
-new_repo; commit_many docs/claim-registry.md CHANGELOG.md src/Verbara.Sdk.Ami/README.md
-run_case true "MULTI-PATH docs + changelog + packed README in one commit"
+new_repo; commit_many tools/README.md;                       run_case true  "nested README outside src/"
+new_repo; commit_many docs/claim-registry.md CHANGELOG.md Examples/SessionExample/README.md
+run_case true "MULTI-PATH docs + changelog + Examples README in one commit"
 new_repo; commit_many "docs/café.md";                        run_case true  "non-ASCII path (core.quotePath=false)"
 
 # --- Sdk DocSnippets carve-out (the gated Unit Tests job is their only guard) ---
 new_repo; commit_many README.md;                             run_case false "top-level README.md is DocSnippets-compiled"
 new_repo; commit_many docs/README-technical.md;              run_case false "docs/README-technical.md is DocSnippets-compiled"
 new_repo; commit_many docs/guides/troubleshooting.md;        run_case false "docs/guides/troubleshooting.md is DocSnippets-compiled"
-new_repo; commit_many docs/guides/asterisk-version-matrix.md docs/guides/high-load-tuning.md
+new_repo; commit_many docs/operations/x.md docs/guides/high-load-tuning.md
 run_case false "MULTI-PATH: carve-out wins inside an otherwise-allowlisted diff"
+
+# --- documented-constants carve-out: every src/*/README.md and every docs/guides/*.md ---
+# DocumentedDefaultsGuardTests pins the defaults these files state; it runs in Unit Tests, so a PR
+# that edits one of them must not skip that job. The rule is the scope, not today's row list.
+new_repo; commit_many src/Verbara.Sdk.Ami/README.md;         run_case false "src/*/README.md (documented constants are guarded)"
+new_repo; commit_many src/Verbara.Sdk.Resilience/README.md;  run_case false "src/*/README.md holding a guarded row"
+new_repo; commit_many src/Verbara.Sdk.NotYetWritten/README.md; run_case false "a new package README is covered without editing the classifier"
+new_repo; commit_many docs/guides/log-analysis-reference.md; run_case false "a guide with no guarded row yet (the rule is docs/guides/*)"
+new_repo; commit_many docs/guides/README.md;                 run_case false "docs/guides README"
+new_repo; commit_many docs/guides/a-new-guide.md;            run_case false "a new guide is covered without editing the classifier"
+new_repo; commit_many CHANGELOG.md docs/claim-registry.md src/Verbara.Sdk.Sessions/README.md
+run_case false "MULTI-PATH: a package README inside an otherwise-allowlisted diff"
 
 # --- false cases (fail-closed) ---
 new_repo; commit_many src/Verbara.Sdk/Foo.cs;                run_case false "nested code file"
@@ -73,9 +84,9 @@ new_repo; commit_many docker/Dockerfile.asterisk;            run_case false "top
 new_repo; commit_many src/Verbara.Sdk/NOTES.md;              run_case false "nested non-README .md (blanket **/*.md is BANNED)"
 new_repo; commit_many .github/workflows/ci.yml;              run_case false "workflow change (self-validation: the rollout PR is NOT docs-only)"
 new_repo; commit_many scripts/ci/classify-docs-only.sh;      run_case false "the classifier itself"
-new_repo; commit_many docs/guides/asterisk-version-matrix.md src/Verbara.Sdk/Foo.cs
+new_repo; commit_many docs/operations/x.md src/Verbara.Sdk/Foo.cs
 run_case false "MULTI-PATH docs + code (docs first)"
-new_repo; commit_many src/Verbara.Sdk/Foo.cs docs/guides/asterisk-version-matrix.md
+new_repo; commit_many src/Verbara.Sdk/Foo.cs docs/operations/x.md
 run_case false "MULTI-PATH code + docs (docs last — order must not matter)"
 
 # rename CODE -> DOCS: without --no-renames git prints ONLY the destination (docs/...) and this
@@ -97,10 +108,12 @@ new_repo; commit_many docs/a.md
 if (cd "$WORK" && bash "$CLASSIFY" "" >/dev/null 2>&1); then bad "empty BASE must exit non-zero"; else ok; fi
 if (cd "$WORK" && bash "$CLASSIFY" deadbeefdeadbeef HEAD >/dev/null 2>&1); then bad "unreachable base must exit non-zero"; else ok; fi
 
-# --- drift guard: the carve-out MUST remain a superset of DocSnippetCompilationTests.cs sources ---
-# The guard reads the list the snippet test really iterates: the collection named by a
-# `foreach (var x in <name>)`, from its declaration `<name> =` up to the first `;`. That holds for
-# a field (`string[] _snippetSources = [...]`), a local (`var sources = new[] {...}`) or any other
+# --- drift guard: every Markdown file a Unit Tests guard reads MUST be outside the fast path ---
+# Checked by running the classifier itself on a one-file diff of each path, so the check follows
+# whatever rule the carve-out is written as (a file list or a glob), not its spelling.
+# The snippet guard's list is the collection named by a `foreach (var x in <name>)` in
+# DocSnippetCompilationTests.cs, read from its declaration `<name> =` up to the first `;`. That holds
+# for a field (`string[] _snippetSources = [...]`), a local (`var sources = new[] {...}`) or any other
 # collection type, and survives a rename. Finding no declaration that lists a .md file is a loud
 # failure, never a silent pass: a guard that reads nothing passes whatever the carve-out holds.
 snippet_sources() { # snippet_sources <cs-file> — one path per line; exit 1 when no list is found
@@ -116,52 +129,81 @@ snippet_sources() { # snippet_sources <cs-file> — one path per line; exit 1 wh
   [ -n "$out" ] || return 1
   printf '%s\n' "$out"
 }
-carveout() { # carveout <classifier> — the pipe-separated carve-out line; exit 1 when absent
-  local c
-  c="$(grep -A1 'BEGIN docsnippets-carveout' "$1" | tail -1 | tr -d ' \t' | sed 's/).*$//')"
-  case "$c" in *.md*) printf '%s\n' "$c" ;; *) return 1 ;; esac
+guard_paths() { # guard_paths <cs-file> — every repo-relative .md path the defaults guard names
+  local out
+  out="$(grep -oE '"(src|docs)/[^"]+\.md"' "$1" | tr -d '"' | sort -u || true)"
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out"
 }
-drift_missing() { # drift_missing <cs-file> <classifier> — prints each source the carve-out lacks
-  local srcs carve s
-  srcs="$(snippet_sources "$1")" || { echo "NO-SNIPPET-SOURCE-DECLARATION"; return 2; }
-  carve="$(carveout "$2")" || { echo "NO-CARVEOUT"; return 2; }
+classify_one() { # classify_one <path> — the classifier's verdict on a diff touching only <path>
+  new_repo; commit_many "$1"
+  (cd "$WORK" && bash "$CLASSIFY" "$SEED" "$(git -C "$WORK" rev-parse HEAD)")
+}
+fast_path_members() { # fast_path_members — reads paths on stdin, prints each one classified docs-only
+  local s
   while IFS= read -r s; do
-    case "|$carve|" in *"|$s|"*) ;; *) echo "$s" ;; esac
-  done <<< "$srcs"
+    [ "$(classify_one "$s")" = "docs_only=false" ] || echo "$s"
+  done
 }
 
 if [ -f "$CS" ]; then
-  if missing="$(drift_missing "$CS" "$CLASSIFY")"; then
+  if srcs="$(snippet_sources "$CS")"; then
+    missing="$(printf '%s\n' "$srcs" | fast_path_members)"
     if [ -z "$missing" ]; then ok; else
       while IFS= read -r s; do
-        bad "DocSnippets source '$s' is NOT in the classifier carve-out (a docs PR editing it would skip Unit Tests)"
+        bad "DocSnippets source '$s' is classified docs-only (a docs PR editing it would skip Unit Tests)"
       done <<< "$missing"
     fi
+    # The guard must read a list, not one stray string: the real list holds README.md and more.
+    n_read="$(printf '%s\n' "$srcs" | wc -l)"
+    [ "$n_read" -ge 2 ] && ok || bad "drift guard read only $n_read snippet source(s) from $CS"
   else
-    bad "drift guard read nothing ($missing) from $CS / $CLASSIFY — it cannot vouch for the carve-out"
+    bad "drift guard read no snippet source list from $CS — it cannot vouch for the carve-out"
   fi
-  # The guard must read a list, not one stray string: the real list holds README.md and more.
-  n_read="$(snippet_sources "$CS" | wc -l)" || n_read=0
-  [ "$n_read" -ge 2 ] && ok || bad "drift guard read only $n_read snippet source(s) from $CS"
 else
   bad "DocSnippetCompilationTests.cs not found — the carve-out drift guard cannot run"
+fi
+
+if [ -f "$GUARD_CS" ]; then
+  if gpaths="$(guard_paths "$GUARD_CS")"; then
+    missing="$(printf '%s\n' "$gpaths" | fast_path_members)"
+    if [ -z "$missing" ]; then ok; else
+      while IFS= read -r s; do
+        bad "documented-defaults guard file '$s' is classified docs-only (a PR changing its constant would skip Unit Tests)"
+      done <<< "$missing"
+    fi
+    n_read="$(printf '%s\n' "$gpaths" | wc -l)"
+    [ "$n_read" -ge 5 ] && ok || bad "drift guard read only $n_read file(s) from $GUARD_CS"
+  else
+    bad "drift guard read no file path from $GUARD_CS — it cannot vouch for the carve-out"
+  fi
+else
+  bad "DocumentedDefaultsGuardTests.cs not found — the carve-out drift guard cannot run"
 fi
 
 # --- drift guard negative controls: the guard must be able to turn red ---
 CTRL="$(mktemp -d -p "$TMP_ROOT")"
 printf '%s\n' 'class T {' '    private static readonly string[] _snippetSources =' '    [' \
-  '        "README.md",' '        "docs/guides/not-in-the-carveout.md",' '    ];' \
+  '        "README.md",' '        "docs/operations/not-in-the-carveout.md",' '    ];' \
   '    void M() { foreach (var relativePath in _snippetSources) { } }' '}' > "$CTRL/outside.cs"
-out="$(drift_missing "$CTRL/outside.cs" "$CLASSIFY" || true)"
-[ "$out" = "docs/guides/not-in-the-carveout.md" ] && ok \
+out="$(snippet_sources "$CTRL/outside.cs" | fast_path_members)"
+[ "$out" = "docs/operations/not-in-the-carveout.md" ] && ok \
   || bad "negative control: a source outside the carve-out must be reported, got '$out'"
+printf '%s\n' 'class T {' '    private const string A = "docs/guides/x.md";' \
+  '    private const string B = "docs/operations/y.md";' '}' > "$CTRL/guard.cs"
+out="$(guard_paths "$CTRL/guard.cs" | fast_path_members)"
+[ "$out" = "docs/operations/y.md" ] && ok \
+  || bad "negative control: a guard file outside the carve-out must be reported, got '$out'"
 printf '%s\n' 'class T {' '    void M() {' '        var sources = new[] { "README.md", "docs/README-technical.md" };' \
   '        foreach (var s in sources) { }' '    }' '}' > "$CTRL/local.cs"
 [ "$(snippet_sources "$CTRL/local.cs")" = "$(printf '%s\n' README.md docs/README-technical.md | sort -u)" ] && ok \
   || bad "shape control: a local 'var sources = new[] {...}' list must be read"
 printf '%s\n' 'class T {' '    private static readonly string[] _paths = [ "README.md" ];' '}' > "$CTRL/none.cs"
-if drift_missing "$CTRL/none.cs" "$CLASSIFY" >/dev/null; then
+if snippet_sources "$CTRL/none.cs" >/dev/null; then
   bad "negative control: a file with no iterated source list must fail the guard, not pass it"
+else ok; fi
+if guard_paths "$CTRL/none.cs" >/dev/null; then
+  bad "negative control: a guard file naming no src/ or docs/ path must fail the guard, not pass it"
 else ok; fi
 
 echo "---"; echo "passed=$pass failed=$fails"
