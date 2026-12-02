@@ -26,6 +26,14 @@ public sealed class AudioSocketServerUnservedSessionRaceTests
 
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// The deadline of the race against the stop: shorter than <see cref="AudioSocketServer.StopEndingBound"/>, which the
+    /// stop arms on the same fake clock. With the 10 s deadline the advance that runs the deadline out would also run
+    /// the stop's bound out and close the session without its frame, which is the bound's documented outcome and not
+    /// the race under test.
+    /// </summary>
+    private static readonly TimeSpan ShortDeadline = TimeSpan.FromMilliseconds(500);
+
     private static TimeSpan SignalTimeout => UnservedSessionRig.SignalTimeout;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -78,10 +86,10 @@ public sealed class AudioSocketServerUnservedSessionRaceTests
     });
 
     [Fact]
-    public Task ExpiryAndStop_ShouldEndInExactlyOneOutcome_WhenTheyRunAtOnce() => RepeatAsync(async (rig, peer, session, claims, hangups) =>
+    public Task ExpiryAndStop_ShouldEndInExactlyOneOutcome_WhenTheyRunAtOnce() => RepeatAsync(ShortDeadline, async (rig, peer, session, claims, hangups) =>
     {
         await RaceAsync(
-            () => rig.Clock.Advance(Deadline),
+            () => rig.Clock.Advance(rig.Timeout),
             async () => await rig.Server.StopAsync(CancellationToken.None));
 
         var read = await peer.Read.WaitAsync(SignalTimeout, Ct);
@@ -121,12 +129,16 @@ public sealed class AudioSocketServerUnservedSessionRaceTests
     /// claims moved to after the arm; the task completes when the session's hangup has been raised, and the run then
     /// checks it was raised once.
     /// </summary>
+    private static Task RepeatAsync(
+        Func<UnservedSessionRig, UnservedPeer, AudioSocketSession, ConcurrentQueue<int>, Task, Task> race) =>
+        RepeatAsync(Deadline, race);
+
     private static async Task RepeatAsync(
-        Func<UnservedSessionRig, UnservedPeer, AudioSocketSession, ConcurrentQueue<int>, Task, Task> race)
+        TimeSpan deadline, Func<UnservedSessionRig, UnservedPeer, AudioSocketSession, ConcurrentQueue<int>, Task, Task> race)
     {
         for (var run = 0; run < Runs; run++)
         {
-            await using var rig = await UnservedSessionRig.StartAsync(Deadline);
+            await using var rig = await UnservedSessionRig.StartAsync(deadline);
             var subscriber = new RecordingSubscriber();
             rig.Server.OnSessionStarted += subscriber.Handle;
             await using var peer = await rig.ConnectAsync();
