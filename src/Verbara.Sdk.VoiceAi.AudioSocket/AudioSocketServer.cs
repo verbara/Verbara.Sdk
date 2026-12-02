@@ -112,6 +112,9 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     internal static readonly TimeSpan StopEndingBound = TimeSpan.FromSeconds(1);
     private readonly Meter _instanceMeter;
 
+    /// <summary><see cref="OnUnserved"/>, allocated once for every session the server arms.</summary>
+    private readonly Action<AudioSocketSession> _onUnserved;
+
     /// <summary>
     /// Set by the first <see cref="DisposeAsync"/>, which every later call then ignores. The SDK's own
     /// registration (<c>TryAddSingleton</c> plus an <c>AddHostedService</c> factory that resolves the
@@ -155,6 +158,10 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// <see cref="OutOfMemoryException"/> is not caught. Up to 2.10.x only the last subscriber's task was
     /// awaited: a throw skipped the later subscribers, an earlier subscriber's faulted task went unobserved,
     /// and the last one's failure closed the connection without a hangup frame.</para>
+    /// <para>A connection kept for a subscriber that completed is then subject to
+    /// <see cref="AudioSocketOptions.UnservedSessionTimeout"/>: when nobody reads, writes or hangs up the session within
+    /// it, the server hangs the session up. Since 2.12.0 a server with no subscriber at all ends every session at once,
+    /// with one hangup frame, and logs a Warning for it; up to 2.11.x it read such a session and never answered.</para>
     /// </remarks>
     public event Func<AudioSocketSession, ValueTask>? OnSessionStarted;
 
@@ -173,7 +180,9 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="AudioSocketOptions.ConnectionTimeout"/> is zero, negative other than
     /// <see cref="Timeout.InfiniteTimeSpan"/>, or more than 4 294 967 294 milliseconds: a value that cannot
-    /// bound the wait for a connection's identification frame.
+    /// bound the wait for a connection's identification frame; or
+    /// <see cref="AudioSocketOptions.UnservedSessionTimeout"/> is outside the same range, a value that cannot bound
+    /// the wait for a session's first read, write or hangup.
     /// </exception>
     public AudioSocketServer(AudioSocketOptions options, ILogger<AudioSocketServer> logger)
         : this(options, logger, TimeProvider.System)
@@ -188,10 +197,12 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ConnectionTimeoutRule.ThrowIfUnusable(options.ConnectionTimeout);
+        UnservedSessionTimeoutRule.ThrowIfUnusable(options.UnservedSessionTimeout);
         _options = options;
         _logger = logger;
         _timeProvider = timeProvider;
         _instanceMeter = new Meter("Verbara.Sdk.VoiceAi.AudioSocket", "1.0.0");
+        _onUnserved = OnUnserved;
     }
 
     /// <summary>
@@ -557,12 +568,25 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             AudioSocketLog.SessionStarted(_logger, channelId);
 
             var subscribers = OnSessionStarted;
-            if (subscribers is not null && !await RaiseSessionStartedAsync(subscribers, session).ConfigureAwait(false))
+            if (subscribers is null)
+            {
+                // Nobody can serve this call: end it at once, as when every subscriber failed, so the caller is not
+                // held in silence. Timeout.InfiniteTimeSpan on UnservedSessionTimeout does not keep it either.
+                AudioSocketLog.NoSessionStartedSubscriber(_logger, channelId);
+                await EndBoundedAsync(session).ConfigureAwait(false);
+            }
+            else if (!await RaiseSessionStartedAsync(subscribers, session).ConfigureAwait(false))
             {
                 // Every subscriber failed: nobody serves this call. A hangup frame first, so on Asterisk 20 and
                 // later the call goes on in the dialplan, bounded as the stop's endings are.
-                using var bound = new CancellationTokenSource(StopEndingBound, _timeProvider);
-                await EndWithinBoundAsync(session, bound.Token).ConfigureAwait(false);
+                await EndBoundedAsync(session).ConfigureAwait(false);
+            }
+            else
+            {
+                // At least one subscriber completed and the connection is kept. From now until its first read, write
+                // or hangup the session is unserved; the deadline hangs it up if that lasts UnservedSessionTimeout.
+                // A session a subscriber already touched, or one that already ended, arms nothing.
+                session.ArmUnservedClock(_options.UnservedSessionTimeout, _timeProvider, _onUnserved);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -570,6 +594,34 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             AudioSocketLog.HandleConnectionError(_logger, ex);
             client.Dispose();
         }
+    }
+
+    /// <summary>Ends a session from the server's side within <see cref="StopEndingBound"/> on the server's clock.</summary>
+    private async Task EndBoundedAsync(AudioSocketSession session)
+    {
+        using var bound = new CancellationTokenSource(StopEndingBound, _timeProvider);
+        await EndWithinBoundAsync(session, bound.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The unserved-session deadline ran out and this session's expiry won the claim: counted first, then logged at
+    /// Warning, then ended as the stop ends a session, with one hangup frame under the stop's bound. Runs on the
+    /// timer's thread; the ending continues without it.
+    /// </summary>
+    private void OnUnserved(AudioSocketSession session)
+    {
+        AudioSocketMetrics.SessionsUnserved.Add(1);
+        try
+        {
+            AudioSocketLog.SessionUnserved(_logger, session.ChannelId, _options.UnservedSessionTimeout);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The host's logger failed on the report: the line is lost, the count already carries it, and the
+            // session is still ended below.
+        }
+
+        _ = EndBoundedAsync(session);
     }
 
     /// <summary>

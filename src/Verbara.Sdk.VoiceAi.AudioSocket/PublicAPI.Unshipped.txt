@@ -1,1 +1,3 @@
 #nullable enable
+Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketOptions.UnservedSessionTimeout.get -> System.TimeSpan
+Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketOptions.UnservedSessionTimeout.set -> void

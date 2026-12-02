@@ -106,6 +106,8 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
     [Fact]
     public async Task Server_ActiveSessionCount_ShouldTrackConnections()
     {
+        // A subscriber that keeps the session: since 2.12.0 a server with none ends every session at once.
+        _server.OnSessionStarted += _ => ValueTask.CompletedTask;
         await _server.StartAsync(CancellationToken.None);
 
         await using var client1 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());

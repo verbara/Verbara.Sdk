@@ -40,6 +40,8 @@ server.OnSessionStarted += async session =>
   whatever another one throws; each failure is logged at Warning and counted on
   `audiosocket.subscriber_faults`, and the connection is closed (with a hangup frame) only when every
   subscriber failed
+- A session nobody reads, writes or hangs up within `UnservedSessionTimeout` is hung up and counted on
+  `audiosocket.sessions.unserved` (see below)
 - `AddAudioSocketServer()` DI extension for one-line registration
 - Zero-copy `System.IO.Pipelines` framing; Native AOT compatible
 
@@ -57,6 +59,23 @@ fails the call; on Asterisk 18 any end from the server fails the application.
   hangup's token while it waits abandons it with an `OperationCanceledException`.
 - With `Verbara.Sdk.VoiceAi`'s broker, you rarely call it yourself: the broker hangs a session up as
   soon as its handler returns or throws.
+
+## A session nobody serves
+
+A session the server keeps must be touched: its first `ReadAudioAsync`, `WriteAudioAsync` or `HangupAsync` serves it
+for good. A session nobody touches within `UnservedSessionTimeout` (60 s by default) is hung up with one hangup frame,
+so on Asterisk 20 and later the caller goes back to the dialplan instead of being held in silence. The server logs a
+Warning naming the channel id and counts the session on `audiosocket.sessions.unserved`.
+
+- **The clock starts when every `OnSessionStarted` subscriber has returned.** While a subscriber is still running,
+  the session is served. A subscriber that starts reading before it returns (the Voice AI pipeline and broker do)
+  never starts the clock.
+- **It is a deadline for the first touch, not an inactivity timeout.** A session that was read, written or hung up
+  once is never ended by it, however quiet it is afterwards. A session that ends any other way first (the caller hangs
+  up, its owner disposes it, the server stops) is not counted.
+- **No subscriber at all ends every session at once**, with one hangup frame and a Warning: nobody could ever serve it.
+- `Timeout.InfiniteTimeSpan` turns the deadline off. Zero, a negative value other than that, or more than 4 294 967 294
+  ms throws `ArgumentOutOfRangeException` from the server's constructor.
 
 ## Starting and stopping the server
 
@@ -112,4 +131,4 @@ call, and reuse it only when the same call comes back to the bot.
 
 ## Documentation
 
-See the [main README](../../README.md) for full documentation. Upgrading from 2.6.1: [voice-session-ending-migration.md](../../docs/guides/voice-session-ending-migration.md).
+See the [main README](../../README.md) for full documentation. Upgrading from 2.6.1: [voice-session-ending-migration.md](../../docs/guides/voice-session-ending-migration.md). Upgrading from 2.11.x: [migration-2.12.0.md](../../docs/guides/migration-2.12.0.md#an-audiosocket-session-nobody-serves-is-hung-up).

@@ -34,9 +34,12 @@ public sealed class AudioSocketServerRefusalMetricsTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         await using var server = new AudioSocketServer(
-            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), MaxConcurrentSessions = 1 },
+            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), MaxConcurrentSessions = 1, UnservedSessionTimeout = Timeout.InfiniteTimeSpan },
             NullLogger<AudioSocketServer>.Instance,
             new FakeTimeProvider());
+        // The holder must be kept: since 2.12.0 a server with no subscriber ends every session at once. The unserved
+        // deadline is off, as it is not the subject and would add a timer between the ones these tests read.
+        server.OnSessionStarted += _ => ValueTask.CompletedTask;
         using var holderPeer = await ConnectAndIdentifyAsync(listener);
         using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
@@ -77,9 +80,12 @@ public sealed class AudioSocketServerRefusalMetricsTests
         listener.Start();
         var time = new FakeTimeProvider();
         await using var server = new AudioSocketServer(
-            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30) },
+            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), UnservedSessionTimeout = Timeout.InfiniteTimeSpan },
             NullLogger<AudioSocketServer>.Instance,
             time);
+        // The holder must be kept: since 2.12.0 a server with no subscriber ends every session at once. The unserved
+        // deadline is off, as it is not the subject and would add a timer between the ones these tests read.
+        server.OnSessionStarted += _ => ValueTask.CompletedTask;
         using var holderPeer = await ConnectAndIdentifyAsync(listener, x);
         using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
@@ -126,9 +132,12 @@ public sealed class AudioSocketServerRefusalMetricsTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         await using var server = new AudioSocketServer(
-            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), MaxConcurrentSessions = 1 },
+            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), MaxConcurrentSessions = 1, UnservedSessionTimeout = Timeout.InfiniteTimeSpan },
             NullLogger<AudioSocketServer>.Instance,
             new FakeTimeProvider());
+        // The holder must be kept: since 2.12.0 a server with no subscriber ends every session at once. The unserved
+        // deadline is off, as it is not the subject and would add a timer between the ones these tests read.
+        server.OnSessionStarted += _ => ValueTask.CompletedTask;
         using var holderPeer = await ConnectAndIdentifyAsync(listener, holderId);
         using var holderEnd = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
         await server.HandleConnectionAsync(holderEnd, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);

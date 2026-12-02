@@ -64,6 +64,8 @@ public sealed class AudioSocketClientTests
         var options = new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(5) };
         await using var server = new AudioSocketServer(options,
             NullLogger<AudioSocketServer>.Instance);
+        // A subscriber that keeps the session: since 2.12.0 a server with none ends every session at once.
+        server.OnSessionStarted += _ => ValueTask.CompletedTask;
         await server.StartAsync(CancellationToken.None);
 
         var channelId = Guid.NewGuid();
@@ -127,6 +129,8 @@ public sealed class AudioSocketClientTests
         };
         await using var server = new AudioSocketServer(options,
             NullLogger<AudioSocketServer>.Instance);
+        // A subscriber that keeps the session: since 2.12.0 a server with none ends every session at once.
+        server.OnSessionStarted += _ => ValueTask.CompletedTask;
         await server.StartAsync(CancellationToken.None);
 
         await using var client = new AudioSocketClient("127.0.0.1", server.BoundPort, Guid.NewGuid());

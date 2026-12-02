@@ -54,6 +54,15 @@ public static class AudioSocketMetrics
         Meter.CreateCounter<long>("audiosocket.subscriber_faults", "faults",
             "OnSessionStarted subscriber failures (a subscriber threw or its task faulted); the others still run");
 
+    /// <summary>
+    /// Sessions the server hung up because nobody read, wrote or hung them up within
+    /// <see cref="AudioSocketOptions.UnservedSessionTimeout"/> of the moment every <c>OnSessionStarted</c> subscriber
+    /// returned, one per session. Each is also logged once at Warning.
+    /// </summary>
+    internal static readonly Counter<long> SessionsUnserved =
+        Meter.CreateCounter<long>("audiosocket.sessions.unserved", "sessions",
+            "Sessions hung up because nobody read, wrote or hung them up within UnservedSessionTimeout");
+
     // --- Histograms ---
 
     /// <summary>Duration of AudioSocket sessions in milliseconds.</summary>

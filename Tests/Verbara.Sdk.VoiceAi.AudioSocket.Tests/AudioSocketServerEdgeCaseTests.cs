@@ -583,6 +583,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
     [Fact]
     public async Task Server_ShouldRejectConnection_WhenMaxSessionsReached()
     {
+        // A subscriber that keeps the session: since 2.12.0 a server with none ends every session at once.
+        _server.OnSessionStarted += _ => ValueTask.CompletedTask;
         await _server.StartAsync(CancellationToken.None);
 
         // Fill up to max (2 sessions)
@@ -615,6 +617,8 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
     [Fact]
     public async Task Server_StopAsync_ShouldCleanUpAllSessions()
     {
+        // A subscriber that keeps the session: since 2.12.0 a server with none ends every session at once.
+        _server.OnSessionStarted += _ => ValueTask.CompletedTask;
         await _server.StartAsync(CancellationToken.None);
 
         await using var client1 = new AudioSocketClient("127.0.0.1", _server.BoundPort, Guid.NewGuid());
@@ -654,8 +658,10 @@ public sealed class AudioSocketServerEdgeCaseTests : IAsyncLifetime
     /// A server on <paramref name="time"/> that logs to <paramref name="logger"/>. It is never started: a
     /// test hands it connections through the handler, and moves its clock only with <c>Advance</c>.
     /// </summary>
+    // These tests read the server's timers in creation order; the unserved-session deadline (2.12.0) would add one per
+    // kept session between them, and is not their subject, so it is off here.
     private static AudioSocketServer NewServer(FakeTimeProvider time, CapturingLogger logger) =>
-        new(new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30) }, logger, time);
+        new(new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30), UnservedSessionTimeout = Timeout.InfiniteTimeSpan }, logger, time);
 
     /// <summary>Everything the server writes to <paramref name="client"/> until it closes the connection.</summary>
     private static async Task<byte[]> ReadUntilServerClosesAsync(TcpClient client)
