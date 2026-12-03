@@ -56,7 +56,7 @@
 
   <!-- Database dependencies -->
   <ItemGroup>
-    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 
   <!-- Redis (spike validation) -->
