@@ -38,6 +38,11 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <summary>Draws the next attachment stamp from the counter every manager in the process shares.</summary>
     private static long NextAttachStamp() => Interlocked.Increment(ref _attachStamps);
 
+    // This engine's mark on a channel instance whose removal it handled (AsteriskChannel.MarkRemovalHandled): positive and
+    // unique to the engine among the engines of the process.
+    private static int _engineMarks;
+    private readonly int _engineMark = (int)((uint)Interlocked.Increment(ref _engineMarks) % int.MaxValue) + 1;
+
     private ServerIndex IndexOf(string serverId) =>
         _serverIndexes.GetOrAdd(serverId, static _ => new ServerIndex());
 
@@ -509,6 +514,13 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// A leg that is already a present participant of the call — reported again, by a second server
     /// watching the same channel — adds nothing: no participant, no audit entry, no save.
     /// </para>
+    /// <para>
+    /// A leg whose removal this engine already handled — its arrival was held by an earlier subscriber past the
+    /// outbox's bounded turn wait while another thread reported its hangup — opens nothing and joins nothing: that
+    /// removal will never come again, so a call it opened or a leg it added could never end. Its call is withdrawn
+    /// before it is announced (<see cref="TryPublishArrival"/>), and its join is refused, with the call decided for it
+    /// as its removal would have decided it.
+    /// </para>
     /// </summary>
     private void OnChannelAdded(AsteriskChannel channel, string serverId, ServerIndex index, ServerSubscriptions delivery)
     {
@@ -626,31 +638,26 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 var join = TryJoin(existing!, channel, index, delivery);
                 if (join is JoinResult.Joined or JoinResult.Refused)
                     return;
+                if (join is JoinResult.Departed)
+                {
+                    // The leg was not added. Decide the call as its removal would have: record the leg's departure if
+                    // that removal could not, and end the call if nothing else holds it.
+                    Step(HandlerStep.ArrivalJoinDeparted, serverId, channel.UniqueId);
+                    DecideCall(existing!, channel, source: delivery, sourceId: serverId);
+                    return;
+                }
                 if (join is JoinResult.Owned)
                     continue;
             }
 
             // No live call to join (the one this leg's linkedid names has ended, or is no longer held): the leg
             // opens its own call, in place of the ended one provided the index still names it.
-            if (TryPublishArrival(session, linkedId, found ? existing : null, serverId, channel.UniqueId, index)
-                is ArrivalResult.Published)
+            var attempt = TryPublishArrival(session, channel, linkedId, found ? existing : null, serverId, index,
+                delivery, direction);
+            if (attempt is ArrivalResult.Published)
                 break;
-        }
-
-        Step(HandlerStep.ArrivalPublished, serverId, channel.UniqueId);
-
-        // Under the session's lock, after checking it is still held: a release that let go of it since it was
-        // published took it out of every lookup and announced it released, so it is neither indexed by its channel
-        // nor announced started after that.
-        lock (session.SyncRoot)
-        {
-            if (!IsHeld(session))
+            if (attempt is ArrivalResult.Withdrawn)
                 return;
-
-            SessionMetrics.SessionsCreated.Add(1);
-
-            Publish(new CallStartedEvent(session.SessionId, serverId,
-                DateTimeOffset.UtcNow, direction, channel.CallerIdNum), delivery, channel.AdmittedFrom?.Mark);
         }
 
         _ = PersistAsync(session);
@@ -661,18 +668,34 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         NotPublished,
         Published,
         Owned,
+        Withdrawn,
     }
 
     /// <summary>
-    /// One attempt to publish an arriving leg's new <paramref name="session"/>: by session id, then by
-    /// its channel id, then by <paramref name="linkedId"/> — replacing <paramref name="existing"/>, the ended call the index named, or added
-    /// when the index named none. A lost claim withdraws only this attempt's entries before returning. The whole
-    /// attempt runs in one hold of the session's lock: the session-id write is what makes it held, so a release
-    /// that selects it in between waits for the lock and finds it published by both ids, or withdrawn.
+    /// One attempt to publish an arriving leg's new <paramref name="session"/> and announce it: by session id, then
+    /// by its channel id, then by <paramref name="linkedId"/> — replacing <paramref name="existing"/>, the ended call
+    /// the index named, or added when the index named none. A lost claim withdraws only this attempt's entries
+    /// before returning.
+    /// <para>
+    /// The whole attempt, the announcement included, runs in one hold of the session's lock. The session-id write
+    /// is what makes it held, so a release that selects it in between waits for the lock and finds it announced, or
+    /// withdrawn. Every path that attaches anything to a call takes that call's lock and checks that it is held, so a
+    /// second leg of the same <c>linkedid</c> never joins this session before it is either announced or withdrawn.
+    /// </para>
+    /// <para>
+    /// A session engine can handle a channel's removal before its arrival: the arrival's notification waits for the
+    /// earlier ones only up to a bound, so a subscriber that holds the arrival past it lets the removal through first.
+    /// Such an arrival is the only one that finds this engine's removal mark on its channel after publishing. That
+    /// removal will never come again, so the arrival withdraws, unannounced, uncounted and unsaved, and puts the
+    /// <c>linkedid</c> entry back. An arrival whose channel already left the table but whose removal has not yet
+    /// reached this engine — it is queued behind this arrival, or still being raised to an earlier subscriber — finds
+    /// no mark and is announced; that removal then finds the call and decides it.
+    /// </para>
     /// </summary>
-    private ArrivalResult TryPublishArrival(CallSession session, string linkedId, CallSession? existing, string serverId,
-        string uniqueId, ServerIndex index)
+    private ArrivalResult TryPublishArrival(CallSession session, AsteriskChannel channel, string linkedId,
+        CallSession? existing, string serverId, ServerIndex index, ServerSubscriptions delivery, CallDirection direction)
     {
+        var uniqueId = channel.UniqueId;
         lock (session.SyncRoot)
         {
             _sessions[session.SessionId] = session;
@@ -686,16 +709,75 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             var published = existing is not null
                 ? index.ByLinkedId.TryUpdate(linkedId, session, existing)
                 : index.ByLinkedId.TryAdd(linkedId, session);
-            if (published)
-                return ArrivalResult.Published;
+            if (!published)
+            {
+                // Another arrival published a call for this linkedid first, or the release walk let go of the ended
+                // one. This session was never announced, counted or saved; withdraw it and look again.
+                index.ByChannelId.TryRemove(new KeyValuePair<string, CallSession>(uniqueId, session));
+                _sessions.TryRemove(new KeyValuePair<string, CallSession>(session.SessionId, session));
+                return ArrivalResult.NotPublished;
+            }
 
-            // Another arrival published a call for this linkedid first, or the release walk let go of the ended
-            // one. This session was never announced, counted or saved; withdraw it and look again.
-            index.ByChannelId.TryRemove(new KeyValuePair<string, CallSession>(uniqueId, session));
-            _sessions.TryRemove(new KeyValuePair<string, CallSession>(session.SessionId, session));
-            return ArrivalResult.NotPublished;
+            Step(HandlerStep.ArrivalPublished, serverId, uniqueId);
+
+            // The index writes above, then the mark read below. The removal handler writes the mark and then reads
+            // the index; each side fences between its store and its load, so at least one sees the other's.
+            Interlocked.MemoryBarrier();
+            if (channel.IsRemovalHandled(_engineMark))
+            {
+                WithdrawLateArrival(session, linkedId, existing, serverId, uniqueId, index);
+                return ArrivalResult.Withdrawn;
+            }
+
+            // A release lets go of a call under its lock, so this holds while the lock is held from the id write;
+            // checked again rather than assumed, as every announcement is.
+            if (!IsHeld(session))
+                return ArrivalResult.Withdrawn;
+
+            SessionMetrics.SessionsCreated.Add(1);
+
+            Publish(new CallStartedEvent(session.SessionId, serverId,
+                DateTimeOffset.UtcNow, direction, channel.CallerIdNum), delivery, channel.AdmittedFrom?.Mark);
+            return ArrivalResult.Published;
         }
     }
+
+    /// <summary>
+    /// Takes a published, unannounced arrival back out of every index, under its lock: its channel-id and session-id
+    /// entries, and its <c>linkedid</c> entry, which goes back to <paramref name="existing"/>, the ended call the
+    /// publish replaced, while that call is still held. The release walk lets go of an ended call without taking its
+    /// lock — it removes the call from the held set first and then its <c>linkedid</c> entry, which is a no-op while
+    /// the entry names this arrival — so the rollback writes the entry back first and then checks again that the call
+    /// is held, removing the entry when it is not: whichever runs second removes it, and a released call is never
+    /// indexed again. No other call's lock is taken here.
+    /// </summary>
+    private void WithdrawLateArrival(CallSession session, string linkedId, CallSession? existing, string serverId,
+        string uniqueId, ServerIndex index)
+    {
+        index.ByChannelId.TryRemove(new KeyValuePair<string, CallSession>(uniqueId, session));
+        _sessions.TryRemove(new KeyValuePair<string, CallSession>(session.SessionId, session));
+        if (existing is not null && IsHeld(existing))
+        {
+            Step(HandlerStep.WithdrawalRollingBack, serverId, uniqueId);
+            index.ByLinkedId.TryUpdate(linkedId, existing, session);
+            Step(HandlerStep.WithdrawalRolledBack, serverId, uniqueId);
+            // The entry write above, then the held read below; the release fences between its own two.
+            Interlocked.MemoryBarrier();
+            if (!IsHeld(existing))
+                index.ByLinkedId.TryRemove(new KeyValuePair<string, CallSession>(linkedId, existing));
+        }
+        else
+        {
+            index.ByLinkedId.TryRemove(new KeyValuePair<string, CallSession>(linkedId, session));
+        }
+        Step(HandlerStep.WithdrawalFinished, serverId, uniqueId);
+        LogLateArrivalWithdrawn(serverId, uniqueId, linkedId);
+    }
+
+    [LoggerMessage(EventId = 21, EventName = nameof(LogLateArrivalWithdrawn), Level = LogLevel.Debug,
+        Message = "Server {ServerId} channel {ChannelId} arrived after its removal was handled; "
+            + "the call it opened for linkedid {LinkedId} is withdrawn unannounced")]
+    private partial void LogLateArrivalWithdrawn(string serverId, string channelId, string linkedId);
 
     [LoggerMessage(EventId = 20, EventName = nameof(LogArrivalKeptByOwner), Level = LogLevel.Debug,
         Message = "Server {ServerId} channel {ChannelId} arrived from attachment generation {DeliveryGeneration}; "
@@ -766,12 +848,18 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Joined,
         Refused,
         Owned,
+
+        /// <summary>
+        /// The leg's removal already reached this engine, so it is not added; the caller decides the call for it.
+        /// </summary>
+        Departed,
     }
 
     /// <summary>
     /// Adds <paramref name="channel"/> to <paramref name="call"/> unless the call has ended or this manager no longer
     /// holds it, and distinguishes a stale delivery's refusal from a call that cannot be joined.
-    /// A leg already present in the call is not added again.
+    /// A leg already present in the call is not added again, and a leg whose removal this engine already handled is not
+    /// added at all (<see cref="JoinResult.Departed"/>).
     /// The leg is indexed under the call's lock, so a call let go of meanwhile is never indexed again.
     /// </summary>
     private JoinResult TryJoin(CallSession call, AsteriskChannel channel, ServerIndex index, ServerSubscriptions oracle, bool registrationJoin = false)
@@ -788,12 +876,29 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             if (_serverSubs.TryGetValue(call.ServerId, out var installed) && ReferenceEquals(installed, oracle))
                 ApplyPendingDemotion(call, oracle);
 
+            // This leg's removal already decided this call (found by linkedid) before its arrival got here: a leg added
+            // now would never be marked left, because that decision will not run again for it. The mark read after the
+            // claim refuses this leg as well; checking here first leaves the channel index untouched.
+            if (call.HasRecordedDeparture(channel.UniqueId, channel.AdmissionMark))
+                return JoinResult.Departed;
+
             // Every join claims before participant mutations; a precheck cannot arbitrate a racing registration.
-            if (!index.ByChannelId.TryAdd(channel.UniqueId, call)
+            var claimed = index.ByChannelId.TryAdd(channel.UniqueId, call);
+            if (!claimed
                 && (!index.ByChannelId.TryGetValue(channel.UniqueId, out var owner) || !ReferenceEquals(owner, call)))
             {
                 if (registrationJoin) LogRegistrationJoinSkipped(call.SessionId, channel.UniqueId);
                 return JoinResult.Owned;
+            }
+
+            // The claim above, then the mark read below, fenced as the arrival's publish is: the removal handler either
+            // finds this claim or this join finds its mark. The mark covers a removal whose own decision of this call
+            // recorded nothing, such as one delivered to an attachment that is no longer the active one.
+            Interlocked.MemoryBarrier();
+            if (channel.IsRemovalHandled(_engineMark))
+            {
+                if (claimed) index.ByChannelId.TryRemove(new KeyValuePair<string, CallSession>(channel.UniqueId, call));
+                return JoinResult.Departed;
             }
 
             if (FindPresentParticipant(call, channel.UniqueId) is not null)
@@ -888,6 +993,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// </summary>
     private void OnChannelRemoved(AsteriskChannel channel, string serverId, ServerIndex index, ServerSubscriptions source)
     {
+        // First, before any index read: this instance's removal has reached this engine, which will never see it
+        // again. An arrival of the same instance the outbox raises later (its turn wait ran out behind a subscriber
+        // holding the arrival) reads this mark after publishing and withdraws, or refuses its join. The write is a full
+        // fence, so the index reads below cannot be satisfied before it is visible: either this handler finds what
+        // that arrival published, or the arrival finds the mark.
+        channel.MarkRemovalHandled(_engineMark);
+        Step(HandlerStep.RemovalMarked, serverId, channel.UniqueId);
+
         index.ByChannelId.TryGetValue(channel.UniqueId, out var byChannel);
         if (byChannel is not null)
         {

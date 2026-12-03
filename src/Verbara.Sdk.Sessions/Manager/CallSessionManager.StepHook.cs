@@ -52,7 +52,10 @@ internal enum HandlerStep
     /// <summary>A queue join wrote the call's visit, under the call's lock and before the queued raise.</summary>
     QueueVisitWritten,
 
-    /// <summary>An arriving leg's new call is published by id and <c>linkedid</c>, before the channel-id write and the start raise.</summary>
+    /// <summary>
+    /// An arriving leg's new call is published by session id, channel id and <c>linkedid</c>, under that call's lock and
+    /// in the same hold as its start raise, before the read that decides between announcing and withdrawing it.
+    /// </summary>
     ArrivalPublished,
 
     /// <summary>A release has drained the server's handlers and is about to take the first call's lock.</summary>
@@ -121,6 +124,36 @@ internal enum HandlerStep
     AdmissionCandidateHeld,
     /// <summary>On the admission worker with its attachment gate entered, immediately before trigger (iv).</summary>
     AdmissionClosing,
+
+    /// <summary>
+    /// An arrival withdrawing its published call, under that call's lock, found the ended call its <c>linkedid</c>
+    /// publish replaced still held and has not yet written it back; the id is the arriving channel id.
+    /// </summary>
+    WithdrawalRollingBack,
+
+    /// <summary>
+    /// An arrival withdrawing its published call, under that call's lock, wrote the replaced call back by
+    /// <c>linkedid</c> and has not yet checked again that it is held; the id is the arriving channel id.
+    /// </summary>
+    WithdrawalRolledBack,
+
+    /// <summary>
+    /// An arrival withdrew its published call and finished its <c>linkedid</c> rollback, still under that call's lock;
+    /// the id is the arriving channel id.
+    /// </summary>
+    WithdrawalFinished,
+
+    /// <summary>
+    /// A departing channel's removal handler marked the instance handled, before it reads either index; the id is the
+    /// departing channel id.
+    /// </summary>
+    RemovalMarked,
+
+    /// <summary>
+    /// An arriving leg's join was refused because its removal already reached this engine, outside the call's lock and
+    /// before the arrival decides that call for it; the id is the arriving channel id.
+    /// </summary>
+    ArrivalJoinDeparted,
 }
 
 public sealed partial class CallSessionManager

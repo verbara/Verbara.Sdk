@@ -18,6 +18,31 @@ public sealed class AsteriskChannelTests
     }
 
     [Fact]
+    public void IsRemovalHandled_ShouldAnswerPerEngine_WhenOneOrMoreEnginesMarkedTheInstance()
+    {
+        var channel = new AsteriskChannel { UniqueId = "1.1" };
+        var before = (One: channel.IsRemovalHandled(1), Two: channel.IsRemovalHandled(2));
+
+        channel.MarkRemovalHandled(1);
+        var afterOne = (One: channel.IsRemovalHandled(1), Two: channel.IsRemovalHandled(2));
+
+        channel.MarkRemovalHandled(2);
+        channel.MarkRemovalHandled(1);
+        channel.MarkRemovalHandled(3);
+        var afterThree = (One: channel.IsRemovalHandled(1), Two: channel.IsRemovalHandled(2),
+            Three: channel.IsRemovalHandled(3), Four: channel.IsRemovalHandled(4));
+
+        new { before, afterOne, afterThree }.Should().BeEquivalentTo(new
+        {
+            before = (false, false),
+            afterOne = (true, false),
+            afterThree = (true, true, true, false),
+        }, "each engine reads only its own mark, also once more than one engine has marked the same instance");
+        new AsteriskChannel { UniqueId = "1.1" }.IsRemovalHandled(1).Should()
+            .BeFalse("a new instance of the same id carries no mark");
+    }
+
+    [Fact]
     public void Id_ShouldReturnUniqueId()
     {
         var channel = new AsteriskChannel { UniqueId = "abc.123" };

@@ -270,20 +270,30 @@ public sealed class CallSessionManagerDetachReleaseNestingAndOrderTests
         parker.LetGo();
         var arrivalDone = ReleaseRig.Returns(arrival);
 
+        // The arrival is parked inside the one hold of its call's lock that runs from its publish to its announcement,
+        // so the release cannot take that lock within its limit: it skips the call and keeps it, and the arrival,
+        // let go, announces it once. No call-started ever follows a call-released for it.
         var kinds = rig.KindsOf(session.SessionId);
         new
         {
             returned,
             arrivalDone,
             Released = ReleaseRig.ResultOf(release)?.Any(c => c.SessionId == session.SessionId),
+            ReleasedEvents = kinds.Count(k => k == nameof(CallReleasedEvent)),
+            Starts = kinds.Count(k => k == nameof(CallStartedEvent)),
             StartedAfterRelease = kinds.Contains(nameof(CallReleasedEvent))
                 && kinds.SkipWhile(k => k != nameof(CallReleasedEvent)).Contains(nameof(CallStartedEvent)),
             ByChannel = rig.Manager.GetByChannelId(leg) is null,
             Held = rig.Manager.GetById(session.SessionId) is not null,
         }.Should().BeEquivalentTo(
-            new { returned = true, arrivalDone = true, Released = (bool?)true, StartedAfterRelease = false, ByChannel = true, Held = false },
-            "an arrival parked after publishing its call and released past the limit announces nothing once let go: "
-            + "no call-started after the release, no channel entry, the call not held. " + rig.Describe());
+            new
+            {
+                returned = true, arrivalDone = true, Released = (bool?)false, ReleasedEvents = 0, Starts = 1,
+                StartedAfterRelease = false, ByChannel = false, Held = true,
+            },
+            "an arrival parked between its publish and its announcement holds its call's lock, so a release past the "
+            + "limit skips that call and keeps it; let go, the arrival announces it once and no call-started follows a "
+            + "call-released. " + rig.Describe());
     }
 
     // --- (c) The release's waits are bounded; a subscriber that throws ----------------
