@@ -53,8 +53,10 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
                 // Z found X's call by L. It joins that call at once if nothing holds the call's lock, or it waits for
                 // the lock, which X's arrival holds from its publish to its decision; wait for one of the two.
                 var zThread = await zFound.Task.WaitAsync(EndingBaselineRig.Bound);
-                await UntilAsync(() => second.IsCompleted
-                    || zThread.ThreadState.HasFlag(System.Threading.ThreadState.WaitSleepJoin));
+                // fence-allow: LOOP-DRIVER — waits for Z to return or to park on the lock X's parked arrival holds, so X is let go only after Z joined or blocked
+                SpinWait.SpinUntil(() => second.IsCompleted
+                    || zThread.ThreadState.HasFlag(System.Threading.ThreadState.WaitSleepJoin), EndingBaselineRig.Bound)
+                    .Should().BeTrue("premise: Z found X's call and then either joined it or waits for its lock");
                 output.WriteLine($"Z found X's call while X's call was published and not yet decided (Z returned: "
                     + $"{second.IsCompleted}): " + Describe(rig, rig.Manager.GetByChannelId(ServerId, "Z")));
                 published.Release();
@@ -209,16 +211,6 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             Starts = 1,
             Endings = 1,
         }, "a removal the engine handled refuses the late join even when that removal's own decision recorded nothing");
-    }
-
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + EndingBaselineRig.Bound;
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException("the condition did not hold within the bound");
-            await Task.Delay(1);
-        }
     }
 
     private static int StartsOf(EndingBaselineRig rig, CallSession call) =>
