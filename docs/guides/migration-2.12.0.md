@@ -8,14 +8,15 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
-| `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
-| `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
-| `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
+| `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
+| `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
+| `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
+| `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
 
@@ -377,6 +378,10 @@ Both options take a value more than zero and at most 4 294 967 294 ms (49.71 day
 - **ARI: `IdleTimeout` was documented as an inactivity timeout and never was one.** It bounds only the wait for an
   AudioSocket connection's identification frame and the read of a WebSocket connection's upgrade request; an identified
   stream that carries nothing is not closed by it, in 2.11.x or now. Its documentation says so from 2.12.0.
+- **A first touch that comes too late.** Once the deadline has hung a session or stream up, a read ends as it does
+  after any other ending (`ReadAudioAsync` ends; `ReadFrameAsync` returns an empty frame), and a write throws
+  `ObjectDisposedException` without sending anything. A write that races the expiry and loses gets the same exception:
+  the hangup frame is the last frame the server writes.
 
 **Who is affected.** An application that keeps a session or a stream without reading or writing it for longer than the
 default, for example one that parks a call and serves it later, and a Voice AI server run with no `OnSessionStarted`
@@ -441,6 +446,30 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 **What to do.** Read `live.conferences.subscriber_faults` instead. A dashboard that spans the upgrade can read both
 names, since each release publishes only one of them.
 
+## Session stores
+
+### In Redis, an older session's ending no longer hides the live session with the same `linkedid`
+
+**What changed.** One server can hold two sessions under one `linkedid`: a leg that outlives its ended call opens a
+session of its own. Up to 2.11.x, when the older session's ending reached Redis after the newer session's live save (a
+save resent after Redis restarted, a store that wraps the SDK's and waits before writing, or two processes watching one
+server), it took that server's entry in the `linkedid` index. `GetByLinkedIdAsync` then returned the ended session in
+place of the live one until the live session was saved again. In 2.12.0 an ending never takes the entry of another
+session of that server that is live, with or without `ActiveRecordTtl`. The ended session still writes its own record,
+and `GetAsync` finds it.
+
+If the live session's process died without ending it, the `linkedid` lookups no longer return the ended session. With
+`ActiveRecordTtl` set, the dead session's record expires and they answer `null`; without it, they keep answering the
+dead live session until it is ended or deleted, as they already did for a session nobody ended.
+
+**Who is affected.** A host on `Verbara.Sdk.Sessions.Redis` that calls either `GetByLinkedIdAsync` overload while one
+server holds two sessions under one `linkedid`. Nothing reports a compiler error and no public symbol changes. The
+check runs in the process that ends the session, so a 2.11.x process that saves to the same Redis still takes the entry
+when it ends a session.
+
+**What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
+return a session it knows has ended should read that session with `GetAsync` and its id.
+
 ## Database schema
 
 ### Postgres migration 002
@@ -448,6 +477,8 @@ names, since each release publishes only one of them.
 **What changed.** `PostgresSessionStoreOptions` gains `ActiveRecordTtl` and `CompletedRetention`, both unset by
 default. With them, an active row whose process died is ended, and ended rows are deleted after the retention. They
 read and write columns, a table and an index that the new script `002_add_session_owners.sql` adds.
+`ActiveRecordTtl` takes at least 30 seconds and `CompletedRetention` more than zero; a value out of range throws
+`OptionsValidationException` when the store resolves.
 
 **Who is affected.** Only a host that sets either option. With both unset the store sends the same SQL as 2.11.x and
 nothing in the schema has to change.
