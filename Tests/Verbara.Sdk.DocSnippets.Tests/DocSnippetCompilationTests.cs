@@ -126,6 +126,20 @@ public sealed class DocSnippetCompilationTests
     }
 
     [Fact]
+    public void CallFailedEvent_ShouldNotCompile_WhenAConsumerStillNamesIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using Verbara.Sdk.Sessions;
+
+            SessionDomainEvent evt = null!;
+            _ = evt is CallFailedEvent;
+            Verbara.Sdk.Sessions.CallFailedEvent failed = null!;
+            """);
+
+        errors.Should().Equal("CS0246", "CS0234");
+    }
+
+    [Fact]
     public void ConferenceUser_ShouldNotCompile_WhenAConsumerSetsItsState()
     {
         var errors = ConsumerCompilationErrors("""

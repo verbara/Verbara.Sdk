@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — BREAKING: `CallFailedEvent` is removed (#714)
+
+`CallFailedEvent`, marked obsolete under `VSDK0009` in 2.11.0, is removed from `Verbara.Sdk.Sessions`, and `VSDK0009` is
+retired. The SDK never raised it: every ending is a `CallEndedEvent`, whose `FinalState` is `CallSessionState.Failed` for
+a failed call and whose `Cause` carries the hangup cause. Code that names the type now reports `CS0246` (`CS0234` when
+fully qualified), and a binary built against 2.11.x throws `TypeLoadException` when it reaches that code. Code that
+already moved to `CallEndedEvent` in 2.11.0 needs no change, and nothing changes at run time. See
+[the migration guide](docs/guides/migration-2.12.0.md#callfailedevent-is-removed).
+
 ### Fixed: a channel whose removal reached the session engine first no longer reopens its ended call (#710)
 
 A `ChannelAdded` notification held by an earlier subscriber could reach the session engine after the same channel's

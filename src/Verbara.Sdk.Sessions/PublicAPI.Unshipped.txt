@@ -1,1 +1,14 @@
 #nullable enable
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent.CallFailedEvent(string! SessionId, string! ServerId, System.DateTimeOffset Timestamp, string! Reason) -> void
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent.Reason.get -> string!
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent.Reason.init -> void
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp, out string! Reason) -> void
+*REMOVED*Verbara.Sdk.Sessions.CallFailedEvent.Equals(Verbara.Sdk.Sessions.CallFailedEvent? other) -> bool
+*REMOVED*override Verbara.Sdk.Sessions.CallFailedEvent.<Clone>$() -> Verbara.Sdk.Sessions.CallFailedEvent!
+*REMOVED*override Verbara.Sdk.Sessions.CallFailedEvent.Equals(object? obj) -> bool
+*REMOVED*override Verbara.Sdk.Sessions.CallFailedEvent.GetHashCode() -> int
+*REMOVED*override Verbara.Sdk.Sessions.CallFailedEvent.ToString() -> string!
+*REMOVED*override sealed Verbara.Sdk.Sessions.CallFailedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
+*REMOVED*static Verbara.Sdk.Sessions.CallFailedEvent.operator !=(Verbara.Sdk.Sessions.CallFailedEvent? left, Verbara.Sdk.Sessions.CallFailedEvent? right) -> bool
+*REMOVED*static Verbara.Sdk.Sessions.CallFailedEvent.operator ==(Verbara.Sdk.Sessions.CallFailedEvent? left, Verbara.Sdk.Sessions.CallFailedEvent? right) -> bool
