@@ -36,25 +36,29 @@ public sealed class DeprecationIdGuardTests(ITestOutputHelper output)
     // ---- The register -------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Register_ShouldHoldEightRetiredIdsAndTheMarkedVsdk0009AndVsdk0010_WhenReadOn2_12_0()
+    public void Register_ShouldHoldNineRetiredIdsAndTheMarkedVsdk0010_WhenReadOn2_12_0()
     {
         var rows = DeprecationIdRegister.Rows;
 
         rows.Select(r => r.Id).Should().Equal(
             "VSDK0001", "VSDK0002", "VSDK0003", "VSDK0004", "VSDK0005", "VSDK0006", "VSDK0007", "VSDK0008", "VSDK0009",
             "VSDK0010");
-        var retired = rows.Where(r => r.Id is not ("VSDK0009" or "VSDK0010")).ToList();
-        retired.Should().OnlyContain(r => r.State == DeprecationIdState.Retired, "2.12.0 removed every symbol VSDK0008 carried");
+        var retired = rows.Where(r => r.Id is not "VSDK0010").ToList();
+        retired.Should().OnlyContain(r => r.State == DeprecationIdState.Retired,
+            "2.12.0 removed every symbol an id dated for 2.12.0 or earlier carried");
         retired.Select(r => (r.Id, r.Release)).Should().Equal(
             ("VSDK0001", "2.9.0"), ("VSDK0002", "2.11.0"), ("VSDK0003", "2.11.0"), ("VSDK0004", "2.11.0"),
-            ("VSDK0005", "2.10.0"), ("VSDK0006", "2.11.0"), ("VSDK0007", "2.11.0"), ("VSDK0008", "2.12.0"));
+            ("VSDK0005", "2.10.0"), ("VSDK0006", "2.11.0"), ("VSDK0007", "2.11.0"), ("VSDK0008", "2.12.0"),
+            ("VSDK0009", "2.12.0"));
         retired.Should().OnlyContain(r => r.Members.Count == 0);
+        rows.Where(r => r.Release == "2.12.0").Should().OnlyContain(r => r.GuidePath == DeprecationIdRegister.MigrationGuide2_11,
+            "a retired id keeps its guide, so the links in the 2.11.x binaries keep opening a heading");
         rows.Where(r => r.Release == "2.11.0").Should().OnlyContain(r => r.GuidePath == DeprecationIdRegister.MigrationGuide2_10,
             "a retired id keeps its guide, so the links in the 2.10.x binaries keep opening a heading");
         rows.Where(r => r.Release == "2.11.0").Select(r => (r.Id, r.RemovedSet.Count))
             .Should().Equal(("VSDK0002", 6), ("VSDK0003", 1), ("VSDK0004", 5), ("VSDK0006", 2), ("VSDK0007", 7));
         rows.Where(r => r.State == DeprecationIdState.Marked).Select(r => (r.Id, r.Members.Count))
-            .Should().Equal([("VSDK0009", 1), ("VSDK0010", 1)], "the ids still marked are the ones whose removal waits");
+            .Should().Equal([("VSDK0010", 1)], "the only id still marked is the one 2.12.0 itself marks");
     }
 
     [Fact]
@@ -76,16 +80,45 @@ public sealed class DeprecationIdGuardTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Register_ShouldMarkCallFailedEventForRemovalIn2_12_0_WhenReadOn2_11_0()
+    public void Register_ShouldRetireCallFailedEventIn2_12_0_WhenReadOn2_12_0()
     {
         var row = DeprecationIdRegister.Row("VSDK0009");
 
-        row.State.Should().Be(DeprecationIdState.Marked);
-        row.Release.Should().Be("2.12.0", "a mark first published in 2.11.0 leaves one release later, never in the same one");
-        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_11);
+        row.State.Should().Be(DeprecationIdState.Retired);
+        row.Release.Should().Be("2.12.0", "the release CallFailedEvent was dated for");
+        row.GuidePath.Should().Be(DeprecationIdRegister.MigrationGuide2_11,
+            "a retired id keeps its guide, so the links in the 2.11.x binaries keep opening a heading");
         row.Link.Should().Be("https://github.com/verbara/Verbara.Sdk/blob/main/docs/guides/migration-2.11.0.md#vsdk0009");
-        row.Members.Select(m => $"{m.Package} {m.Key}").Should().Equal("Verbara.Sdk.Sessions CallFailedEvent");
-        row.RemovedSet.Should().BeEmpty();
+        row.Members.Should().BeEmpty();
+        row.RemovedSet.Select(m => $"{m.Package} {m.Key}").Should().Equal("Verbara.Sdk.Sessions CallFailedEvent");
+    }
+
+    [Fact]
+    public void Scan_ShouldNameCallFailedEvent_WhenSessionsDeclaresItAgainUnderTheRealRow()
+    {
+        using var tree = new FixtureTree();
+        tree.Write("src/Verbara.Sdk.Sessions/SessionDomainEvent.cs",
+            "namespace Verbara.Sdk.Sessions;\n\npublic sealed record CallFailedEvent(string SessionId, string Reason);\n");
+        tree.Write(DeprecationIdRegister.MigrationGuide2_11, "# Guide\n\n## VSDK0009\n");
+
+        var report = DeprecationIdScanner.Scan(tree.Root, [DeprecationIdRegister.Row("VSDK0009")]);
+        output.WriteLine(report.ToString());
+
+        report.Violations.Should().ContainSingle(v =>
+            v == "src/Verbara.Sdk.Sessions/SessionDomainEvent.cs:3: CallFailedEvent is declared again; VSDK0009 removed it in 2.12.0");
+    }
+
+    [Fact]
+    public void Scan_ShouldPass_WhenAnotherPackageDeclaresACallFailedEventUnderTheRealRow()
+    {
+        using var tree = new FixtureTree();
+        tree.Write("src/Other/CallFailedEvent.cs", "namespace Other;\n\npublic sealed record CallFailedEvent(string Reason);\n");
+        tree.Write(DeprecationIdRegister.MigrationGuide2_11, "# Guide\n\n## VSDK0009\n");
+
+        var report = DeprecationIdScanner.Scan(tree.Root, [DeprecationIdRegister.Row("VSDK0009")]);
+
+        report.IsClean.Should().BeTrue(report.ToString());
+        report.SourceFiles.Should().Be(1, "with no marked id, the proof that the guard read the tree is the source count");
     }
 
     [Fact]

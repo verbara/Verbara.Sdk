@@ -304,17 +304,8 @@ public sealed class CallSessionManagerSnoopChannelTests : IAsyncLifetime
 
     private int Endings() => EndingEvents().Length;
 
-    /// <summary>
-    /// The endings published so far. Every ending is a <see cref="CallEndedEvent"/>, a failed one included, so a
-    /// CallFailedEvent published beside it fails the reading rather than slipping past it.
-    /// </summary>
-    private CallEndedEvent[] EndingEvents()
-    {
-#pragma warning disable VSDK0009 // Named on purpose: the SDK must never publish it.
-        _events.OfType<CallFailedEvent>().Should().BeEmpty("every ending, a failed one included, is a CallEndedEvent");
-#pragma warning restore VSDK0009
-        return [.. _events.OfType<CallEndedEvent>()];
-    }
+    /// <summary>The endings published so far. Every ending is a <see cref="CallEndedEvent"/>, a failed one included.</summary>
+    private CallEndedEvent[] EndingEvents() => [.. _events.OfType<CallEndedEvent>()];
 
     private static string[] Legs(CallSession call) => call.Participants.Select(p => p.UniqueId).ToArray();
 

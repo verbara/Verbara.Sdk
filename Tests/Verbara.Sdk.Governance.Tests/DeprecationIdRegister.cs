@@ -96,7 +96,7 @@ internal static class DeprecationIdRegister
                 new(Live, "MeetMeManager"), new(Live, "MeetMeRoom"), new(Live, "MeetMeUser"), new(Live, "MeetMeUserState"),
                 new(Live, "VerbaraServer.MeetMe"),
             ]),
-        new("VSDK0009", DeprecationIdState.Marked, "2.12.0", MigrationGuide2_11, [new(Sessions, "CallFailedEvent")], []),
+        new("VSDK0009", DeprecationIdState.Retired, "2.12.0", MigrationGuide2_11, [], [new(Sessions, "CallFailedEvent")]),
         new("VSDK0010", DeprecationIdState.Marked, "2.13.0", MigrationGuide2_12, [new(Activities, "MeetmeActivity")], []),
     ];
 
