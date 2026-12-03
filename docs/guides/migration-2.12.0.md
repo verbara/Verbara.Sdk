@@ -7,6 +7,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 |---|---|---|
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
+| `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -26,9 +27,10 @@ release; a 2.11.x package loaded next to a 2.12.0 one is not a combination anyth
 ## Deprecated surface removed
 
 2.11.0 printed "Removed in Verbara.Sdk 2.12.0." in the warning of each symbol below, and linked the warning to its
-id's heading in the [2.11.0 guide](migration-2.11.0.md#vsdk0008). Those symbols are gone. `VSDK0008` is retired:
-nothing in the SDK carries it any more, so a `NoWarn` or `#pragma warning disable VSDK0008` you kept for it suppresses
-nothing and can be deleted.
+id's heading in the 2.11.0 guide ([`VSDK0008`](migration-2.11.0.md#vsdk0008),
+[`VSDK0009`](migration-2.11.0.md#vsdk0009)). Those symbols are gone. `VSDK0008` and `VSDK0009` are retired: nothing in
+the SDK carries them any more, so a `NoWarn` or `#pragma warning disable` you kept for either suppresses nothing and
+can be deleted.
 
 A binary built against 2.11.x or earlier that names a removed symbol fails when it reaches it, with
 `MissingMethodException` for the removed property and `TypeLoadException` for a removed type, until it is recompiled
@@ -136,6 +138,53 @@ public sealed class CountingConferences(ILogger logger)
 
 For the server's own table, use the extension on `server.Conferences`: the server creates that manager, and a
 subclass of it was never what the server held.
+
+### `CallFailedEvent` is removed
+
+**What changed.** `Verbara.Sdk.Sessions.CallFailedEvent` is removed (marked with `VSDK0009` since 2.11.0). The session
+manager never raised it: every ending of a call, a failed one included, is raised as `CallEndedEvent`, whose `Cause` is
+the hangup cause and whose `FinalState` is `Failed` for a failed call. Nothing changes at run time: the events a
+session publishes, and their order, are what 2.11.0 published.
+
+**Who is affected.** Code that names `CallFailedEvent`: a `case` or `is` test on the session events, or a record built
+by hand in a test or a replay. A reference to it reports `CS0246` (`The type or namespace name 'CallFailedEvent' could
+not be found`), and the fully qualified `Verbara.Sdk.Sessions.CallFailedEvent` reports `CS0234`. A binary built
+against 2.11.x or earlier that names it fails with `TypeLoadException` when it reaches that code. A handler for it
+never ran, so removing the handler loses nothing. Code that already moved to `CallEndedEvent` in 2.11.0 needs no
+change.
+
+**What to do.** Handle the ending in the `CallEndedEvent` handler and drop the `CallFailedEvent` one; read `Cause` for
+why the call ended. Before (2.11.x: warned `VSDK0009`; does not compile against 2.12.0):
+
+<!-- skip-doc-snippet -->
+```csharp
+sessions.Events.Subscribe(evt =>
+{
+    switch (evt)
+    {
+        case CallEndedEvent ended: Console.WriteLine($"{ended.SessionId} ended"); break;
+        case CallFailedEvent failed: Console.WriteLine($"{failed.SessionId} failed: {failed.Reason}"); break;
+    }
+});
+```
+
+After:
+
+```csharp
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
+
+static IDisposable Watch(ICallSessionManager sessions) =>
+    sessions.Events.Subscribe(evt =>
+    {
+        if (evt is CallEndedEvent { FinalState: CallSessionState.Failed } failed)
+            Console.WriteLine($"{failed.SessionId} failed, cause {failed.Cause?.ToString() ?? "none"}");
+        else if (evt is CallEndedEvent ended)
+            Console.WriteLine($"{ended.SessionId} ended");
+    });
+```
+
+A stored or replayed stream holds no `CallFailedEvent` written by the SDK, because the SDK never raised one.
 
 ## Deprecated in 2.12.0
 

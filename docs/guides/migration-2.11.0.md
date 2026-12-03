@@ -440,6 +440,9 @@ for it never ran. 2.11.0 marks the record `[Obsolete]` with `VSDK0009`, a warnin
 
 #### VSDK0009
 
+> **Removed in 2.12.0.** `CallFailedEvent` is gone; see
+> [Upgrading to 2.12.0](migration-2.12.0.md#callfailedevent-is-removed).
+
 | Deprecated symbol (`VSDK0009`) | Read instead | Removed in |
 |---|---|---|
 | `Verbara.Sdk.Sessions.CallFailedEvent` | `Verbara.Sdk.Sessions.CallEndedEvent`, raised for every ending, with its `Cause` | 2.12.0 |
