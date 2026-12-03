@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Changed — BREAKING: `CallFailedEvent` is removed (#NNN)
+### Changed — BREAKING: `CallFailedEvent` is removed (#714)
 
 `CallFailedEvent`, marked obsolete under `VSDK0009` in 2.11.0, is removed from `Verbara.Sdk.Sessions`, and `VSDK0009` is
 retired. The SDK never raised it: every ending is a `CallEndedEvent`, whose `FinalState` is `CallSessionState.Failed` for
