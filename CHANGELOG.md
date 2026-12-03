@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed: a channel whose removal reached the session engine first no longer reopens its ended call (#NNN)
+### Fixed: a channel whose removal reached the session engine first no longer reopens its ended call (#710)
 
 A `ChannelAdded` notification held by an earlier subscriber could reach the session engine after the same channel's
 `ChannelRemoved`, for example when another thread hung the channel up through the public `ChannelManager.OnHangup`
