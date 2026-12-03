@@ -271,6 +271,16 @@ Nothing reports a compiler error.
 skipped Realtime event, watch `openai_realtime.frames.unparseable`. A function call the vendor sent without its
 `call_id`, `name` or `arguments` gets no function output from the bridge.
 
+**What is still not checked.** Only the twelve keys in the table are checked. The other 61 reply fields the SDK reads
+(35 speech-to-text, 20 text-to-speech, 6 Realtime) keep the 2.11.x behaviour: an absent, renamed or recased key takes
+the field's default, and nothing reports it when the reply is read. They are left unchecked for one of two reasons: the
+vendor's contract does not say the field is always sent, or the field sits in a message whose type is decided first,
+where requiring it would reject other message types. AssemblyAI, Cartesia (speech-to-text and text-to-speech),
+ElevenLabs and LMNT have no openly licensed machine-readable contract to check against, so none of their fields is
+checked; Deepgram confidence and the Speechmatics transcript metadata are outside the checked set too. A key the SDK
+does not know is still accepted, so this release does not detect a provider format change in general: keep an eye on the
+transcripts and audio you get, not only on the counters.
+
 ## Circuit breaker
 
 `CircuitBreakerState` now keeps a circuit's phase, its opening time and its probe's admission time in one value, and

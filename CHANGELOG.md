@@ -97,6 +97,12 @@ call or an empty error message as if the provider had sent it.
 Fields a provider adds, values that were already nullable and other messages on the same connection are unchanged. No
 public API changes. Watch the unparseable counters: a rising count means a provider changed its message format.
 
+Only these twelve fields are checked. The other 61 reply fields the SDK reads (35 speech-to-text, 20 text-to-speech, 6
+Realtime) still take their default when a key is absent, renamed or recased, because either the vendor publishes no
+required set for them or the field belongs to a message whose type is decided first. A rename there still passes
+unnoticed when the reply is read. AssemblyAI, Cartesia, ElevenLabs and LMNT have no openly licensed machine-readable
+contract to check against, so none of their fields is checked.
+
 ### Changed — BREAKING: an unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException` (#698)
 
 When one of these three recognizers cannot read its reply body (a missing `text`, the `{"text":null}` reply 2.11.0
