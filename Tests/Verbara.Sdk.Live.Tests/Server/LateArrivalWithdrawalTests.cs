@@ -147,8 +147,11 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             $"a withdrawal whose replaced call is let go of at {point} leaves L naming neither that call nor the withdrawn one");
     }
 
-    [Fact]
-    public async Task OnChannelAdded_ShouldNotJoinTheCall_WhenItsRemovalReachedAnAttachmentThatIsNoLongerActive()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnChannelAdded_ShouldNotJoinTheCall_WhenItsRemovalReachedAnAttachmentThatIsNoLongerActive(
+        bool replacedBeforeTheDecision)
     {
         await using var rig = await EndingBaselineRig.CreateAsync();
         var channels = rig.Run.Server.Channels;
@@ -168,49 +171,155 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
         channels.ChannelRemoved += c => { if (c.UniqueId == "X") removed.Hold(); };
         rig.Attach(); rig.Add("W"); rig.Add("Y");
         var call = rig.Manager.GetByLinkedId("L")!;
+        var replaced = false;
+        if (replacedBeforeTheDecision)
+        {
+            rig.Manager.StepHook = (step, _, id) =>
+            {
+                if (step != HandlerStep.ArrivalJoinDeparted || id != "X") return;
+                // The refused join let go of the call's lock and has not yet decided the call: the attachment the
+                // arrival came from is replaced here, from another thread, so the decision that follows does nothing
+                // and only the join itself can have dropped what it claimed.
+                replaced = Task.Run(() =>
+                {
+                    rig.Manager.DetachFromServer(ServerId, DetachedCalls.Keep);
+                    rig.Attach();
+                }).Wait(EndingBaselineRig.Bound);
+                output.WriteLine($"before the refused leg's decision (attachment replaced: {replaced}): " + Describe(rig, call));
+            };
+        }
         var workers = new List<Task>();
         var recordedAfterStaleRemoval = true;
         var presentAfterArrival = false;
+        var recordedAfterArrival = false;
+        var indexedAfterArrival = true;
         var inProgressAfterArrival = false;
-        await NotificationGate.RunAsync([arrivals, removed], workers, async () =>
+        try
         {
-            workers.Add(Task.Run(() => rig.Add("P", "P")));
-            await arrivals.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
-            workers.Add(Task.Run(() => rig.Hangup("X")));
-            await removed.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
-            // The removal is being raised to the first attachment's subscribers; a new attachment replaces it.
-            rig.Manager.DetachFromServer(ServerId, DetachedCalls.Keep);
-            rig.Attach();
-            removed.Release();
-            await workers[1].WaitAsync(EndingBaselineRig.Bound);
-            recordedAfterStaleRemoval = DepartureRecorded(call, x!);
-            output.WriteLine("removal delivered to the replaced attachment: " + Describe(rig, call));
-            arrivals.Release();
-            await workers[0].WaitAsync(EndingBaselineRig.Bound);
-            lock (call.SyncRoot)
-                presentAfterArrival = call.Participants.Any(p => p.UniqueId == "X" && p.LeftAt is null);
-            inProgressAfterArrival = rig.Manager.ActiveSessions.Contains(call);
-            output.WriteLine("X's arrival raised to the new attachment: " + Describe(rig, call));
-            rig.Hangup("W");
-            rig.Hangup("Y");
-            output.WriteLine("after W and Y hung up: " + Describe(rig, call));
-        });
+            await NotificationGate.RunAsync([arrivals, removed], workers, async () =>
+            {
+                workers.Add(Task.Run(() => rig.Add("P", "P")));
+                await arrivals.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
+                workers.Add(Task.Run(() => rig.Hangup("X")));
+                await removed.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
+                // The removal is being raised to the first attachment's subscribers; a new attachment replaces it.
+                rig.Manager.DetachFromServer(ServerId, DetachedCalls.Keep);
+                rig.Attach();
+                removed.Release();
+                await workers[1].WaitAsync(EndingBaselineRig.Bound);
+                recordedAfterStaleRemoval = DepartureRecorded(call, x!);
+                output.WriteLine("removal delivered to the replaced attachment: " + Describe(rig, call));
+                arrivals.Release();
+                await workers[0].WaitAsync(EndingBaselineRig.Bound);
+                lock (call.SyncRoot)
+                    presentAfterArrival = call.Participants.Any(p => p.UniqueId == "X" && p.LeftAt is null);
+                recordedAfterArrival = DepartureRecorded(call, x!);
+                indexedAfterArrival = rig.Manager.GetByChannelId(ServerId, "X") is not null;
+                inProgressAfterArrival = rig.Manager.ActiveSessions.Contains(call);
+                output.WriteLine("X's arrival raised to the new attachment: " + Describe(rig, call));
+                rig.Hangup("W");
+                rig.Hangup("Y");
+                output.WriteLine("after W and Y hung up: " + Describe(rig, call));
+            });
+        }
+        finally
+        {
+            rig.Manager.StepHook = null;
+        }
 
         new
         {
+            Replaced = replaced,
             RecordedAfterStaleRemoval = recordedAfterStaleRemoval,
             PresentAfterArrival = presentAfterArrival,
+            RecordedAfterArrival = recordedAfterArrival,
+            IndexedAfterArrival = indexedAfterArrival,
             InProgressAfterArrival = inProgressAfterArrival,
             Starts = rig.Starts(),
             Endings = rig.Ends(call),
+            IndexInvariant = Record.Exception(() => SessionIndexInvariant.Assert(rig.Manager))?.Message,
         }.Should().BeEquivalentTo(new
         {
+            Replaced = replacedBeforeTheDecision,
             RecordedAfterStaleRemoval = false,
             PresentAfterArrival = false,
+            // A decision made for an attachment that is no longer the active one records nothing.
+            RecordedAfterArrival = !replacedBeforeTheDecision,
+            IndexedAfterArrival = false,
             InProgressAfterArrival = true,
             Starts = 1,
             Endings = 1,
-        }, "a removal the engine handled refuses the late join even when that removal's own decision recorded nothing");
+            IndexInvariant = (string?)null,
+        }, "a removal the engine handled refuses the late join even when that removal's own decision recorded nothing, "
+            + "and the refused join records the departure that removal could not, leaving no index entry for the leg");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnChannelAdded_ShouldOpenNothingForItsLinkedId_WhenItsRemovalWasHandledAndNoCallHeldThatLinkedId(
+        bool insideTheRemoval)
+    {
+        await using var rig = await EndingBaselineRig.CreateAsync();
+        using var added = new NotificationGate();
+        rig.Run.Server.Channels.ChannelAdded += c => { if (c.UniqueId == "X") added.Hold(); };
+        rig.Attach();
+        Task? arrival = null;
+        var ranInside = false;
+        if (insideTheRemoval)
+        {
+            rig.Manager.StepHook = (step, _, id) =>
+            {
+                if (step != HandlerStep.RemovalMarked || id != "X") return;
+                // On the removal's own thread, after its mark and before it reads either index: the held arrival runs
+                // to its end here, so the removal's reads come after everything the arrival wrote.
+                added.Release();
+                ranInside = arrival!.Wait(EndingBaselineRig.Bound);
+            };
+        }
+        var workers = new List<Task>();
+        try
+        {
+            await NotificationGate.RunAsync([added], workers, async () =>
+            {
+                arrival = Task.Run(() => rig.Add("X"));
+                workers.Add(arrival);
+                await added.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
+                var hangup = Task.Run(() => rig.Hangup("X"));
+                workers.Add(hangup);
+                // The removal overtakes the held arrival; no call holds L.
+                await hangup.WaitAsync(EndingBaselineRig.Bound);
+                if (!insideTheRemoval) added.Release();
+                await arrival.WaitAsync(EndingBaselineRig.Bound);
+                output.WriteLine($"inside the removal: {insideTheRemoval}; after both: "
+                    + $"linkedL={rig.Manager.GetByLinkedId(ServerId, "L")?.SessionId ?? "none"}; startsL={rig.Starts()}");
+            });
+        }
+        finally
+        {
+            rig.Manager.StepHook = null;
+        }
+
+        new
+        {
+            RanInside = ranInside,
+            Starts = rig.Starts(),
+            Indexed = rig.Manager.GetByChannelId(ServerId, "X") is not null,
+            LinkedIdEntry = rig.Manager.GetByLinkedId(ServerId, "L")?.SessionId ?? "none",
+            Active = rig.Manager.ActiveSessions.Count(s => s.LinkedId == "L"),
+            PersistedX = rig.Persisted("X"),
+            IndexInvariant = Record.Exception(() => SessionIndexInvariant.Assert(rig.Manager))?.Message,
+        }.Should().BeEquivalentTo(new
+        {
+            RanInside = insideTheRemoval,
+            Starts = 0,
+            Indexed = false,
+            LinkedIdEntry = "none",
+            Active = 0,
+            PersistedX = false,
+            IndexInvariant = (string?)null,
+        }, "an arrival whose removal was already handled, with no call held for its linkedid, opens, announces, "
+            + "indexes and saves nothing");
     }
 
     private static int StartsOf(EndingBaselineRig rig, CallSession call) =>

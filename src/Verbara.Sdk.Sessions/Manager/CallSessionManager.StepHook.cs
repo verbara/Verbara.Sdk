@@ -142,6 +142,18 @@ internal enum HandlerStep
     /// the id is the arriving channel id.
     /// </summary>
     WithdrawalFinished,
+
+    /// <summary>
+    /// A departing channel's removal handler marked the instance handled, before it reads either index; the id is the
+    /// departing channel id.
+    /// </summary>
+    RemovalMarked,
+
+    /// <summary>
+    /// An arriving leg's join was refused because its removal already reached this engine, outside the call's lock and
+    /// before the arrival decides that call for it; the id is the arriving channel id.
+    /// </summary>
+    ArrivalJoinDeparted,
 }
 
 public sealed partial class CallSessionManager

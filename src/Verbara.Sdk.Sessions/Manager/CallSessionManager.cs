@@ -642,6 +642,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 {
                     // The leg was not added. Decide the call as its removal would have: record the leg's departure if
                     // that removal could not, and end the call if nothing else holds it.
+                    Step(HandlerStep.ArrivalJoinDeparted, serverId, channel.UniqueId);
                     DecideCall(existing!, channel, source: delivery, sourceId: serverId);
                     return;
                 }
@@ -876,7 +877,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 ApplyPendingDemotion(call, oracle);
 
             // This leg's removal already decided this call (found by linkedid) before its arrival got here: a leg added
-            // now would never be marked left, because that decision will not run again for it.
+            // now would never be marked left, because that decision will not run again for it. The mark read after the
+            // claim refuses this leg as well; checking here first leaves the channel index untouched.
             if (call.HasRecordedDeparture(channel.UniqueId, channel.AdmissionMark))
                 return JoinResult.Departed;
 
@@ -997,6 +999,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         // fence, so the index reads below cannot be satisfied before it is visible: either this handler finds what
         // that arrival published, or the arrival finds the mark.
         channel.MarkRemovalHandled(_engineMark);
+        Step(HandlerStep.RemovalMarked, serverId, channel.UniqueId);
 
         index.ByChannelId.TryGetValue(channel.UniqueId, out var byChannel);
         if (byChannel is not null)

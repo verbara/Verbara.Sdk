@@ -18,13 +18,22 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
     public Run Run { get; }
     public CallSessionManager Manager { get; }
     public ConcurrentQueue<SessionDomainEvent> Events { get; } = new();
+    /// <summary>
+    /// The <c>linkedid</c> of each announced call, read while its start is raised: a call withdrawn or let go of later
+    /// still counts as announced.
+    /// </summary>
+    private readonly ConcurrentQueue<string?> _startedLinkedIds = new();
     private readonly Store _store = new();
     private readonly IDisposable _subscription;
     private EndingBaselineRig(Run run, TimeProvider clock)
     {
         Run = run;
         Manager = new(Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance, _store, clock);
-        _subscription = Manager.Events.Subscribe(new Observer(Events.Enqueue));
+        _subscription = Manager.Events.Subscribe(new Observer(e =>
+        {
+            if (e is CallStartedEvent) _startedLinkedIds.Enqueue(Manager.GetById(e.SessionId)?.LinkedId);
+            Events.Enqueue(e);
+        }));
     }
     public static async Task<EndingBaselineRig> CreateAsync(BootingAsterisk? second = null, TimeProvider? clock = null)
     {
@@ -46,7 +55,8 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
     public void Add(string id, string linked = "L") => Run.Server.Channels.OnNewChannel(id, "PJSIP/" + id,
         ChannelState.Up, linkedId: linked);
     public void Hangup(string id) => Run.Server.Channels.OnHangup(id, HangupCause.NormalClearing);
-    public int Starts(string linked = "L") => Events.OfType<CallStartedEvent>().Count(e => Manager.GetById(e.SessionId)?.LinkedId == linked);
+    /// <summary>Every call announced for <paramref name="linked"/>, whether or not the manager still holds it.</summary>
+    public int Starts(string linked = "L") => _startedLinkedIds.Count(id => id == linked);
     /// <summary>Whether any save the manager made carried a participant with this channel id.</summary>
     public bool Persisted(string id) => _store.Saved.Any(participants => participants.Contains(id));
     public int Ends(CallSession call) => Events.OfType<CallEndedEvent>().Count(e => e.SessionId == call.SessionId);
