@@ -143,7 +143,7 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             HeldAfterRelease = heldAfterRelease,
             LinkedIdEntry = entry is null ? "none" : ReferenceEquals(entry, ended) ? "the released call" : "the arrival's call",
             IndexInvariant = Record.Exception(() => SessionIndexInvariant.Assert(rig.Manager))?.Message,
-        }.Should().BeEquivalentTo(new { Releases = 1, HeldAfterRelease = false, LinkedIdEntry = "none", IndexInvariant = (string?)null },
+        }.Should().BeEquivalentTo(new { Releases = 1, HeldAfterRelease = false, LinkedIdEntry = "none", IndexInvariant = default(string) },
             $"a withdrawal whose replaced call is let go of at {point} leaves L naming neither that call nor the withdrawn one");
     }
 
@@ -249,7 +249,7 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             InProgressAfterArrival = true,
             Starts = 1,
             Endings = 1,
-            IndexInvariant = (string?)null,
+            IndexInvariant = default(string),
         }, "a removal the engine handled refuses the late join even when that removal's own decision recorded nothing, "
             + "and the refused join records the departure that removal could not, leaving no index entry for the leg");
     }
@@ -317,7 +317,7 @@ public sealed class LateArrivalWithdrawalTests(ITestOutputHelper output)
             LinkedIdEntry = "none",
             Active = 0,
             PersistedX = false,
-            IndexInvariant = (string?)null,
+            IndexInvariant = default(string),
         }, "an arrival whose removal was already handled, with no call held for its linkedid, opens, announces, "
             + "indexes and saves nothing");
     }
