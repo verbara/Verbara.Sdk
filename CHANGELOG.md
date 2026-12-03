@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: a channel whose removal reached the session engine first no longer reopens its ended call (#NNN)
+
+A `ChannelAdded` notification held by an earlier subscriber could reach the session engine after the same channel's
+`ChannelRemoved`, for example when another thread hung the channel up through the public `ChannelManager.OnHangup`
+while the arrival waited past its one-second turn. The engine then opened a call that never ended (announced with a
+second `CallStartedEvent` and saved), or added a leg that stayed present on a live call. It now opens, announces,
+joins and saves nothing for such a channel, and records the leg's departure on the call it would have joined. A
+removal that is only queued behind its own arrival still ends the call normally. No public API changes. Against
+2.11.0 the channel and hangup paths allocate the same bytes; a session arrival allocates the same bytes within the
+benchmark's spread and measured up to 7 % slower (about 5 % and 7 % over two rounds).
+
 ### Changed: an AudioSocket session nobody serves is hung up (#709)
 
 Up to 2.11.x, an AudioSocket session that no code ever read or wrote stayed open until the caller hung up, and
