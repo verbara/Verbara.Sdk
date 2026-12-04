@@ -203,17 +203,41 @@ unnoticed.
 Declared in `unbanded` today, on purpose:
 
 - `ObserverDispatchBenchmark.Dispatch_1Observer` — resolution floor, `_dispatch_1_observer_note`.
-- `TurnDetectionBenchmark.EndOfUtteranceDecision`, all four `UtteranceSeconds` cases —
-  `sources._turn_detection_note`.
 - `AsyncEventPumpBenchmark.EnqueueAndConsume1000Events` — bimodal bytes, `_bytes_note`.
 - `AsyncEventPumpBenchmark.Refuse9000Of10000Events` — not yet read on the hosted runner.
-- `ConferenceManagerBenchmark`, all four rows — renamed in 2.12.0 (it was `MeetMeManagerBenchmark`);
-  banded from its own runs in its own PR.
 
 Banded on bytes only, time not yet banded: `ChannelManagerBenchmark.Update1000ChannelStates_OneSubscriber`
 (`_channel_manager_one_subscriber_note`), `ChannelManagerBenchmark.Create1000Channels_TwoLegCalls`,
-the two deterministic `AsyncEventPumpBenchmark` rows and every `QueueManagerBenchmark` row. Their
-time bands come from two weekly runs.
+the two deterministic `AsyncEventPumpBenchmark` rows, every `QueueManagerBenchmark` row, the four
+`TurnDetectionBenchmark.EndOfUtteranceDecision` cases and the four `ConferenceManagerBenchmark` rows
+(renamed in 2.12.0; it was `MeetMeManagerBenchmark`). Their time bands come from two weekly runs.
+
+The turn-detection and conference rows are exact (`bytes_tolerance: 0`), read from the hosted runs
+named in `_turn_detection_and_conference_bytes_note`:
+
+| row | bytes | hosted readings |
+|---|--:|---|
+| `TurnDetectionBenchmark.EndOfUtteranceDecision(UtteranceSeconds: 1)` | 352,712 | 145 of 145 |
+| `TurnDetectionBenchmark.EndOfUtteranceDecision(UtteranceSeconds: 2)` | 448,712 | 144 of 145 (one +672 B) |
+| `TurnDetectionBenchmark.EndOfUtteranceDecision(UtteranceSeconds: 4)` | 640,712 | 145 of 145 |
+| `TurnDetectionBenchmark.EndOfUtteranceDecision(UtteranceSeconds: 8)` | 1,024,712 | 145 of 145 |
+| `ConferenceManagerBenchmark.Mute_NoSubscriber` | 0 | 4 of 4 |
+| `ConferenceManagerBenchmark.Mute_OneSubscriber` | 176 | 4 of 4 |
+| `ConferenceManagerBenchmark.JoinLeave` | 104 | 4 of 4 |
+| `ConferenceManagerBenchmark.Reconcile_RemovesParticipants` | 276 | 4 of 4 |
+
+A turn-detection case is one operation of tens of milliseconds, and BenchmarkDotNet counts what the
+whole process allocates while it runs, so an allocation on another thread in that window lands on
+the row: that is the one +672 B reading. It can make an absolute pass red on its own, about once in
+145 runs at the observed rate; the in-job comparison of the same run, which needs every round, then
+shows no bytes difference. Read it that way before treating it as the code.
+
+Neither class's bytes depend on the core count: the conference rooms, and their participant
+tables, are built in `GlobalSetup`, outside the measured operation. A local run read every
+turn-detection and conference row the same unpinned on 24 cores and under
+`DOTNET_PROCESSOR_COUNT=4`, while `ChannelManagerBenchmark.Create1000Channels` read 64,512 B apart
+in the same pair of runs. The workflow needs no pin for them: the hosted runner has 4 logical cores,
+and the comparator already fails closed on a report that shows another count.
 
 ## Removing a band without removing the benchmark
 
