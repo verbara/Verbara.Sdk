@@ -1,8 +1,8 @@
 {
-  "_comment": "Coverage-gate-v2 floor. Manual ratchet, no CI write-back. Two-sided band on line: fail if measured < line OR measured > line + slack (stale floor -> raise 'line' to floor(measured) in the same PR). 'branch' and 'lines_valid_min' are hard lower bounds; 'patch' is the diff-coverage floor (check-patch-coverage.py). Values honest as of the 2026-10-18 run: line 92.13%, branch 79.33%, lines-valid 18503. 'branch' and 'lines_valid_min' are deliberately left below measured -- they are floors, not trackers, and pinning them at measured makes any removal of a covered line a red build.",
-  "line": 92,
+  "_comment": "Coverage-gate-v2 floor. Manual ratchet, no CI write-back. Two-sided band on line: fail if measured < line OR measured > line + slack (stale floor -> raise 'line' to floor(measured) in the same PR). 'branch' and 'lines_valid_min' are hard lower bounds; 'patch' is the diff-coverage floor (check-patch-coverage.py). Re-centred on the 2026-12-04 measurement of main at 13bf0158: line 94.26%, branch 84.17% (84.11% in CI), lines-valid 23976. 'line' is floor(measured). 'branch' and 'lines_valid_min' are deliberately left below measured -- they are floors, not trackers, and pinning them at measured makes any removal of a covered line a red build.",
+  "line": 94,
   "slack": 3,
-  "branch": 64,
-  "lines_valid_min": 12315,
+  "branch": 80,
+  "lines_valid_min": 20000,
   "patch": 85
 }
