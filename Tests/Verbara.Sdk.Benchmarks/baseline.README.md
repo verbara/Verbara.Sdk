@@ -212,7 +212,8 @@ the two deterministic `AsyncEventPumpBenchmark` rows, every `QueueManagerBenchma
 `TurnDetectionBenchmark.EndOfUtteranceDecision` cases and the four `ConferenceManagerBenchmark` rows
 (renamed in 2.12.0; it was `MeetMeManagerBenchmark`). Their time bands come from two weekly runs.
 
-The turn-detection and conference rows are exact (`bytes_tolerance: 0`), read from the hosted runs
+The conference rows are exact (`bytes_tolerance: 0`) and the turn-detection cases carry a 1 KB bound
+(`bytes_tolerance: 1024`), read from the hosted runs
 named in `_turn_detection_and_conference_bytes_note`:
 
 | row | bytes | hosted readings |
@@ -228,9 +229,9 @@ named in `_turn_detection_and_conference_bytes_note`:
 
 A turn-detection case is one operation of tens of milliseconds, and BenchmarkDotNet counts what the
 whole process allocates while it runs, so an allocation on another thread in that window lands on
-the row: that is the one +672 B reading. It can make an absolute pass red on its own, about once in
-145 runs at the observed rate; the in-job comparison of the same run, which needs every round, then
-shows no bytes difference. Read it that way before treating it as the code.
+the row: that is the one +672 B reading. Exact, it would make an absolute pass red on its own about
+once in 145 runs at the observed rate, so these four cases carry the 1 KB bound the event-pump rows
+already use: 0.1-0.3% of their bytes, far under any per-frame allocation a regression would add.
 
 Neither class's bytes depend on the core count: the conference rooms, and their participant
 tables, are built in `GlobalSetup`, outside the measured operation. A local run read every
