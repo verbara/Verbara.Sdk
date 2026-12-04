@@ -1,4 +1,4 @@
-# CI: docs/data-only fast-path (verbara-meta/ADR-0016)
+# CI: docs/data-only fast-path
 
 Docs-only PRs — markdown, OpenSpec-archive `git mv` moves, `CHANGELOG.md` — skip the
 heavy required CI jobs. A `gate` job in `ci.yml` and `codeql.yml` classifies the diff
@@ -12,5 +12,5 @@ and `(24)` contexts keep running their job so each suffixed check-run name still
 **Do not** replace this with a workflow-level `paths-ignore` on a required-context
 workflow — that strands the required contexts `Expected` forever and blocks the PR.
 
-Standard, rationale, and the exact guard/classifier: verbara-meta **ADR-0016** (extends
-verbara-meta/ADR-0003).
+The classifier is `scripts/ci/classify-docs-only.sh`; the guards are the `gate` jobs and the
+`if:` conditions in `.github/workflows/ci.yml` and `.github/workflows/codeql.yml`.
