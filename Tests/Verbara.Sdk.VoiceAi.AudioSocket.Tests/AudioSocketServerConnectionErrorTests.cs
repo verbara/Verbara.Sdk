@@ -67,6 +67,7 @@ public sealed class AudioSocketServerConnectionErrorTests
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("The connection was not ended in time.");
+            // fence-allow: LOOP-DRIVER — polls for the session's release, which the server exposes only as ActiveSessionCount; the deadline above bounds it and the condition, not the pace, decides
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
     }
