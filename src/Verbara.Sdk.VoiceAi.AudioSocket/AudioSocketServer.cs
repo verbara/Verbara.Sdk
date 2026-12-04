@@ -218,6 +218,16 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     internal Action? AfterRegistryAdd { get; set; }
 
+    /// <summary>
+    /// Runs on the accept loop after it has checked that the server is not stopping and before it
+    /// accepts. Settable by tests (via InternalsVisibleTo), so a test can run the stop inside that window
+    /// instead of hoping a race lands there.
+    /// </summary>
+    internal Action? BeforeAccept { get; set; }
+
+    /// <summary>The accept loop the start handed off; null until a start binds.</summary>
+    internal Task? AcceptLoop { get; private set; }
+
     /// <summary>The places currently taken against <see cref="AudioSocketOptions.MaxConcurrentSessions"/>.</summary>
     internal int PlacesHeld => _admission.Held;
 
@@ -275,7 +285,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             // then throw on the pool and fault a task nobody observes; a token read before the release
             // just reads as cancelled, and the loop ends at its first check.
             var token = _cts.Token;
-            _ = Task.Run(() => AcceptLoopAsync(token), CancellationToken.None);
+            AcceptLoop = Task.Run(() => AcceptLoopAsync(token), CancellationToken.None);
         }
 
         return Task.CompletedTask;
@@ -384,6 +394,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         {
             try
             {
+                BeforeAccept?.Invoke();
                 var client = await AcceptAsync(ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
@@ -401,6 +412,16 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                 continue;
             }
             catch (OperationCanceledException) { break; }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+                // The server's own stop, whatever shape the accept gave it. A stop that lands after the
+                // loop's check above and before its accept leaves the accept to a listener already
+                // released, which throws InvalidOperationException rather than a cancellation, and an
+                // accept in flight when the listener goes can surface as a socket or disposal failure.
+                // `ct` tells them from a failure without a race: the stop cancels it before it releases
+                // the listener, so every accept the stop broke arrives with `ct` already cancelled.
+                break;
+            }
             catch (Exception ex)
             {
                 AudioSocketLog.AcceptError(_logger, ex);
