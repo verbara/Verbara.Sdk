@@ -205,13 +205,11 @@ jobs:
         run: |
           cd Tests/Verbara.Sdk.Benchmarks
           dotnet run -c Release --no-build -- --filter '*ObserverDispatch*' --exporters json --artifacts ../../artifacts/observer || true
-      # Turn-detection inference latency (ADR-0042 D8 + change §3.5). Added WITHOUT a
-      # baseline.json entry on purpose: every other band here was calibrated from 13 real runs of
-      # this workflow, and this benchmark has none yet. The flip to PERF_GATE_ENFORCE='true' left it
-      # unbaselined: its band gets calibrated the same way, from its own observations, in its own
-      # PR. Until then its cases are declared in baseline.json `unbanded`: the comparator checks
-      # that each one ran and measured, and does not band its value — a band guessed today would
-      # be the "calibrated from observation, never guessed" rule broken.
+      # Turn-detection inference latency (ADR-0042 D8 + change §3.5). Its four cases are gated on
+      # bytes, exact, read from its own hosted runs (baseline.json
+      # `_turn_detection_and_conference_bytes_note`); its time is reported and not banded until its
+      # hosted-runner spread gives a band, in its own PR — a band guessed today would be the
+      # "calibrated from observation, never guessed" rule broken.
       - name: Turn-detection end-of-utterance decision
         timeout-minutes: 8
         run: |
@@ -227,8 +225,8 @@ jobs:
           dotnet run -c Release --no-build -- --filter '*AsyncEventPump*' --exporters json --artifacts ../../artifacts/async-event-pump || true
       # Queue and conference managers: the same publication path as ChannelManager, each event with
       # and without one subscriber, because only the subscribed row shows what a change a handler
-      # hears costs. QueueManager is gated on bytes per event; ConferenceManager runs unbanded
-      # until its rows are banded from its own runs. Time bands follow two weekly runs.
+      # hears costs. Both are gated on bytes per event, exact; ConferenceManager's do not depend on
+      # the core count (baseline.README.md). Time bands follow two weekly runs.
       - name: QueueManager event paths
         timeout-minutes: 8
         run: |
