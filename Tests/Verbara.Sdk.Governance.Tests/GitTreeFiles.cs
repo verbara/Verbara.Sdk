@@ -32,16 +32,12 @@ internal static class GitTreeFiles
             throw new DirectoryNotFoundException($"The directory '{directory}' does not exist.");
 
         var output = RunGit(directory, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
-        var files = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var entry in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (entry.EndsWith('/'))
-                continue;
-
-            var file = Path.GetFullPath(Path.Join(directory, entry.Replace('/', Path.DirectorySeparatorChar)));
-            if (File.Exists(file))
-                files.Add(file);
-        }
+        var files = new SortedSet<string>(
+            output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Where(entry => !entry.EndsWith('/'))
+                .Select(entry => Path.GetFullPath(Path.Join(directory, entry.Replace('/', Path.DirectorySeparatorChar))))
+                .Where(File.Exists),
+            StringComparer.Ordinal);
 
         return [.. files];
     }

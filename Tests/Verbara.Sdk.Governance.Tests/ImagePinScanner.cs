@@ -262,6 +262,12 @@ internal static partial class ImagePinScanner
             violations.Add($"{DockerfilePath}: no base-version check after the FROM (a RUN that requires 'asterisk -V' to start with 'Asterisk ${{ASTERISK_VERSION}}.' and exits 1 otherwise)");
     }
 
+    private static bool IsReadableFile(string file)
+    {
+        var info = new FileInfo(file);
+        return info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file);
+    }
+
     private static List<string> EnumerateFiles(string repoRoot)
     {
         var files = new List<string>();
@@ -269,16 +275,10 @@ internal static partial class ImagePinScanner
         {
             // git lists neither ignored files nor the contents of a nested checkout; a symbolic link is listed as the
             // link itself and skipped here, never followed.
-            foreach (var file in GitTreeFiles.Enumerate(start))
-            {
-                if (Path.GetRelativePath(start, file).Split(Path.DirectorySeparatorChar).SkipLast(1)
+            files.AddRange(GitTreeFiles.Enumerate(start)
+                .Where(file => !Path.GetRelativePath(start, file).Split(Path.DirectorySeparatorChar).SkipLast(1)
                     .Any(segment => segment is "bin" or "obj" or "TestResults" or ".git"))
-                    continue;
-
-                var info = new FileInfo(file);
-                if (info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file))
-                    files.Add(file);
-            }
+                .Where(IsReadableFile));
         }
 
         files.Sort(StringComparer.Ordinal);
