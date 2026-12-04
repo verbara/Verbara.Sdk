@@ -20,6 +20,8 @@ public sealed class ImagePinGuardTests(ITestOutputHelper output)
     private static readonly string Base22 = Asterisk + ":22.10.1_debian-trixie-0000000" + Digest22;
     private static readonly string Base23 = Asterisk + ":23.4.1_debian-trixie-0000000" + Digest23;
 
+    private const string IgnoredContainer = "Tests/Some/scratch/Container.cs";
+
     private const string VersionCheck =
         "RUN asterisk -V | grep -Eq \"^Asterisk ${ASTERISK_VERSION}\\.\" || { echo \"base is $(asterisk -V), not Asterisk ${ASTERISK_VERSION}\" >&2; exit 1; }";
 
@@ -72,6 +74,32 @@ public sealed class ImagePinGuardTests(ITestOutputHelper output)
         var report = ImagePinScanner.Scan(tree.Root);
 
         report.Violations.Should().ContainSingle(v => v.StartsWith($"{path}:{line}: ", StringComparison.Ordinal)
+            && v.Contains("no @sha256 digest", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Scan_ShouldPass_WhenOnlyAFileGitIgnoresHoldsAnUnpinnedReference()
+    {
+        using var tree = GreenTree();
+        tree.Write(".gitignore", "scratch/\n");
+        tree.Write(IgnoredContainer, $"var b = new ContainerBuilder(\"{Sipp}:latest\");\n");
+
+        var report = ImagePinScanner.Scan(tree.Root);
+
+        report.IsClean.Should().BeTrue(report.ToString());
+    }
+
+    [Fact]
+    public void Scan_ShouldNameFileAndLine_WhenAFileUnderAnIgnoredPathIsTracked()
+    {
+        using var tree = GreenTree();
+        tree.Write(".gitignore", "scratch/\n");
+        tree.Write(IgnoredContainer, $"var b = new ContainerBuilder(\"{Sipp}:latest\");\n");
+        tree.Track(IgnoredContainer);
+
+        var report = ImagePinScanner.Scan(tree.Root);
+
+        report.Violations.Should().ContainSingle(v => v.StartsWith($"{IgnoredContainer}:1: ", StringComparison.Ordinal)
             && v.Contains("no @sha256 digest", StringComparison.Ordinal));
     }
 
@@ -314,7 +342,13 @@ public sealed class ImagePinGuardTests(ITestOutputHelper output)
 
     private sealed class FixtureTree : IDisposable
     {
+        /// <summary>An empty git repository, so the scan enumerates it the way it enumerates the real checkout.</summary>
+        public FixtureTree() => GitTreeFiles.InitRepository(Root);
+
         public string Root { get; } = Directory.CreateTempSubdirectory("image-pin-").FullName;
+
+        /// <summary>Tracks <paramref name="relative"/>, even where a <c>.gitignore</c> rule matches it.</summary>
+        public void Track(string relative) => GitTreeFiles.ForceAdd(Root, relative);
 
         public void Write(string relative, string text)
         {

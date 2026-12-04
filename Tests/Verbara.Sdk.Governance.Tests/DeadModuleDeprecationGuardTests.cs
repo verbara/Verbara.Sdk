@@ -22,6 +22,11 @@ public sealed class DeadModuleDeprecationGuardTests(ITestOutputHelper output)
     private static readonly RemovedSymbol RemovedType = new("Pkg", "GoneAction");
     private static readonly RemovedSymbol RemovedMember = new("Pkg", "Activity.UseOld");
 
+    private const string IgnoredProbe = "openspec/changes/archive/x/evidence/project/Probe.csproj";
+    private const string IgnoredSource = "src/Pkg/scratch/Probe.cs";
+    private static readonly string ProbeNamingTheId =
+        "<Project>\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);" + Id + "</NoWarn>\n  </PropertyGroup>\n</Project>\n";
+
     [Fact]
     public void Tree_ShouldHoldNoneOfTheRemovedSetAndNoUseOfTheRetiredId_WhenScanned()
     {
@@ -197,6 +202,36 @@ public sealed class DeadModuleDeprecationGuardTests(ITestOutputHelper output)
             && v.EndsWith($"build configuration names the retired id {Id}", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Scan_ShouldPass_WhenOnlyFilesGitIgnoresNameTheId()
+    {
+        // A local checkout can hold process records git ignores, such as an archived probe project under openspec/;
+        // a clean CI checkout never does, so a use of the id there is not a use in this tree.
+        using var tree = GreenTree();
+        tree.Write(".gitignore", "openspec/\nscratch/\n");
+        tree.Write(IgnoredProbe, ProbeNamingTheId);
+        tree.Write(IgnoredSource, Pragma + " disable " + Id + "\n");
+
+        var report = DeprecationIdScanner.Scan(tree.Root, Register([RemovedType, RemovedMember]));
+
+        report.IsClean.Should().BeTrue(report.ToString());
+    }
+
+    [Fact]
+    public void Scan_ShouldNameTheFile_WhenAFileUnderAnIgnoredPathIsTracked()
+    {
+        // The scan reads what git tracks, not what an ignore rule names: a tracked file is read wherever it lives.
+        using var tree = GreenTree();
+        tree.Write(".gitignore", "openspec/\n");
+        tree.Write(IgnoredProbe, ProbeNamingTheId);
+        tree.Track(IgnoredProbe);
+
+        var report = DeprecationIdScanner.Scan(tree.Root, Register([RemovedType, RemovedMember]));
+
+        report.Violations.Should().ContainSingle(v => v.StartsWith(IgnoredProbe + ":", StringComparison.Ordinal)
+            && v.EndsWith($"build configuration names the retired id {Id}", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("# Guide\n", 0)]
     [InlineData("# Guide\n\n## " + Id + "\n\n## " + Id + "\n", 2)]
@@ -259,7 +294,13 @@ public sealed class DeadModuleDeprecationGuardTests(ITestOutputHelper output)
 
     private sealed class FixtureTree : IDisposable
     {
+        /// <summary>An empty git repository, so the scan enumerates it the way it enumerates the real checkout.</summary>
+        public FixtureTree() => GitTreeFiles.InitRepository(Root);
+
         public string Root { get; } = Directory.CreateTempSubdirectory("dead-module-").FullName;
+
+        /// <summary>Tracks <paramref name="relative"/>, even where a <c>.gitignore</c> rule matches it.</summary>
+        public void Track(string relative) => GitTreeFiles.ForceAdd(Root, relative);
 
         public void Write(string relative, string text)
         {

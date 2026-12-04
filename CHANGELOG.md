@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
+
+Stopping `AudioSocketServer` (`Verbara.Sdk.VoiceAi.AudioSocket`) could log `AcceptError` at Error for a normal
+shutdown, when the stop landed between the accept loop's check and its accept. The loop now ends silently on any accept
+failure that arrives once the server is stopping. A failure while the server runs is still logged and still backs off.
+No public API changes.
+
 ### Changed — BREAKING: `CallFailedEvent` is removed (#714)
 
 `CallFailedEvent`, marked obsolete under `VSDK0009` in 2.11.0, is removed from `Verbara.Sdk.Sessions`, and `VSDK0009` is

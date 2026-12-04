@@ -15,8 +15,9 @@ namespace Verbara.Sdk.Governance.Tests;
 /// the tree. A digest names one image.
 /// </para>
 /// <para>
-/// The walk reads the file system rather than asking git, so a file a contributor has just created and not yet added
-/// is read too. Build output (<c>bin</c>, <c>obj</c>, <c>TestResults</c>), nested checkouts and symbolic links are
+/// The walk reads what git tracks or would track (<see cref="GitTreeFiles"/>): a file a contributor has just created
+/// and not yet added is read too, and a file the repository ignores is not, so the scan reads the tree a clean CI
+/// checkout holds. Build output (<c>bin</c>, <c>obj</c>, <c>TestResults</c>), nested checkouts and symbolic links are
 /// skipped, and so are files that are not text (larger than 1 MiB, or holding a NUL byte).
 /// </para>
 /// <para>
@@ -261,36 +262,23 @@ internal static partial class ImagePinScanner
             violations.Add($"{DockerfilePath}: no base-version check after the FROM (a RUN that requires 'asterisk -V' to start with 'Asterisk ${{ASTERISK_VERSION}}.' and exits 1 otherwise)");
     }
 
+    private static bool IsReadableFile(string file)
+    {
+        var info = new FileInfo(file);
+        return info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file);
+    }
+
     private static List<string> EnumerateFiles(string repoRoot)
     {
         var files = new List<string>();
         foreach (var start in ScannedDirectories.Select(scanned => Path.Join(repoRoot, scanned)).Where(Directory.Exists))
         {
-            var pending = new Stack<string>();
-            pending.Push(start);
-            while (pending.Count > 0)
-            {
-                var directory = pending.Pop();
-                foreach (var file in Directory.EnumerateFiles(directory))
-                {
-                    var info = new FileInfo(file);
-                    if (info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file))
-                        files.Add(file);
-                }
-
-                foreach (var child in Directory.EnumerateDirectories(directory))
-                {
-                    var name = Path.GetFileName(child);
-                    if (name is "bin" or "obj" or "TestResults" or ".git")
-                        continue;
-                    if (File.Exists(Path.Join(child, ".git")) || Directory.Exists(Path.Join(child, ".git")))
-                        continue;
-                    if (new DirectoryInfo(child).LinkTarget is not null)
-                        continue;
-
-                    pending.Push(child);
-                }
-            }
+            // git lists neither ignored files nor the contents of a nested checkout; a symbolic link is listed as the
+            // link itself and skipped here, never followed.
+            files.AddRange(GitTreeFiles.Enumerate(start)
+                .Where(file => !Path.GetRelativePath(start, file).Split(Path.DirectorySeparatorChar).SkipLast(1)
+                    .Any(segment => segment is "bin" or "obj" or "TestResults" or ".git"))
+                .Where(IsReadableFile));
         }
 
         files.Sort(StringComparer.Ordinal);

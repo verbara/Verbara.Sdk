@@ -38,6 +38,11 @@ public sealed class DialplanCoverageGuardTests(ITestOutputHelper output)
 
     private const string OtherTest = DialplanCoverageScanner.SuitePath + "/Layer5_Integration/Other/OtherTests.cs";
 
+    private const string IgnoredTest = DialplanCoverageScanner.SuitePath + "/scratch/ProbeTests.cs";
+
+    private const string IgnoredDial =
+        "class ProbeTests\n{\n    async Task M()\n    {\n        await server.OriginateAsync(channel, \"test-functional\", \"169\");\n    }\n}\n";
+
     private static readonly IReadOnlyList<DialplanCoverageScanner.DeliberateDial> NoUndefined = [];
 
     [Fact]
@@ -105,6 +110,32 @@ public sealed class DialplanCoverageGuardTests(ITestOutputHelper output)
 
         report.Violations.Should().ContainSingle(v => v.StartsWith($"{Test}:{line + BodyOffset}: ", StringComparison.Ordinal)
             && v.Contains($"dials {extension},", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Scan_ShouldPass_WhenOnlyAFileGitIgnoresDialsAnUndefinedExtension()
+    {
+        using var tree = GreenTree("await server.OriginateAsync(channel, \"test-functional\", \"100\");");
+        tree.Write(".gitignore", "scratch/\n");
+        tree.Write(IgnoredTest, IgnoredDial);
+
+        var report = Scan(tree);
+
+        report.IsClean.Should().BeTrue(report.ToString());
+    }
+
+    [Fact]
+    public void Scan_ShouldNameFileAndLine_WhenAFileUnderAnIgnoredPathIsTracked()
+    {
+        using var tree = GreenTree("await server.OriginateAsync(channel, \"test-functional\", \"100\");");
+        tree.Write(".gitignore", "scratch/\n");
+        tree.Write(IgnoredTest, IgnoredDial);
+        tree.Track(IgnoredTest);
+
+        var report = Scan(tree);
+
+        report.Violations.Should().ContainSingle(v => v.StartsWith($"{IgnoredTest}:5: ", StringComparison.Ordinal)
+            && v.Contains("dials 169,", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -294,7 +325,13 @@ public sealed class DialplanCoverageGuardTests(ITestOutputHelper output)
 
     private sealed class FixtureTree : IDisposable
     {
+        /// <summary>An empty git repository, so the scan enumerates it the way it enumerates the real checkout.</summary>
+        public FixtureTree() => GitTreeFiles.InitRepository(Root);
+
         public string Root { get; } = Directory.CreateTempSubdirectory("dialplan-coverage-").FullName;
+
+        /// <summary>Tracks <paramref name="relative"/>, even where a <c>.gitignore</c> rule matches it.</summary>
+        public void Track(string relative) => GitTreeFiles.ForceAdd(Root, relative);
 
         public void Write(string relative, string text)
         {

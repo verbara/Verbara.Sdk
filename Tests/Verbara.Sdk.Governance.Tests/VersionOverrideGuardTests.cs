@@ -322,9 +322,10 @@ public sealed class VersionOverrideGuardTests
         // .worktrees/, a nested clone), each with its own copy of every project. They are not files
         // this repository tracks, and reading them would report the listed override once per copy.
         var root = Path.Join(Path.GetTempPath(), "version-override-walk-" + Guid.NewGuid().ToString("N"));
+        var linkedGitDirectory = root + "-linked-git";
         try
         {
-            Touch(root, ".git/HEAD");
+            GitTreeFiles.InitRepository(root);
             Touch(root, "Directory.Build.props");
             Touch(root, "Root.csproj");
             Touch(root, "lib/P/P.csproj");
@@ -332,9 +333,9 @@ public sealed class VersionOverrideGuardTests
             Touch(root, "lib/P/README.md");
             Touch(root, "lib/P/obj/P.csproj.nuget.g.props");
             Touch(root, "lib/P/bin/Release/P.targets");
-            Touch(root, ".worktrees/feature/.git");
+            GitTreeFiles.InitRepository(Path.Join(root, ".worktrees/feature"), linkedGitDirectory);
             Touch(root, ".worktrees/feature/lib/P/P.csproj");
-            Touch(root, "vendor/clone/.git/HEAD");
+            GitTreeFiles.InitRepository(Path.Join(root, "vendor/clone"));
             Touch(root, "vendor/clone/Q.csproj");
 
             var files = VersionOverrideScanner.EnumerateProjectFiles(root)
@@ -347,6 +348,57 @@ public sealed class VersionOverrideGuardTests
         {
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
+            if (Directory.Exists(linkedGitDirectory))
+                Directory.Delete(linkedGitDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnumerateProjectFiles_ShouldSkipAProjectFile_WhenGitIgnoresIt()
+    {
+        // A local checkout can hold project files git ignores (an archived probe under openspec/); a clean CI
+        // checkout never does, so an override there is not one this repository declares.
+        var root = Directory.CreateTempSubdirectory("version-override-ignored-").FullName;
+        try
+        {
+            GitTreeFiles.InitRepository(root);
+            Touch(root, "Root.csproj");
+            File.WriteAllText(Path.Join(root, ".gitignore"), "openspec/\n");
+            Touch(root, "openspec/changes/archive/x/Probe.csproj");
+
+            var files = VersionOverrideScanner.EnumerateProjectFiles(root)
+                .Select(file => ToRelative(root, file))
+                .ToList();
+
+            files.Should().Equal("Root.csproj");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnumerateProjectFiles_ShouldReadAProjectFile_WhenItIsTrackedUnderAnIgnoredPath()
+    {
+        var root = Directory.CreateTempSubdirectory("version-override-tracked-").FullName;
+        try
+        {
+            GitTreeFiles.InitRepository(root);
+            Touch(root, "Root.csproj");
+            File.WriteAllText(Path.Join(root, ".gitignore"), "openspec/\n");
+            Touch(root, "openspec/changes/archive/x/Probe.csproj");
+            GitTreeFiles.ForceAdd(root, "openspec/changes/archive/x/Probe.csproj");
+
+            var files = VersionOverrideScanner.EnumerateProjectFiles(root)
+                .Select(file => ToRelative(root, file))
+                .ToList();
+
+            files.Should().Equal("Root.csproj", "openspec/changes/archive/x/Probe.csproj");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 

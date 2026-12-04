@@ -48,17 +48,13 @@ public sealed class AmiConnectionStateChangedTests : IAsyncLifetime
     // disposed here rather than in a Dispose the runner would never call.
     public async ValueTask DisposeAsync()
     {
-        try
+        using (_peerCts)
         {
             foreach (var connection in _connections)
                 await connection.DisposeAsync().AsTask().WaitAsync(Bound);
 
             await _peerCts.CancelAsync();
             await Task.WhenAll(_peers).WaitAsync(Bound);
-        }
-        finally
-        {
-            _peerCts.Dispose();
         }
     }
 
