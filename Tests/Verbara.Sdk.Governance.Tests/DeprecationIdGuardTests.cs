@@ -565,6 +565,9 @@ public sealed class DeprecationIdGuardTests(ITestOutputHelper output)
 
     private sealed class FixtureTree : IDisposable
     {
+        /// <summary>An empty git repository, so the scan enumerates it the way it enumerates the real checkout.</summary>
+        public FixtureTree() => GitTreeFiles.InitRepository(Root);
+
         public string Root { get; } = Directory.CreateTempSubdirectory("deprecation-id-").FullName;
 
         public void Write(string relative, string text)

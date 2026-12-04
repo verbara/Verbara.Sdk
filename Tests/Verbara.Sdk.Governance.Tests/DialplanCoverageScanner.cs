@@ -694,7 +694,8 @@ internal static partial class DialplanCoverageScanner
     private static int LineOf(SyntaxNode node) => node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
     private static IEnumerable<string> EnumerateSources(string suite) =>
-        Directory.EnumerateFiles(suite, "*.cs", SearchOption.AllDirectories)
+        GitTreeFiles.Enumerate(suite)
+            .Where(file => file.EndsWith(".cs", StringComparison.Ordinal))
             .Where(file => !Path.GetRelativePath(suite, file).Split(Path.DirectorySeparatorChar).Any(s => s is "bin" or "obj" or "TestResults"))
             .Where(file => new FileInfo(file).Length <= MaximumFileBytes)
             .Order(StringComparer.Ordinal);

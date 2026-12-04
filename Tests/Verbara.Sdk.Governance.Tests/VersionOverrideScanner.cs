@@ -92,18 +92,15 @@ internal static class VersionOverrideScanner
 
     /// <summary>
     /// Every <c>.csproj</c>, <c>.props</c> and <c>.targets</c> file of the checkout rooted at
-    /// <paramref name="repoRoot"/>, as absolute paths in ordinal order. Build output (<c>bin</c>,
-    /// <c>obj</c>) is skipped, and so is any directory below the root that holds a <c>.git</c> entry:
-    /// that is another checkout — a nested worktree or repository, which a developer's clone can hold
-    /// and which carries its own copy of every project — not a file this repository tracks.
+    /// <paramref name="repoRoot"/> that git tracks or would track, as absolute paths in ordinal order.
+    /// Build output (<c>bin</c>, <c>obj</c>) is skipped, and git lists no file of another checkout — a
+    /// nested worktree or repository, which a developer's clone can hold and which carries its own copy
+    /// of every project.
     /// </summary>
     /// <remarks>
-    /// The walk reads the file system rather than asking git, as every other guard in this project
-    /// does, so it needs no <c>git</c> binary and no history. What it reads is a superset of the
-    /// tracked project files — no tracked project lives under <c>bin</c>, <c>obj</c> or another
-    /// checkout — so it cannot miss one. The cost is the other direction: in a developer's clone it
-    /// also reads git-ignored project files (a local probe under <c>openspec/</c>, say), and an
-    /// override in one of those fails the guard there, loudly and never in CI.
+    /// The walk asks git (<see cref="GitTreeFiles"/>), so it reads the tree a clean CI checkout holds:
+    /// a project file git ignores (a local probe under <c>openspec/</c>, say) is not read, and a new one
+    /// not yet added is. Without git, or outside a work tree, it throws rather than read another tree.
     /// </remarks>
     public static IReadOnlyList<string> EnumerateProjectFiles(string repoRoot)
     {
@@ -111,37 +108,11 @@ internal static class VersionOverrideScanner
         if (!Directory.Exists(repoRoot))
             throw new DirectoryNotFoundException($"The repository root '{repoRoot}' does not exist.");
 
-        var files = new List<string>();
-        var pending = new Stack<string>();
-        pending.Push(repoRoot);
-        while (pending.Count > 0)
-        {
-            var directory = pending.Pop();
-            files.AddRange(Directory.EnumerateFiles(directory)
-                .Where(file => ProjectFileExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)));
-
-            foreach (var child in Directory.EnumerateDirectories(directory))
-            {
-                var name = Path.GetFileName(child);
-                if (name is "bin" or "obj" or ".git")
-                    continue;
-                if (IsAnotherCheckout(child))
-                    continue;
-                if (new DirectoryInfo(child).LinkTarget is not null)
-                    continue;
-
-                pending.Push(child);
-            }
-        }
-
-        files.Sort(StringComparer.Ordinal);
-        return files;
-    }
-
-    private static bool IsAnotherCheckout(string directory)
-    {
-        var gitEntry = Path.Join(directory, ".git");
-        return File.Exists(gitEntry) || Directory.Exists(gitEntry);
+        return GitTreeFiles.Enumerate(repoRoot)
+            .Where(file => ProjectFileExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)
+                && !Path.GetRelativePath(repoRoot, file).Split(Path.DirectorySeparatorChar).SkipLast(1)
+                    .Any(segment => segment is "bin" or "obj" or ".git"))
+            .ToList();
     }
 
     private static XDocument Parse(string xml, string path)
