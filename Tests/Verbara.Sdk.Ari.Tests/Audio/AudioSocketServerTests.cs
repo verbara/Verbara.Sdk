@@ -1256,15 +1256,18 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
     {
         // Arrange — A holds X; B and then C present X. The test above lets B's own release run before
         // A ends, and that release takes B out of the waiting list, so the hand-over never meets it.
-        // This one holds B between its disconnect and its release. A session notifies its state
-        // observers in subscription order, and the one below subscribes inside B's announcement, before
-        // B's handler subscribes the observer that ends its wait. Parking inside B's Disconnected
-        // notification therefore holds B's release back, by construction, while A ends.
+        // This one keeps B's handler short of its release while B disconnects and A ends. A state
+        // observer cannot do that: the handler waits for the session's ending on a signal of its own,
+        // completed before any state observer is notified. The announcement can: the handler puts B in
+        // X's waiting list before it announces B and announces synchronously, so an observer parked on
+        // B's announcement holds the handler there, while B's read pump goes on and publishes B's ending.
         var (server, port) = await StartOnLoopbackAsync();
         var x = Guid.NewGuid();
 
         var resume = new ThreadHold();
-        var parks = 0;
+        var secondAnnounced = new TaskCompletionSource<(IAudioStream Stream, Task Disposed)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondDisconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var announced = 0;
         using var parking = server.OnStreamConnected.Subscribe(stream =>
         {
@@ -1273,43 +1276,55 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
 
             stream.StateChanges.Subscribe(state =>
             {
-                if (state is AudioStreamState.Disconnected or AudioStreamState.Error && Interlocked.Exchange(ref parks, 1) == 0)
-                    resume.Hold(SignalTimeout);
+                if (state is AudioStreamState.Disconnected)
+                    secondDisconnected.TrySetResult();
             });
+            secondAnnounced.TrySetResult((stream, WhenDisposed(stream)));
+            resume.Hold(ParkLimit);
         });
 
-        // Subscribed after the observer above, so each announcement reaches the test only once that observer has
-        // counted it: the next connection the test makes cannot take the count meant for B.
+        // Subscribed after the observer above, so an announcement reaches the test only once that observer has
+        // counted it, and B's reaches it only once B is let go: the next one the test reads after A's is C's.
         using var announcements = new Announcements(server);
 
         using var first = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
-        using var second = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
-        using var third = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
+        using var secondClient = await ConnectAsync(port);
+        var secondWire = secondClient.GetStream();
+        await secondWire.WriteAsync(BuildUuidFrame(x), TestContext.Current.CancellationToken);
+        await secondWire.FlushAsync(TestContext.Current.CancellationToken);
 
-        IAudioStream? holderAfterFirstEnded;
         try
         {
-            // Act — B hangs up and is parked before its release; then A ends
-            await second.SendAsync(BuildHangupFrame());
             await resume.Held.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            var (_, secondDisposed) = await secondAnnounced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            using var third = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
+
+            // Act — B hangs up while its handler is parked before its release; then A ends
+            await secondWire.WriteAsync(BuildHangupFrame(), TestContext.Current.CancellationToken);
+            await secondWire.FlushAsync(TestContext.Current.CancellationToken);
+            await secondDisconnected.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
             await first.HangUpAsync();
-            holderAfterFirstEnded = server.GetStream(x.ToString());
+            var secondReleasedWhenFirstEnded = secondDisposed.IsCompleted;
+            var holderAfterFirstEnded = server.GetStream(x.ToString());
             resume.Release();
+
+            await secondDisposed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+
+            // Assert
+            secondReleasedWhenFirstEnded.Should().BeFalse(
+                "the premise of this test is that B's handler had not reached its release when A ended; B's " +
+                "session is disposed only after that release");
+            holderAfterFirstEnded.Should().BeSameAs(
+                third.Stream,
+                "B had disconnected when A ended, so the hand-over passes it by for C rather than " +
+                "registering a connection that is already over");
+            server.GetStream(x.ToString()).Should().BeSameAs(third.Stream, "B's late release leaves C holding X");
+            server.ActiveStreamCount.Should().Be(1, "only C is live");
         }
         finally
         {
             resume.Free();
         }
-
-        await second.Disposed.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
-
-        // Assert
-        holderAfterFirstEnded.Should().BeSameAs(
-            third.Stream,
-            "B had disconnected when A ended, so the hand-over passes it by for C rather than " +
-            "registering a connection that is already over");
-        server.GetStream(x.ToString()).Should().BeSameAs(third.Stream, "B's late release leaves C holding X");
-        server.ActiveStreamCount.Should().Be(1, "only C is live");
     }
 
     [Fact]
