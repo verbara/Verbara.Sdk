@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed: an AudioSocket session's own ending is no longer reported as a broken transport (#723)
+
+In `Verbara.Sdk.VoiceAi.AudioSocket`, a session that ended while a read was in flight could log `ReadLoopEnded` at
+Warning, as if the transport had failed, because the read reached a connection its own ending had just closed. A
+connection that failed after its session had started was also reported twice: once as a connection error and again as a
+broken read. The read loop now treats a failure that arrives after the session began ending as that ending and logs
+nothing, and the server ends a started session through its own ending (a hangup frame, then the close), so the failure
+is reported once and `AudioSocket()` returns to the dialplan. A read that fails while the session is live is still
+reported once. No public API changes.
+
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
 Stopping `AudioSocketServer` (`Verbara.Sdk.VoiceAi.AudioSocket`) could log `AcceptError` at Error for a normal
