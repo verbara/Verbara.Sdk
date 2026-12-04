@@ -204,10 +204,13 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
             using (new AssertionScope())
             {
                 answerStarted.Should().BeTrue("the close bound is armed before the answering send");
-                fault.Should().BeOfType<ObjectDisposedException>("the answering send failed on the injected aborted transport");
                 sut.State.Should().Be(AriConnectionState.Disconnected, "the peer close ended the loop even though its answer failed");
                 peer.Dials.Should().Be(1);
             }
+            // The answering send failed on the injected aborted transport. Assert.IsType, not Should(): an extension
+            // call on a fault the log line above null-checked reads to flow analysis as a dereference of a maybe-null
+            // value. It runs after the scope, which an xunit failure inside would mask.
+            Assert.IsType<ObjectDisposedException>(fault);
         }
         finally { await sut.DisposeAsync(); }
     }

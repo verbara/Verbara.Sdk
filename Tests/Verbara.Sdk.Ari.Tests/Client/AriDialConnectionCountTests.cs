@@ -52,7 +52,9 @@ public sealed class AriDialConnectionCountTests(ITestOutputHelper output)
             var fault = await Record.ExceptionAsync(() => sut.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
             output.WriteLine($"shape={shape}; peerAccepts={count}; fault={fault?.GetType().Name}");
             foreach (var line in trace.Lines.Where(line => line.Contains("Retry attempt", StringComparison.Ordinal) || line.Contains("MaxConnectionFailureRetries", StringComparison.Ordinal) || line.Contains("/RequestStart", StringComparison.Ordinal) || line.Contains("/ConnectStart", StringComparison.Ordinal))) output.WriteLine(line);
-            fault.Should().NotBeNull();
+            // Assert.NotNull, not Should().NotBeNull(): an extension call on a fault the log line above null-checked
+            // reads to flow analysis as a dereference of a maybe-null value.
+            Assert.NotNull(fault);
             return count;
         }
         finally

@@ -110,11 +110,14 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                 if (fake.ClientCloseReceived.IsCompletedSuccessfully)
                     (await fake.ClientCloseReceived).Should().Be(WebSocketCloseStatus.NormalClosure);
                 metrics.Get("openai_realtime.sessions.cancelled").Should().Be(0);
-                if (code == 1000) fault.Should().BeNull();
-                else fault.Should().BeOfType<SpeechProviderFailureException>().Which.Code.Should().Be("3000");
                 metrics.Get("openai_realtime.sessions.completed").Should().Be(code == 1000 ? 1 : 0);
                 metrics.Get("openai_realtime.sessions.failed").Should().Be(code == 1000 ? 0 : 1);
             }
+            // xunit's Assert, not Should(): an extension call on a fault the log line above null-checked reads to flow
+            // analysis as a dereference of a maybe-null value. It runs after the scope, which an xunit failure inside
+            // would mask.
+            if (code == 1000) Assert.Null(fault);
+            else Assert.Equal("3000", Assert.IsType<SpeechProviderFailureException>(fault).Code);
         }
         finally
         {
@@ -200,13 +203,14 @@ public sealed class OpenAiRealtimeClosingTests(ITestOutputHelper output)
                 transport.WriteEnded.Task.IsCompletedSuccessfully.Should().BeTrue("no input transport work outlives the handler");
                 transport.Disposed.Task.IsCompletedSuccessfully.Should().BeTrue();
                 transport.Release.Task.IsCompleted.Should().BeFalse("only transport teardown ended the stalled write");
-                if (code == 1000) fault.Should().BeNull();
-                else if (code == 3000) fault.Should().BeOfType<SpeechProviderFailureException>().Which.Code.Should().Be("3000");
-                else fault.Should().BeOfType<ArgumentOutOfRangeException>();
                 metrics.Get("openai_realtime.sessions.completed").Should().Be(code == 1000 ? 1 : 0);
                 metrics.Get("openai_realtime.sessions.failed").Should().Be(code == 1000 ? 0 : 1);
                 metrics.Get("openai_realtime.sessions.cancelled").Should().Be(0);
             }
+            // xunit's Assert, not Should(), and after the scope: as in the test above.
+            if (code == 1000) Assert.Null(fault);
+            else if (code == 3000) Assert.Equal("3000", Assert.IsType<SpeechProviderFailureException>(fault).Code);
+            else Assert.IsType<ArgumentOutOfRangeException>(fault);
         }
         finally
         {
