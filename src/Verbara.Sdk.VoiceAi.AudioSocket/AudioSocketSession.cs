@@ -382,6 +382,12 @@ public sealed class AudioSocketSession : IAsyncDisposable
             }
         }
         catch (OperationCanceledException) { /* normal shutdown */ }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ct.IsCancellationRequested)
+        {
+            // The session's own teardown: `ct` is the session's lifetime, which every ending cancels before it closes
+            // the transport, so a read the teardown closed under the loop is the ending, whatever it threw (a disposed
+            // stream, an aborted socket). Nothing broke, so nothing is reported.
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // A write may have met the same failure and reported it already.

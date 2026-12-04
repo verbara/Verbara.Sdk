@@ -468,6 +468,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     internal async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
+        AudioSocketSession? session = null;
         try
         {
             using var timeout = new CancellationTokenSource(_options.ConnectionTimeout, _timeProvider);
@@ -519,7 +520,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                 return;
             }
 
-            var session = new AudioSocketSession(channelId, client, reader, _options.DefaultFormat, _logger);
+            session = new AudioSocketSession(channelId, client, reader, _options.DefaultFormat, _logger);
 
             // Two refusals, each logged as what it is. Neither connection was ever a session, so neither
             // is counted, traced or timed: the accepted count moves only for a connection whose close
@@ -613,7 +614,14 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AudioSocketLog.HandleConnectionError(_logger, ex);
-            client.Dispose();
+
+            // Once a session owns the client, it ends through the session's own ending, which raises the stop signal
+            // before it closes the transport: closing the client under a running read loop would report this failure
+            // a second time, as a broken transport.
+            if (session is null)
+                client.Dispose();
+            else
+                await EndBoundedAsync(session).ConfigureAwait(false);
         }
     }
 
