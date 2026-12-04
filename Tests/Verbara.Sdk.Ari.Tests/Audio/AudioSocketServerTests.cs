@@ -1261,7 +1261,6 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         // B's handler subscribes the observer that ends its wait. Parking inside B's Disconnected
         // notification therefore holds B's release back, by construction, while A ends.
         var (server, port) = await StartOnLoopbackAsync();
-        using var announcements = new Announcements(server);
         var x = Guid.NewGuid();
 
         var resume = new ThreadHold();
@@ -1278,6 +1277,10 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
                     resume.Hold(SignalTimeout);
             });
         });
+
+        // Subscribed after the observer above, so each announcement reaches the test only once that observer has
+        // counted it: the next connection the test makes cannot take the count meant for B.
+        using var announcements = new Announcements(server);
 
         using var first = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
         using var second = await ConnectAndAwaitAnnouncementAsync(port, x, announcements);
