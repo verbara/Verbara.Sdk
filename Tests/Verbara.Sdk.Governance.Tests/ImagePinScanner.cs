@@ -15,8 +15,9 @@ namespace Verbara.Sdk.Governance.Tests;
 /// the tree. A digest names one image.
 /// </para>
 /// <para>
-/// The walk reads the file system rather than asking git, so a file a contributor has just created and not yet added
-/// is read too. Build output (<c>bin</c>, <c>obj</c>, <c>TestResults</c>), nested checkouts and symbolic links are
+/// The walk reads what git tracks or would track (<see cref="GitTreeFiles"/>): a file a contributor has just created
+/// and not yet added is read too, and a file the repository ignores is not, so the scan reads the tree a clean CI
+/// checkout holds. Build output (<c>bin</c>, <c>obj</c>, <c>TestResults</c>), nested checkouts and symbolic links are
 /// skipped, and so are files that are not text (larger than 1 MiB, or holding a NUL byte).
 /// </para>
 /// <para>
@@ -266,30 +267,17 @@ internal static partial class ImagePinScanner
         var files = new List<string>();
         foreach (var start in ScannedDirectories.Select(scanned => Path.Join(repoRoot, scanned)).Where(Directory.Exists))
         {
-            var pending = new Stack<string>();
-            pending.Push(start);
-            while (pending.Count > 0)
+            // git lists neither ignored files nor the contents of a nested checkout; a symbolic link is listed as the
+            // link itself and skipped here, never followed.
+            foreach (var file in GitTreeFiles.Enumerate(start))
             {
-                var directory = pending.Pop();
-                foreach (var file in Directory.EnumerateFiles(directory))
-                {
-                    var info = new FileInfo(file);
-                    if (info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file))
-                        files.Add(file);
-                }
+                if (Path.GetRelativePath(start, file).Split(Path.DirectorySeparatorChar).SkipLast(1)
+                    .Any(segment => segment is "bin" or "obj" or "TestResults" or ".git"))
+                    continue;
 
-                foreach (var child in Directory.EnumerateDirectories(directory))
-                {
-                    var name = Path.GetFileName(child);
-                    if (name is "bin" or "obj" or "TestResults" or ".git")
-                        continue;
-                    if (File.Exists(Path.Join(child, ".git")) || Directory.Exists(Path.Join(child, ".git")))
-                        continue;
-                    if (new DirectoryInfo(child).LinkTarget is not null)
-                        continue;
-
-                    pending.Push(child);
-                }
+                var info = new FileInfo(file);
+                if (info.LinkTarget is null && info.Length <= MaximumFileBytes && !HoldsNul(file))
+                    files.Add(file);
             }
         }
 
