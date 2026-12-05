@@ -70,6 +70,11 @@ former names, deprecated in 2.11.0 (`VSDK0008`), were removed in 2.12.0, and `Co
 see the [2.12.0 migration guide](../../docs/guides/migration-2.12.0.md#the-meetme-names-of-the-conference-table-are-removed)
 and, for the rename itself, the [2.11.0 migration guide](../../docs/guides/migration-2.11.0.md#the-conference-types-are-named-for-what-they-track).
 
+From 2.12.0 a participant relieved by an `INVITE` with `Replaces`, which Asterisk announces with no leave, leaves its
+room at its `Hangup` with `Cause: 0`, and `ConferenceManager.UserReplaced` names the channel that took its place once
+the room's listing shows it; see the
+[2.12.0 migration guide](../../docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
+
 ## Reconciling the channels
 
 `VerbaraServer.ReconcileChannelsAsync()` asks Asterisk for its channel snapshot (`Status`), reads it to the end and

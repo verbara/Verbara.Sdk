@@ -7,6 +7,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 |---|---|---|
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
+| `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -248,6 +249,87 @@ static async Task JoinMutedAsync(IAgiChannel channel)
     await conference.StartAsync();
 }
 ```
+
+## Conference participants
+
+### A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`
+
+**What changed.** When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces` (an
+attended transfer completed by the phone), Asterisk sends no `ConfbridgeLeave` for the participant it relieves, only
+its `Hangup`, and the channel that takes its place sends no `ConfbridgeJoin`. Up to 2.11.x the table kept the relieved
+participant, counted and keeping its room alive, until the room's `ConfbridgeEnd` or a reload, and showed the channel
+that took its place only at a reload.
+
+That `Hangup` carries `Cause: 0`, and no other way of leaving a room that was measured gives a participant's `Hangup`
+that cause. In 2.12.0 the server reads the cause of every `Hangup` before any conference work:
+
+- A `Hangup` with `Cause: 0` for a held participant (matched by channel, and also by unique id when the participant was
+  held with one) removes it at once. It reads `Left` and `LeaveNotObserved` `true`. The server then asks Asterisk for
+  that room's listing alone (`ConfbridgeList`) and resolves the relief from it, one listing round trip later.
+- Any other cause, or none, removes no participant, as in 2.11.x: a `ConfbridgeLeave` that arrives after a normal
+  `Hangup` is still applied as an observed leave.
+
+The listing only adds participants. It resolves each pending relief of the room once:
+
+| The listing shows | 2.12.0 raises |
+|---|---|
+| One relief pending and exactly one channel new to the room | `ConferenceManager.UserReplaced(room, relieved, successor)`, and neither `UserLeft` nor `UserJoined` |
+| No new channel, or the listing did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
+| Two or more reliefs pending at once, or two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
+
+A `ConfbridgeLeave` that arrives later for the relieved participant raises nothing. A `ConfbridgeJoin` that repeats a
+successor `UserReplaced` announced (same channel and unique id) raises nothing. A join of the new channel that arrives
+before the listing is an observed join (`UserJoined`), and the relief then resolves as a leave (`UserLeft`). A room
+whose last participant was relieved stays in the table, as the same instance, until its relief resolves.
+
+`ConferenceUser.UniqueId` gains a second use: a `Cause: 0` `Hangup` removes the participant held under its channel only
+when the unique ids are equal, or when the participant was held without one.
+
+**Who is affected.** Code that keeps its own roster of ConfBridge participants from `UserJoined` and `UserLeft`. A count
+taken from those two events alone stays right through a relief, because a relief `UserReplaced` announces raises
+neither. The identities do not: without a `UserReplaced` handler, the roster keeps the relieved channel and never learns
+the successor until a reload. Code that reads `room.Users` or `room.UserCount` directly sees the relieved participant
+gone at its `Hangup`, and the room one participant short until the listing adds its successor. Nothing reports a
+compiler error.
+
+The listing needs `reporting` in the AMI user's `write` line, as the reload's listings do. Without it Asterisk refuses
+it, the relief resolves as `UserLeft` with `LeaveNotObserved` `true`, and the successor appears at the next reload.
+
+**What to do.** Handle `UserReplaced` next to `UserLeft` and `UserJoined`: replace the relieved entry with the
+successor, or drop it when the successor is `null` (the new channels then appear at the next reload or with their own
+events).
+
+```csharp
+using Verbara.Sdk.Live.Conferences;
+
+static void TrackRoster(ConferenceManager conferences, Dictionary<string, string> roster)
+{
+    conferences.UserJoined += (room, user) => roster[user.Channel] = room.RoomNumber;
+    conferences.UserLeft += (room, user) => roster.Remove(user.Channel);
+    conferences.UserReplaced += (room, relieved, successor) =>
+    {
+        roster.Remove(relieved.Channel);
+        if (successor is not null)
+            roster[successor.Channel] = room.RoomNumber;
+    };
+}
+```
+
+What was measured, on Asterisk 22.12.0, 23.6.0 and 24.0.0 pinned by digest: the relieved participant's `Hangup` carried
+`Cause: 0` with no leave in 120 of 120 reliefs (60 relieved by an inbound and 60 by an outbound `INVITE` with
+`Replaces`); no other exit of a participant did, in 0 of 1,080 exits of 18 other kinds (a `BYE` from either side, an
+AMI `Hangup` action with or without a cause, a kick, a redirect, absolute and RTP timeouts, a menu leave, an end-marked
+leave, `Local` and originated participants; an AMI `Hangup` action that asks for `Cause: 0` comes out as `16`, and an
+attended transfer by `REFER` comes with a leave and `Cause: 16`); and the channel that took the relieved participant's
+place was in the room's listing, as exactly one new row, in 120 of 120. 972 of the 3,864 `Hangup` frames
+of those runs carried `Cause: 0`, 852 of them for channels no room held (`Local` legs, the far side of a dialog): those
+cost one lookup and change nothing.
+
+What was not measured: a listing sent at the moment of the `Hangup`. The measured listings were read 1.0 s after it. If
+a listing sent at once misses the successor, the relief resolves as `UserLeft` with `LeaveNotObserved` `true` and the
+successor appears at the next reload: the count is one too low until then, and no relief is announced that did not
+happen. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
+lists the exits that were measured and what Live still does not see.
 
 ## Provider replies
 
