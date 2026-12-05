@@ -59,6 +59,14 @@ public sealed class ConferenceReliefTests
         return _sut.GetRoom(Room)!.Users[Relieved];
     }
 
+    private void JoinAnchorRelievedAndSecond()
+    {
+        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
+        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
+        _sut.OnUserJoined(Room, 0, Second, SecondUid);
+        _events.Clear();
+    }
+
     // The relief listing: a window opened after the signature, its rows applied as the server applies them.
     private void List(params ConferenceSnapshotParticipant[] rows)
     {
@@ -239,16 +247,42 @@ public sealed class ConferenceReliefTests
         using var scope = new AssertionScope();
         _events.Should().BeEmpty("a listing requested before a signature cannot resolve it");
         _sut.PendingReliefCount(Room).Should().Be(1);
+        Held().Should().Equal([Anchor], "and admits nothing from its rows");
     }
 
     [Fact]
-    public void ResolveReliefs_ShouldNotGiveALaterReliefTheSuccessorAnEarlierReliefTook_WhenItsSignatureCameDuringTheEarlierListing()
+    public void ResolveReliefs_ShouldNameNoPairAndAdmitNothingAtTheFirstListing_WhenASecondReliefIsSignedDuringIt()
     {
         // A second relief signed while the first relief's listing was read: a shape no capture holds.
-        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
-        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
-        _sut.OnUserJoined(Room, 0, Second, SecondUid);
-        _events.Clear();
+        JoinAnchorRelievedAndSecond();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+        using (var first = _sut.OpenReliefWindow(Room))
+        {
+            _sut.OnReliefSignature(Second, SecondUid);
+            _sut.ResolveReliefs(first, Room, [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)]);
+        }
+
+        var eventsAfterFirst = _events.ToArray();
+        var heldAfterFirst = Held();
+        var pendingAfterFirst = _sut.PendingReliefCount(Room);
+        List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid), Row(OtherSuccessor, OtherSuccessorUid));
+
+        using var scope = new AssertionScope();
+        eventsAfterFirst.Should().BeEmpty("a listing during which another relief of the room was signed resolves nothing");
+        heldAfterFirst.Should().Equal([Anchor], "and admits nothing");
+        pendingAfterFirst.Should().Be(2, "both reliefs wait for a listing requested after both signatures");
+        _events.Should().BeEquivalentTo([$"replaced {Relieved} by (none)", $"replaced {Second} by (none)"],
+            "two reliefs were pending as the later listing completed, so no pair is named");
+        Held().Should().Equal(new[] { Anchor, Successor, OtherSuccessor }.Order(StringComparer.Ordinal),
+            "the later listing admits both new channels silently");
+        _sut.PendingReliefCount(Room).Should().Be(0);
+    }
+
+    [Fact]
+    public void ResolveReliefs_ShouldAnnounceBothReliefsWithNoSuccessor_WhenTheListingAfterAnOverlapShowsOneNewChannel()
+    {
+        // A second relief signed while the first relief's listing was read, then one new channel: a shape no capture holds.
+        JoinAnchorRelievedAndSecond();
         _sut.OnReliefSignature(Relieved, RelievedUid);
         using (var first = _sut.OpenReliefWindow(Room))
         {
@@ -258,13 +292,17 @@ public sealed class ConferenceReliefTests
 
         List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
 
-        _events.Should().Equal([$"replaced {Relieved} by {Successor}", $"left {Second} notObserved=True"],
-            "the successor the first relief took is not a new channel for the second");
+        using var scope = new AssertionScope();
+        _events.Should().BeEquivalentTo([$"replaced {Relieved} by (none)", $"replaced {Second} by (none)"],
+            "one new channel cannot be told to succeed either of two pending reliefs");
+        Held().Should().Equal(new[] { Anchor, Successor }.Order(StringComparer.Ordinal));
+        _sut.PendingReliefCount(Room).Should().Be(0);
     }
 
     [Fact]
-    public void ResolveReliefs_ShouldCountAParticipantAReloadAdmittedAfterTheSignature_AsTheNewChannel()
+    public void ResolveReliefs_ShouldAnnounceALeaveNotObserved_WhenAReloadAdmittedTheSuccessorAfterTheSignature()
     {
+        // A reload that raced ahead of the relief listing: a shape no capture holds.
         JoinAnchorAndRelieved();
         _sut.OnReliefSignature(Relieved, RelievedUid);
         using (var reload = _sut.OpenSnapshotWindow())
@@ -273,10 +311,18 @@ public sealed class ConferenceReliefTests
                 [Room] = [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)],
             }, removeOmitted: true);
 
+        using (var first = _sut.OpenReliefWindow(Room))
+            _sut.ResolveReliefs(first, Room, [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)], lastListing: false);
+        var eventsAfterFirst = _events.ToArray();
         List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
 
-        _events.Should().Equal([$"replaced {Relieved} by {Successor}"],
-            "a reload that raced ahead of the relief listing admitted the successor, which is still the new channel");
+        using var scope = new AssertionScope();
+        eventsAfterFirst.Should().BeEmpty("a held channel is never new, so the first listing shows no new channel");
+        _events.Should().Equal([$"left {Relieved} notObserved=True"],
+            "a successor the reload admitted first is held, so neither listing shows a new channel");
+        _replaced.Should().BeEmpty();
+        Held().Should().Equal([Anchor, Successor], "the reload's admission stays");
+        _sut.PendingReliefCount(Room).Should().Be(0);
     }
 
     [Fact]
@@ -365,7 +411,7 @@ public sealed class ConferenceReliefTests
         _sut.OnReliefSignature(Relieved, RelievedUid);
         using var window = _sut.OpenReliefWindow(Room);
 
-        _sut.FailReliefs(Room, window);
+        _sut.FailReliefs(Room);
 
         using var scope = new AssertionScope();
         _events.Should().Equal([$"left {Relieved} notObserved=True"]);
@@ -374,20 +420,37 @@ public sealed class ConferenceReliefTests
     }
 
     [Fact]
-    public void FailReliefs_ShouldLeaveALaterSignaturePending_WhenTheFailedWindowOpenedBeforeIt()
+    public void FailReliefs_ShouldAnnounceEveryPendingReliefAsALeave_WhenASecondReliefWasSignedDuringTheFailedListing()
     {
-        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
-        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
-        _sut.OnUserJoined(Room, 0, Second, SecondUid);
-        _events.Clear();
+        // A second relief signed while a listing that then failed was in flight: a shape no capture holds.
+        JoinAnchorRelievedAndSecond();
         _sut.OnReliefSignature(Relieved, RelievedUid);
         using var window = _sut.OpenReliefWindow(Room);
         _sut.OnReliefSignature(Second, SecondUid);
 
-        _sut.FailReliefs(Room, window);
+        _sut.FailReliefs(Room);
 
-        _events.Should().Equal([$"left {Relieved} notObserved=True"]);
-        _sut.PendingReliefCount(Room).Should().Be(1, "the later signature waits for a listing requested after it");
+        using var scope = new AssertionScope();
+        _events.Should().BeEquivalentTo([$"left {Relieved} notObserved=True", $"left {Second} notObserved=True"],
+            "a listing that did not complete resolves every relief pending in the room, whenever it was signed");
+        _sut.PendingReliefCount(Room).Should().Be(0);
+        Held().Should().Equal([Anchor]);
+    }
+
+    [Fact]
+    public void ResolveReliefs_ShouldAdmitNothing_WhenNoReliefIsPendingInTheRoom()
+    {
+        // A relief listing whose reliefs were already resolved (by a failed listing or the room's end): a shape no
+        // capture holds.
+        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
+        _events.Clear();
+
+        List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
+
+        using var scope = new AssertionScope();
+        Held().Should().Equal([Anchor], "a relief listing with no relief pending in its room admits no row");
+        _events.Should().BeEmpty();
+        _sut.IndexMatchesTable().Should().BeTrue();
     }
 
     [Fact]
@@ -416,7 +479,7 @@ public sealed class ConferenceReliefTests
 
         _sut.Clear();
         _sut.ResolveReliefs(window, Room, []);
-        _sut.FailReliefs(Room, null);
+        _sut.FailReliefs(Room);
 
         using var scope = new AssertionScope();
         _events.Should().BeEmpty("Clear raises nothing, and drops the reliefs it would otherwise owe");
@@ -493,6 +556,32 @@ public sealed class ConferenceReliefTests
     }
 
     [Fact]
+    public void ResolveReliefs_ShouldHoldTheEmptyRoomAndRaiseNothingUntilTheSecondListing_WhenAOnePersonRoomsListingsShowNoParticipant()
+    {
+        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
+        var room = _sut.GetRoom(Room)!;
+        _events.Clear();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        using (var first = _sut.OpenReliefWindow(Room))
+            _sut.ResolveReliefs(first, Room, [], lastListing: false);
+        var heldAfterFirst = _sut.GetRoom(Room);
+        var usersAfterFirst = room.UserCount;
+        var eventsAfterFirst = _events.ToArray();
+        var pendingAfterFirst = _sut.PendingReliefCount(Room);
+        using (var second = _sut.OpenReliefWindow(Room))
+            _sut.ResolveReliefs(second, Room, [], lastListing: true);
+
+        using var scope = new AssertionScope();
+        heldAfterFirst.Should().BeSameAs(room, "a first empty listing resolves nothing, so the room stays held, as the same instance");
+        usersAfterFirst.Should().Be(0);
+        eventsAfterFirst.Should().BeEmpty("nothing is raised between the two listings");
+        pendingAfterFirst.Should().Be(1);
+        _events.Should().Equal([$"left {Relieved} notObserved=True"], "the second empty listing resolves the relief as a leave");
+        _sut.GetRoom(Room).Should().BeNull("and the room, still empty, is removed");
+    }
+
+    [Fact]
     public void ReconcileWithSnapshot_ShouldNotBringBackTheRelievedParticipant_WhenTheReloadReadItBeforeTheSignature()
     {
         // A reload whose listing was read before the relief: a shape no capture holds.
@@ -563,20 +652,20 @@ public sealed class ConferenceReliefTests
         JoinAnchorAndRelieved();
         _sut.OnReliefSignature(Relieved, RelievedUid);
 
-        bool first;
+        ReliefOutcome first;
         using (var window = _sut.OpenReliefWindow(Room))
             first = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid)], lastListing: false);
         var pendingAfterFirst = _sut.PendingReliefCount(Room);
         var eventsAfterFirst = _events.ToArray();
-        bool second;
+        ReliefOutcome second;
         using (var window = _sut.OpenReliefWindow(Room))
             second = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)], lastListing: false);
 
         using var scope = new AssertionScope();
-        first.Should().BeFalse("a first listing with no new channel asks to be listed once more");
+        first.Should().Be(ReliefOutcome.NoNewChannel, "a first listing with no new channel asks to be listed once more");
         pendingAfterFirst.Should().Be(1);
         eventsAfterFirst.Should().BeEmpty("nothing is announced before the second listing");
-        second.Should().BeTrue();
+        second.Should().Be(ReliefOutcome.Resolved);
         _events.Should().Equal([$"replaced {Relieved} by {Successor}"],
             "the successor the second listing shows is the relief's, as if the first listing had shown it");
         _sut.PendingReliefCount(Room).Should().Be(0);

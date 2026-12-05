@@ -117,7 +117,7 @@ public class ConferenceHangupBenchmark
     private static void HangUp(ConferenceManager conferences, string channel, string uniqueId, int? cause)
     {
         if (cause == 0 && conferences.OnReliefSignature(channel, uniqueId) is { } room)
-            conferences.FailReliefs(room, window: null);
+            conferences.FailReliefs(room);
     }
 #else
     [MethodImpl(MethodImplOptions.NoInlining)]

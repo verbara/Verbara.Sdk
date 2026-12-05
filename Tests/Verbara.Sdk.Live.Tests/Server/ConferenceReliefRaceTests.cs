@@ -10,7 +10,7 @@ namespace Verbara.Sdk.Live.Tests.Server;
 /// The relief listing is applied off the dispatch, once the dispatch has passed its last row, so a report Asterisk
 /// sends right after the listing races the listing's application. Whichever comes first, each relieved participant is
 /// announced once, a successor is announced at most once, a row brings back no participant that left or whose room ended,
-/// and a listing resolves no relief signed after it was asked. In each test the peer writes the race's report right
+/// and a listing during which another relief of the room was signed resolves nothing and names no pair. In each test the peer writes the race's report right
 /// after the listing's last frame, so the two are as close on the wire as they can be. These are shapes no capture
 /// holds; the frames are composed with the headers Asterisk sends (<see cref="AsteriskFrames"/>), on the channel names
 /// and unique ids of the <c>conference-relief-cause</c> capture of Asterisk 22.12.0.
@@ -91,25 +91,30 @@ public sealed class ConferenceReliefRaceTests
     }
 
     [Fact]
-    public async Task ReliefListing_ShouldResolveOnlyTheReliefSignedBeforeIt_WhenASecondSignatureRacesTheRows()
+    public async Task ReliefListing_ShouldNeverNameAPair_WhenASecondSignatureRacesTheRows()
     {
+        // The second relief's Hangup is written while the first listing is read, ahead of its rows: the dispatch handles
+        // it while the reader takes the rows, and the rows are applied once the dispatch has passed their last frame. The
+        // listing it overlaps resolves nothing; the one asked after it resolves both reliefs, unpaired. A Hangup written
+        // after the last frame would be a relief signed after the listing, which may name its own pair.
         var signed = 0;
         await using var rig = await Rig.StartAsync([Anchor, Relieved, SecondRelieved], [Anchor, Successor],
-            (peer, _) => Interlocked.Increment(ref signed) == 1
+            afterAnswer: (_, _) => Task.FromResult(true),
+            beforeAnswer: peer => Interlocked.Increment(ref signed) == 1
                 ? peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(SecondRelieved.UniqueId, SecondRelieved.Channel,
                     SecondRelieved.UniqueId, cause: 0))
-                : Task.FromResult(true));
+                : Task.CompletedTask);
 
         await rig.RelieveAsync(Relieved);
         await rig.SettledAsync();
 
         using var scope = new AssertionScope();
-        rig.Events.Should().Contain($"replaced {Relieved.Channel} by {Successor.Channel}",
-            "the first listing resolves the relief signed before it, and only that one: one relief, one new channel");
-        rig.Events.Should().Contain($"left {SecondRelieved.Channel} notObserved=True",
-            "the second relief resolves on a listing asked after it, where the successor is no longer new");
-        rig.Count(Relieved.Channel).Should().Be(1);
-        rig.Count(SecondRelieved.Channel).Should().Be(1);
+        rig.Events.Should().NotContain(e => e.StartsWith("replaced ", StringComparison.Ordinal) && !e.EndsWith(" by (none)", StringComparison.Ordinal),
+            "a listing during which a second relief was signed names no pair, nor does the one asked after both; seen: {0}",
+            string.Join(" | ", rig.Events));
+        rig.Count(Relieved.Channel).Should().Be(1, "each relieved participant is announced once");
+        rig.Count(SecondRelieved.Channel).Should().Be(1, "each relieved participant is announced once");
+        rig.Held().Should().Equal(new[] { Anchor.Channel, Successor.Channel }.Order(StringComparer.Ordinal));
     }
 
     [Fact]

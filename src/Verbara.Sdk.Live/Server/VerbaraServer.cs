@@ -1565,7 +1565,10 @@ public sealed class VerbaraServer : IVerbaraServer
         }
     }
 
-    /// <summary>The relief listing of one conference, and whether a signature arrived while it was in flight.</summary>
+    /// <summary>
+    /// The relief listing of one conference, and whether a signature of that room arrived since its current window was
+    /// opened.
+    /// </summary>
     private sealed class ReliefListing(string conference, AmiConnection connection)
     {
         public string Conference { get; } = conference;
@@ -1593,7 +1596,7 @@ public sealed class VerbaraServer : IVerbaraServer
 
         if (_connection is not AmiConnection ami)
         {
-            Conferences.FailReliefs(conference, window: null);
+            Conferences.FailReliefs(conference);
             return;
         }
 
@@ -1611,7 +1614,7 @@ public sealed class VerbaraServer : IVerbaraServer
 
         // A server being disposed lists nothing more; the relief resolves here, outside every gate of this server.
         if (!started)
-            Conferences.FailReliefs(conference, window: null);
+            Conferences.FailReliefs(conference);
     }
 
     /// <summary>Registers and starts a relief listing; under the relief gate. False on a server being disposed.</summary>
@@ -1646,15 +1649,29 @@ public sealed class VerbaraServer : IVerbaraServer
     }
 
     /// <summary>
-    /// Lists the room, once more when that listing showed no new channel, and again for every signature that arrived
-    /// while a listing was in flight.
+    /// Lists the room until its reliefs resolve: again, as a first listing, when a relief of the room was signed while a
+    /// listing was in flight; once more, as the last listing, when a first listing showed no new channel; and again when
+    /// a signature arrived after the listing that resolved. The count of listings follows from the answers alone: two
+    /// reliefs whose signatures overlap one listing take exactly two.
     /// </summary>
     private async Task ListReliefsAsync(ReliefListing listing)
     {
+        var lastListing = false;
         while (true)
         {
-            if (!await ListReliefOnceAsync(listing, lastListing: false))
-                await ListReliefOnceAsync(listing, lastListing: true);
+            lock (_reliefGate)
+                listing.Again = false;
+
+            switch (await ListReliefOnceAsync(listing, lastListing))
+            {
+                case ReliefOutcome.SignedDuringListing:
+                    lastListing = false;
+                    continue;
+                case ReliefOutcome.NoNewChannel:
+                    lastListing = true;
+                    continue;
+            }
+
             lock (_reliefGate)
             {
                 if (!listing.Again)
@@ -1662,25 +1679,25 @@ public sealed class VerbaraServer : IVerbaraServer
                     _reliefListings.Remove(listing.Conference);
                     return;
                 }
-
-                listing.Again = false;
             }
+
+            lastListing = false;
         }
     }
 
     /// <summary>
     /// One relief listing: <c>ConfbridgeList</c> for that conference alone, read in a window opened before it is sent and
-    /// applied once the dispatch has passed its last row, as a reload's listing is. It only admits; the reliefs whose
-    /// signature came before the window resolve on it (<see cref="ConferenceManager.ResolveReliefs"/>). A listing that
-    /// is refused, fails, is cancelled or is cut short by its session's end resolves them as leaves not observed
-    /// (<see cref="ConferenceManager.FailReliefs"/>). It never throws. Unless <paramref name="lastListing"/>, a listing
-    /// that shows no new channel resolves nothing and returns <see langword="false"/>: the room is listed once more.
+    /// applied once the dispatch has passed its last row, as a reload's listing is. It only admits, and resolves every
+    /// relief pending in the room (<see cref="ConferenceManager.ResolveReliefs"/>), unless another relief of the room was
+    /// signed while it was in flight or, short of the <paramref name="lastListing"/>, it shows no new channel. A listing
+    /// that is refused, fails, is cancelled or is cut short by its session's end resolves every pending relief of the
+    /// room as a leave not observed (<see cref="ConferenceManager.FailReliefs"/>) and reads as resolved. It never throws.
     /// </summary>
-    private async Task<bool> ListReliefOnceAsync(ReliefListing listing, bool lastListing)
+    private async Task<ReliefOutcome> ListReliefOnceAsync(ReliefListing listing, bool lastListing)
     {
         var conference = listing.Conference;
         var resolved = false;
-        var listAgain = false;
+        var outcome = ReliefOutcome.Resolved;
         Exception? failure = null;
         using var window = Conferences.OpenReliefWindow(conference);
         try
@@ -1705,7 +1722,7 @@ public sealed class VerbaraServer : IVerbaraServer
                         .Select(static row => new ConferenceSnapshotParticipant(
                             row.Channel!, row.Uniqueid ?? row.UniqueId, AmiBoolean.Parse(row.Muted), AmiBoolean.Parse(row.Talking)))
                         .ToList();
-                    listAgain = !Conferences.ResolveReliefs(window, conference, rows, lastListing);
+                    outcome = Conferences.ResolveReliefs(window, conference, rows, lastListing);
                     resolved = true;
                 }
             }
@@ -1719,11 +1736,11 @@ public sealed class VerbaraServer : IVerbaraServer
             if (!resolved)
             {
                 VerbaraServerLog.ReliefListingNotCompleted(_logger, conference, failure);
-                Conferences.FailReliefs(conference, window);
+                Conferences.FailReliefs(conference);
             }
         }
 
-        return !listAgain;
+        return outcome;
     }
 
     /// <summary>A completed listing of every queue: every name it did not list is worth asking for again.</summary>

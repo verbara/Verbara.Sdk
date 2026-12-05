@@ -94,15 +94,8 @@ public class ConferenceUser
     // When the manager took this participant in, on its change ordinal: a listing requested before it cannot report it.
     internal long JoinMark { get; init; }
 
-    // Whether a listing (a reload's, or a relief's) admitted it, rather than a join: a relief listing counts such a
-    // participant, admitted after the relief's signature, as the successor it is looking for.
-    internal bool AdmittedByListing { get; init; }
-
     // Whether UserReplaced announced it as a successor: a join that repeats it raises nothing.
     internal bool AnnouncedAsSuccessor { get; set; }
-
-    // Whether a relief's resolution counted it as a new channel: no later relief of the room counts it again.
-    internal bool ClaimedByRelief { get; set; }
 
     // Whether another room still held its channel when it was taken in (a leave Live missed): when it leaves, the
     // manager's channel index goes back to that room instead of forgetting the channel.

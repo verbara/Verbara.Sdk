@@ -42,6 +42,25 @@ public class ConferenceRoom
 /// <summary>A participant removed by a relief signature, and the manager's change ordinal at that signature.</summary>
 internal sealed record ConferenceRelief(ConferenceUser Relieved, long Mark);
 
+/// <summary>What a completed relief listing did with the reliefs pending in its room.</summary>
+internal enum ReliefOutcome
+{
+    /// <summary>Every relief pending in the room resolved, or none was pending: the room needs no further listing.</summary>
+    Resolved,
+
+    /// <summary>
+    /// A listing that may be asked again showed no new channel: nothing was admitted or raised, and the room is listed
+    /// once more, as the last listing.
+    /// </summary>
+    NoNewChannel,
+
+    /// <summary>
+    /// Another relief of the room was signed while the listing was in flight: nothing was admitted or raised, and the room
+    /// is listed again, as a first listing.
+    /// </summary>
+    SignedDuringListing,
+}
+
 /// <summary>A read-only view of a room's participant table under the conference names.</summary>
 internal sealed class ConferenceUserView(ConcurrentDictionary<string, ConferenceUser> table) : IReadOnlyDictionary<string, ConferenceUser>
 {

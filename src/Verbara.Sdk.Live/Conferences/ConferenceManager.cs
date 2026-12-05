@@ -760,7 +760,6 @@ public sealed class ConferenceManager
                                 Muted = state?.Muted ?? row.Muted ?? false,
                                 Talking = state?.Talking ?? row.Talking ?? false,
                                 JoinMark = ++_changes,
-                                AdmittedByListing = true,
                             };
                             room.Table[row.Channel] = user;
                             IndexChannel(room, user);
@@ -853,8 +852,8 @@ public sealed class ConferenceManager
 
     /// <summary>
     /// Opens the window a relief listing of <paramref name="roomNumber"/> is read in, before its <c>ConfbridgeList</c> is
-    /// sent: it resolves only the reliefs whose signature came before it, and none of its rows brings back a participant
-    /// a signature removed.
+    /// sent: a relief signed after it opens makes that listing resolve nothing, and none of its rows brings back a
+    /// participant a signature removed.
     /// </summary>
     internal ConferenceSnapshotWindow OpenReliefWindow(string roomNumber)
     {
@@ -873,11 +872,14 @@ public sealed class ConferenceManager
     }
 
     /// <summary>
-    /// Applies a completed relief listing of <paramref name="roomNumber"/>, read in <paramref name="window"/>: its rows
-    /// are admitted with no <see cref="UserJoined"/>, nobody is removed, and every relief of the room whose signature
-    /// came before the window resolves to exactly one notification (see <see cref="UserReplaced"/>). A row is a new
-    /// channel when the room did not hold it, or held it as a listing's admission made after the oldest of those
-    /// signatures. A row of a channel that left, or of a room that ended, during the read is skipped.
+    /// Applies a completed relief listing of <paramref name="roomNumber"/>, read in <paramref name="window"/>. With no
+    /// relief pending in the room it admits nothing. When another relief of the room was signed after the window opened,
+    /// the listing cannot tell whose successor a row is: it admits nothing and raises nothing, and the room is listed
+    /// again. Otherwise its rows are admitted with no <see cref="UserJoined"/>, nobody is removed, and every relief
+    /// pending in the room resolves to exactly one notification (see <see cref="UserReplaced"/>): a successor is named
+    /// only for one relief and one new channel. A row is a new channel when the room does not hold its channel as the
+    /// rows are applied; a channel the room already holds, by a join or by a reload's admission, is never new. A row of a
+    /// channel that left, or of a room that ended, during the read is skipped.
     /// </summary>
     /// <param name="window">The relief window opened before the listing was sent, still open.</param>
     /// <param name="roomNumber">The listed conference.</param>
@@ -886,8 +888,8 @@ public sealed class ConferenceManager
     /// <see langword="false"/> for a first listing that may be asked again: when it shows no new channel, its reliefs
     /// stay pending, nothing is raised, and the caller lists the room once more, in a new window.
     /// </param>
-    /// <returns><see langword="false"/> when the reliefs were left pending for one more listing.</returns>
-    internal bool ResolveReliefs(ConferenceSnapshotWindow window, string roomNumber,
+    /// <returns>Whether the reliefs resolved, or why the room is to be listed again.</returns>
+    internal ReliefOutcome ResolveReliefs(ConferenceSnapshotWindow window, string roomNumber,
         IReadOnlyList<ConferenceSnapshotParticipant> rows, bool lastListing = true)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -896,52 +898,58 @@ public sealed class ConferenceManager
             lock (_windowGate)
             {
                 ObjectDisposedException.ThrowIf(window.IsClosed, window);
-                _rooms.TryGetValue(roomNumber, out var pendingIn);
-                var reliefs = pendingIn?.PendingReliefs?.Where(r => r.Mark <= window.Mark).ToList() ?? [];
-                var oldest = reliefs.Count > 0 ? reliefs.Min(static r => r.Mark) : long.MaxValue;
-                var fresh = AdmitReliefRows(window, roomNumber, rows, oldest);
-                if (reliefs.Count == 0)
-                    return true;
+                if (!_rooms.TryGetValue(roomNumber, out var room) || room.PendingReliefs is not { Count: > 0 } pending)
+                    return ReliefOutcome.Resolved;
+
+                // A relief signed while this listing was in flight: its successor may or may not be among the rows, so no
+                // row can be given to any relief. Only a listing asked after every pending signature resolves them.
+                foreach (var relief in pending)
+                {
+                    if (relief.Mark > window.Mark)
+                    {
+                        ConferenceManagerLog.ReliefResolved(_logger, roomNumber, pending.Count, 0, "signed-during-listing");
+                        return ReliefOutcome.SignedDuringListing;
+                    }
+                }
+
+                var fresh = AdmitReliefRows(window, room, rows);
 
                 // A listing that shows no new channel may have been read before Asterisk listed the successor: the
                 // reliefs wait for one more listing, which nothing in this one changed (it admitted nobody).
                 if (fresh.Count == 0 && !lastListing)
                 {
-                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Count, 0, "listed-again");
-                    return false;
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, pending.Count, 0, "listed-again");
+                    return ReliefOutcome.NoNewChannel;
                 }
 
-                lock (pendingIn!.SyncRoot)
+                lock (room.SyncRoot)
                 {
-                    foreach (var relief in reliefs)
-                        pendingIn.PendingReliefs!.Remove(relief);
-                    // The new channels belong to these reliefs: a later relief of the room cannot take them again.
-                    foreach (var user in fresh)
-                        user.ClaimedByRelief = true;
+                    var reliefs = pending.ToArray();
+                    pending.Clear();
 
                     string outcome;
-                    if (reliefs.Count == 1 && fresh.Count == 1)
+                    if (reliefs.Length == 1 && fresh.Count == 1)
                     {
                         outcome = "replaced";
                         fresh[0].AnnouncedAsSuccessor = true;
-                        PostUserReplaced(pendingIn, reliefs[0].Relieved, fresh[0]);
+                        PostUserReplaced(room, reliefs[0].Relieved, fresh[0]);
                     }
                     else if (fresh.Count == 0)
                     {
                         outcome = "left";
                         foreach (var relief in reliefs)
-                            PostUserLeft(pendingIn, relief.Relieved);
+                            PostUserLeft(room, relief.Relieved);
                     }
                     else
                     {
                         outcome = "replaced-unpaired";
                         foreach (var relief in reliefs)
-                            PostUserReplaced(pendingIn, relief.Relieved, null);
+                            PostUserReplaced(room, relief.Relieved, null);
                     }
 
-                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Count, fresh.Count, outcome);
-                    RemoveIfEmpty(pendingIn);
-                    return true;
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Length, fresh.Count, outcome);
+                    RemoveIfEmpty(room);
+                    return ReliefOutcome.Resolved;
                 }
             }
         }
@@ -951,31 +959,20 @@ public sealed class ConferenceManager
         }
     }
 
-    // Caller holds _windowGate. Admits the rows a relief listing reports and returns the new channels among them.
-    private List<ConferenceUser> AdmitReliefRows(ConferenceSnapshotWindow window, string roomNumber,
-        IReadOnlyList<ConferenceSnapshotParticipant> rows, long oldestSignature)
+    // Caller holds _windowGate; room holds a pending relief. Admits the rows a relief listing reports and returns them:
+    // each is a channel the room did not hold as it was applied. A held channel is never new, whoever admitted it.
+    private List<ConferenceUser> AdmitReliefRows(ConferenceSnapshotWindow window, ConferenceRoom room,
+        IReadOnlyList<ConferenceSnapshotParticipant> rows)
     {
         var fresh = new List<ConferenceUser>();
-        foreach (var row in rows)
+        lock (room.SyncRoot)
         {
-            if (string.IsNullOrEmpty(row.Channel) || window.EndedRooms.Contains(roomNumber)
-                || window.Participants.TryGetValue((roomNumber, row.Channel), out var state) && state.Left)
+            foreach (var row in rows)
             {
-                continue;
-            }
-
-            var room = _rooms.GetOrAdd(roomNumber, static rn => new ConferenceRoom { RoomNumber = rn });
-            lock (room.SyncRoot)
-            {
-                if (room.Table.TryGetValue(row.Channel, out var held))
+                if (string.IsNullOrEmpty(row.Channel) || window.EndedRooms.Contains(room.RoomNumber)
+                    || window.Participants.TryGetValue((room.RoomNumber, row.Channel), out var state) && state.Left
+                    || room.Table.ContainsKey(row.Channel))
                 {
-                    // A reload that raced ahead of this listing admitted the successor: still the new channel, unless an
-                    // earlier relief already took it as its own.
-                    if (held.AdmittedByListing && !held.ClaimedByRelief && held.JoinMark > oldestSignature
-                        && !fresh.Contains(held))
-                    {
-                        fresh.Add(held);
-                    }
                     continue;
                 }
 
@@ -988,7 +985,6 @@ public sealed class ConferenceManager
                     Muted = state?.Muted ?? row.Muted ?? false,
                     Talking = state?.Talking ?? row.Talking ?? false,
                     JoinMark = ++_changes,
-                    AdmittedByListing = true,
                 };
                 room.Table[row.Channel] = user;
                 IndexChannel(room, user);
@@ -1000,12 +996,11 @@ public sealed class ConferenceManager
     }
 
     /// <summary>
-    /// Resolves, as leaves not observed, the reliefs of <paramref name="roomNumber"/> whose relief listing did not
-    /// complete: refused, failed, cancelled, cut short by its session's end, or never sent because the connection cannot
-    /// carry it. With <paramref name="window"/>, only the reliefs whose signature came before it; without one, every
-    /// relief pending in the room. The successor enters at the next reload.
+    /// Resolves, as leaves not observed, every relief pending in <paramref name="roomNumber"/>, whenever it was signed:
+    /// its relief listing did not complete (refused, failed, cancelled, cut short by its session's end), or was never
+    /// sent because the connection cannot carry it. The successor enters at the next reload.
     /// </summary>
-    internal void FailReliefs(string roomNumber, ConferenceSnapshotWindow? window)
+    internal void FailReliefs(string roomNumber)
     {
         try
         {
@@ -1014,18 +1009,14 @@ public sealed class ConferenceManager
                 if (!_rooms.TryGetValue(roomNumber, out var room) || room.PendingReliefs is not { Count: > 0 } pending)
                     return;
 
-                var through = window?.Mark ?? long.MaxValue;
                 lock (room.SyncRoot)
                 {
-                    var failed = pending.Where(r => r.Mark <= through).ToList();
+                    var failed = pending.ToArray();
+                    pending.Clear();
                     foreach (var relief in failed)
-                    {
-                        pending.Remove(relief);
                         PostUserLeft(room, relief.Relieved);
-                    }
 
-                    if (failed.Count > 0)
-                        ConferenceManagerLog.ReliefResolved(_logger, roomNumber, failed.Count, 0, "listing-not-completed");
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, failed.Length, 0, "listing-not-completed");
                     RemoveIfEmpty(room);
                 }
             }
