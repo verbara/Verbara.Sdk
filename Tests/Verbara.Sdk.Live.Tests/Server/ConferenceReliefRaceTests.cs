@@ -23,6 +23,7 @@ public sealed class ConferenceReliefRaceTests
     private static readonly Leg Relieved = new("PJSIP/loop-00000003", "1796429182.9");
     private static readonly Leg Successor = new("PJSIP/loop-00000005", "1796429183.13");
     private static readonly Leg SecondRelieved = new("PJSIP/loop-0000000c", "1796429199.23");
+    private static readonly Leg Newcomer = new("PJSIP/loop-00000011", "1796429201.31");
 
     [Fact]
     public async Task ReliefListing_ShouldNotBringBackTheSuccessor_WhenItsLeaveRacesTheRows()
@@ -58,9 +59,13 @@ public sealed class ConferenceReliefRaceTests
     [Fact]
     public async Task ReliefListing_ShouldAnnounceTheSuccessorOnce_WhenItsJoinRacesTheRows()
     {
+        // Asterisk sends a join once: a listing asked again (the first showed no new channel) is not followed by another.
+        var joined = 0;
         await using var rig = await Rig.StartAsync([Anchor, Relieved], [Anchor, Successor],
-            (peer, _) => peer.SendEventAsync("ConfbridgeJoin",
-                AsteriskFrames.ConfbridgeJoin(Room, RoomBridge, 2, Successor.UniqueId, Successor.Channel, Successor.UniqueId)));
+            (peer, _) => Interlocked.Increment(ref joined) == 1
+                ? peer.SendEventAsync("ConfbridgeJoin",
+                    AsteriskFrames.ConfbridgeJoin(Room, RoomBridge, 2, Successor.UniqueId, Successor.Channel, Successor.UniqueId))
+                : Task.FromResult(true));
 
         await rig.RelieveAsync(Relieved);
 
@@ -107,6 +112,40 @@ public sealed class ConferenceReliefRaceTests
         rig.Count(SecondRelieved.Channel).Should().Be(1);
     }
 
+    [Fact]
+    public async Task ReliefListing_ShouldApplyItsRowsAfterAJoinWrittenBeforeItsLastFrame_WhenTheDispatchIsBehindTheReader()
+    {
+        // A participant that joins while the listing is read: its join is on the wire before the listing's last frame,
+        // so its row is in the listing too. The dispatch is held behind a slow subscriber, so the reader has the whole
+        // answer before the join is handled; the rows wait for the dispatch to pass the listing's last frame.
+        using var stall = new ManualResetEventSlim(false);
+        var stalled = 0;
+        await using var rig = await Rig.StartAsync([Anchor, Relieved], [Anchor, Successor, Newcomer],
+            afterAnswer: (_, _) => Task.FromResult(true),
+            beforeAnswer: async peer =>
+            {
+                await peer.SendEventAsync("ConfbridgeMute",
+                    [new("Privilege", "call,all"), new("Conference", Room), new("Channel", Anchor.Channel)]);
+                await peer.SendEventAsync("ConfbridgeJoin",
+                    AsteriskFrames.ConfbridgeJoin(Room, RoomBridge, 3, Newcomer.UniqueId, Newcomer.Channel, Newcomer.UniqueId));
+            });
+        rig.Run.Server.Conferences.UserStateChanged += (_, _) =>
+        {
+            if (Interlocked.Increment(ref stalled) == 1)
+                stall.Wait(TimeSpan.FromMilliseconds(300));
+        };
+
+        await rig.RelieveAsync(Relieved);
+
+        using var scope = new AssertionScope();
+        rig.Events.Should().Contain($"replaced {Relieved.Channel} by {Successor.Channel}",
+            "the newcomer's join is handled before the rows, so the successor is the one new channel; seen: {0}",
+            string.Join(" | ", rig.Events));
+        rig.Events.Should().Contain($"joined {Newcomer.Channel}");
+        rig.Count(Newcomer.Channel).Should().Be(1, "the newcomer is announced once, by its join");
+        rig.Held().Should().Equal(new[] { Anchor.Channel, Successor.Channel, Newcomer.Channel }.Order(StringComparer.Ordinal));
+    }
+
     private sealed record Leg(string Channel, string UniqueId);
 
     private sealed class Rig : IAsyncDisposable
@@ -128,9 +167,11 @@ public sealed class ConferenceReliefRaceTests
 
         /// <summary>
         /// A started server whose room holds <paramref name="held"/>; the peer answers every <c>ConfbridgeList</c> with
-        /// <paramref name="listed"/> and then writes what <paramref name="afterAnswer"/> sends.
+        /// <paramref name="listed"/> and then writes what <paramref name="afterAnswer"/> sends; what
+        /// <paramref name="beforeAnswer"/> sends, it writes before the answer.
         /// </summary>
-        public static async Task<Rig> StartAsync(Leg[] held, Leg[] listed, Func<BootingAsterisk, string, Task> afterAnswer)
+        public static async Task<Rig> StartAsync(Leg[] held, Leg[] listed, Func<BootingAsterisk, string, Task> afterAnswer,
+            Func<BootingAsterisk, Task>? beforeAnswer = null)
         {
             var peer = new BootingAsterisk { BootedAtLogin = true };
             var run = await Run.StartAsync(peer);
@@ -153,6 +194,8 @@ public sealed class ConferenceReliefRaceTests
                     rig._answers.Enqueue(written.Task);
                     try
                     {
+                        if (beforeAnswer is not null)
+                            await beforeAnswer(peer);
                         await peer.AnswerConfbridgeListNowAsync(actionId, conference);
                         await afterAnswer(peer, actionId);
                     }

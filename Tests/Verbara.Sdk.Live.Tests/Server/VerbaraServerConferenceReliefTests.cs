@@ -90,11 +90,61 @@ public sealed class VerbaraServerConferenceReliefTests
 
         using var scope = new AssertionScope();
         askedBeforeRelease.Should().Be(1, "one listing per room is in flight at a time");
-        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room, Room],
-            "a listing requested before the second signature cannot resolve it, so the room is listed again");
+        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room, Room, Room],
+            "a listing requested before the second signature cannot resolve it, so the room is listed again; that one "
+            + "shows no channel the first relief did not take, so the room is listed once more before the leave");
         seen.Events.Where(e => e.Contains(Relieved.Channel, StringComparison.Ordinal)).Should().ContainSingle();
         seen.Events.Where(e => e.Contains(SecondRelieved.Channel, StringComparison.Ordinal)).Should().ContainSingle();
         Held(run).Should().Equal(new[] { Anchor.Channel, Successor.Channel, SecondSuccessor.Channel }.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Hangup_ShouldListTheRoomOnceMoreAndNameTheSuccessor_WhenTheFirstListingShowsNoNewChannel()
+    {
+        // A listing read before Asterisk lists the successor: a shape no capture holds (each captured listing shows it).
+        var peer = new BootingAsterisk { BootedAtLogin = true };
+        await using var run = await Run.StartAsync(peer);
+        await JoinAsync(run, peer, Anchor, Relieved);
+        var seen = Watch(run);
+        peer.Rooms = [new ListedRoom(Room, [Listed(Anchor)])];
+        var answered = 0;
+        peer.ConfbridgeListTaken = async (actionId, conference) =>
+        {
+            if (Interlocked.Increment(ref answered) == 2)
+                peer.Rooms = [new ListedRoom(Room, [Listed(Anchor), Listed(Successor)])];
+            await peer.AnswerConfbridgeListNowAsync(actionId, conference);
+        };
+
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(Relieved.UniqueId, Relieved.Channel, Relieved.UniqueId, cause: 0));
+        await DispatchedAsync(run, peer, "after-signature");
+        await run.Server.PendingReliefListing(Room).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room, Room],
+            "a first listing that shows no new channel is asked once more");
+        seen.Events.Should().Equal([$"replaced {Relieved.Channel} by {Successor.Channel}"],
+            "the successor the second listing shows names the relief, with nothing announced in between");
+        Held(run).Should().Equal(new[] { Anchor.Channel, Successor.Channel }.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Hangup_ShouldAnnounceALeaveNotObservedAfterTwoListings_WhenNeitherShowsANewChannel()
+    {
+        var peer = new BootingAsterisk { BootedAtLogin = true };
+        await using var run = await Run.StartAsync(peer);
+        await JoinAsync(run, peer, Anchor, Relieved);
+        var seen = Watch(run);
+        peer.Rooms = [new ListedRoom(Room, [Listed(Anchor)])];
+
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(Relieved.UniqueId, Relieved.Channel, Relieved.UniqueId, cause: 0));
+        await DispatchedAsync(run, peer, "after-signature");
+        await run.Server.PendingReliefListing(Room).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room, Room],
+            "the room is listed once more, and no more than once");
+        seen.Events.Should().Equal([$"left {Relieved.Channel} notObserved=True"]);
+        Held(run).Should().Equal([Anchor.Channel]);
     }
 
     [Fact]

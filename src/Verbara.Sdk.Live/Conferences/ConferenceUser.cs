@@ -103,4 +103,8 @@ public class ConferenceUser
 
     // Whether a relief's resolution counted it as a new channel: no later relief of the room counts it again.
     internal bool ClaimedByRelief { get; set; }
+
+    // Whether another room still held its channel when it was taken in (a leave Live missed): when it leaves, the
+    // manager's channel index goes back to that room instead of forgetting the channel.
+    internal bool ChannelHeldElsewhere { get; set; }
 }

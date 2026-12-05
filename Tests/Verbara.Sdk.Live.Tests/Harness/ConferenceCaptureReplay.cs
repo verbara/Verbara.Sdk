@@ -136,14 +136,39 @@ internal sealed class ConferenceCaptureReplay : IAsyncDisposable
     /// <summary>How many of the SDK's <c>ConfbridgeList</c> requests were answered from the capture.</summary>
     public int Answered => _answered;
 
-    public static async Task<ConferenceCaptureReplay> StartAsync()
+    public static Task<ConferenceCaptureReplay> StartAsync() => StartAsync([]);
+
+    /// <summary>
+    /// Starts the server over a peer that lists <paramref name="atStartup"/> to the server's first load, so the table
+    /// starts as a load leaves it (every participant admitted by a listing, none by a join). Every later
+    /// <c>ConfbridgeList</c> is answered by the replay from the capture.
+    /// </summary>
+    public static async Task<ConferenceCaptureReplay> StartAsync(IReadOnlyList<ListedRoom> atStartup)
     {
-        var peer = new BootingAsterisk { BootedAtLogin = true };
-        // The SDK's ConfbridgeList is answered by the replay from the capture, never by the peer: the peer hands over
-        // each request's ActionID once it has read it.
+        var peer = new BootingAsterisk { BootedAtLogin = true, Rooms = atStartup };
         var requests = Channel.CreateUnbounded<string>();
-        peer.ConfbridgeListTaken = (actionId, _) => requests.Writer.WriteAsync(actionId).AsTask();
+        // With nothing to list at startup, the replay takes every request at once; otherwise once the first load is done.
+        if (atStartup.Count == 0)
+            peer.ConfbridgeListTaken = (actionId, _) => requests.Writer.WriteAsync(actionId).AsTask();
         var run = await Run.StartAsync(peer);
+        if (atStartup.Count > 0)
+        {
+            try
+            {
+                await run.ServerLog.Logged("[LIVE] State loaded", 1).WaitAsync(Run.Bound);
+            }
+            catch
+            {
+                await run.DisposeAsync();
+                throw;
+            }
+
+            peer.Rooms = [];
+            // The SDK's ConfbridgeList is answered by the replay from the capture, never by the peer: the peer hands
+            // over each request's ActionID once it has read it.
+            peer.ConfbridgeListTaken = (actionId, _) => requests.Writer.WriteAsync(actionId).AsTask();
+        }
+
         return new ConferenceCaptureReplay(run, peer, requests);
     }
 

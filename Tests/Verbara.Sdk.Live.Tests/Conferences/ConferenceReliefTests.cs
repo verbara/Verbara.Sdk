@@ -493,6 +493,116 @@ public sealed class ConferenceReliefTests
     }
 
     [Fact]
+    public void ReconcileWithSnapshot_ShouldNotBringBackTheRelievedParticipant_WhenTheReloadReadItBeforeTheSignature()
+    {
+        // A reload whose listing was read before the relief: a shape no capture holds.
+        JoinAnchorAndRelieved();
+        using (var reload = _sut.OpenSnapshotWindow())
+        {
+            _sut.OnReliefSignature(Relieved, RelievedUid);
+            _sut.ReconcileWithSnapshot(reload, [Room], new Dictionary<string, IReadOnlyList<ConferenceSnapshotParticipant>>
+            {
+                [Room] = [Row(Anchor, AnchorUid), Row(Relieved, RelievedUid)],
+            }, removeOmitted: true);
+        }
+
+        using var scope = new AssertionScope();
+        Held().Should().Equal([Anchor],
+            "a row the reload read before the signature does not bring back the participant the signature removed");
+        _events.Should().BeEmpty();
+        _sut.PendingReliefCount(Room).Should().Be(1);
+        _sut.IndexMatchesTable().Should().BeTrue();
+    }
+
+    [Fact]
+    public void ResolveReliefs_ShouldAnnounceEachReliefWithNoSuccessor_WhenTwoReliefsMeetOneNewChannel()
+    {
+        // Two simultaneous reliefs and a single new channel in one listing: a shape no capture holds.
+        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
+        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
+        _sut.OnUserJoined(Room, 0, Second, SecondUid);
+        _events.Clear();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+        _sut.OnReliefSignature(Second, SecondUid);
+
+        List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
+
+        using var scope = new AssertionScope();
+        _events.Should().BeEquivalentTo([$"replaced {Relieved} by (none)", $"replaced {Second} by (none)"],
+            "each relieved participant is announced exactly once, and one channel cannot be told to succeed either");
+        Held().Should().Equal(new[] { Anchor, Successor }.Order(StringComparer.Ordinal));
+        _sut.PendingReliefCount(Room).Should().Be(0);
+    }
+
+    [Fact]
+    public void ResolveReliefs_ShouldNameTheSuccessor_WhenTheRoomWasFilledByAReloadBeforeTheSignature()
+    {
+        // The table a startup or reconnect reload leaves: every participant admitted by a listing, none by a join.
+        using (var reload = _sut.OpenSnapshotWindow())
+        {
+            _sut.ReconcileWithSnapshot(reload, [Room], new Dictionary<string, IReadOnlyList<ConferenceSnapshotParticipant>>
+            {
+                [Room] = [Row(Anchor, AnchorUid), Row(Relieved, RelievedUid)],
+            }, removeOmitted: true);
+        }
+
+        _events.Clear();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
+
+        using var scope = new AssertionScope();
+        _events.Should().Equal([$"replaced {Relieved} by {Successor}"],
+            "a participant a reload admitted before the signature is not a new channel for it");
+        Held().Should().Equal([Anchor, Successor]);
+    }
+
+    [Fact]
+    public void ResolveReliefs_ShouldLeaveTheReliefPendingAndRaiseNothing_WhenAFirstListingShowsNoNewChannel()
+    {
+        JoinAnchorAndRelieved();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        bool first;
+        using (var window = _sut.OpenReliefWindow(Room))
+            first = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid)], lastListing: false);
+        var pendingAfterFirst = _sut.PendingReliefCount(Room);
+        var eventsAfterFirst = _events.ToArray();
+        bool second;
+        using (var window = _sut.OpenReliefWindow(Room))
+            second = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)], lastListing: false);
+
+        using var scope = new AssertionScope();
+        first.Should().BeFalse("a first listing with no new channel asks to be listed once more");
+        pendingAfterFirst.Should().Be(1);
+        eventsAfterFirst.Should().BeEmpty("nothing is announced before the second listing");
+        second.Should().BeTrue();
+        _events.Should().Equal([$"replaced {Relieved} by {Successor}"],
+            "the successor the second listing shows is the relief's, as if the first listing had shown it");
+        _sut.PendingReliefCount(Room).Should().Be(0);
+    }
+
+    [Fact]
+    public void OnReliefSignature_ShouldReachTheParticipantAnotherRoomStillHolds_WhenItsChannelLeftTheRoomOfItsLatestJoin()
+    {
+        // A channel held in two rooms at once, its leave from the first one missed: a shape no capture holds.
+        const string FirstRoom = "first-room";
+        _sut.OnUserJoined(FirstRoom, 0, Relieved, RelievedUid);
+        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
+        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
+        _sut.OnUserLeft(Room, Relieved);
+        var indexAfterLeave = _sut.IndexMatchesTable();
+
+        var room = _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        using var scope = new AssertionScope();
+        indexAfterLeave.Should().BeTrue("the index still names the room that holds the channel");
+        room.Should().Be(FirstRoom, "the participant the first room still holds is reachable by its Cause: 0 Hangup");
+        _sut.GetRoom(FirstRoom)?.Users.ContainsKey(Relieved).Should().NotBe(true);
+        _sut.IndexMatchesTable().Should().BeTrue();
+    }
+
+    [Fact]
     public void IndexMatchesTable_ShouldHold_AfterEveryKindOfTableChange()
     {
         var steps = new List<(string Step, bool Matches)>();

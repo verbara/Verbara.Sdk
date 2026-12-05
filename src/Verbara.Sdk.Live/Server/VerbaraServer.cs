@@ -1645,12 +1645,16 @@ public sealed class VerbaraServer : IVerbaraServer
         }
     }
 
-    /// <summary>Lists the room once, and once more for every signature that arrived while a listing was in flight.</summary>
+    /// <summary>
+    /// Lists the room, once more when that listing showed no new channel, and again for every signature that arrived
+    /// while a listing was in flight.
+    /// </summary>
     private async Task ListReliefsAsync(ReliefListing listing)
     {
         while (true)
         {
-            await ListReliefOnceAsync(listing);
+            if (!await ListReliefOnceAsync(listing, lastListing: false))
+                await ListReliefOnceAsync(listing, lastListing: true);
             lock (_reliefGate)
             {
                 if (!listing.Again)
@@ -1669,12 +1673,14 @@ public sealed class VerbaraServer : IVerbaraServer
     /// applied once the dispatch has passed its last row, as a reload's listing is. It only admits; the reliefs whose
     /// signature came before the window resolve on it (<see cref="ConferenceManager.ResolveReliefs"/>). A listing that
     /// is refused, fails, is cancelled or is cut short by its session's end resolves them as leaves not observed
-    /// (<see cref="ConferenceManager.FailReliefs"/>). It never throws.
+    /// (<see cref="ConferenceManager.FailReliefs"/>). It never throws. Unless <paramref name="lastListing"/>, a listing
+    /// that shows no new channel resolves nothing and returns <see langword="false"/>: the room is listed once more.
     /// </summary>
-    private async Task ListReliefOnceAsync(ReliefListing listing)
+    private async Task<bool> ListReliefOnceAsync(ReliefListing listing, bool lastListing)
     {
         var conference = listing.Conference;
         var resolved = false;
+        var listAgain = false;
         Exception? failure = null;
         using var window = Conferences.OpenReliefWindow(conference);
         try
@@ -1699,7 +1705,7 @@ public sealed class VerbaraServer : IVerbaraServer
                         .Select(static row => new ConferenceSnapshotParticipant(
                             row.Channel!, row.Uniqueid ?? row.UniqueId, AmiBoolean.Parse(row.Muted), AmiBoolean.Parse(row.Talking)))
                         .ToList();
-                    Conferences.ResolveReliefs(window, conference, rows);
+                    listAgain = !Conferences.ResolveReliefs(window, conference, rows, lastListing);
                     resolved = true;
                 }
             }
@@ -1716,6 +1722,8 @@ public sealed class VerbaraServer : IVerbaraServer
                 Conferences.FailReliefs(conference, window);
             }
         }
+
+        return !listAgain;
     }
 
     /// <summary>A completed listing of every queue: every name it did not list is worth asking for again.</summary>

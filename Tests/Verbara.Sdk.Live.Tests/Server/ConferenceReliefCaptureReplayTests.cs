@@ -211,6 +211,51 @@ public sealed class ConferenceReliefCaptureReplayTests
         Held(replay).Should().Equal([AnchorOf(frames)]);
     }
 
+    [Theory]
+    [MemberData(nameof(Reliefs))]
+    public async Task Hangup_ShouldNameTheListedSuccessor_WhenTheCapturedReliefIsReplayedIntoATableALoadFilled(
+        string fixture, string step)
+    {
+        // The table a startup or reconnect load leaves: the anchor and the relieved participant admitted by the load's
+        // listing, with their captured channels and unique ids, not by their captured joins.
+        var frames = ConferenceReliefCapture.Read(fixture);
+        var anchorJoin = ConferenceReliefCapture.Of(frames, ConferenceReliefCapture.AnchorStep)
+            .Single(f => f.Is("ConfbridgeJoin") && f.ActionId is null);
+        var stepFrames = ConferenceReliefCapture.Of(frames, step);
+        var relieved = stepFrames.Single(f => f.Is("ConfbridgeJoin") && f.ActionId is null);
+        var relievedAt = stepFrames.ToList().IndexOf(relieved);
+        var successorRow = stepFrames.First(f => f.Is("ConfbridgeList") && f.ActionId is not null
+            && f.Header("Channel") != anchorJoin.Header("Channel"));
+        await using var replay = await ConferenceCaptureReplay.StartAsync(
+        [
+            new ListedRoom(ConferenceReliefCapture.Room,
+            [
+                new ListedParticipant(anchorJoin.Header("Channel")!, anchorJoin.Header("Uniqueid")!, anchorJoin.Header("Uniqueid")!),
+                new ListedParticipant(relieved.Header("Channel")!, relieved.Header("Uniqueid")!, relieved.Header("Uniqueid")!),
+            ]),
+        ]);
+        var seen = Watch(replay);
+        var loaded = Held(replay);
+        var askedByTheLoad = replay.Peer.ConfbridgeListRequests.Count;
+        string[] heldAtListing = [];
+
+        // The step from the frame after the relieved participant's join: the load already holds it.
+        await replay.ReplayAsync(stepFrames.Skip(relievedAt + 1).ToList(), [step], atListing: _ => heldAtListing = Held(replay));
+
+        using var scope = new AssertionScope();
+        loaded.Should().BeEquivalentTo([anchorJoin.Header("Channel"), relieved.Header("Channel")],
+            "{0} {1}: the load admitted both", fixture, step);
+        seen.Replaced.Should().Equal([$"{relieved.Header("Channel")}>{successorRow.Header("Channel")}/{successorRow.Header("Uniqueid")}"],
+            "a participant the load admitted before the signature is not a new channel: the successor alone is");
+        seen.Joined.Should().NotContain(successorRow.Header("Channel"), "a named relief raises no UserJoined for its successor");
+        seen.Left.Should().NotContain(l => l.StartsWith(relieved.Header("Channel")!, StringComparison.Ordinal),
+            "nor a UserLeft for the relieved participant");
+        heldAtListing.Should().BeEquivalentTo([anchorJoin.Header("Channel"), successorRow.Header("Channel")],
+            "once the listing is answered the relieved participant is gone and its successor is held");
+        replay.Peer.ConfbridgeListRequests.Skip(askedByTheLoad).Select(r => r.Conference).Should().Equal(
+            [ConferenceReliefCapture.Room], "after the load, the server asked for that room's listing alone, once");
+    }
+
     internal static string AnchorOf(IReadOnlyList<CapturedFrame> frames) =>
         ConferenceReliefCapture.Of(frames, ConferenceReliefCapture.AnchorStep)
             .Single(f => f.Is("ConfbridgeJoin") && f.ActionId is null).Header("Channel")!;

@@ -67,9 +67,11 @@ public sealed class ConferenceManager
     private readonly ConcurrentDictionary<string, ConferenceRoom> _rooms = new();
     private readonly ILogger _logger;
 
-    // Channel name -> the room holding a participant under it. Written under _windowGate wherever a room's table changes,
-    // read without a lock by a Cause: 0 Hangup's first test, so a Hangup of a channel no room holds takes no lock.
-    private readonly ConcurrentDictionary<string, ConferenceRoom> _participantRooms = new(StringComparer.Ordinal);
+    // Channel name -> the room holding a participant under it, the room of its latest join or admission when two rooms
+    // hold the channel (a leave Asterisk sent and Live missed). Read and written only under _windowGate: a plain
+    // dictionary reuses a removed entry's slot, so a steady join and leave allocates nothing for it, and a Cause: 0
+    // Hangup takes that gate uncontended.
+    private readonly Dictionary<string, ConferenceRoom> _participantRooms = new(StringComparer.Ordinal);
 
     // The admission ordinal, advanced under _windowGate. A listing cannot change a participant admitted after it opened.
     private long _changes;
@@ -180,7 +182,7 @@ public sealed class ConferenceManager
     /// and for each held participant a reload's completed conference listing no longer reports, whether its room is
     /// still listed or not. Also raised once, with <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>,
     /// for a participant removed by a relief signature (a <c>Hangup</c> with <c>Cause: 0</c>) whose room's listing showed
-    /// no new channel, did not complete, or was overtaken by the room's end. Not raised for a relief
+    /// no new channel twice in a row, did not complete, or was overtaken by the room's end. Not raised for a relief
     /// <see cref="UserReplaced"/> announces.
     /// </summary>
     public event Action<ConferenceRoom, ConferenceUser>? UserLeft;
@@ -193,15 +195,18 @@ public sealed class ConferenceManager
     /// to it. With two or more reliefs pending at once, or two or more new channels, no pair can be told: it is raised
     /// once for each relieved participant with a <see langword="null"/> successor, and the new channels are admitted with
     /// no event. A relief this event announces raises neither <see cref="UserLeft"/> for the relieved participant nor
-    /// <see cref="UserJoined"/> for its successor, so a consumer that counts from those two alone keeps the right count
-    /// and handles this event to keep the right identities.
+    /// <see cref="UserJoined"/> for its successor. A consumer that counts from those two alone keeps the right count
+    /// through a relief this event names a successor for; through one it announces with none, its count is off by the
+    /// new channels admitted less the participants relieved, so a roster reads <see cref="ConferenceRoom.UserCount"/>
+    /// or handles this event.
     /// </summary>
     /// <remarks>
     /// The relieved participant reads <see cref="ConferenceUserState.Left"/> and
     /// <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>; the successor reads
     /// <see cref="ConferenceUserState.Joined"/>, <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="false"/>,
     /// and the unique id, mute and talking values of its listing row. The event is raised one listing round trip after the
-    /// relieved participant left the table.
+    /// relieved participant left the table, or two when the first listing showed no new channel and the room was listed
+    /// once more.
     /// </remarks>
     public event Action<ConferenceRoom, ConferenceUser, ConferenceUser?>? UserReplaced;
 
@@ -311,7 +316,7 @@ public sealed class ConferenceManager
                     if (replaced is not null && IsAnotherParticipant(replaced, uniqueId))
                         MarkGone(replaced);
                     room.Table[channel] = user;
-                    _participantRooms[channel] = room;
+                    IndexChannel(room, user);
                     ConferenceManagerLog.UserJoined(_logger, roomNumber, channel, userNum);
                     if (UserJoined is not null)
                     {
@@ -365,7 +370,7 @@ public sealed class ConferenceManager
                     if (!room.Table.TryRemove(channel, out var user))
                         return;
 
-                    ForgetChannel(room, channel);
+                    ForgetChannel(room, user);
                     user.State = ConferenceUserState.Left;
                     RemoveIfEmpty(room);
                     ConferenceManagerLog.UserLeft(_logger, roomNumber, user.Channel, user.UserNum);
@@ -524,7 +529,7 @@ public sealed class ConferenceManager
                 foreach (var user in departed)
                 {
                     user.State = ConferenceUserState.Left;
-                    ForgetChannel(room, user.Channel);
+                    ForgetChannel(room, user);
                 }
 
                 // A relief still pending ends with its room: announced as a leave not observed, its listing admits nothing.
@@ -563,9 +568,39 @@ public sealed class ConferenceManager
         }
     }
 
-    // Caller holds _windowGate and room.SyncRoot: the channel is no longer held in room.
-    private void ForgetChannel(ConferenceRoom room, string channel) =>
-        _participantRooms.TryRemove(new KeyValuePair<string, ConferenceRoom>(channel, room));
+    // Caller holds _windowGate and room.SyncRoot: room now holds user under its channel. A channel another room still
+    // holds is a leave Live missed; the index then points here, and the user remembers the other room exists.
+    private void IndexChannel(ConferenceRoom room, ConferenceUser user)
+    {
+        if (_participantRooms.TryGetValue(user.Channel, out var prior) && !ReferenceEquals(prior, room)
+            && prior.Table.ContainsKey(user.Channel))
+        {
+            user.ChannelHeldElsewhere = true;
+        }
+
+        _participantRooms[user.Channel] = room;
+    }
+
+    // Caller holds _windowGate and room.SyncRoot: room no longer holds user. When the index named room, it names the
+    // other room that still holds the channel, if the user's join found one, so that room's participant stays reachable.
+    private void ForgetChannel(ConferenceRoom room, ConferenceUser user)
+    {
+        if (!_participantRooms.TryGetValue(user.Channel, out var indexed) || !ReferenceEquals(indexed, room))
+            return;
+
+        _participantRooms.Remove(user.Channel);
+        if (!user.ChannelHeldElsewhere)
+            return;
+
+        foreach (var other in _rooms.Values)
+        {
+            if (!ReferenceEquals(other, room) && !other.RemovedFromTable && other.Table.ContainsKey(user.Channel))
+            {
+                _participantRooms[user.Channel] = other;
+                return;
+            }
+        }
+    }
 
     /// <summary>
     /// Opens the window a load reads Asterisk's conference listing in. The caller opens it <c>before</c> it sends the
@@ -680,7 +715,7 @@ public sealed class ConferenceManager
 
                             RecordLeave(room.RoomNumber, held.Channel);
                             room.Table.TryRemove(new KeyValuePair<string, ConferenceUser>(held.Channel, held));
-                            ForgetChannel(room, held.Channel);
+                            ForgetChannel(room, held);
                             held.State = ConferenceUserState.Left;
                             held.MarkLeaveNotObserved();
                             RemoveIfEmpty(room);
@@ -728,7 +763,7 @@ public sealed class ConferenceManager
                                 AdmittedByListing = true,
                             };
                             room.Table[row.Channel] = user;
-                            _participantRooms[row.Channel] = room;
+                            IndexChannel(room, user);
                             admitted++;
                             continue;
                         }
@@ -777,8 +812,9 @@ public sealed class ConferenceManager
     /// <returns>The room whose listing resolves the relief, or <see langword="null"/> when no held participant matched.</returns>
     internal string? OnReliefSignature(string? channel, string? uniqueId)
     {
-        // A Cause: 0 Hangup of a channel no room holds — most of them, Local legs and far sides — takes no lock.
-        if (string.IsNullOrEmpty(channel) || !_participantRooms.ContainsKey(channel))
+        // A Cause: 0 Hangup of a channel no room holds (most of them: Local legs and far sides) is one lookup under the
+        // uncontended gate.
+        if (string.IsNullOrEmpty(channel))
             return null;
 
         try
@@ -799,7 +835,7 @@ public sealed class ConferenceManager
                     }
 
                     room.Table.TryRemove(new KeyValuePair<string, ConferenceUser>(channel, user));
-                    ForgetChannel(room, channel);
+                    ForgetChannel(room, user);
                     user.State = ConferenceUserState.Left;
                     user.MarkLeaveNotObserved();
                     RecordLeave(room.RoomNumber, channel);
@@ -843,8 +879,16 @@ public sealed class ConferenceManager
     /// channel when the room did not hold it, or held it as a listing's admission made after the oldest of those
     /// signatures. A row of a channel that left, or of a room that ended, during the read is skipped.
     /// </summary>
-    internal void ResolveReliefs(ConferenceSnapshotWindow window, string roomNumber,
-        IReadOnlyList<ConferenceSnapshotParticipant> rows)
+    /// <param name="window">The relief window opened before the listing was sent, still open.</param>
+    /// <param name="roomNumber">The listed conference.</param>
+    /// <param name="rows">The listing's rows for that conference.</param>
+    /// <param name="lastListing">
+    /// <see langword="false"/> for a first listing that may be asked again: when it shows no new channel, its reliefs
+    /// stay pending, nothing is raised, and the caller lists the room once more, in a new window.
+    /// </param>
+    /// <returns><see langword="false"/> when the reliefs were left pending for one more listing.</returns>
+    internal bool ResolveReliefs(ConferenceSnapshotWindow window, string roomNumber,
+        IReadOnlyList<ConferenceSnapshotParticipant> rows, bool lastListing = true)
     {
         ArgumentNullException.ThrowIfNull(window);
         try
@@ -857,7 +901,15 @@ public sealed class ConferenceManager
                 var oldest = reliefs.Count > 0 ? reliefs.Min(static r => r.Mark) : long.MaxValue;
                 var fresh = AdmitReliefRows(window, roomNumber, rows, oldest);
                 if (reliefs.Count == 0)
-                    return;
+                    return true;
+
+                // A listing that shows no new channel may have been read before Asterisk listed the successor: the
+                // reliefs wait for one more listing, which nothing in this one changed (it admitted nobody).
+                if (fresh.Count == 0 && !lastListing)
+                {
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Count, 0, "listed-again");
+                    return false;
+                }
 
                 lock (pendingIn!.SyncRoot)
                 {
@@ -889,6 +941,7 @@ public sealed class ConferenceManager
 
                     ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Count, fresh.Count, outcome);
                     RemoveIfEmpty(pendingIn);
+                    return true;
                 }
             }
         }
@@ -938,7 +991,7 @@ public sealed class ConferenceManager
                     AdmittedByListing = true,
                 };
                 room.Table[row.Channel] = user;
-                _participantRooms[row.Channel] = room;
+                IndexChannel(room, user);
                 fresh.Add(user);
             }
         }
@@ -1001,15 +1054,16 @@ public sealed class ConferenceManager
     }
 
     /// <summary>
-    /// Whether the channel index holds exactly the participants the table holds, each under its room. For tests.
+    /// Whether the channel index names exactly the channels the table holds, each under a room that holds it. For tests.
     /// </summary>
     internal bool IndexMatchesTable()
     {
         lock (_windowGate)
         {
-            var held = _rooms.Values.SelectMany(room => room.Table.Keys.Select(channel => (channel, room))).ToList();
+            var held = _rooms.Values.SelectMany(static room => room.Table.Keys).ToHashSet(StringComparer.Ordinal);
             return held.Count == _participantRooms.Count
-                && held.All(entry => _participantRooms.TryGetValue(entry.channel, out var indexed) && ReferenceEquals(indexed, entry.room));
+                && _participantRooms.All(entry => held.Contains(entry.Key) && !entry.Value.RemovedFromTable
+                    && entry.Value.Table.ContainsKey(entry.Key));
         }
     }
 
