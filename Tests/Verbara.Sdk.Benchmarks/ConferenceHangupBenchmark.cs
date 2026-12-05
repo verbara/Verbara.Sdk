@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -9,8 +10,10 @@ namespace Verbara.Sdk.Benchmarks;
 /// one after a load: <see cref="Rooms"/> rooms holding <see cref="Held"/> participants between them. With
 /// <c>CONFERENCE_HANGUP_RULE</c> defined (the candidate), a hangup goes through the server's rule: its cause is tested
 /// first, and only a <c>Cause: 0</c> reaches the manager's relief signature. Without it (the reference, where a
-/// <c>Hangup</c> never reaches the conference table) the same loop calls nothing, so the difference is the rule's cost.
-/// Every row is steady: no per-iteration setup. A class of its own, not parameters on
+/// <c>Hangup</c> never reaches the conference table) the same loop makes the same call, which does nothing with the
+/// table, so the difference is the rule's cost. The cause is read per event from a field as the server reads it, an
+/// <see cref="Nullable{T}"/> <see cref="int"/>, and the call is never inlined, so the JIT can neither fold the cause
+/// test nor delete the loop. Every row is steady: no per-iteration setup. A class of its own, not parameters on
 /// <see cref="ConferenceManagerBenchmark"/>, whose row names a baseline gates.
 /// </summary>
 [MemoryDiagnoser]
@@ -26,6 +29,8 @@ public class ConferenceHangupBenchmark
     private ConferenceManager _otherCause = null!;
     private ConferenceManager _causeZeroNobodyHeld = null!;
     private ConferenceManager _reliefAfterJoin = null!;
+    private int? _causeOther;
+    private int? _causeZero;
 #if !CONFERENCE_HANGUP_RULE
     private int _seen;
 #endif
@@ -53,6 +58,8 @@ public class ConferenceHangupBenchmark
             _joinIds[i] = "1796429182." + i.ToString(CultureInfo.InvariantCulture);
         }
 
+        _causeOther = 16;
+        _causeZero = 0;
         _otherCause = Populated();
         _causeZeroNobodyHeld = Populated();
         _reliefAfterJoin = Populated();
@@ -63,7 +70,7 @@ public class ConferenceHangupBenchmark
     public void Hangup_OtherCause()
     {
         for (var i = 0; i < N; i++)
-            HangUp(_otherCause, _hungUpChannels[i], _hungUpIds[i], 16);
+            HangUp(_otherCause, _hungUpChannels[i], _hungUpIds[i], _causeOther);
     }
 
     /// <summary>
@@ -74,7 +81,7 @@ public class ConferenceHangupBenchmark
     public void Hangup_CauseZeroNobodyHeld()
     {
         for (var i = 0; i < N; i++)
-            HangUp(_causeZeroNobodyHeld, _hungUpChannels[i], _hungUpIds[i], 0);
+            HangUp(_causeZeroNobodyHeld, _hungUpChannels[i], _hungUpIds[i], _causeZero);
     }
 
     /// <summary>
@@ -88,7 +95,7 @@ public class ConferenceHangupBenchmark
         for (var i = 0; i < N; i++)
         {
             _reliefAfterJoin.OnUserJoined(JoinRoom, 0, _joinChannels[i], _joinIds[i]);
-            HangUp(_reliefAfterJoin, _joinChannels[i], _joinIds[i], 0);
+            HangUp(_reliefAfterJoin, _joinChannels[i], _joinIds[i], _causeZero);
         }
     }
 
@@ -106,16 +113,18 @@ public class ConferenceHangupBenchmark
     }
 
 #if CONFERENCE_HANGUP_RULE
-    private static void HangUp(ConferenceManager conferences, string channel, string uniqueId, int cause)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void HangUp(ConferenceManager conferences, string channel, string uniqueId, int? cause)
     {
         if (cause == 0 && conferences.OnReliefSignature(channel, uniqueId) is { } room)
             conferences.FailReliefs(room, window: null);
     }
 #else
-    private void HangUp(ConferenceManager conferences, string channel, string uniqueId, int cause)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void HangUp(ConferenceManager conferences, string channel, string uniqueId, int? cause)
     {
         _ = conferences;
-        _seen += (channel.Length + uniqueId.Length + cause) & 0;
+        _seen += (channel.Length + uniqueId.Length + cause.GetValueOrDefault()) & 0;
     }
 #endif
 }
