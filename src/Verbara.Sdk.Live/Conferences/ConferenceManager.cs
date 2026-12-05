@@ -35,6 +35,15 @@ internal static partial class ConferenceManagerLog
     public static partial void Reconciled(ILogger logger, int roomsListed, int admitted, int removed, int newerThanSnapshot,
         int leftDuringRead, bool removesOmitted);
 
+    [LoggerMessage(Level = LogLevel.Debug, Message = "[CONFERENCE] Relief signature: room={RoomNumber} channel={Channel} removed, the room's listing is to be read")]
+    public static partial void ReliefSignature(ILogger logger, string roomNumber, string channel);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "[CONFERENCE] Cause 0 Hangup not applied, the participant held under the channel has another unique id: room={RoomNumber} channel={Channel}")]
+    public static partial void ReliefSignatureNotMatched(ILogger logger, string roomNumber, string channel);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "[CONFERENCE] Relief resolved: room={RoomNumber} reliefs={Reliefs} new_channels={NewChannels} outcome={Outcome}")]
+    public static partial void ReliefResolved(ILogger logger, string roomNumber, int reliefs, int newChannels, string outcome);
+
     // What a notification throws past the per-subscriber guard reaches the outbox's report: never a subscriber's failure.
     [LoggerMessage(Level = LogLevel.Error, Message = "[CONFERENCE] Event notification failed outside its subscribers; nothing was thrown from the call")]
     public static partial void NotificationFailed(ILogger logger, Exception exception);
@@ -57,6 +66,10 @@ public sealed class ConferenceManager
 {
     private readonly ConcurrentDictionary<string, ConferenceRoom> _rooms = new();
     private readonly ILogger _logger;
+
+    // Channel name -> the room holding a participant under it. Written under _windowGate wherever a room's table changes,
+    // read without a lock by a Cause: 0 Hangup's first test, so a Hangup of a channel no room holds takes no lock.
+    private readonly ConcurrentDictionary<string, ConferenceRoom> _participantRooms = new(StringComparer.Ordinal);
 
     // The admission ordinal, advanced under _windowGate. A listing cannot change a participant admitted after it opened.
     private long _changes;
@@ -110,6 +123,29 @@ public sealed class ConferenceManager
         }
     }
 
+    /// <summary>
+    /// Delivers <see cref="UserReplaced"/> to each subscriber in its own guard, as <see cref="Raise"/> does for the other
+    /// events.
+    /// </summary>
+    private void RaiseReplaced(ConferenceRoom room, ConferenceUser relieved, ConferenceUser? successor)
+    {
+        if (UserReplaced is not { } handlers)
+            return;
+
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                handler(room, relieved, successor);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LiveMetrics.ConferenceSubscriberFaults.Add(1);
+                ReportSubscriberFailure(ex, nameof(UserReplaced), room.RoomNumber, relieved.Channel);
+            }
+        }
+    }
+
     private void ReportSubscriberFailure(Exception failure, string eventName, string roomNumber, string channel)
     {
         try
@@ -134,16 +170,40 @@ public sealed class ConferenceManager
 
     /// <summary>
     /// Raised when a participant joins. Not raised for a participant a reload only read from Asterisk's conference
-    /// listing.
+    /// listing, nor for one a relief listing admitted: a named relief announces its successor by
+    /// <see cref="UserReplaced"/> instead, and a join that repeats that successor's channel and unique id raises nothing.
     /// </summary>
     public event Action<ConferenceRoom, ConferenceUser>? UserJoined;
 
     /// <summary>
     /// Raised once for each participant that leaves: on its leave, for each participant still held when its room ends,
     /// and for each held participant a reload's completed conference listing no longer reports, whether its room is
-    /// still listed or not.
+    /// still listed or not. Also raised once, with <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>,
+    /// for a participant removed by a relief signature (a <c>Hangup</c> with <c>Cause: 0</c>) whose room's listing showed
+    /// no new channel, did not complete, or was overtaken by the room's end. Not raised for a relief
+    /// <see cref="UserReplaced"/> announces.
     /// </summary>
     public event Action<ConferenceRoom, ConferenceUser>? UserLeft;
+
+    /// <summary>
+    /// Raised once for a participant relieved by an <c>INVITE</c> with <c>Replaces</c>: Asterisk sends it no leave, only
+    /// a <c>Hangup</c> with <c>Cause: 0</c>, at which the participant leaves the table, and its successor sends no join.
+    /// The live server then reads that room's listing, and raises this event, with the room, the relieved participant
+    /// and its successor, when exactly one relief was pending in the room and the listing showed exactly one channel new
+    /// to it. With two or more reliefs pending at once, or two or more new channels, no pair can be told: it is raised
+    /// once for each relieved participant with a <see langword="null"/> successor, and the new channels are admitted with
+    /// no event. A relief this event announces raises neither <see cref="UserLeft"/> for the relieved participant nor
+    /// <see cref="UserJoined"/> for its successor, so a consumer that counts from those two alone keeps the right count
+    /// and handles this event to keep the right identities.
+    /// </summary>
+    /// <remarks>
+    /// The relieved participant reads <see cref="ConferenceUserState.Left"/> and
+    /// <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>; the successor reads
+    /// <see cref="ConferenceUserState.Joined"/>, <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="false"/>,
+    /// and the unique id, mute and talking values of its listing row. The event is raised one listing round trip after the
+    /// relieved participant left the table.
+    /// </remarks>
+    public event Action<ConferenceRoom, ConferenceUser, ConferenceUser?>? UserReplaced;
 
     /// <summary>
     /// Raised once, with the room and the participant, after a ConfBridge mute, unmute or talking
@@ -187,16 +247,18 @@ public sealed class ConferenceManager
     /// Records a participant's join, keyed by <paramref name="channel"/>, and stores the join's
     /// unique id on <see cref="ConferenceUser.UniqueId"/> as data. The room is created if it is not
     /// held. A join for a channel already held in the room replaces that participant and raises
-    /// <see cref="UserJoined"/> again, whatever the unique ids. The ids decide no replacement and no
-    /// removal, only what the replaced instance reads: when both are present and differ, that
-    /// participant has gone, so it reads <see cref="ConferenceUserState.Left"/> and
-    /// <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>, with no
-    /// <see cref="UserLeft"/>; otherwise it is the same participant and reads as it did.
+    /// <see cref="UserJoined"/> again, whatever the unique ids, except for a successor
+    /// <see cref="UserReplaced"/> announced: a join with its channel and the same unique id, or none, keeps it and
+    /// raises nothing. The ids decide no replacement and no removal here, only what the replaced
+    /// instance reads: when both are present and differ, that participant has gone, so it reads
+    /// <see cref="ConferenceUserState.Left"/> and <see cref="ConferenceUser.LeaveNotObserved"/>
+    /// <see langword="true"/>, with no <see cref="UserLeft"/>; otherwise it is the same participant and
+    /// reads as it did.
     /// </summary>
     /// <param name="roomNumber">The conference name. A missing or empty value is not applied.</param>
     /// <param name="userNum">The user number Asterisk sent, stored only; <c>0</c> for ConfBridge, which sends none.</param>
     /// <param name="channel">The participant's channel name, which is its key. A missing or empty value is not applied.</param>
-    /// <param name="uniqueId">The join's <c>Uniqueid</c>. It decides no replacement and no removal.</param>
+    /// <param name="uniqueId">The join's <c>Uniqueid</c>, stored; it later confirms a relief signature's match.</param>
     public void OnUserJoined(string roomNumber, int userNum, string channel, string? uniqueId) =>
         OnUserJoined(roomNumber, userNum, channel, uniqueId, muted: false);
 
@@ -238,14 +300,24 @@ public sealed class ConferenceManager
             var room = _rooms.GetOrAdd(roomNumber, static rn => new ConferenceRoom { RoomNumber = rn });
             lock (room.SyncRoot)
             {
-                if (room.Table.TryGetValue(channel, out var replaced) && IsAnotherParticipant(replaced, uniqueId))
-                    MarkGone(replaced);
-                room.Table[channel] = user;
-                ConferenceManagerLog.UserJoined(_logger, roomNumber, channel, userNum);
-                if (UserJoined is not null)
+                room.Table.TryGetValue(channel, out var replaced);
+                // A successor UserReplaced announced is the participant this join reports: it was announced once.
+                if (replaced is { AnnouncedAsSuccessor: true } && !IsAnotherParticipant(replaced, uniqueId))
                 {
-                    _events.Post(static (m, r, u) => ((ConferenceManager)m).Raise(((ConferenceManager)m).UserJoined, nameof(UserJoined), (ConferenceRoom)r!, (ConferenceUser)u!),
-                        this, room, user);
+                    ConferenceManagerLog.EventNotApplied(_logger, "join of an announced successor", roomNumber, channel);
+                }
+                else
+                {
+                    if (replaced is not null && IsAnotherParticipant(replaced, uniqueId))
+                        MarkGone(replaced);
+                    room.Table[channel] = user;
+                    _participantRooms[channel] = room;
+                    ConferenceManagerLog.UserJoined(_logger, roomNumber, channel, userNum);
+                    if (UserJoined is not null)
+                    {
+                        _events.Post(static (m, r, u) => ((ConferenceManager)m).Raise(((ConferenceManager)m).UserJoined, nameof(UserJoined), (ConferenceRoom)r!, (ConferenceUser)u!),
+                            this, room, user);
+                    }
                 }
             }
         }
@@ -267,8 +339,8 @@ public sealed class ConferenceManager
     /// <summary>
     /// Records a participant's leave: removes the participant keyed by <paramref name="channel"/>,
     /// sets its state to <see cref="ConferenceUserState.Left"/> and raises <see cref="UserLeft"/> once.
-    /// The room is removed when its last participant leaves. A leave for a room or channel that is
-    /// not held changes nothing and raises nothing.
+    /// The room is removed when its last participant leaves, unless a relief is pending in it. A leave for a room or
+    /// channel that is not held, including one a relief signature already removed, changes nothing and raises nothing.
     /// </summary>
     /// <param name="roomNumber">The conference name. A missing or empty value is not applied.</param>
     /// <param name="channel">The channel name the leave names, matched against the join's. A missing or empty value is not applied.</param>
@@ -293,6 +365,7 @@ public sealed class ConferenceManager
                     if (!room.Table.TryRemove(channel, out var user))
                         return;
 
+                    ForgetChannel(room, channel);
                     user.State = ConferenceUserState.Left;
                     RemoveIfEmpty(room);
                     ConferenceManagerLog.UserLeft(_logger, roomNumber, user.Channel, user.UserNum);
@@ -407,7 +480,7 @@ public sealed class ConferenceManager
     /// <summary>
     /// Records the end of a conference: removes every participant still held in the room, sets
     /// each one's state to <see cref="ConferenceUserState.Left"/>, raises <see cref="UserLeft"/> once
-    /// for each, then removes the room. An end for a room that is not held changes nothing. A later
+    /// for each and once for each relieved participant whose relief was still pending, then removes the room. An end for a room that is not held changes nothing. A later
     /// join for the same conference creates the room anew.
     /// </summary>
     /// <param name="roomNumber">The conference name. A missing or empty value is not applied.</param>
@@ -449,7 +522,14 @@ public sealed class ConferenceManager
                 var departed = room.Table.Values.ToArray();
                 room.Table.Clear();
                 foreach (var user in departed)
+                {
                     user.State = ConferenceUserState.Left;
+                    ForgetChannel(room, user.Channel);
+                }
+
+                // A relief still pending ends with its room: announced as a leave not observed, its listing admits nothing.
+                var relieved = room.PendingReliefs?.Select(static relief => relief.Relieved).ToArray() ?? [];
+                room.PendingReliefs = null;
                 if (_rooms.TryRemove(new KeyValuePair<string, ConferenceRoom>(roomNumber, room)))
                     room.RemovedFromTable = true;
 
@@ -459,19 +539,33 @@ public sealed class ConferenceManager
                     ConferenceManagerLog.UserLeft(_logger, roomNumber, user.Channel, user.UserNum);
                     PostUserLeft(room, user);
                 }
+
+                foreach (var user in relieved)
+                {
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, relieved.Length, 0, "room-ended");
+                    PostUserLeft(room, user);
+                }
             }
         }
     }
 
-    // Caller holds _windowGate. Remove the empty lifetime before callbacks can recreate the room.
+    // Caller holds _windowGate. Remove the empty lifetime before callbacks can recreate the room. A room with a pending
+    // relief is held, empty, until its last relief resolves: its successor is admitted into the same instance.
     private void RemoveIfEmpty(ConferenceRoom room)
     {
         lock (room.SyncRoot)
         {
-            if (room.Table.IsEmpty && _rooms.TryRemove(new KeyValuePair<string, ConferenceRoom>(room.RoomNumber, room)))
+            if (room.Table.IsEmpty && room.PendingReliefs is not { Count: > 0 }
+                && _rooms.TryRemove(new KeyValuePair<string, ConferenceRoom>(room.RoomNumber, room)))
+            {
                 room.RemovedFromTable = true;
+            }
         }
     }
+
+    // Caller holds _windowGate and room.SyncRoot: the channel is no longer held in room.
+    private void ForgetChannel(ConferenceRoom room, string channel) =>
+        _participantRooms.TryRemove(new KeyValuePair<string, ConferenceRoom>(channel, room));
 
     /// <summary>
     /// Opens the window a load reads Asterisk's conference listing in. The caller opens it <c>before</c> it sends the
@@ -586,6 +680,7 @@ public sealed class ConferenceManager
 
                             RecordLeave(room.RoomNumber, held.Channel);
                             room.Table.TryRemove(new KeyValuePair<string, ConferenceUser>(held.Channel, held));
+                            ForgetChannel(room, held.Channel);
                             held.State = ConferenceUserState.Left;
                             held.MarkLeaveNotObserved();
                             RemoveIfEmpty(room);
@@ -630,8 +725,10 @@ public sealed class ConferenceManager
                                 Muted = state?.Muted ?? row.Muted ?? false,
                                 Talking = state?.Talking ?? row.Talking ?? false,
                                 JoinMark = ++_changes,
+                                AdmittedByListing = true,
                             };
                             room.Table[row.Channel] = user;
+                            _participantRooms[row.Channel] = room;
                             admitted++;
                             continue;
                         }
@@ -668,7 +765,250 @@ public sealed class ConferenceManager
     }
 
     /// <summary>
-    /// Empties the conference table without raising anything. Each participant the table held reads
+    /// Applies a relief signature: a <c>Hangup</c> whose <c>Cause</c> is present and reads <c>0</c>, which Asterisk sends
+    /// for a participant relieved by an <c>INVITE</c> with <c>Replaces</c> and for no other measured way of leaving a
+    /// room. The participant held under <paramref name="channel"/> is removed from its room when its unique id equals
+    /// <paramref name="uniqueId"/>, or when it was held without one: it reads <see cref="ConferenceUserState.Left"/> and
+    /// <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>, its leave is recorded in every open window,
+    /// and a relief is left pending in its room until that room's listing resolves it. Nothing is raised here.
+    /// </summary>
+    /// <param name="channel">The <c>Hangup</c>'s <c>Channel</c>.</param>
+    /// <param name="uniqueId">The <c>Hangup</c>'s <c>Uniqueid</c>.</param>
+    /// <returns>The room whose listing resolves the relief, or <see langword="null"/> when no held participant matched.</returns>
+    internal string? OnReliefSignature(string? channel, string? uniqueId)
+    {
+        // A Cause: 0 Hangup of a channel no room holds — most of them, Local legs and far sides — takes no lock.
+        if (string.IsNullOrEmpty(channel) || !_participantRooms.ContainsKey(channel))
+            return null;
+
+        try
+        {
+            lock (_windowGate)
+            {
+                if (!_participantRooms.TryGetValue(channel, out var room))
+                    return null;
+
+                lock (room.SyncRoot)
+                {
+                    if (!room.Table.TryGetValue(channel, out var user))
+                        return null;
+                    if (!string.IsNullOrEmpty(user.UniqueId) && !string.Equals(user.UniqueId, uniqueId, StringComparison.Ordinal))
+                    {
+                        ConferenceManagerLog.ReliefSignatureNotMatched(_logger, room.RoomNumber, channel);
+                        return null;
+                    }
+
+                    room.Table.TryRemove(new KeyValuePair<string, ConferenceUser>(channel, user));
+                    ForgetChannel(room, channel);
+                    user.State = ConferenceUserState.Left;
+                    user.MarkLeaveNotObserved();
+                    RecordLeave(room.RoomNumber, channel);
+                    (room.PendingReliefs ??= []).Add(new ConferenceRelief(user, ++_changes));
+                    ConferenceManagerLog.ReliefSignature(_logger, room.RoomNumber, channel);
+                    return room.RoomNumber;
+                }
+            }
+        }
+        finally
+        {
+            RaisePending();
+        }
+    }
+
+    /// <summary>
+    /// Opens the window a relief listing of <paramref name="roomNumber"/> is read in, before its <c>ConfbridgeList</c> is
+    /// sent: it resolves only the reliefs whose signature came before it, and none of its rows brings back a participant
+    /// a signature removed.
+    /// </summary>
+    internal ConferenceSnapshotWindow OpenReliefWindow(string roomNumber)
+    {
+        lock (_windowGate)
+        {
+            var window = new ConferenceSnapshotWindow(this, _changes);
+            _openWindows.Add(window);
+            if (_rooms.TryGetValue(roomNumber, out var room) && room.PendingReliefs is { } reliefs)
+            {
+                foreach (var relief in reliefs)
+                    window.Participants[(roomNumber, relief.Relieved.Channel)] = new ConferenceWindowParticipant { Left = true };
+            }
+
+            return window;
+        }
+    }
+
+    /// <summary>
+    /// Applies a completed relief listing of <paramref name="roomNumber"/>, read in <paramref name="window"/>: its rows
+    /// are admitted with no <see cref="UserJoined"/>, nobody is removed, and every relief of the room whose signature
+    /// came before the window resolves to exactly one notification (see <see cref="UserReplaced"/>). A row is a new
+    /// channel when the room did not hold it, or held it as a listing's admission made after the oldest of those
+    /// signatures. A row of a channel that left, or of a room that ended, during the read is skipped.
+    /// </summary>
+    internal void ResolveReliefs(ConferenceSnapshotWindow window, string roomNumber,
+        IReadOnlyList<ConferenceSnapshotParticipant> rows)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        try
+        {
+            lock (_windowGate)
+            {
+                ObjectDisposedException.ThrowIf(window.IsClosed, window);
+                _rooms.TryGetValue(roomNumber, out var pendingIn);
+                var reliefs = pendingIn?.PendingReliefs?.Where(r => r.Mark <= window.Mark).ToList() ?? [];
+                var oldest = reliefs.Count > 0 ? reliefs.Min(static r => r.Mark) : long.MaxValue;
+                var fresh = AdmitReliefRows(window, roomNumber, rows, oldest);
+                if (reliefs.Count == 0)
+                    return;
+
+                lock (pendingIn!.SyncRoot)
+                {
+                    foreach (var relief in reliefs)
+                        pendingIn.PendingReliefs!.Remove(relief);
+
+                    string outcome;
+                    if (reliefs.Count == 1 && fresh.Count == 1)
+                    {
+                        outcome = "replaced";
+                        fresh[0].AnnouncedAsSuccessor = true;
+                        PostUserReplaced(pendingIn, reliefs[0].Relieved, fresh[0]);
+                    }
+                    else if (fresh.Count == 0)
+                    {
+                        outcome = "left";
+                        foreach (var relief in reliefs)
+                            PostUserLeft(pendingIn, relief.Relieved);
+                    }
+                    else
+                    {
+                        outcome = "replaced-unpaired";
+                        foreach (var relief in reliefs)
+                            PostUserReplaced(pendingIn, relief.Relieved, null);
+                    }
+
+                    ConferenceManagerLog.ReliefResolved(_logger, roomNumber, reliefs.Count, fresh.Count, outcome);
+                    RemoveIfEmpty(pendingIn);
+                }
+            }
+        }
+        finally
+        {
+            RaisePending();
+        }
+    }
+
+    // Caller holds _windowGate. Admits the rows a relief listing reports and returns the new channels among them.
+    private List<ConferenceUser> AdmitReliefRows(ConferenceSnapshotWindow window, string roomNumber,
+        IReadOnlyList<ConferenceSnapshotParticipant> rows, long oldestSignature)
+    {
+        var fresh = new List<ConferenceUser>();
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrEmpty(row.Channel) || window.EndedRooms.Contains(roomNumber)
+                || window.Participants.TryGetValue((roomNumber, row.Channel), out var state) && state.Left)
+            {
+                continue;
+            }
+
+            var room = _rooms.GetOrAdd(roomNumber, static rn => new ConferenceRoom { RoomNumber = rn });
+            lock (room.SyncRoot)
+            {
+                if (room.Table.TryGetValue(row.Channel, out var held))
+                {
+                    // A reload that raced ahead of this listing admitted the successor: still the new channel.
+                    if (held.AdmittedByListing && held.JoinMark > oldestSignature && !fresh.Contains(held))
+                        fresh.Add(held);
+                    continue;
+                }
+
+                var user = new ConferenceUser
+                {
+                    UserNum = 0,
+                    Channel = row.Channel,
+                    UniqueId = row.UniqueId,
+                    State = ConferenceUserState.Joined,
+                    Muted = state?.Muted ?? row.Muted ?? false,
+                    Talking = state?.Talking ?? row.Talking ?? false,
+                    JoinMark = ++_changes,
+                    AdmittedByListing = true,
+                };
+                room.Table[row.Channel] = user;
+                _participantRooms[row.Channel] = room;
+                fresh.Add(user);
+            }
+        }
+
+        return fresh;
+    }
+
+    /// <summary>
+    /// Resolves, as leaves not observed, the reliefs of <paramref name="roomNumber"/> whose relief listing did not
+    /// complete: refused, failed, cancelled, cut short by its session's end, or never sent because the connection cannot
+    /// carry it. With <paramref name="window"/>, only the reliefs whose signature came before it; without one, every
+    /// relief pending in the room. The successor enters at the next reload.
+    /// </summary>
+    internal void FailReliefs(string roomNumber, ConferenceSnapshotWindow? window)
+    {
+        try
+        {
+            lock (_windowGate)
+            {
+                if (!_rooms.TryGetValue(roomNumber, out var room) || room.PendingReliefs is not { Count: > 0 } pending)
+                    return;
+
+                var through = window?.Mark ?? long.MaxValue;
+                lock (room.SyncRoot)
+                {
+                    var failed = pending.Where(r => r.Mark <= through).ToList();
+                    foreach (var relief in failed)
+                    {
+                        pending.Remove(relief);
+                        PostUserLeft(room, relief.Relieved);
+                    }
+
+                    if (failed.Count > 0)
+                        ConferenceManagerLog.ReliefResolved(_logger, roomNumber, failed.Count, 0, "listing-not-completed");
+                    RemoveIfEmpty(room);
+                }
+            }
+        }
+        finally
+        {
+            RaisePending();
+        }
+    }
+
+    // Posted under the room lock of the resolution, raised once the gate is released.
+    private void PostUserReplaced(ConferenceRoom room, ConferenceUser relieved, ConferenceUser? successor)
+    {
+        if (UserReplaced is not null)
+        {
+            _events.Post(static (m, r, a, b) => ((ConferenceManager)m).RaiseReplaced((ConferenceRoom)r!, (ConferenceUser)a!, (ConferenceUser?)b),
+                this, room, relieved, successor);
+        }
+    }
+
+    /// <summary>How many reliefs are pending in <paramref name="roomNumber"/>. For tests.</summary>
+    internal int PendingReliefCount(string roomNumber)
+    {
+        lock (_windowGate)
+            return _rooms.TryGetValue(roomNumber, out var room) ? room.PendingReliefs?.Count ?? 0 : 0;
+    }
+
+    /// <summary>
+    /// Whether the channel index holds exactly the participants the table holds, each under its room. For tests.
+    /// </summary>
+    internal bool IndexMatchesTable()
+    {
+        lock (_windowGate)
+        {
+            var held = _rooms.Values.SelectMany(room => room.Table.Keys.Select(channel => (channel, room))).ToList();
+            return held.Count == _participantRooms.Count
+                && held.All(entry => _participantRooms.TryGetValue(entry.channel, out var indexed) && ReferenceEquals(indexed, entry.room));
+        }
+    }
+
+    /// <summary>
+    /// Empties the conference table without raising anything, and drops every pending relief unannounced. Each
+    /// participant the table held reads
     /// <see cref="ConferenceUserState.Left"/> and <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>, with no
     /// <see cref="UserLeft"/>. A reload no longer calls it: it reconciles the table against Asterisk's conference listing
     /// instead.
@@ -682,11 +1022,13 @@ public sealed class ConferenceManager
                 lock (room.SyncRoot)
                 {
                     room.RemovedFromTable = true;
+                    room.PendingReliefs = null;
                     foreach (var user in room.Table.Values)
                         MarkGone(user);
                 }
             }
             _rooms.Clear();
+            _participantRooms.Clear();
             foreach (var window in _openWindows)
                 window.Participants.Clear();
         }

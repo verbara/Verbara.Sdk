@@ -37,3 +37,4 @@
 *REMOVED*Verbara.Sdk.Live.MeetMeUserState.Left = 1 -> Verbara.Sdk.Live.MeetMeUserState
 *REMOVED*Verbara.Sdk.Live.MeetMeUserState.Talking = 2 -> Verbara.Sdk.Live.MeetMeUserState
 *REMOVED*Verbara.Sdk.Live.Server.VerbaraServer.MeetMe.get -> Verbara.Sdk.Live.MeetMe.MeetMeManager!
+Verbara.Sdk.Live.Conferences.ConferenceManager.UserReplaced -> System.Action<Verbara.Sdk.Live.Conferences.ConferenceRoom!, Verbara.Sdk.Live.Conferences.ConferenceUser!, Verbara.Sdk.Live.Conferences.ConferenceUser?>?

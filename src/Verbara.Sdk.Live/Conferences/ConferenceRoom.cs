@@ -18,6 +18,10 @@ public class ConferenceRoom
     // not change that detached lifetime after an event subscriber creates its replacement.
     internal bool RemovedFromTable { get; set; }
 
+    // The reliefs whose signature removed a participant and whose listing has not resolved them yet; under the manager
+    // gate. While any is pending the room is held, empty or not.
+    internal List<ConferenceRelief>? PendingReliefs { get; set; }
+
     /// <summary>The conference name Asterisk sent.</summary>
     public string RoomNumber { get; internal init; } = string.Empty;
 
@@ -34,6 +38,9 @@ public class ConferenceRoom
     /// <summary>The number of participants still held in the room.</summary>
     public int UserCount => Table.Count;
 }
+
+/// <summary>A participant removed by a relief signature, and the manager's change ordinal at that signature.</summary>
+internal sealed record ConferenceRelief(ConferenceUser Relieved, long Mark);
 
 /// <summary>A read-only view of a room's participant table under the conference names.</summary>
 internal sealed class ConferenceUserView(ConcurrentDictionary<string, ConferenceUser> table) : IReadOnlyDictionary<string, ConferenceUser>

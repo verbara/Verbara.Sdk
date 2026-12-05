@@ -68,6 +68,13 @@ internal static partial class VerbaraServerLog
         Message = "[LIVE] Queue discovery ended with its AMI session or the server, nothing more applied: queue={Queue}")]
     public static partial void QueueDiscoveryEnded(ILogger logger, string queue);
 
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "[LIVE] Relief listing of a conference did not complete, its reliefs are announced as leaves not observed: conference={Conference}")]
+    public static partial void ReliefListingNotCompleted(ILogger logger, string conference, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "[LIVE] Relief listing of a conference asked: conference={Conference}")]
+    public static partial void ReliefListingAsked(ILogger logger, string conference);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "[LIVE] Queue discovery failed: queue={Queue}")]
     public static partial void QueueDiscoveryFailed(ILogger logger, string queue, Exception exception);
 
@@ -294,6 +301,11 @@ public sealed class VerbaraServer : IVerbaraServer
     // is read: a name an event gives before then waits in _namedDuringListing, and is asked for once the listing ends
     // only if the table still holds no listing of the queue. Only a session that has ended stays shut.
     private readonly Lock _discoveryGate = new();
+
+    // The relief listings in flight, one per conference: a signature that arrives while its room's listing is in flight
+    // asks for one more once it ends, because a listing requested before a signature cannot resolve it.
+    private readonly Lock _reliefGate = new();
+    private readonly Dictionary<string, ReliefListing> _reliefListings = new(StringComparer.Ordinal);
     private Task? _discoverySession;
     private readonly Dictionary<string, QueueDiscovery> _discoveries = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _unlistedQueues = new(StringComparer.OrdinalIgnoreCase);
@@ -1296,6 +1308,13 @@ public sealed class VerbaraServer : IVerbaraServer
             return _discoveries.TryGetValue(queueName, out var discovery) ? discovery.Run : Task.CompletedTask;
     }
 
+    /// <summary>The relief listing in flight for <paramref name="roomNumber"/>; a completed task when none is. For tests.</summary>
+    internal Task PendingReliefListing(string roomNumber)
+    {
+        lock (_reliefGate)
+            return _reliefListings.TryGetValue(roomNumber, out var listing) ? listing.Run : Task.CompletedTask;
+    }
+
     /// <summary>How many discoveries are in flight. For tests.</summary>
     internal int PendingQueueDiscoveryCount
     {
@@ -1542,6 +1561,159 @@ public sealed class VerbaraServer : IVerbaraServer
                     if (completed && !discovery.ListedTarget)
                         _unlistedQueues.Add(discovery.Name);
                 }
+            }
+        }
+    }
+
+    /// <summary>The relief listing of one conference, and whether a signature arrived while it was in flight.</summary>
+    private sealed class ReliefListing(string conference, AmiConnection connection)
+    {
+        public string Conference { get; } = conference;
+
+        public AmiConnection Connection { get; } = connection;
+
+        public bool Again { get; set; }
+
+        public Task Run { get; set; } = Task.CompletedTask;
+    }
+
+    /// <summary>What a relief listing is called in the exceptions and logs of its read.</summary>
+    private const string ReliefListingReader = "live conference relief listing";
+
+    /// <summary>
+    /// Called on the event dispatch for a <c>Hangup</c> whose <c>Cause</c> is present and reads <c>0</c>. When it names
+    /// a held conference participant, the participant leaves its room (<see cref="ConferenceManager.OnReliefSignature"/>)
+    /// and the room's listing is asked for, outside the dispatch; over a connection that cannot carry that listing, the
+    /// relief resolves at once as a listing that did not complete.
+    /// </summary>
+    private void NoteReliefSignature(string? channel, string? uniqueId)
+    {
+        if (Conferences.OnReliefSignature(channel, uniqueId) is not { } conference)
+            return;
+
+        if (_connection is not AmiConnection ami)
+        {
+            Conferences.FailReliefs(conference, window: null);
+            return;
+        }
+
+        bool started;
+        lock (_reliefGate)
+        {
+            if (_reliefListings.TryGetValue(conference, out var inFlight))
+            {
+                inFlight.Again = true;
+                return;
+            }
+
+            started = StartReliefListingLocked(new ReliefListing(conference, ami));
+        }
+
+        // A server being disposed lists nothing more; the relief resolves here, outside every gate of this server.
+        if (!started)
+            Conferences.FailReliefs(conference, window: null);
+    }
+
+    /// <summary>Registers and starts a relief listing; under the relief gate. False on a server being disposed.</summary>
+    private bool StartReliefListingLocked(ReliefListing listing)
+    {
+        lock (_deferredLoadsGate)
+        {
+            if (_disposing.IsCancellationRequested)
+                return false;
+
+            _reliefListings[listing.Conference] = listing;
+            // Outside the dispatch, with no execution context of the handler: the listing waits for the dispatch to pass
+            // its last row, so it must never run on, or as part of, the dispatch that asked for it.
+            var flow = ExecutionContext.SuppressFlow();
+            try
+            {
+                listing.Run = Task.Run(() => ListReliefsAsync(listing), CancellationToken.None);
+            }
+            finally
+            {
+                flow.Undo();
+            }
+
+            _deferredLoads.Add(listing.Run);
+            _ = listing.Run.ContinueWith(completed =>
+            {
+                lock (_deferredLoadsGate)
+                    _deferredLoads.Remove(completed);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return true;
+        }
+    }
+
+    /// <summary>Lists the room once, and once more for every signature that arrived while a listing was in flight.</summary>
+    private async Task ListReliefsAsync(ReliefListing listing)
+    {
+        while (true)
+        {
+            await ListReliefOnceAsync(listing);
+            lock (_reliefGate)
+            {
+                if (!listing.Again)
+                {
+                    _reliefListings.Remove(listing.Conference);
+                    return;
+                }
+
+                listing.Again = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One relief listing: <c>ConfbridgeList</c> for that conference alone, read in a window opened before it is sent and
+    /// applied once the dispatch has passed its last row, as a reload's listing is. It only admits; the reliefs whose
+    /// signature came before the window resolve on it (<see cref="ConferenceManager.ResolveReliefs"/>). A listing that
+    /// is refused, fails, is cancelled or is cut short by its session's end resolves them as leaves not observed
+    /// (<see cref="ConferenceManager.FailReliefs"/>). It never throws.
+    /// </summary>
+    private async Task ListReliefOnceAsync(ReliefListing listing)
+    {
+        var conference = listing.Conference;
+        var resolved = false;
+        Exception? failure = null;
+        using var window = Conferences.OpenReliefWindow(conference);
+        try
+        {
+            var session = new LoadSession(listing.Connection, TimeProvider);
+            if (session.IsCurrent && !_disposing.IsCancellationRequested)
+            {
+                VerbaraServerLog.ReliefListingAsked(_logger, conference);
+                var states = new LoadConnectionStates(_connection);
+                var mark = new ListSnapshotMark();
+                var answer = await ReadListingAsync(new ConfbridgeListAction { Conference = conference }, "ConfbridgeList",
+                    session, states, mark, _disposing.Token);
+                if (TryReadConferenceListing("ConfbridgeList", answer, out var complete) && complete)
+                {
+                    // Nothing is removed: a barrier that runs out still admits, as a reload's listing does.
+                    await AwaitBarrierAsync(session, mark is { CompleteOrdinal: > 0 } ? mark : null, "ConfbridgeList",
+                        states, ReliefListingReader, activity: null, new Barriers { Session = session }, _disposing.Token);
+                    var rows = answer.Events
+                        .OfType<ConfbridgeListEvent>()
+                        .Where(row => !string.IsNullOrEmpty(row.Channel)
+                            && (row.Conference is null || string.Equals(row.Conference, conference, StringComparison.Ordinal)))
+                        .Select(static row => new ConferenceSnapshotParticipant(
+                            row.Channel!, row.Uniqueid ?? row.UniqueId, AmiBoolean.Parse(row.Muted), AmiBoolean.Parse(row.Talking)))
+                        .ToList();
+                    Conferences.ResolveReliefs(window, conference, rows);
+                    resolved = true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            if (!resolved)
+            {
+                VerbaraServerLog.ReliefListingNotCompleted(_logger, conference, failure);
+                Conferences.FailReliefs(conference, window);
             }
         }
     }
@@ -3099,7 +3271,9 @@ public sealed class VerbaraServer : IVerbaraServer
 
                 // The queue hears of the Hangup by its Uniqueid, whatever the channel table holds: a caller that left its
                 // queue with no QueueCallerLeave (relieved by a transfer, or taken out by a bridge) leaves the table here.
-                // A conference participant does not: Asterisk can send a participant's ConfbridgeLeave after its Hangup.
+                // A conference participant leaves at a Hangup only when its Cause is present and reads 0, the signature of
+                // a relief by an INVITE with Replaces: on any other cause Asterisk can still send the ConfbridgeLeave
+                // after the Hangup. The cause is tested before any conference work.
                 case HangupEvent he:
                     try
                     {
@@ -3111,7 +3285,15 @@ public sealed class VerbaraServer : IVerbaraServer
                     }
                     finally
                     {
-                        server.Queues.OnChannelHungUp(he.UniqueId ?? "");
+                        try
+                        {
+                            server.Queues.OnChannelHungUp(he.UniqueId ?? "");
+                        }
+                        finally
+                        {
+                            if (he.Cause == 0)
+                                server.NoteReliefSignature(he.Channel, he.UniqueId);
+                        }
                     }
                     break;
 

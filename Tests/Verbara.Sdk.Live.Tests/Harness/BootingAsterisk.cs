@@ -320,6 +320,34 @@ internal sealed class BootingAsterisk
     /// </summary>
     public IReadOnlyList<(string EventType, IReadOnlyList<KeyValuePair<string, string>> Fields)> EventsInsideAgents { get; set; } = [];
 
+    /// <summary>
+    /// When set, every <c>ConfbridgeList</c> the peer reads is handed to it, with its <c>ActionID</c> and its
+    /// <c>Conference</c> header, instead of being answered: whoever set it answers through <see cref="WriteRawAsync"/>,
+    /// or never. Settable between two loads.
+    /// </summary>
+    public Func<string, string?, Task>? ConfbridgeListTaken { get; set; }
+
+    /// <summary>Every <c>ConfbridgeList</c> the peer read on this session, in order: its <c>ActionID</c> and <c>Conference</c>.</summary>
+    public IReadOnlyList<(string ActionId, string? Conference)> ConfbridgeListRequests
+    {
+        get
+        {
+            lock (_filtersGate)
+                return [.. _confbridgeListRequests];
+        }
+    }
+
+    private readonly List<(string ActionId, string? Conference)> _confbridgeListRequests = [];
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to the session as it is, as Asterisk's bytes: a captured frame. Returns
+    /// <see langword="false"/> when the session had already ended.
+    /// </summary>
+    public Task<bool> WriteRawAsync(string text) =>
+        (Volatile.Read(ref _socket)
+            ?? throw new InvalidOperationException("The peer writes on the session it serves, and it serves none yet."))
+        .WriteAsync(text);
+
     /// <summary>How the peer answers both conference listings. Settable between two loads.</summary>
     public ConferenceListing ConferenceListing { get; set; } = ConferenceListing.Listed;
 
@@ -603,7 +631,16 @@ internal sealed class BootingAsterisk
 
         if (string.Equals(name, "ConfbridgeList", StringComparison.OrdinalIgnoreCase))
         {
-            await AnswerConfbridgeListAsync(socket, id, HeaderOf(action, "Conference"));
+            var conference = HeaderOf(action, "Conference");
+            lock (_filtersGate)
+                _confbridgeListRequests.Add((id, conference));
+            if (ConfbridgeListTaken is { } taken)
+            {
+                await taken(id, conference);
+                return true;
+            }
+
+            await AnswerConfbridgeListAsync(socket, id, conference);
             return true;
         }
 

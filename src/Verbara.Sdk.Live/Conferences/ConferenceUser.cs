@@ -18,12 +18,14 @@ public class ConferenceUser
     public string Channel { get; internal init; } = string.Empty;
 
     /// <summary>
-    /// The <c>Uniqueid</c> of the participant's join as Asterisk sent it, or <see langword="null"/>
-    /// when the join carried none or was recorded without it. It decides no replacement and no
-    /// removal: the key is <see cref="Channel"/>, and a leave is matched by it. It tells one thing
-    /// apart: a join for a held channel with another <c>Uniqueid</c> leaves the replaced participant
-    /// reading <see cref="ConferenceUserState.Left"/> and <see cref="LeaveNotObserved"/>
-    /// <see langword="true"/>, where the same <c>Uniqueid</c>, or a side without one, leaves it as it was.
+    /// The <c>Uniqueid</c> of the participant's join, or of the listing row that admitted it, as Asterisk sent it, or
+    /// <see langword="null"/> when it carried none or was recorded without it. The key is <see cref="Channel"/>, and a
+    /// leave is matched by it. The unique id decides no replacement by a join and no leave. It is used twice: a join for
+    /// a held channel with another <c>Uniqueid</c> leaves the replaced participant reading
+    /// <see cref="ConferenceUserState.Left"/> and <see cref="LeaveNotObserved"/> <see langword="true"/>, where the same
+    /// <c>Uniqueid</c>, or a side without one, leaves it as it was; and a <c>Hangup</c> with <c>Cause: 0</c> (a relief
+    /// signature) removes the participant held under its channel only when its <c>Uniqueid</c> equals this one, or when
+    /// the participant was held without one.
     /// </summary>
     public string? UniqueId { get; internal init; }
 
@@ -68,7 +70,12 @@ public class ConferenceUser
     /// <item>that listing did not list its room, including the answer <c>No active conferences.</c>;</item>
     /// <item>a join with another <c>Uniqueid</c> replaced it under its channel name, which raises no
     /// <see cref="ConferenceManager.UserLeft"/>;</item>
-    /// <item><see cref="ConferenceManager.Clear"/> emptied the table, which raises none either.</item>
+    /// <item><see cref="ConferenceManager.Clear"/> emptied the table, which raises none either;</item>
+    /// <item>a <c>Hangup</c> with <c>Cause: 0</c> (the signature of a relief by an <c>INVITE</c> with <c>Replaces</c>,
+    /// which sends no leave) removed it. The relief is announced once the room's listing is read:
+    /// <see cref="ConferenceManager.UserReplaced"/> when the listing shows its successor, otherwise
+    /// <see cref="ConferenceManager.UserLeft"/>, also when the listing did not complete. A leave reported for it later
+    /// raises nothing and leaves this <see langword="true"/>.</item>
     /// </list>
     /// <para>
     /// Leaves are matched by channel name, so <see langword="true"/> does not prove Asterisk sent no leave: a report Live
@@ -86,4 +93,11 @@ public class ConferenceUser
 
     // When the manager took this participant in, on its change ordinal: a listing requested before it cannot report it.
     internal long JoinMark { get; init; }
+
+    // Whether a listing (a reload's, or a relief's) admitted it, rather than a join: a relief listing counts such a
+    // participant, admitted after the relief's signature, as the successor it is looking for.
+    internal bool AdmittedByListing { get; init; }
+
+    // Whether UserReplaced announced it as a successor: a join that repeats it raises nothing.
+    internal bool AnnouncedAsSuccessor { get; set; }
 }

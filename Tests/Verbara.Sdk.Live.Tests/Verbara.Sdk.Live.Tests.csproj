@@ -35,6 +35,11 @@
     <Using Include="Verbara.Sdk.Tests.Shared.Logging" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The conference relief captures, kept with the other AMI captures (Recordings/asterisk-ami/README.md). -->
+    <None Include="..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\conference-relief-cause-*.raw"
+          Link="Recordings\asterisk-ami\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Timing.TimestampTimeProvider" Alias="FakeTimeProvider" />
   </ItemGroup>
