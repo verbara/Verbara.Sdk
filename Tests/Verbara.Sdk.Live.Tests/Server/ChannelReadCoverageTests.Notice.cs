@@ -143,6 +143,11 @@ public sealed partial class ChannelReadCoverageTests
             NullLogger<VerbaraServer>.Instance);
         await substitute.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
 
+        // Over a substitute the load waits at no barrier: it returns once its lists have been read off the connection,
+        // while their events may still fill the shared event buffer and have it refuse the hold below. The server's own
+        // read waits until the pump has passed every event received before its StatusComplete, the substitute's among them.
+        await run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+
         using (var hold = await HoldAndDropAsync(run, peer, "public-4"))
             await DeliverAsync(run, peer, hold, "public-4");
 
@@ -544,8 +549,11 @@ public sealed partial class ChannelReadCoverageTests
         var notices = Notices(run.Server);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var agents = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bridges = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         peer.StatusAnsweredAfter = answer.Task;
-        peer.AnsweredAfter = new Dictionary<string, Task> { ["Agents"] = agents.Task };
+        // The load's lists after Status wait for the drop's delivery: their events share the event buffer with the tail,
+        // which they could otherwise fill and have refused.
+        peer.AnsweredAfter = new Dictionary<string, Task> { ["BridgeList"] = bridges.Task, ["Agents"] = agents.Task };
         var atBarrier = BarrierSignal(run);
         var statusAsked = peer.Asked("Status") + 1;
         var agentsAsked = peer.Asked("Agents") + 1;
@@ -559,6 +567,7 @@ public sealed partial class ChannelReadCoverageTests
             await atBarrier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DeliverAsync(run, peer, hold, "during-load-1");
         }
+        bridges.SetResult();
         await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loadRunning = run.Server.IsLoadInFlight;
         var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
@@ -587,8 +596,11 @@ public sealed partial class ChannelReadCoverageTests
         var notices = Notices(run.Server);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var agents = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bridges = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         peer.StatusAnsweredAfter = answer.Task;
-        peer.AnsweredAfter = new Dictionary<string, Task> { ["Agents"] = agents.Task };
+        // The load's lists after Status wait for the drop's delivery: their events share the event buffer with the tail,
+        // which they could otherwise fill and have refused.
+        peer.AnsweredAfter = new Dictionary<string, Task> { ["BridgeList"] = bridges.Task, ["Agents"] = agents.Task };
         var atBarrier = BarrierSignal(run);
         var statusAsked = peer.Asked("Status") + 1;
         var agentsAsked = peer.Asked("Agents") + 1;
@@ -604,6 +616,7 @@ public sealed partial class ChannelReadCoverageTests
             await atBarrier.WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
             await DeliverAsync(run, peer, hold, "cut-1");
         }
+        bridges.SetResult();
         await peer.AskedAtLeast("Agents", agentsAsked).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
         var loadRunning = run.Server.IsLoadInFlight;
         var readingDuringTheLoad = run.Server.HasUnreconciledLoss;
