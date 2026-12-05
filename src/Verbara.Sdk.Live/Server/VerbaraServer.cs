@@ -320,6 +320,12 @@ public sealed class VerbaraServer : IVerbaraServer
     internal Func<string, long, ValueTask>? FenceWaitObserved { get; set; }
 
     /// <summary>
+    /// Null in production; observes a relief listing that resolved, before its loop checks under the relief gate whether
+    /// a relief is still pending in the room. Its argument is the room.
+    /// </summary>
+    internal Func<string, ValueTask>? ReliefListingResolved { get; set; }
+
+    /// <summary>
     /// Null in production; observes a channel application after it wrote the verified flag and before it leaves. Its
     /// argument says whether the application applied in full.
     /// </summary>
@@ -1645,8 +1651,11 @@ public sealed class VerbaraServer : IVerbaraServer
     /// Lists the room until its reliefs resolve: again, as a first listing, when a relief of the room was signed while a
     /// listing was in flight; once more, as the last listing, when a first listing showed no new channel; and again when
     /// a relief is still pending in the room once a listing resolved, because it was signed after that listing resolved.
-    /// The count of listings follows from the answers and the pending reliefs alone, never from when a signature's
-    /// handler reached this server: two reliefs whose signatures overlap one listing take exactly two.
+    /// The count of listings follows from the answers and from whether each signature was handled before the listing in
+    /// flight resolved. Two reliefs whose signatures are both handled before one listing resolves take two listings when
+    /// the second shows a new channel. A signature handled only after that listing resolved is not its to resolve: its
+    /// relief takes listings of its own, as a relief signed alone does, and when the resolved listing already admitted
+    /// its successor the first of them admits and announces nothing.
     /// </summary>
     private async Task ListReliefsAsync(ReliefListing listing)
     {
@@ -1662,6 +1671,9 @@ public sealed class VerbaraServer : IVerbaraServer
                     lastListing = true;
                     continue;
             }
+
+            if (ReliefListingResolved is { } resolved)
+                await resolved(listing.Conference);
 
             // Under the relief gate, so a signature either finds this listing still registered (and its relief pending
             // here) or registers a listing of its own.
