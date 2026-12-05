@@ -134,9 +134,11 @@ static void Watch(VerbaraServer server)
 - **`UserNum` is `0` for every ConfBridge participant.** `ConfbridgeJoin` carries no user number
   (no `Usernum` header on Asterisk 20, 22 or 23), so there is nothing else to store. It is kept as
   what Asterisk sent and never identifies a participant. The key is the channel.
-- **`UniqueId` is the join's `Uniqueid`.** It decides no replacement and no removal: a leave is
+- **`UniqueId` is the join's `Uniqueid`.** It decides no replacement and no leave: a leave is
   matched by channel. It is null when the join carried none, or when the participant was recorded
-  through the three-argument `OnUserJoined`.
+  through the three-argument `OnUserJoined`. From 2.12.0 it also confirms a relief: a `Hangup` with
+  `Cause: 0` removes the participant held under its channel only when the two unique ids are equal,
+  or when the participant was held without one (next section).
 - A second join for a channel already held in the room replaces that participant and raises
   `UserJoined` again; it does not add a second entry. From 2.10.0, when both joins carry a
   `Uniqueid` and they differ, the participant it replaced reads `Left` and `LeaveNotObserved` as
@@ -162,13 +164,14 @@ runs per version and transfer:
   participant, with its own channel and `Uniqueid`, and a `ConfbridgeJoin` for the channel that takes
   its place.
 - An `INVITE` with `Replaces` is not announced. The participant that joined only hangs up, and the
-  channel that takes its place sends no `ConfbridgeJoin`. The old participant stays held, counted and
-  keeping its room alive, until `ConfbridgeEnd` for its conference removes it, raising `UserLeft`
-  then; the new one appears only at the next reload. If that end is missed too, for example while
-  the AMI connection is down, the reload after the reconnect removes the old one (next section).
+  channel that takes its place sends no `ConfbridgeJoin`. Up to 2.11.x the old participant stayed
+  held, counted and keeping its room alive, until `ConfbridgeEnd` for its conference removed it,
+  raising `UserLeft` then; the new one appeared only at the next reload. If that end was missed too,
+  for example while the AMI connection was down, the reload after the reconnect removed the old one
+  (next section).
 - A `ConfbridgeLeave` can arrive after its channel's `Hangup`: one leave of 760 did, 1.1 ms after it,
   on 23.5.0. So Live does not treat a participant's `Hangup` as its leave, and applies the
-  `ConfbridgeLeave` that follows as observed.
+  `ConfbridgeLeave` that follows as observed. The one exception, from 2.12.0, is below.
 - No frame renamed a participant on any of these exits, nor on a `Redirect` out of the conference.
   Asterisk refused to move a participant with `Action: Bridge`, `PickupChan`, `Pickup()` and an ARI
   move.
@@ -176,6 +179,42 @@ runs per version and transfer:
 What was not measured: a masquerade that does take a participant out of a conference. If one
 produced a leave under another channel name, the participant would stay held until `ConfbridgeEnd`
 or the next reload removes it, as above.
+
+### A relieved participant leaves at its `Hangup` (2.12.0)
+
+The `Hangup` of a participant relieved by an `INVITE` with `Replaces` carries `Cause: 0`. On Asterisk
+22.12.0, 23.6.0 and 24.0.0 it did in 120 of 120 reliefs, always with no leave, and no other exit of
+a participant did, in 0 of 1,080 exits of 18 other kinds. From 2.12.0 that `Hangup` removes the
+participant at once (`Left`, `LeaveNotObserved` `true`), and the server reads that room's listing to
+find the channel that took its place:
+
+- one relief pending and one new channel: `UserReplaced(room, relieved, successor)`, with no
+  `UserLeft` or `UserJoined`;
+- no new channel, in that listing and in the one asked right after it, or a listing that did not
+  complete: `UserLeft`, not observed, and the successor appears at the next reload;
+- two or more reliefs, or two or more new channels, at once: `UserReplaced(room, relieved, null)` for
+  each, and the new channels are added with no event.
+
+A `Hangup` with any other cause, or none, still removes no participant. A `ConfbridgeLeave` that
+arrives later for a relieved participant raises nothing. The contract, and how to keep a roster across
+it, is in [the 2.12.0 migration guide](migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
+
+What Live still does not see:
+
+- No exit with neither a leave nor a `Hangup` was found. On the same three images, a `BridgeKick` and a
+  `ChannelRedirect()` from another channel came with a leave and `Cause: 16` in 60 of 60 each, and a
+  re-`INVITE` with no common codec with a leave and `Cause: 38` in 60 of 60. An AMI `Bridge` or `Park`
+  action on a participant was refused in 60 of 60 each, and the participant stayed in its room. An
+  `INVITE` with `Replaces` on the SIP leg behind a `Local` participant leaves the participant in its
+  room (120 of 120); the replaced leg hangs up with `Cause: 16`. If Asterisk has such an exit, it would
+  leave the participant held until `ConfbridgeEnd` or the next reload.
+- These exits were not driven: a re-`INVITE` or `UPDATE` that times out or is refused, an endpoint
+  removed mid-call, a park by DTMF feature, an Asterisk restart or reload, a transport loss, session
+  timers and ARI. None was driven under load. The worst any of them can do is leave a participant held,
+  as up to 2.11.x, or announce a participant that did hang up as a leave not observed.
+- A listing sent the moment the `Hangup` is read listed the successor in 180 of 180 reliefs, 60 of them under load.
+  Under another load, or if a listing ever misses it, the relief resolves as a leave not observed and the
+  successor appears at the next reload.
 
 ## Reconnect
 

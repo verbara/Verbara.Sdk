@@ -8,6 +8,9 @@
     <!-- QueueHangupBenchmark calls the queue table's hangup entry; without it the rows measure the loop alone (the
          reference side of an ABAB against a tree that has no such entry). -->
     <DefineConstants>$(DefineConstants);QUEUE_HANGUP_RULE</DefineConstants>
+    <!-- ConferenceHangupBenchmark sends a Cause: 0 Hangup to the conference table's relief signature; without it the
+         rows measure the loop alone (the reference side of an ABAB against a tree that has no such entry). -->
+    <DefineConstants>$(DefineConstants);CONFERENCE_HANGUP_RULE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
