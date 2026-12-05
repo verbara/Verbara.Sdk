@@ -9,11 +9,13 @@ namespace Verbara.Sdk.Live.Tests.Server;
 /// <summary>
 /// The relief listing is applied off the dispatch, once the dispatch has passed its last row, so a report Asterisk
 /// sends right after the listing races the listing's application. Whichever comes first, each relieved participant is
-/// announced once, a successor is announced at most once, a row brings back no participant that left or whose room ended,
-/// and a listing during which another relief of the room was signed resolves nothing and names no pair. In each test the peer writes the race's report right
-/// after the listing's last frame, so the two are as close on the wire as they can be. These are shapes no capture
-/// holds; the frames are composed with the headers Asterisk sends (<see cref="AsteriskFrames"/>), on the channel names
-/// and unique ids of the <c>conference-relief-cause</c> capture of Asterisk 22.12.0.
+/// announced once, a successor is announced at most once, and a row brings back no participant that left or whose room
+/// ended. Most tests here race: the peer writes the report right after the listing's last frame, so the two are as close
+/// on the wire as they can be, and the test asserts only what holds in either order. Two fix the order instead, by
+/// writing the report ahead of the listing's rows: a second relief signed while the listing is read (that listing
+/// resolves nothing, and no pair is named), and a join handled before the rows behind a slow subscriber. These are shapes
+/// no capture holds; the frames are composed with the headers Asterisk sends (<see cref="AsteriskFrames"/>), on the
+/// channel names and unique ids of the <c>conference-relief-cause</c> capture of Asterisk 22.12.0.
 /// </summary>
 public sealed class ConferenceReliefRaceTests
 {
@@ -91,12 +93,12 @@ public sealed class ConferenceReliefRaceTests
     }
 
     [Fact]
-    public async Task ReliefListing_ShouldNeverNameAPair_WhenASecondSignatureRacesTheRows()
+    public async Task ReliefListing_ShouldNeverNameAPair_WhenASecondSignatureIsWrittenAheadOfTheRows()
     {
-        // The second relief's Hangup is written while the first listing is read, ahead of its rows: the dispatch handles
-        // it while the reader takes the rows, and the rows are applied once the dispatch has passed their last frame. The
-        // listing it overlaps resolves nothing; the one asked after it resolves both reliefs, unpaired. A Hangup written
-        // after the last frame would be a relief signed after the listing, which may name its own pair.
+        // Not a race: a fixed order. The second relief's Hangup is written while the first listing is read, ahead of its
+        // rows, so the dispatch handles it before it passes their last frame, and the rows are applied only then. The
+        // listing it overlaps resolves nothing; the one asked after it resolves both reliefs, unpaired. The race, a Hangup
+        // written after the last frame, is the next test.
         var signed = 0;
         await using var rig = await Rig.StartAsync([Anchor, Relieved, SecondRelieved], [Anchor, Successor],
             afterAnswer: (_, _) => Task.FromResult(true),
@@ -115,6 +117,32 @@ public sealed class ConferenceReliefRaceTests
         rig.Count(Relieved.Channel).Should().Be(1, "each relieved participant is announced once");
         rig.Count(SecondRelieved.Channel).Should().Be(1, "each relieved participant is announced once");
         rig.Held().Should().Equal(new[] { Anchor.Channel, Successor.Channel }.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReliefListing_ShouldAnnounceEachRelievedParticipantOnceAndHoldNeither_WhenASecondSignatureRacesTheRows()
+    {
+        // The race: the second relief's Hangup is written right after the first listing's last frame, so Live may handle
+        // it before or after it applies the rows. Before, the listing resolves nothing and both reliefs resolve together;
+        // after, the first resolves on its own and the second on a listing asked after it. Which pair, if any, is named
+        // depends on that order, so only what holds in both is asserted. The listing still shows the second relieved
+        // participant, as Asterisk's does before its Hangup.
+        var signed = 0;
+        await using var rig = await Rig.StartAsync([Anchor, Relieved, SecondRelieved], [Anchor, Successor, SecondRelieved],
+            (peer, _) => Interlocked.Increment(ref signed) == 1
+                ? peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(SecondRelieved.UniqueId, SecondRelieved.Channel,
+                    SecondRelieved.UniqueId, cause: 0))
+                : Task.FromResult(true));
+
+        await rig.RelieveAsync(Relieved);
+        await rig.SettledAsync();
+
+        using var scope = new AssertionScope();
+        rig.Count(Relieved.Channel).Should().Be(1, "each relieved participant is announced once; seen: {0}", string.Join(" | ", rig.Events));
+        rig.Count(SecondRelieved.Channel).Should().Be(1, "each relieved participant is announced once");
+        rig.Held().Should().NotContain(Relieved.Channel, "a relieved participant is never held again");
+        rig.Held().Should().NotContain(SecondRelieved.Channel, "a relieved participant is never held again, though a listing still shows it");
+        rig.Run.Server.Conferences.PendingReliefCount(Room).Should().Be(0);
     }
 
     [Fact]
