@@ -331,10 +331,10 @@ place was in the room's listing, as exactly one new row, in 120 of 120. 972 of t
 of those runs carried `Cause: 0`, 852 of them for channels no room held (`Local` legs, the far side of a dialog): those
 cost one lookup and change nothing.
 
-What was not measured: a listing sent at the moment of the `Hangup`. The measured listings were read 1.0 s after it. If
-a listing sent at once misses the successor, the relief resolves as `UserLeft` with `LeaveNotObserved` `true` and the
-successor appears at the next reload: the count is one too low until then, and no relief is announced that did not
-happen. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
+A listing sent the moment the `Hangup` is read, as the server sends it, listed the successor in 180 of 180 reliefs on
+the same images, 60 of them under a load that saturated Asterisk's CPU; a `Cause: 16` hangup brought no new row (42 of
+42). Should a listing ever miss the successor, the relief resolves as `UserLeft` with `LeaveNotObserved` `true` and the
+successor appears at the next reload; no relief is announced that did not happen. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
 lists the exits that were measured and what Live still does not see.
 
 ## Provider replies

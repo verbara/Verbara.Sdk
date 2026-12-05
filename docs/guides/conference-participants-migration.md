@@ -212,9 +212,9 @@ What Live still does not see:
   removed mid-call, a park by DTMF feature, an Asterisk restart or reload, a transport loss, session
   timers and ARI. None was driven under load. The worst any of them can do is leave a participant held,
   as up to 2.11.x, or announce a participant that did hang up as a leave not observed.
-- A listing sent at the moment of the `Hangup` was not measured; the measured listings were read
-  1.0 s after it, and listed the successor in 120 of 120. If a listing sent at once misses it, the relief resolves as a
-  leave not observed and the successor appears at the next reload.
+- A listing sent the moment the `Hangup` is read listed the successor in 180 of 180 reliefs, 60 of them under load.
+  Under another load, or if a listing ever misses it, the relief resolves as a leave not observed and the
+  successor appears at the next reload.
 
 ## Reconnect
 
