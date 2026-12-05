@@ -863,6 +863,9 @@ public sealed class ConferenceManager
                 {
                     foreach (var relief in reliefs)
                         pendingIn.PendingReliefs!.Remove(relief);
+                    // The new channels belong to these reliefs: a later relief of the room cannot take them again.
+                    foreach (var user in fresh)
+                        user.ClaimedByRelief = true;
 
                     string outcome;
                     if (reliefs.Count == 1 && fresh.Count == 1)
@@ -913,9 +916,13 @@ public sealed class ConferenceManager
             {
                 if (room.Table.TryGetValue(row.Channel, out var held))
                 {
-                    // A reload that raced ahead of this listing admitted the successor: still the new channel.
-                    if (held.AdmittedByListing && held.JoinMark > oldestSignature && !fresh.Contains(held))
+                    // A reload that raced ahead of this listing admitted the successor: still the new channel, unless an
+                    // earlier relief already took it as its own.
+                    if (held.AdmittedByListing && !held.ClaimedByRelief && held.JoinMark > oldestSignature
+                        && !fresh.Contains(held))
+                    {
                         fresh.Add(held);
+                    }
                     continue;
                 }
 

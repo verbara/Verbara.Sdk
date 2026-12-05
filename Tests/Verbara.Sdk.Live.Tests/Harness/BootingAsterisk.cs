@@ -348,6 +348,16 @@ internal sealed class BootingAsterisk
             ?? throw new InvalidOperationException("The peer writes on the session it serves, and it serves none yet."))
         .WriteAsync(text);
 
+    /// <summary>
+    /// Answers the <c>ConfbridgeList</c> <paramref name="actionId"/> asked for <paramref name="conference"/> now, with
+    /// <see cref="Rooms"/>, as the peer answers one when <see cref="ConfbridgeListTaken"/> is not set: for a test whose
+    /// <see cref="ConfbridgeListTaken"/> writes something right after the answer.
+    /// </summary>
+    public Task AnswerConfbridgeListNowAsync(string actionId, string? conference) =>
+        AnswerConfbridgeListAsync(
+            Volatile.Read(ref _socket) ?? throw new InvalidOperationException("The peer serves no session yet."),
+            actionId, conference);
+
     /// <summary>How the peer answers both conference listings. Settable between two loads.</summary>
     public ConferenceListing ConferenceListing { get; set; } = ConferenceListing.Listed;
 

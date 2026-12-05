@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.Channels;
 using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.Live.Server;
 
@@ -113,12 +114,14 @@ internal static class ConferenceReliefCapture
 internal sealed class ConferenceCaptureReplay : IAsyncDisposable
 {
     private readonly List<string> _written = [];
+    private readonly Channel<string> _requests;
     private int _answered;
 
-    private ConferenceCaptureReplay(Run run, BootingAsterisk peer)
+    private ConferenceCaptureReplay(Run run, BootingAsterisk peer, Channel<string> requests)
     {
         Run = run;
         Peer = peer;
+        _requests = requests;
     }
 
     public Run Run { get; }
@@ -136,10 +139,12 @@ internal sealed class ConferenceCaptureReplay : IAsyncDisposable
     public static async Task<ConferenceCaptureReplay> StartAsync()
     {
         var peer = new BootingAsterisk { BootedAtLogin = true };
-        // The SDK's ConfbridgeList is answered by the replay from the capture, never by the peer.
-        peer.ConfbridgeListTaken = (_, _) => Task.CompletedTask;
+        // The SDK's ConfbridgeList is answered by the replay from the capture, never by the peer: the peer hands over
+        // each request's ActionID once it has read it.
+        var requests = Channel.CreateUnbounded<string>();
+        peer.ConfbridgeListTaken = (actionId, _) => requests.Writer.WriteAsync(actionId).AsTask();
         var run = await Run.StartAsync(peer);
-        return new ConferenceCaptureReplay(run, peer);
+        return new ConferenceCaptureReplay(run, peer, requests);
     }
 
     /// <summary>
@@ -175,10 +180,9 @@ internal sealed class ConferenceCaptureReplay : IAsyncDisposable
                 await DispatchedAsync($"before-listing-{actionId}");
                 if (!Server.PendingReliefListing(ConferenceReliefCapture.Room).IsCompleted)
                 {
-                    await Peer.AskedAtLeast("ConfbridgeList", _answered + 1).WaitAsync(Run.Bound);
-                    var request = Peer.ConfbridgeListRequests[_answered];
+                    var requested = await _requests.Reader.ReadAsync().AsTask().WaitAsync(Run.Bound);
                     foreach (var answer in stepFrames.Where(f => f.ActionId == actionId))
-                        await WriteAsync(WithActionId(answer.Text, actionId, request.ActionId));
+                        await WriteAsync(WithActionId(answer.Text, actionId, requested));
                     _answered++;
                     await Server.PendingReliefListing(ConferenceReliefCapture.Room).WaitAsync(Run.Bound);
                 }
@@ -193,7 +197,8 @@ internal sealed class ConferenceCaptureReplay : IAsyncDisposable
     /// <summary>Fails when the SDK sent a <c>ConfbridgeList</c> the capture did not answer.</summary>
     public void AssertEveryRequestAnswered()
     {
-        var asked = Peer.ConfbridgeListRequests.Count;
+        // Counted when the peer reads the request, before anything answers it.
+        var asked = Peer.Asked("ConfbridgeList");
         if (asked != _answered)
         {
             throw new InvalidOperationException(

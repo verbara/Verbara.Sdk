@@ -242,6 +242,27 @@ public sealed class ConferenceReliefTests
     }
 
     [Fact]
+    public void ResolveReliefs_ShouldNotGiveALaterReliefTheSuccessorAnEarlierReliefTook_WhenItsSignatureCameDuringTheEarlierListing()
+    {
+        // A second relief signed while the first relief's listing was read: a shape no capture holds.
+        _sut.OnUserJoined(Room, 0, Anchor, AnchorUid);
+        _sut.OnUserJoined(Room, 0, Relieved, RelievedUid);
+        _sut.OnUserJoined(Room, 0, Second, SecondUid);
+        _events.Clear();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+        using (var first = _sut.OpenReliefWindow(Room))
+        {
+            _sut.OnReliefSignature(Second, SecondUid);
+            _sut.ResolveReliefs(first, Room, [Row(Anchor, AnchorUid), Row(Successor, SuccessorUid)]);
+        }
+
+        List(Row(Anchor, AnchorUid), Row(Successor, SuccessorUid));
+
+        _events.Should().Equal([$"replaced {Relieved} by {Successor}", $"left {Second} notObserved=True"],
+            "the successor the first relief took is not a new channel for the second");
+    }
+
+    [Fact]
     public void ResolveReliefs_ShouldCountAParticipantAReloadAdmittedAfterTheSignature_AsTheNewChannel()
     {
         JoinAnchorAndRelieved();
@@ -417,6 +438,44 @@ public sealed class ConferenceReliefTests
         held.Should().BeSameAs(room, "a room with a pending relief is held, empty, until the relief resolves");
         _sut.GetRoom(Room).Should().BeSameAs(room, "the successor is admitted into the same instance");
         room.Users.Keys.Should().Equal([Successor]);
+    }
+
+    [Fact]
+    public void OnUserLeft_ShouldKeepTheRoomInstance_WhenTheLastHeldParticipantLeavesWhileAReliefIsPending()
+    {
+        var room = JoinAnchorAndRelievedRoom();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        _sut.OnUserLeft(Room, Anchor);
+        var held = _sut.GetRoom(Room);
+        List(Row(Successor, SuccessorUid));
+
+        using var scope = new AssertionScope();
+        held.Should().BeSameAs(room, "an empty room with a pending relief is held until the relief resolves");
+        _sut.GetRoom(Room).Should().BeSameAs(room);
+        room.Users.Keys.Should().Equal([Successor]);
+        _replaced.Should().ContainSingle().Which.Room.Should().BeSameAs(room);
+    }
+
+    [Fact]
+    public void ReconcileWithSnapshot_ShouldKeepTheRoomInstance_WhenAReloadEmptiesARoomWhoseReliefIsPending()
+    {
+        var room = JoinAnchorAndRelievedRoom();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+
+        using (var reload = _sut.OpenSnapshotWindow())
+            _sut.ReconcileWithSnapshot(reload, [], new Dictionary<string, IReadOnlyList<ConferenceSnapshotParticipant>>(),
+                removeOmitted: true);
+
+        using var scope = new AssertionScope();
+        _sut.GetRoom(Room).Should().BeSameAs(room, "the pending relief holds the room, empty, across the reload");
+        _sut.PendingReliefCount(Room).Should().Be(1);
+    }
+
+    private ConferenceRoom JoinAnchorAndRelievedRoom()
+    {
+        JoinAnchorAndRelieved();
+        return _sut.GetRoom(Room)!;
     }
 
     [Fact]

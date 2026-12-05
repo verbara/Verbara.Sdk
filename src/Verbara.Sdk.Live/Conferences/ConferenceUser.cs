@@ -100,4 +100,7 @@ public class ConferenceUser
 
     // Whether UserReplaced announced it as a successor: a join that repeats it raises nothing.
     internal bool AnnouncedAsSuccessor { get; set; }
+
+    // Whether a relief's resolution counted it as a new channel: no later relief of the room counts it again.
+    internal bool ClaimedByRelief { get; set; }
 }
