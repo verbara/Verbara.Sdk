@@ -201,13 +201,17 @@ it, is in [the 2.12.0 migration guide](migration-2.12.0.md#a-participant-relieve
 
 What Live still does not see:
 
-- An exit with neither a leave nor a `Hangup`, if Asterisk has one (a `Park`, a `BridgeKick`, a
-  `ChannelRedirect()` from another channel; none was driven), would leave the participant held until
-  `ConfbridgeEnd` or the next reload.
-- These exits were not driven either: an `INVITE` with `Replaces` on the SIP leg behind a `Local`
-  participant, a failed re-`INVITE` or `UPDATE`, an endpoint removed mid-call, an Asterisk restart or
-  reload, a transport loss, session timers and ARI. The worst any of them can do is leave a participant
-  held, as up to 2.11.x, or announce a participant that did hang up as a leave not observed.
+- No exit with neither a leave nor a `Hangup` was found. On the same three images, a `BridgeKick` and a
+  `ChannelRedirect()` from another channel came with a leave and `Cause: 16` in 60 of 60 each, and a
+  re-`INVITE` with no common codec with a leave and `Cause: 38` in 60 of 60. An AMI `Bridge` or `Park`
+  action on a participant was refused in 60 of 60 each, and the participant stayed in its room. An
+  `INVITE` with `Replaces` on the SIP leg behind a `Local` participant leaves the participant in its
+  room (120 of 120); the replaced leg hangs up with `Cause: 16`. If Asterisk has such an exit, it would
+  leave the participant held until `ConfbridgeEnd` or the next reload.
+- These exits were not driven: a re-`INVITE` or `UPDATE` that times out or is refused, an endpoint
+  removed mid-call, a park by DTMF feature, an Asterisk restart or reload, a transport loss, session
+  timers and ARI. None was driven under load. The worst any of them can do is leave a participant held,
+  as up to 2.11.x, or announce a participant that did hang up as a leave not observed.
 - A listing sent at the moment of the `Hangup` was not measured; the measured listings were read
   1.0 s after it, and listed the successor in 120 of 120. If a listing sent at once misses it, the relief resolves as a
   leave not observed and the successor appears at the next reload.
