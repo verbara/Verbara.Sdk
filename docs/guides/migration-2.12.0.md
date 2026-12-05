@@ -265,7 +265,9 @@ that cause. In 2.12.0 the server reads the cause of every `Hangup` before any co
 
 - A `Hangup` with `Cause: 0` for a held participant (matched by channel, and also by unique id when the participant was
   held with one) removes it at once. It reads `Left` and `LeaveNotObserved` `true`. The server then asks Asterisk for
-  that room's listing alone (`ConfbridgeList`) and resolves the relief from it, one listing round trip later.
+  that room's listing alone (`ConfbridgeList`) and resolves the relief from it, one listing round trip later. A
+  listing that shows no new channel is asked once more before the relief resolves as a leave, in case it was read
+  before Asterisk listed the successor.
 - Any other cause, or none, removes no participant, as in 2.11.x: a `ConfbridgeLeave` that arrives after a normal
   `Hangup` is still applied as an observed leave.
 
@@ -274,7 +276,7 @@ The listing only adds participants. It resolves each pending relief of the room 
 | The listing shows | 2.12.0 raises |
 |---|---|
 | One relief pending and exactly one channel new to the room | `ConferenceManager.UserReplaced(room, relieved, successor)`, and neither `UserLeft` nor `UserJoined` |
-| No new channel, or the listing did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
+| No new channel, in that listing and in the one asked after it, or a listing that did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
 | Two or more reliefs pending at once, or two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
 
 A `ConfbridgeLeave` that arrives later for the relieved participant raises nothing. A `ConfbridgeJoin` that repeats a
@@ -286,9 +288,13 @@ whose last participant was relieved stays in the table, as the same instance, un
 when the unique ids are equal, or when the participant was held without one.
 
 **Who is affected.** Code that keeps its own roster of ConfBridge participants from `UserJoined` and `UserLeft`. A count
-taken from those two events alone stays right through a relief, because a relief `UserReplaced` announces raises
-neither. The identities do not: without a `UserReplaced` handler, the roster keeps the relieved channel and never learns
-the successor until a reload. Code that reads `room.Users` or `room.UserCount` directly sees the relieved participant
+taken from those two events alone stays right through a relief `UserReplaced` names a successor for, because that
+relief raises neither. It does not stay right through the others: a relief announced with no successor leaves it off by
+the new channels admitted less the participants relieved (one too low for one relief and two new channels, one too high
+for two reliefs and one new channel), and a relief resolved as a leave leaves it one too low until the successor's own
+events or a reload, which admits it silently. Read `room.UserCount` for a count. The identities do not stay right
+either: without a `UserReplaced` handler, the roster keeps the relieved channel and never learns the successor until a
+reload. Code that reads `room.Users` or `room.UserCount` directly sees the relieved participant
 gone at its `Hangup`, and the room one participant short until the listing adds its successor. Nothing reports a
 compiler error.
 

@@ -51,7 +51,7 @@ Asterisk checks each action against the `write` line of the AMI user and sends e
 | `Originate` | `VerbaraServer.OriginateAsync` | `originate` |
 | `Atxfer` | `AttendedTransferActivity` | `call` |
 | `BridgeList` | the live state's load, after a completed `Status` | none |
-| `ConfbridgeListRooms`, `ConfbridgeList` | the live state's load, after a completed `Status`, to restore the conference rooms; from 2.12.0 one room's `ConfbridgeList` after a participant's `Cause: 0` `Hangup`, to find the channel that relieved it; and your code, if it lists conferences | `reporting` |
+| `ConfbridgeListRooms`, `ConfbridgeList` | the live state's load, after a completed `Status`, to restore the conference rooms; from 2.12.0 one room's `ConfbridgeList` after a participant's `Cause: 0` `Hangup`, to find the channel that relieved it (asked once more when it shows no new channel); and your code, if it lists conferences | `reporting` |
 
 So `write = agent,reporting,originate` covers them, plus `call` if you run the attended-transfer activity; drop `originate` if you never originate through the SDK, and add the class of any other action your own code sends. For `read`, see [Missing events](#missing-events): `system`, `call` and `agent`, plus `dialplan` for the queue time-out count and, without the filter's `Newexten` line, for a live channel's current dialplan location.
 

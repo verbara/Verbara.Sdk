@@ -190,8 +190,8 @@ find the channel that took its place:
 
 - one relief pending and one new channel: `UserReplaced(room, relieved, successor)`, with no
   `UserLeft` or `UserJoined`;
-- no new channel, or a listing that did not complete: `UserLeft`, not observed, and the successor
-  appears at the next reload;
+- no new channel, in that listing and in the one asked right after it, or a listing that did not
+  complete: `UserLeft`, not observed, and the successor appears at the next reload;
 - two or more reliefs, or two or more new channels, at once: `UserReplaced(room, relieved, null)` for
   each, and the new channels are added with no event.
 
