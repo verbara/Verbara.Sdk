@@ -195,6 +195,12 @@ find the channel that took its place:
 - two or more reliefs, or two or more new channels, at once: `UserReplaced(room, relieved, null)` for
   each, and the new channels are added with no event.
 
+A new channel is one the room does not hold as the listing is applied; a channel it already holds,
+by a join or by a reload's listing, is never new. So a successor that a reload after a reconnect
+admitted first ends the relief as `UserLeft`, not observed, while the successor stays held. A listing
+during which another relief of the same room was signed adds and announces nothing; the room is
+listed again, and the listing asked after both resolves both, with no successor named.
+
 A `Hangup` with any other cause, or none, still removes no participant. A `ConfbridgeLeave` that
 arrives later for a relieved participant raises nothing. The contract, and how to keep a roster across
 it, is in [the 2.12.0 migration guide](migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
@@ -215,6 +221,10 @@ What Live still does not see:
 - A listing sent the moment the `Hangup` is read listed the successor in 180 of 180 reliefs, 60 of them under load.
   Under another load, or if a listing ever misses it, the relief resolves as a leave not observed and the
   successor appears at the next reload.
+- A named successor is inferred, not reported: no field links it to the relieved participant. It can
+  name the wrong channel only when a listing misses the successor and, within that listing's round
+  trip (about 0.1 to 0.4 ms measured), another channel enters the room before its join is handled or
+  a second relief's successor is listed before that relief's `Hangup` is handled.
 
 ## Reconnect
 

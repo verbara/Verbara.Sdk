@@ -192,9 +192,13 @@ public sealed class ConferenceManager
     /// a <c>Hangup</c> with <c>Cause: 0</c>, at which the participant leaves the table, and its successor sends no join.
     /// The live server then reads that room's listing, and raises this event, with the room, the relieved participant
     /// and its successor, when exactly one relief was pending in the room and the listing showed exactly one channel new
-    /// to it. With two or more reliefs pending at once, or two or more new channels, no pair can be told: it is raised
-    /// once for each relieved participant with a <see langword="null"/> successor, and the new channels are admitted with
-    /// no event. A relief this event announces raises neither <see cref="UserLeft"/> for the relieved participant nor
+    /// to it. A channel is new when the room does not hold it as the listing is applied: one the room already holds, by a
+    /// join or by a reload's admission, never is, so a successor a reconnect's reload admitted first ends the relief as
+    /// <see cref="UserLeft"/> instead. A listing during which another relief of the room was signed resolves nothing, and
+    /// the room is listed again: reliefs whose signatures overlap one listing resolve together. With two or more reliefs
+    /// pending at once, or two or more new channels, no pair can be told: it is raised once for each relieved participant
+    /// with a <see langword="null"/> successor, and the new channels are admitted with no event. A named pair is an
+    /// inference, not a field Asterisk sends. A relief this event announces raises neither <see cref="UserLeft"/> for the relieved participant nor
     /// <see cref="UserJoined"/> for its successor. A consumer that counts from those two alone keeps the right count
     /// through a relief this event names a successor for; through one it announces with none, its count is off by the
     /// new channels admitted less the participants relieved, so a roster reads <see cref="ConferenceRoom.UserCount"/>
@@ -205,8 +209,8 @@ public sealed class ConferenceManager
     /// <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="true"/>; the successor reads
     /// <see cref="ConferenceUserState.Joined"/>, <see cref="ConferenceUser.LeaveNotObserved"/> <see langword="false"/>,
     /// and the unique id, mute and talking values of its listing row. The event is raised one listing round trip after the
-    /// relieved participant left the table, or two when the first listing showed no new channel and the room was listed
-    /// once more.
+    /// relieved participant left the table, or more when the first listing showed no new channel, or another relief of
+    /// the room was signed while it was in flight, and the room was listed again.
     /// </remarks>
     public event Action<ConferenceRoom, ConferenceUser, ConferenceUser?>? UserReplaced;
 

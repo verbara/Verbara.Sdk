@@ -271,18 +271,31 @@ that cause. In 2.12.0 the server reads the cause of every `Hangup` before any co
 - Any other cause, or none, removes no participant, as in 2.11.x: a `ConfbridgeLeave` that arrives after a normal
   `Hangup` is still applied as an observed leave.
 
-The listing only adds participants. It resolves each pending relief of the room once:
+The listing only adds participants. A channel counts as new only when the room does not hold it as the listing is
+applied: a channel the room already holds, whether a join or a reload's listing admitted it, is never new. A listing
+during which another relief of the same room was signed adds nothing and resolves nothing; the room is listed again,
+and only a listing asked after every pending signature resolves them, all at once. Each pending relief of the room is
+resolved once:
 
 | The listing shows | 2.12.0 raises |
 |---|---|
 | One relief pending and exactly one channel new to the room | `ConferenceManager.UserReplaced(room, relieved, successor)`, and neither `UserLeft` nor `UserJoined` |
 | No new channel, in that listing and in the one asked after it, or a listing that did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
-| Two or more reliefs pending at once, or two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
+| Two or more reliefs pending at once (including two whose signatures overlapped one listing), or two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
 
 A `ConfbridgeLeave` that arrives later for the relieved participant raises nothing. A `ConfbridgeJoin` that repeats a
 successor `UserReplaced` announced (same channel and unique id) raises nothing. A join of the new channel that arrives
-before the listing is an observed join (`UserJoined`), and the relief then resolves as a leave (`UserLeft`). A room
-whose last participant was relieved stays in the table, as the same instance, until its relief resolves.
+before the listing is an observed join (`UserJoined`), and the relief then resolves as a leave (`UserLeft`). So does a
+successor that a reload (after a reconnect) admitted before the relief listing was applied: the room already holds it,
+so it is not new, and the relief resolves as `UserLeft` with `LeaveNotObserved` `true` while the successor stays in
+the table, admitted silently by the reload. A room whose last participant was relieved stays in the table, as the same
+instance, until its relief resolves: with no successor, after the second empty listing.
+
+A named pair is an inference: no field Asterisk sends links the successor to the relieved participant. With one relief
+pending, the one new channel is taken to be its successor. It can be the wrong channel only when the listing misses the
+successor (0 of 180 listings measured did; bound under 1.7 %) and, within that listing's round trip (about 0.1 to
+0.4 ms measured), either another channel enters the room before Live handles its `ConfbridgeJoin`, or a second relief's
+successor is listed before Live handles that relief's `Hangup`.
 
 `ConferenceUser.UniqueId` gains a second use: a `Cause: 0` `Hangup` removes the participant held under its channel only
 when the unique ids are equal, or when the participant was held without one.
@@ -334,7 +347,8 @@ cost one lookup and change nothing.
 A listing sent the moment the `Hangup` is read, as the server sends it, listed the successor in 180 of 180 reliefs on
 the same images, 60 of them under a load that saturated Asterisk's CPU; a `Cause: 16` hangup brought no new row (42 of
 42). Should a listing ever miss the successor, the relief resolves as `UserLeft` with `LeaveNotObserved` `true` and the
-successor appears at the next reload; no relief is announced that did not happen. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
+successor appears at the next reload; no relief is announced that did not happen, though a successor can then be
+misnamed in the narrow case described above. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
 lists the exits that were measured and what Live still does not see.
 
 ## Provider replies
