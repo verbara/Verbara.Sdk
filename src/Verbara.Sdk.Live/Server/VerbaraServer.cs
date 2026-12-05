@@ -1565,17 +1565,12 @@ public sealed class VerbaraServer : IVerbaraServer
         }
     }
 
-    /// <summary>
-    /// The relief listing of one conference, and whether a signature of that room arrived since its current window was
-    /// opened.
-    /// </summary>
+    /// <summary>The relief listing of one conference, over the connection it was asked on.</summary>
     private sealed class ReliefListing(string conference, AmiConnection connection)
     {
         public string Conference { get; } = conference;
 
         public AmiConnection Connection { get; } = connection;
-
-        public bool Again { get; set; }
 
         public Task Run { get; set; } = Task.CompletedTask;
     }
@@ -1603,11 +1598,9 @@ public sealed class VerbaraServer : IVerbaraServer
         bool started;
         lock (_reliefGate)
         {
-            if (_reliefListings.TryGetValue(conference, out var inFlight))
-            {
-                inFlight.Again = true;
+            // The listing in flight lists the room again for as long as a relief is pending there when one resolves.
+            if (_reliefListings.ContainsKey(conference))
                 return;
-            }
 
             started = StartReliefListingLocked(new ReliefListing(conference, ami));
         }
@@ -1651,17 +1644,15 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <summary>
     /// Lists the room until its reliefs resolve: again, as a first listing, when a relief of the room was signed while a
     /// listing was in flight; once more, as the last listing, when a first listing showed no new channel; and again when
-    /// a signature arrived after the listing that resolved. The count of listings follows from the answers alone: two
-    /// reliefs whose signatures overlap one listing take exactly two.
+    /// a relief is still pending in the room once a listing resolved, because it was signed after that listing resolved.
+    /// The count of listings follows from the answers and the pending reliefs alone, never from when a signature's
+    /// handler reached this server: two reliefs whose signatures overlap one listing take exactly two.
     /// </summary>
     private async Task ListReliefsAsync(ReliefListing listing)
     {
         var lastListing = false;
         while (true)
         {
-            lock (_reliefGate)
-                listing.Again = false;
-
             switch (await ListReliefOnceAsync(listing, lastListing))
             {
                 case ReliefOutcome.SignedDuringListing:
@@ -1672,9 +1663,11 @@ public sealed class VerbaraServer : IVerbaraServer
                     continue;
             }
 
+            // Under the relief gate, so a signature either finds this listing still registered (and its relief pending
+            // here) or registers a listing of its own.
             lock (_reliefGate)
             {
-                if (!listing.Again)
+                if (Conferences.PendingReliefCount(listing.Conference) == 0)
                 {
                     _reliefListings.Remove(listing.Conference);
                     return;

@@ -8,8 +8,8 @@ namespace Verbara.Sdk.Live.Tests.Server;
 
 /// <summary>
 /// The relief listing over a real AMI connection, for the shapes no capture holds: a <c>Hangup</c> whose cause is not
-/// <c>0</c> or is missing, a refused listing, a second signature while a listing is in flight, and a session that ends
-/// before the listing is answered. The frames are composed with the headers Asterisk sends (<see cref="AsteriskFrames"/>);
+/// <c>0</c> or is missing, a refused listing, a second signature while a listing is in flight (answered, refused, or
+/// followed by a listing that shows no new channel), and a session that ends before the listing is answered. The frames are composed with the headers Asterisk sends (<see cref="AsteriskFrames"/>);
 /// the channel names and unique ids are those of the <c>conference-relief-cause</c> capture of Asterisk 22.12.0.
 /// </summary>
 public sealed class VerbaraServerConferenceReliefTests
@@ -107,6 +107,98 @@ public sealed class VerbaraServerConferenceReliefTests
         heldAtSecondListing.Should().Equal([Anchor.Channel], "the first answer admitted nothing");
         seen.Events.Should().BeEquivalentTo([$"replaced {Relieved.Channel} by (none)", $"replaced {SecondRelieved.Channel} by (none)"],
             "two reliefs were pending as the second listing completed, so no pair is named");
+        Held(run).Should().Equal(new[] { Anchor.Channel, Successor.Channel, SecondSuccessor.Channel }.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Hangup_ShouldAnnounceBothReliefsAsLeavesAndListOnce_WhenASecondSignatureArrivesWhileTheRefusedListingIsInFlight()
+    {
+        // A second relief signed while the first relief's listing is in flight, and that listing refused: a shape no
+        // capture holds. The refusal resolves both reliefs as leaves, whenever each was signed; the second is not left
+        // for another listing, which could give it the first relief's successor.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var peer = new BootingAsterisk { BootedAtLogin = true };
+        await using var run = await Run.StartAsync(peer);
+        await JoinAsync(run, peer, Anchor, Relieved, SecondRelieved);
+        var seen = Watch(run);
+        peer.Rooms = [new ListedRoom(Room, [Listed(Anchor), Listed(Successor)])];
+        var taken = 0;
+        peer.ConfbridgeListTaken = async (actionId, conference) =>
+        {
+            if (Interlocked.Increment(ref taken) == 1)
+            {
+                await release.Task.WaitAsync(Run.Bound);
+                peer.ConferenceListing = ConferenceListing.PermissionDenied;
+                await peer.AnswerConfbridgeListNowAsync(actionId, conference);
+                peer.ConferenceListing = ConferenceListing.Listed;
+                return;
+            }
+
+            await peer.AnswerConfbridgeListNowAsync(actionId, conference);
+        };
+
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(Relieved.UniqueId, Relieved.Channel, Relieved.UniqueId, cause: 0));
+        await peer.AskedAtLeast("ConfbridgeList", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(SecondRelieved.UniqueId, SecondRelieved.Channel, SecondRelieved.UniqueId, cause: 0));
+        await DispatchedAsync(run, peer, "after-second-signature");
+        release.TrySetResult();
+        await run.Server.PendingReliefListing(Room).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await DispatchedAsync(run, peer, "settled");
+        await run.Server.PendingReliefListing(Room).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        seen.Events.Should().Equal([$"left {Relieved.Channel} notObserved=True", $"left {SecondRelieved.Channel} notObserved=True"],
+            "a refused listing resolves every relief pending in the room as a leave, the one signed during it included");
+        seen.Events.Should().NotContain(e => e.StartsWith("replaced ", StringComparison.Ordinal));
+        run.Server.Conferences.PendingReliefCount(Room).Should().Be(0, "nothing is left pending for another listing");
+        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room],
+            "with nothing pending once the refused listing resolved, the room is not listed again");
+        Held(run).Should().Equal([Anchor.Channel]);
+    }
+
+    [Fact]
+    public async Task Hangup_ShouldListTheRoomTwiceMoreAfterTheOverlap_WhenTheListingAfterItShowsNoNewChannel()
+    {
+        // A second relief signed while the first relief's listing is in flight, then a listing that shows no new channel:
+        // a shape no capture holds. The listing after the overlap is a first listing, so the room is listed once more
+        // before the reliefs may resolve as leaves; here that third listing shows both successors.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var peer = new BootingAsterisk { BootedAtLogin = true };
+        await using var run = await Run.StartAsync(peer);
+        await JoinAsync(run, peer, Anchor, Relieved, SecondRelieved);
+        var seen = Watch(run);
+        peer.Rooms = [new ListedRoom(Room, [Listed(Anchor)])];
+        string[]? eventsAtThirdListing = null;
+        var taken = 0;
+        peer.ConfbridgeListTaken = async (actionId, conference) =>
+        {
+            switch (Interlocked.Increment(ref taken))
+            {
+                case 1:
+                    await release.Task.WaitAsync(Run.Bound);
+                    break;
+                case 3:
+                    eventsAtThirdListing = [.. seen.Events];
+                    peer.Rooms = [new ListedRoom(Room, [Listed(Anchor), Listed(Successor), Listed(SecondSuccessor)])];
+                    break;
+            }
+
+            await peer.AnswerConfbridgeListNowAsync(actionId, conference);
+        };
+
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(Relieved.UniqueId, Relieved.Channel, Relieved.UniqueId, cause: 0));
+        await peer.AskedAtLeast("ConfbridgeList", 1).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+        await peer.SendEventAsync("Hangup", AsteriskFrames.Hangup(SecondRelieved.UniqueId, SecondRelieved.Channel, SecondRelieved.UniqueId, cause: 0));
+        await DispatchedAsync(run, peer, "after-second-signature");
+        release.TrySetResult();
+        await run.Server.PendingReliefListing(Room).WaitAsync(Run.Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        peer.ConfbridgeListRequests.Select(r => r.Conference).Should().Equal([Room, Room, Room],
+            "the overlapped listing resolves nothing, the next is a first listing that shows no new channel, and the room is listed once more");
+        eventsAtThirdListing.Should().BeEmpty("nothing is announced before the last listing");
+        seen.Events.Should().BeEquivalentTo([$"replaced {Relieved.Channel} by (none)", $"replaced {SecondRelieved.Channel} by (none)"],
+            "two reliefs pending as the last listing shows two new channels: no pair is named, and neither is a leave");
         Held(run).Should().Equal(new[] { Anchor.Channel, Successor.Channel, SecondSuccessor.Channel }.Order(StringComparer.Ordinal));
     }
 

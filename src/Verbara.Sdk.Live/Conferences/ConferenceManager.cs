@@ -1041,7 +1041,9 @@ public sealed class ConferenceManager
         }
     }
 
-    /// <summary>How many reliefs are pending in <paramref name="roomNumber"/>. For tests.</summary>
+    /// <summary>
+    /// How many reliefs are pending in <paramref name="roomNumber"/>: the relief listing of a room ends only when none is.
+    /// </summary>
     internal int PendingReliefCount(string roomNumber)
     {
         lock (_windowGate)
