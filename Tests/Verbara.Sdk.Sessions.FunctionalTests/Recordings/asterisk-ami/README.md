@@ -11,7 +11,8 @@ workload (`dialplan-and-parking-*`), and transfers and bridges of a waiting call
 (`queue-ring-no-answer-*`), and the calls of the connected-signal matrix: a plain dial, a re-queued call, a call
 answered by a dial and then queued, a hold, transfers that return to connected, connected calls that hang up
 waiting in a later queue, queue visits that end unanswered, and callers who leave a queue by its exit key
-(`connected-signal-matrix-*`). This suite replays them through the SDK's own parsing path, so a
+(`connected-signal-matrix-*`), and the ways a participant leaves a ConfBridge room, reliefs by `Replaces`
+included (`conference-relief-cause-*`, replayed by the Live suite). This suite replays them through the SDK's own parsing path, so a
 call-session assertion made here is checked against what Asterisk actually sent rather than against
 what a test author believed it sends.
 
@@ -62,6 +63,9 @@ what a test author believed it sends.
 | `connected-signal-matrix-unanswered-asterisk-24.0.0.raw` | 24.0.0 | `Asterisk Call Manager/13.0.0` | 119 448 |
 | `connected-signal-matrix-key-asterisk-22.12.0.raw` | 22.12.0 | `Asterisk Call Manager/11.0.0` | 166 947 |
 | `connected-signal-matrix-key-asterisk-23.6.0.raw` | 23.6.0 | `Asterisk Call Manager/12.0.0` | 45 452 |
+| `conference-relief-cause-asterisk-22.12.0.raw` | 22.12.0 | `Asterisk Call Manager/11.0.0` | 179 909 |
+| `conference-relief-cause-asterisk-23.6.0.raw` | 23.6.0 | `Asterisk Call Manager/12.0.0` | 179 907 |
+| `conference-relief-cause-asterisk-24.0.0.raw` | 24.0.0 | `Asterisk Call Manager/13.0.0` | 179 907 |
 
 The call and queue shapes were captured 2026-09-27, the reload, exit and loop captures 2026-09-28. The
 `.gitattributes` rule `**/Recordings/**/*.raw binary` keeps the CRLF framing byte-exact; never open
@@ -1099,6 +1103,51 @@ reduced again here to the step above with the same script and options. In every 
 carried its own (`capture-sip`, the row's extension, `Priority: 2`); in `q-key-samectx-01` only `Exten` and `Priority`
 differ. No `AgentConnect` follows a key exit. They are replayed by `QueueExitKeyReplayTests`, beside the answered
 calls of the files above, whose every leave carries its join's values.
+
+## The conference relief captures
+
+One take of the `cause-signature` workload of `scripts/capture-ami-recording.py` (driver sha256
+`17cffbb75382bd3c56b59b44dd83ff3d4acfd86a24250e9255373e8366d22db4`) on each CI image, captured 2026-12-05. The images
+are the CI cache images built from `docker/Dockerfile.asterisk` on the pinned bases of `docker/asterisk-base-images.txt`:
+
+| File | Base image digest | CI image id | Source tap sha256 |
+|------|-------------------|-------------|-------------------|
+| `conference-relief-cause-asterisk-22.12.0.raw` | `sha256:470d10b0382e9c822c7b334780f0795e1d09f61e111d798a43b959ba7e959df7` | `sha256:5bc7abc363980eb4806f09e0a5482bb4018cf1bcab46f3bb18632ad184bb1ed4` | `552eb2b8099c0516e3cf284664d7e67d62aacb3b3dbcf79a937631b83cbbd1c0` |
+| `conference-relief-cause-asterisk-23.6.0.raw` | `sha256:bed956493e84e22841013d7ba356ce68be529bf11fcf65ef95b59cfd0b4eb1b5` | `sha256:be9d4303945c10aa2e9750c62659c5ecb9e16753ec9c6717b4e74d9788a1edf9` | `c2467c41668507fa594e3e4cbd963b311172d51e83b01e5706fd5351b904e899` |
+| `conference-relief-cause-asterisk-24.0.0.raw` | `sha256:09d05c27812adc0ab863be12f325acd71bbba040a3d71c639f07dbdc00a7cd7f` | `sha256:d124df51e57ae6aa5f83e21f99c6d919cb334bc47818fb60a8c53077cc8ae5f4` | `672de12dd7c8b670ba837163cf9228305631ff1c4a97eb894d25deaf5bc5759e` |
+
+The workload holds an anchor participant (`Local/anchor@capture-…;2`) in the ConfBridge room `capture-room` and then
+drives one participant at a time out of the room, in 22 ways, over a PJSIP loopback; after every step the tap lists the
+room with `ConfbridgeList`, 1.0 s after the step's exit, and that answer stays in the file with the tap's `ActionID`.
+Each file is the first take reduced with `--keep-steps` to `anchor-join` and the first iteration of eight steps, and
+`--drop-events VarSet,Newexten` (17 UUIDs replaced, no address):
+
+| Step | What happens |
+|------|--------------|
+| `R1-replaces-invite-inbound-1` | The participant is relieved by an inbound `INVITE` with `Replaces`. |
+| `R2-replaces-invite-outbound-1` | The participant is relieved by an outbound `INVITE` with `Replaces`. |
+| `R3-refer-replaces-names-participant-1` | An attended transfer by `REFER` whose `Replaces` names the participant. |
+| `R4-refer-replaces-from-participant-1` | An attended transfer by `REFER` sent from the participant's dialog. |
+| `N1-bye-inbound-1` | The participant's far end sends a `BYE`. |
+| `N4-ami-hangup-cause0-1` | An AMI `Hangup` of the participant, requested with `Cause: 0`. |
+| `N5-ami-hangup-cause17-1` | An AMI `Hangup` of the participant, requested with `Cause: 17`. |
+| `N9-rtp-timeout-1` | The participant's media stops and `rtp_timeout` hangs it up. |
+
+What these files pin about the wire, on all three versions (`ConferenceReliefCaptureReplayTests` asserts each one):
+
+- **A relieved participant's `Hangup` carries `Cause: 0`, and no leave is sent for it** (`R1`, `R2`). Its successor
+  sends no `ConfbridgeJoin`, and the room's listing after the relief shows exactly one new channel. No field of that row
+  names the relieved channel. In the measured run this held for every one of the 120 reliefs.
+- **An attended transfer by `REFER` comes with the participant's leave, before a `Cause: 16` `Hangup`, and with the
+  successor's own join** (`R3`, `R4`).
+- **Every normal exit sends the leave before the `Hangup`**, whose cause is `16` (`N1`, and `N4`: Asterisk turns a
+  requested `Cause: 0` into `16`), `17` (`N5`) or `44` (`N9`). In the measured run no other way of leaving the room
+  gave a participant's `Hangup` `Cause: 0` (0 of 1,080 valid exits over 18 kinds).
+- Other legs of a step (the far side of a dialog, a `Local` half that is not the participant) do hang up with
+  `Cause: 0`; they never joined the room.
+
+They are replayed into a live server over a real AMI connection by the Live suite (`ConferenceCaptureReplay`), which
+answers the SDK's own `ConfbridgeList` with the step's captured answer, its `ActionID` set to the request's.
 
 ## Capturing on a new Asterisk build
 

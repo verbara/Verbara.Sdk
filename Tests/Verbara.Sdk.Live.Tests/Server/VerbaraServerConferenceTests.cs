@@ -154,7 +154,7 @@ public sealed class VerbaraServerConferenceTests : IAsyncLifetime
         _observer!.OnNext(new HangupEvent { UniqueId = FirstUniqueId, Channel = FirstChannel, Cause = 16 });
 
         (_sut.Conferences.GetRoom(Conference)?.Users.Keys).Should().BeEquivalentTo([FirstChannel, SecondChannel],
-            "a Hangup is not a leave in a conference: Asterisk can report the participant's leave after it");
+            "a Hangup whose cause is not 0 is not a leave in a conference: Asterisk can report the participant's leave after it");
         left.Should().BeEmpty();
     }
 
@@ -170,5 +170,24 @@ public sealed class VerbaraServerConferenceTests : IAsyncLifetime
         Leave(FirstChannel, FirstUniqueId);
 
         left.Should().Equal([(FirstUniqueId, false)], "the leave that follows the Hangup is the one Live applies");
+    }
+
+    [Fact]
+    public async Task Hangup_ShouldRemoveTheParticipantAsALeaveNotObserved_WhenItsCauseIsZeroOverAConnectionThatCannotListTheRoom()
+    {
+        var left = new List<(string Channel, bool LeaveNotObserved)>();
+        var replaced = 0;
+        _sut.Conferences.UserLeft += (_, user) => left.Add((user.Channel, user.LeaveNotObserved));
+        _sut.Conferences.UserReplaced += (_, _, _) => replaced++;
+        await StartAndGetObserverAsync();
+        JoinBoth();
+
+        _observer!.OnNext(new HangupEvent { UniqueId = FirstUniqueId, Channel = FirstChannel, Cause = 0 });
+
+        (_sut.Conferences.GetRoom(Conference)?.Users.Keys).Should().BeEquivalentTo([SecondChannel],
+            "a Cause: 0 Hangup of a held participant is the relief signature, which removes it");
+        left.Should().Equal([(FirstChannel, true)],
+            "a connection that cannot carry the room's listing resolves the relief as a failed listing");
+        replaced.Should().Be(0);
     }
 }

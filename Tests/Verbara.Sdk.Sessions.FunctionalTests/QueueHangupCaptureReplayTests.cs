@@ -12,7 +12,8 @@ namespace Verbara.Sdk.Sessions.FunctionalTests;
 /// <c>INVITE</c> with <c>Replaces</c>, relieved by an attended transfer sent as a <c>REFER</c>, and taken out of the
 /// queue by <c>Action: Bridge</c>. In each the caller that joined only hangs up, and Live removes it at that
 /// <c>Hangup</c> as a leave it did not observe. Plus the one conference leave of the captures that Asterisk sent after
-/// its participant's <c>Hangup</c>, which Live still applies once, as observed: a <c>Hangup</c> reaches no room.
+/// its participant's <c>Hangup</c>, which Live still applies once, as observed: that <c>Hangup</c> carries
+/// <c>Cause: 16</c>, and only a <c>Cause: 0</c> <c>Hangup</c> (a relief's signature) removes a participant.
 /// </summary>
 /// <remarks>
 /// Every input is a frame of the capture; nothing is composed. The class listens to Live's process-wide queue counters,
