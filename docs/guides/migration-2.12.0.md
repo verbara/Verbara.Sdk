@@ -281,7 +281,7 @@ resolved once:
 |---|---|
 | One relief pending and exactly one channel new to the room | `ConferenceManager.UserReplaced(room, relieved, successor)`, and neither `UserLeft` nor `UserJoined` |
 | No new channel, in that listing and in the one asked after it, or a listing that did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
-| Two or more reliefs pending at once (including two whose signatures overlapped one listing), or two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
+| Two or more reliefs pending at once (including two whose signatures overlapped one listing) and at least one new channel, or one relief and two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
 
 A `ConfbridgeLeave` that arrives later for the relieved participant raises nothing. A `ConfbridgeJoin` that repeats a
 successor `UserReplaced` announced (same channel and unique id) raises nothing. A join of the new channel that arrives

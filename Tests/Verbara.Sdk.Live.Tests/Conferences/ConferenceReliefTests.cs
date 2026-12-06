@@ -624,6 +624,35 @@ public sealed class ConferenceReliefTests
     }
 
     [Fact]
+    public void ResolveReliefs_ShouldAnnounceEachReliefAsALeaveNotObserved_WhenTwoReliefsMeetTwoListingsWithNoNewChannel()
+    {
+        // Two simultaneous reliefs whose listings both show only the participant already held: a shape no capture holds.
+        JoinAnchorRelievedAndSecond();
+        _sut.OnReliefSignature(Relieved, RelievedUid);
+        _sut.OnReliefSignature(Second, SecondUid);
+
+        ReliefOutcome first;
+        using (var window = _sut.OpenReliefWindow(Room))
+            first = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid)], lastListing: false);
+        var eventsAfterFirst = _events.ToArray();
+        var pendingAfterFirst = _sut.PendingReliefCount(Room);
+        ReliefOutcome second;
+        using (var window = _sut.OpenReliefWindow(Room))
+            second = _sut.ResolveReliefs(window, Room, [Row(Anchor, AnchorUid)], lastListing: true);
+
+        using var scope = new AssertionScope();
+        first.Should().Be(ReliefOutcome.NoNewChannel, "a first listing with no new channel asks to be listed once more");
+        eventsAfterFirst.Should().BeEmpty("nothing is announced before the second listing");
+        pendingAfterFirst.Should().Be(2);
+        second.Should().Be(ReliefOutcome.Resolved);
+        _events.Should().BeEquivalentTo([$"left {Relieved} notObserved=True", $"left {Second} notObserved=True"],
+            "with no new channel, however many reliefs are pending, each resolves as a leave not observed");
+        _replaced.Should().BeEmpty("an unpaired replacement needs at least one new channel");
+        Held().Should().Equal([Anchor]);
+        _sut.PendingReliefCount(Room).Should().Be(0);
+    }
+
+    [Fact]
     public void ResolveReliefs_ShouldNameTheSuccessor_WhenTheRoomWasFilledByAReloadBeforeTheSignature()
     {
         // The table a startup or reconnect reload leaves: every participant admitted by a listing, none by a join.

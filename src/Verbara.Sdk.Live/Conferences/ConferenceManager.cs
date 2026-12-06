@@ -196,7 +196,8 @@ public sealed class ConferenceManager
     /// join or by a reload's admission, never is, so a successor a reconnect's reload admitted first ends the relief as
     /// <see cref="UserLeft"/> instead. A listing during which another relief of the room was signed resolves nothing, and
     /// the room is listed again: reliefs whose signatures overlap one listing resolve together. With two or more reliefs
-    /// pending at once, or two or more new channels, no pair can be told: it is raised once for each relieved participant
+    /// pending at once and at least one new channel, or one relief and two or more new channels, no pair can be told
+    /// (with no new channel, each relief ends as <see cref="UserLeft"/>): it is raised once for each relieved participant
     /// with a <see langword="null"/> successor, and the new channels are admitted with no event. A named pair is an
     /// inference, not a field Asterisk sends. A relief this event announces raises neither <see cref="UserLeft"/> for the relieved participant nor
     /// <see cref="UserJoined"/> for its successor. A consumer that counts from those two alone keeps the right count

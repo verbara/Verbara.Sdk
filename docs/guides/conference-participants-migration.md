@@ -192,8 +192,8 @@ find the channel that took its place:
   `UserLeft` or `UserJoined`;
 - no new channel, in that listing and in the one asked right after it, or a listing that did not
   complete: `UserLeft`, not observed, and the successor appears at the next reload;
-- two or more reliefs, or two or more new channels, at once: `UserReplaced(room, relieved, null)` for
-  each, and the new channels are added with no event.
+- two or more reliefs and at least one new channel, or one relief and two or more new channels:
+  `UserReplaced(room, relieved, null)` for each, and the new channels are added with no event.
 
 A new channel is one the room does not hold as the listing is applied; a channel it already holds,
 by a join or by a reload's listing, is never new. So a successor that a reload after a reconnect
