@@ -14,13 +14,16 @@ with `Cause: 0` for a held participant now removes it at once (`LeaveNotObserved
 room alone (`ConfbridgeList`, asked once more if the first listing shows no new channel) to resolve the relief. One
 relief with exactly one new channel raises the new `ConferenceManager.UserReplaced(room, relieved, successor)` instead
 of `UserLeft` plus `UserJoined`. Two or more reliefs or new channels at once raise `UserReplaced` with a `null`
-successor for each relieved participant, because nothing in the listing pairs them. A relief whose listing shows no
-new channel, or does not complete, raises `UserLeft`. A `Hangup` with any other cause, or none, removes no participant,
-as before. A roster kept from `UserJoined` and `UserLeft` alone now needs a `UserReplaced` handler. The listing needs
-`reporting` in the AMI user's `write` line. Nothing reports a compiler error. Measured on Asterisk 22.12.0, 23.6.0 and
-24.0.0: `Cause: 0` without a leave in 120 of 120 reliefs and in 0 of 1,080 exits of 18 other kinds; a listing sent the
-moment the `Hangup` is read listed the successor in 180 of 180 reliefs, 60 of them under load. A conference join and
-leave allocate the same bytes as in 2.11.0 and take about 1.2 times as long. See
+successor for each relieved participant, because nothing in the listing pairs them; a relief signed while another
+relief's listing is in flight makes the room be listed again, and both resolve together. A relief whose listing shows no
+new channel, or does not complete, raises `UserLeft`. A channel the room already holds is never new: when a reload
+admitted the successor first, the relief raises `UserLeft` and the successor stays, with no `UserJoined`. A `Hangup`
+with any other cause, or none, removes no participant, as before. A roster kept from `UserJoined` and `UserLeft` alone
+now needs a `UserReplaced` handler. The listing needs `reporting` in the AMI user's `write` line. Nothing reports a
+compiler error. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0: `Cause: 0` without a leave in 120 of 120 reliefs and in
+0 of 1,080 exits of 18 other kinds; a listing sent the moment the `Hangup` is read listed the successor in 180 of 180
+reliefs, 60 of them under load. A conference join and leave allocate the same bytes as in 2.11.0 and take about 1.2
+times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
 ### Fixed: an AudioSocket session's own ending is no longer reported as a broken transport (#723)
