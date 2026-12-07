@@ -13,6 +13,13 @@ namespace Verbara.Sdk.Ami.Tests.Internal;
 /// allocates on the thread that completes it, so every capture precedes the signal. A handler that runs inside a window
 /// is not <c>async</c>: a Debug build lowers an async lambda's state machine to a class, one object per call, so such a
 /// handler would put its own bytes in the window. The bounds therefore hold in a Debug build as well as a Release one.
+/// <para>
+/// A test that says the pump allocates nothing measures several windows of the same work on the same state and reads the
+/// least of them. The counter is per thread, not per caller: a window also holds whatever the runtime allocates on that
+/// thread while it runs (loading a type, promoting a method), which no line of the pump does and which happens once, in
+/// one window. The pump's own code takes the same path in every window, so an allocation of its own is in each of them
+/// and the least is not zero.
+/// </para>
 /// </summary>
 public sealed class AsyncEventPumpAllocationTests
 {
@@ -26,6 +33,10 @@ public sealed class AsyncEventPumpAllocationTests
     // the runtime's bookkeeping fit in a kilobyte; a slot one word wider does not (it reads 786,648 bytes).
     private const long SlotBytes = 16;
     private const long FixedCostSlack = 1_024;
+
+    // How many times a zero-allocation test repeats its window. One window that the runtime's own bytes land in leaves
+    // the others to read the pump.
+    private const int Windows = 5;
 
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
@@ -58,34 +69,48 @@ public sealed class AsyncEventPumpAllocationTests
         var pump = new AsyncEventPump(2 * Events);
         await using var _ = pump;
         var dispatched = 0;
-        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var round = new Round();
         Fill(pump);
-        pump.Start(async evt =>
+        pump.Start(evt =>
         {
-            var n = ++dispatched;
-            if (n == Events)
-                drained.TrySetResult();
             if (evt.EventType == "held")
             {
-                entered.TrySetResult();
-                await gate.Task;
+                var held = Volatile.Read(ref round);
+                held.Entered.TrySetResult();
+                return new ValueTask(held.Gate.Task);
             }
+
+            if (++dispatched % Events == 0)
+                Volatile.Read(ref round).Drained.TrySetResult();
+
+            return ValueTask.CompletedTask;
         });
-        await drained.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        // The consumer is held in a handler, so no write below wakes it: the writer's bytes are its own.
-        pump.TryEnqueue(new ManagerEvent { EventType = "held" }).Should().BeTrue();
-        await entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var accepted = new int[Windows];
+        var allocated = new long[Windows];
+        for (var w = 0; w < Windows; w++)
+        {
+            var current = Volatile.Read(ref round);
+            await current.Drained.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var accepted = Fill(pump);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        gate.TrySetResult();
+            // The consumer is held in a handler, so no write below wakes it: the writer's bytes are its own.
+            pump.TryEnqueue(new ManagerEvent { EventType = "held" }).Should().BeTrue();
+            await current.Entered.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        accepted.Should().Be(Events, "premise: the grown buffer accepts every event");
-        allocated.Should().Be(0, "a buffer that has grown to its backlog accepts an event into a slot it already has");
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            accepted[w] = Fill(pump);
+            allocated[w] = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            // The next round is in place before the consumer is let go, so the drain of this window's events completes it.
+            Volatile.Write(ref round, new Round());
+            current.Gate.TrySetResult();
+        }
+
+        accepted.Should().AllSatisfy(n => n.Should().Be(Events), "premise: the grown buffer accepts every event");
+        allocated.Min().Should().Be(
+            0,
+            "a buffer that has grown to its backlog accepts an event into a slot it already has (windows read {0})",
+            string.Join(", ", allocated));
     }
 
     [Fact]
@@ -99,18 +124,26 @@ public sealed class AsyncEventPumpAllocationTests
         for (var i = 0; i < 8; i++)
             pump.TryEnqueue(Buffered[i]).Should().BeTrue();
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var refused = 0;
-        for (var i = 8; i < Events; i++)
+        // Every window refuses the same events, so the overflow only lengthens: the pump's state is the same at each start.
+        var refused = new int[Windows];
+        var allocated = new long[Windows];
+        for (var w = 0; w < Windows; w++)
         {
-            if (!pump.TryEnqueue(Buffered[i], collected: (i & 1) == 0))
-                refused++;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 8; i < Events; i++)
+            {
+                if (!pump.TryEnqueue(Buffered[i], collected: (i & 1) == 0))
+                    refused[w]++;
+            }
+
+            allocated[w] = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        refused.Should().Be(Events - 8, "premise: the full buffer refuses every later event");
-        allocated.Should().Be(0, "a refusal is counted, never kept, however long the overflow lasts");
+        refused.Should().AllSatisfy(n => n.Should().Be(Events - 8), "premise: the full buffer refuses every later event");
+        allocated.Min().Should().Be(
+            0,
+            "a refusal is counted, never kept, however long the overflow lasts (windows read {0})",
+            string.Join(", ", allocated));
     }
 
     [Fact]
@@ -140,6 +173,17 @@ public sealed class AsyncEventPumpAllocationTests
             stamp.Should().Be(100, "the first event accepted after the overflow carries the hundred refusals before it");
             allocated.Should().Be(0, "passing the refusals logged before an event allocates nothing");
         }
+    }
+
+    // One hold of the consumer: the drain of the events before it, the consumer's entry into the held handler, and the
+    // gate that lets it go.
+    private sealed class Round
+    {
+        public TaskCompletionSource Drained { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private static int Fill(AsyncEventPump pump)
