@@ -374,7 +374,8 @@ each event once per subscriber, and every room and participant is the same insta
 
 #### VSDK0008
 
-> **Removed in 2.12.0.** The five former names below are gone and `ConferenceManager` is sealed; see
+> **Removed in 2.12.0.** The five former names below are gone, and `ConferenceManager`, `ConferenceRoom` and
+> `ConferenceUser` are sealed; see
 > [Upgrading to 2.12.0](migration-2.12.0.md#the-meetme-names-of-the-conference-table-are-removed).
 
 | Former name (`VSDK0008`) | New name | Removed in |
