@@ -160,7 +160,8 @@ public class AzureTtsSpeechSynthesizerTests
         var act = async () =>
             await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle();
     }
 
@@ -175,7 +176,8 @@ public class AzureTtsSpeechSynthesizerTests
         var act = async () =>
             await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("429");
     }
 
     /// <summary>

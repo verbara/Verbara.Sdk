@@ -93,8 +93,9 @@ public class SpeechProviderException(string provider, string message, Exception?
 /// said.
 /// </summary>
 /// <remarks>
-/// One type for all four channels in <see cref="SpeechProviderFailureSignal"/>, so a caller's
-/// <c>catch</c> does not depend on which validation regime a vendor happens to use.
+/// One type for every channel in <see cref="SpeechProviderFailureSignal"/>, so a caller's
+/// <c>catch</c> does not depend on which validation regime, or which transport, a vendor happens to
+/// use.
 /// </remarks>
 public class SpeechProviderFailureException(
     string provider,
@@ -110,11 +111,12 @@ public class SpeechProviderFailureException(
     /// <summary>
     /// The vendor's own code, verbatim and unparsed — an error code from a failure frame
     /// (<c>invalid_api_key</c>, <c>3007</c>), a WebSocket close code (<c>4001</c>), an HTTP status
-    /// from a rejected upgrade (<c>401</c>) — or <see langword="null"/> when the vendor gave none,
-    /// which is always the case for <see cref="SpeechProviderFailureSignal.Transport"/>.
+    /// from a rejected upgrade or a rejected request (<c>401</c>, <c>429</c>) — or
+    /// <see langword="null"/> when the vendor gave none, which is always the case for
+    /// <see cref="SpeechProviderFailureSignal.Transport"/>.
     /// </summary>
     /// <remarks>
-    /// A string because the four channels do not share a numbering scheme, and this SDK does not
+    /// A string because the channels do not share a numbering scheme, and this SDK does not
     /// normalise across vendors. Retry policy reads this; it must not read
     /// <see cref="Signal"/> or the exception type.
     /// </remarks>

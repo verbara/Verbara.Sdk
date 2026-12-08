@@ -898,7 +898,8 @@ public class LmntSpeechSynthesizerHttpTests
             .SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle().Subject.Path.Should().Be(SynthesisPath);
     }
 
@@ -916,7 +917,8 @@ public class LmntSpeechSynthesizerHttpTests
             .SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle().Subject
             .Path.Should().Be("/wrong-prefix" + SynthesisPath);
     }
@@ -985,7 +987,8 @@ public class LmntSpeechSynthesizerHttpTests
             .SynthesizeAsync("hello", AudioFormat.Slin16Mono16kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle();
     }
 
@@ -1000,7 +1003,8 @@ public class LmntSpeechSynthesizerHttpTests
             .SynthesizeAsync("fail", AudioFormat.Slin16Mono16kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("401");
     }
 
     /// <summary>
@@ -1037,10 +1041,9 @@ public class LmntSpeechSynthesizerHttpTests
     /// not here.
     /// </summary>
     /// <remarks>
-    /// Note what is deliberately <em>not</em> wrapped: a non-2xx status keeps raising
-    /// <see cref="HttpRequestException"/> (the test above). It is already a typed exception, it already
-    /// carries the vendor's status, and it is not one of the three silent doors this change closes —
-    /// wrapping it would be a behaviour change with no defect behind it.
+    /// The other HTTP outcome is a different exception: a non-2xx status raises
+    /// <see cref="SpeechProviderFailureException"/> carrying that status (the tests above), because
+    /// the provider said why. Here it said nothing.
     /// </remarks>
     [Fact]
     public async Task SynthesizeAsync_Http_ShouldThrowEmptyResult_WhenTheResponseSucceedsWithNoAudio()

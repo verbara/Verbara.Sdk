@@ -535,12 +535,9 @@ public sealed class LmntSpeechSynthesizer : SpeechSynthesizer
             HttpCompletionOption.ResponseHeadersRead,
             ct).ConfigureAwait(false);
 
-        // Left as HttpRequestException deliberately. The WebSocket clients wrap the handshake because a
-        // rejected upgrade otherwise arrives as a bare WebSocketException that names no status; this
-        // already throws, already carries the status, and is not one of the three silent doors — so
-        // wrapping it would be an unmeasured behaviour change riding along, and it would reverse the
-        // two tests that assert this type.
-        response.EnsureSuccessStatusCode();
+        // A non-2xx status is a provider failure like a rejected upgrade on the WebSocket transport,
+        // so a caller catches one type whichever transport the options select.
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[HttpChunkSize];

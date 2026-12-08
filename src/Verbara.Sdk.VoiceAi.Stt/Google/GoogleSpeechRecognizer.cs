@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi.Internal;
 using Verbara.Sdk.VoiceAi.Stt.Internal;
 using Microsoft.Extensions.Options;
 
@@ -86,7 +87,7 @@ public sealed class GoogleSpeechRecognizer : SpeechRecognizer
         req.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
         var responseJson = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         var result = DecodeReply(ProviderName, responseJson);

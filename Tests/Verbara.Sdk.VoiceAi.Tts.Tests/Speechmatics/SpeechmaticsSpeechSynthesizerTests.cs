@@ -171,7 +171,8 @@ public class SpeechmaticsSpeechSynthesizerTests
             .SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle().Subject.Path.Should().Be(SynthesisPath);
     }
 
@@ -253,7 +254,8 @@ public class SpeechmaticsSpeechSynthesizerTests
             .SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle();
     }
 
@@ -268,7 +270,8 @@ public class SpeechmaticsSpeechSynthesizerTests
             .SynthesizeAsync("fail", AudioFormat.Slin16Mono8kHz)
             .ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("401");
     }
 
     /// <summary>
@@ -316,9 +319,9 @@ public class SpeechmaticsSpeechSynthesizerTests
     /// measurement nobody took.
     /// </para>
     /// <para>
-    /// Note what is deliberately not wrapped: a non-2xx status keeps raising
-    /// <see cref="HttpRequestException"/> (the test above). It is already typed, it already carries
-    /// the vendor's status, and it is not one of the silent doors E5 closes.
+    /// The other HTTP outcome is a different exception: a non-2xx status raises
+    /// <see cref="SpeechProviderFailureException"/> carrying that status (the tests above), because
+    /// the provider said why. Here it said nothing.
     /// </para>
     /// </remarks>
     [Fact]

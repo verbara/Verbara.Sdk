@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi.Internal;
 using Verbara.Sdk.VoiceAi.Stt.Internal;
 using Microsoft.Extensions.Options;
 
@@ -49,7 +50,7 @@ public sealed class WhisperSpeechRecognizer : SpeechRecognizer
         req.Content = form;
 
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         var result = DecodeReply(ProviderName, json);

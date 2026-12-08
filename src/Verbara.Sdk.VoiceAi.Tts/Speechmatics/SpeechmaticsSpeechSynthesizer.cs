@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi.Internal;
 using Verbara.Sdk.VoiceAi.Tts.Internal;
 using Microsoft.Extensions.Options;
 
@@ -112,7 +113,7 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
             HttpCompletionOption.ResponseHeadersRead,
             ct).ConfigureAwait(false);
 
-        response.EnsureSuccessStatusCode();
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[ChunkSize];

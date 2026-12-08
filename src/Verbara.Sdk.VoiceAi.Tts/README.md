@@ -24,6 +24,14 @@ inference, time-to-first-audio, time-to-first-byte) under conditions each vendor
 
 TTFA = Time-To-First-Audio. Streaming providers begin returning PCM bytes mid-synthesis; batch providers return the full clip in one response. All providers report metrics via the `Verbara.Sdk.VoiceAi.Tts` `Meter` (latency histogram, TTFA histogram, request counters, byte throughput tagged by provider name). Health checks (`TtsHealthCheck`) auto-registered when the synthesizer is added through DI.
 
+## Failures
+
+Every synthesizer reports a provider failure by throwing `SpeechProviderFailureException` from the `await foreach` over
+`SynthesizeAsync`; its `Signal` says how the failure arrived. On the providers that call the vendor over HTTP (Azure,
+Speechmatics, and LMNT on its HTTP transport) a reply whose status is not 2xx is a failure with `Signal = HttpStatus`
+and the status in `Code` (`"401"`, `"429"`); the message carries the start of the reply body, at most 512 characters,
+with the synthesizer's own API key masked.
+
 ## Observability — metric catalog
 
 All metrics are emitted on Meter name `Verbara.Sdk.VoiceAi.Tts`.
