@@ -141,7 +141,11 @@ public sealed class AgiChannel : IAgiChannel
     /// Asterisk replied <c>200 result=-2</c>: it has no application named <paramref name="application"/>, and ran
     /// nothing.
     /// </exception>
-    /// <exception cref="AgiHangupException">The channel was already hung up: Asterisk refused the command (status 511).</exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>, which it sends to a command that needs a live channel once the channel
+    /// has hung up. After a hangup an <c>EXEC</c> of an application was measured returning <c>0</c>, not <c>511</c>; a
+    /// <c>511</c> reply throws this exception, as it does for every command.
+    /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success (for example <c>520</c>, a usage error), carries no integer result, or the
     /// connection closed before it arrived.
