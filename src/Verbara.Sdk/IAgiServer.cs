@@ -86,7 +86,7 @@ public interface IAgiChannel
     /// </description></item>
     /// <item><description>
     /// <c>-1</c> means the application ended the call's dialplan: the channel hung up while it ran (the application
-    /// itself, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), or the application stopped on an error.
+    /// itself, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>).
     /// After a hangup Asterisk sends a <c>HANGUP</c> notice line once the reply is out, so treat the channel as gone
     /// and send no further command on it.
     /// </description></item>
