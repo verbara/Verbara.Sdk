@@ -52,6 +52,16 @@ fully qualified), and a binary built against 2.11.x throws `TypeLoadException` w
 already moved to `CallEndedEvent` in 2.11.0 needs no change, and nothing changes at run time. See
 [the migration guide](docs/guides/migration-2.12.0.md#callfailedevent-is-removed).
 
+### Fixed: a call that ends on hold stops its hold time at the ending (#734)
+
+In `Verbara.Sdk.Sessions`, a call that ended while one of its channels was on hold kept its hold time running:
+Asterisk sends no `Unhold` for such a call (measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 when the held party hangs
+up, the far party hangs up, or a manager `Hangup` ends the held channel), so `CallSession.HoldTime` kept growing after
+`CompletedAt`, and `CallSession.TalkTime` of the ended call shrank without bound and went negative, in the session
+metrics, `CallEndedEvent.TalkTime`, agent totals and stored records alike. Every route that ends a call now ends a
+running hold at `CompletedAt`; a hold already ended by an `Unhold` is counted once, an `Unhold` reported after the
+ending adds nothing, and a stored record written before this fix reads a fixed value. No public API changes.
+
 ### Fixed: a channel whose removal reached the session engine first no longer reopens its ended call (#710)
 
 A `ChannelAdded` notification held by an earlier subscriber could reach the session engine after the same channel's
