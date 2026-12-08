@@ -172,6 +172,28 @@ documented `StreamAsync` contract did not list. A caller that catches `JsonExcep
 [2.12.0 migration guide](docs/guides/migration-2.12.0.md#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception)
 has both changes.
 
+### Changed — BREAKING: an HTTP speech provider reports every HTTP failure as `SpeechProviderFailureException` (#736)
+
+The six providers that call their vendor over HTTP (`WhisperSpeechRecognizer`, `AzureWhisperSpeechRecognizer` and
+`GoogleSpeechRecognizer` in `Verbara.Sdk.VoiceAi.Stt`; `AzureTtsSpeechSynthesizer`, `SpeechmaticsSpeechSynthesizer` and
+`LmntSpeechSynthesizer` on its HTTP transport in `Verbara.Sdk.VoiceAi.Tts`) threw types no `StreamAsync` or
+`SynthesizeAsync` contract listed. A status outside 2xx now throws `SpeechProviderFailureException` with the new
+`SpeechProviderFailureSignal.HttpStatus`, the status in `Code`, the start of the reply body in the message (at most 512
+characters, with the provider's own API key replaced by `[redacted]`) and an `HttpRequestException` with the same
+`StatusCode` inside; it was the raw `HttpRequestException` of `EnsureSuccessStatusCode`. A request that gets no complete
+answer (a refused or reset connection, a name that does not resolve, a TLS failure, or the `HttpClient` timeout while
+your token is not cancelled) throws `SpeechProviderFailureException` with `Signal` `Transport`, `Code` `null` and the
+client's exception inside; it was `HttpRequestException`, or `TaskCanceledException` for the timeout, which read as your
+own cancellation. A reply body cut off mid-stream is the same `Transport` failure: on Azure TTS, Speechmatics and LMNT
+over HTTP it was a raw `HttpIOException`, and it now arrives after the audio that did arrive; on Whisper, Azure Whisper
+and Google, which read the whole reply first, that includes a 4xx or 5xx whose body was cut off. A token you cancelled
+still throws `OperationCanceledException`. The streaming synthesizers' `HttpClient` timeout covers only the wait for
+the headers, so a body that stalls after them ends only when you cancel. Nothing reports a compiler error: a
+`catch (HttpRequestException)` or `catch (OperationCanceledException)` around these providers no longer runs for a
+rejection, an unreachable vendor or a vendor timeout, and a `switch` over `SpeechProviderFailureSignal` without a
+default arm misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception).
+
 ### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#697)
 
 `PostgresSessionStoreOptions` gains `ActiveRecordTtl` (at least 30 seconds) and `CompletedRetention` (greater than

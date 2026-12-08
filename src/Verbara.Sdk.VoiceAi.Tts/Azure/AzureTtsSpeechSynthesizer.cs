@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Security;
 using System.Text;
 using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi.Internal;
 using Microsoft.Extensions.Options;
 
 namespace Verbara.Sdk.VoiceAi.Tts.Azure;
@@ -93,14 +94,14 @@ public sealed class AzureTtsSpeechSynthesizer : SpeechSynthesizer
         req.Headers.Add("X-Microsoft-OutputFormat", outputFormatStr);
         req.Content = new StringContent(ssml, Encoding.UTF8, "application/ssml+xml");
 
-        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)
-            .ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
+        using var resp = await ProviderHttpStatus.SendAsync(
+            ProviderName, _http, req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
         await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[_chunkSize];
         int read;
-        while ((read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        while ((read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false)) > 0)
         {
             var chunk = new byte[read];
             buf.AsSpan(0, read).CopyTo(chunk);

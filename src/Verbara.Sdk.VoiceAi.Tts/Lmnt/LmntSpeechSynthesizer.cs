@@ -530,17 +530,13 @@ public sealed class LmntSpeechSynthesizer : SpeechSynthesizer
         request.Headers.TryAddWithoutValidation("lmnt-version", _options.ApiVersion);
 
         var http = _httpClient!;
-        using var response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            ct).ConfigureAwait(false);
+        // A request with no HTTP answer (a refused connection, the client's timeout) and a non-2xx status
+        // are both provider failures, like a failed or rejected upgrade on the WebSocket transport, so a
+        // caller catches one type whichever transport the options select.
+        using var response = await ProviderHttpStatus.SendAsync(
+            ProviderName, http, request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
-        // Left as HttpRequestException deliberately. The WebSocket clients wrap the handshake because a
-        // rejected upgrade otherwise arrives as a bare WebSocketException that names no status; this
-        // already throws, already carries the status, and is not one of the three silent doors — so
-        // wrapping it would be an unmeasured behaviour change riding along, and it would reverse the
-        // two tests that assert this type.
-        response.EnsureSuccessStatusCode();
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[HttpChunkSize];
@@ -552,7 +548,8 @@ public sealed class LmntSpeechSynthesizer : SpeechSynthesizer
             // silently: a truncated stream is indistinguishable from a whole one, which is the
             // shape typed provider failures exist to retire. The token propagates to the caller's next
             // MoveNextAsync instead of being converted into a short result.
-            var read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false);
+            // A body cut off before it ends is a provider failure, never a raw I/O exception.
+            var read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false);
 
             if (read == 0)
             {

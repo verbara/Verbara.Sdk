@@ -33,7 +33,12 @@ public abstract class SpeechRecognizer : IAsyncDisposable
     /// </remarks>
     /// <exception cref="SpeechProviderFailureException">
     /// The provider reported a failure — its own error frame, a failure close code, a rejected
-    /// upgrade, or a connection that died mid-stream.
+    /// upgrade, a connection that died mid-stream, or, on a request/response provider, a reply whose
+    /// HTTP status is not <c>2xx</c> (<see cref="SpeechProviderFailureSignal.HttpStatus"/>, the status
+    /// in <see cref="SpeechProviderFailureException.Code"/>) or a request that got no HTTP answer at
+    /// all: a refused or reset connection, a name or a TLS handshake that failed, or the HTTP client's
+    /// own timeout while <paramref name="ct"/> was not cancelled
+    /// (<see cref="SpeechProviderFailureSignal.Transport"/>, no code, the client's exception inside).
     /// <see cref="SpeechProviderFailureException.Signal"/> says which. On a request/response
     /// provider (Whisper, Azure Whisper, Google) a reply body this client cannot read is the failed
     /// recognition and is reported here too, as <see cref="SpeechProviderFailureSignal.ErrorFrame"/>
