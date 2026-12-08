@@ -47,6 +47,11 @@ public abstract class SpeechRecognizer : IAsyncDisposable
     /// The session ended cleanly, was not cancelled, reported no failure, and no frame of any kind
     /// arrived from the vendor.
     /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// A request/response provider got no HTTP answer at all: the connection was refused or reset, or
+    /// the name or the TLS handshake failed. No status exists, so this is not reported as
+    /// <see cref="SpeechProviderFailureSignal.HttpStatus"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure,
     /// because the caller, not the vendor, ended the stream.

@@ -8,7 +8,7 @@ Text-to-speech providers for [Verbara.Sdk.VoiceAi](https://www.nuget.org/package
 |----------|------|------------|-------|
 | **ElevenLabs** | Streaming WebSocket | ~75 ms *model inference* (Flash v2.5) [^el] | Production default. Premium quality. Multi-language. Flash 2.5 default since v1.15.3. The vendor states this figure excludes network round-trip, which it puts at 20-200 ms. |
 | **Cartesia (Sonic-3)** | Streaming WebSocket | sub-90 ms [^ca] | Production-grade quality. The fastest figure any vendor in this table publishes. |
-| **Speechmatics** | Streaming WebSocket | — | Enterprise-grade with multi-locale. The vendor publishes no TTS latency figure we could cite. |
+| **Speechmatics** | REST, response read in chunks | — | Enterprise-grade with multi-locale. The vendor publishes no TTS latency figure we could cite. |
 | **Azure** | REST, non-streaming | — | Microsoft Cognitive Services TTS. Mature, broad locale support. Returns the full clip in one response. Microsoft publishes latency for its *batch synthesis* API, which this provider does not use — it calls the real-time endpoint `/cognitiveservices/v1`. |
 | **Deepgram Aura 2** | Streaming WebSocket | sub-200 ms TTFB [^dg] | New in v1.15.3. Aura 2 voices via `wss://api.deepgram.com/v1/speak`. Token-by-token input streaming. Deepgram's own latency *documentation* walks through an example measuring 277 ms first-byte, so treat sub-200 ms as its target, not a guarantee. |
 | **LMNT** | Streaming WebSocket (HTTP fallback) | — | **The vendor has shut down** ("Our speech generation journey has come to an end", [docs.lmnt.com](https://docs.lmnt.com/intro), accessed 2026-09-20). The provider code still ships; do not start new work against it. |

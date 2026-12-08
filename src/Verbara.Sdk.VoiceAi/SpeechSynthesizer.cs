@@ -43,6 +43,11 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// <exception cref="SpeechProviderEmptyResultException">
     /// The session ended cleanly, was not cancelled, reported no failure, and produced no audio.
     /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// A request/response provider got no HTTP answer at all: the connection was refused or reset, or
+    /// the name or the TLS handshake failed. No status exists, so this is not reported as
+    /// <see cref="SpeechProviderFailureSignal.HttpStatus"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure,
     /// so a barge-in that ends a synthesis at zero bytes arrives here and not
