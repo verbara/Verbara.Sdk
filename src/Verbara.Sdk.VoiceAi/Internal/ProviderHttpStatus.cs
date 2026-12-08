@@ -6,8 +6,9 @@ namespace Verbara.Sdk.VoiceAi.Internal;
 
 /// <summary>
 /// The one rule every request/response speech provider applies to its request: a request that got no
-/// HTTP answer is a provider failure with <see cref="SpeechProviderFailureSignal.Transport"/>
-/// (<see cref="SendAsync"/>), and a status outside <c>2xx</c> is one with
+/// complete HTTP answer is a provider failure with <see cref="SpeechProviderFailureSignal.Transport"/>
+/// (<see cref="SendAsync"/>, and <see cref="ReadBodyAsync"/> for a body read after the send), and a
+/// status outside <c>2xx</c> is one with
 /// <see cref="SpeechProviderFailureSignal.HttpStatus"/> (<see cref="EnsureSuccessAsync"/>), both raised as
 /// <see cref="SpeechProviderFailureException"/>.
 /// </summary>
@@ -38,17 +39,25 @@ internal static class ProviderHttpStatus
     internal const string CredentialMask = "[redacted]";
 
     /// <summary>
-    /// Sends the request, and raises a request that got no HTTP answer as a provider failure with
-    /// <see cref="SpeechProviderFailureSignal.Transport"/>: no code, because no status arrived, and the
-    /// HTTP client's own exception inside.
+    /// Sends the request, and raises a request that got no complete HTTP answer as a provider failure
+    /// with <see cref="SpeechProviderFailureSignal.Transport"/>: no code, and the HTTP client's own
+    /// exception inside.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// No answer means the client raised <see cref="HttpRequestException"/> (a refused or reset
-    /// connection, a name that does not resolve, a TLS failure), or its own timeout ended the request.
-    /// The client reports that timeout as a <see cref="TaskCanceledException"/>, the type the contract
-    /// keeps for the caller's cancellation, so it is told apart by the caller's token: when that token
-    /// is not cancelled, the caller did not end the request, and the vendor's silence is a failure.
+    /// No complete answer means the client raised <see cref="HttpRequestException"/> (a refused or
+    /// reset connection, a name that does not resolve, a TLS failure), or its own timeout ended the
+    /// request. The client reports that timeout as a <see cref="TaskCanceledException"/>, the type the
+    /// contract keeps for the caller's cancellation, so it is told apart by the caller's token: when
+    /// that token is not cancelled, the caller did not end the request, and the vendor's silence is a
+    /// failure. The token is read after the exception, so when the client's timeout and the caller's
+    /// cancellation race, the cancellation wins, which is the side the contract keeps.
+    /// </para>
+    /// <para>
+    /// With <see cref="HttpCompletionOption.ResponseContentRead"/> the send also buffers the whole body,
+    /// so a reply whose status line arrived and whose body was then cut off, or not finished within the
+    /// client's timeout, is reported the same way, with no code: the status of an answer that never
+    /// completed is not reported. The messages say so rather than claim that no status arrived.
     /// </para>
     /// <para>
     /// The reply is returned whatever its status: <see cref="EnsureSuccessAsync"/> judges it.
@@ -75,18 +84,61 @@ internal static class ProviderHttpStatus
         }
         catch (HttpRequestException ex)
         {
-            throw NoAnswer(provider, $"{provider}: the request got no HTTP answer; no status was received.", ex);
+            throw TransportFailure(
+                provider,
+                $"{provider}: the request got no complete HTTP answer (refused, unreachable, or cut off before the reply ended).",
+                ex);
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw NoAnswer(
+            throw TransportFailure(
                 provider,
-                $"{provider}: no HTTP answer arrived within the HTTP client's timeout; no status was received.",
+                $"{provider}: no complete HTTP answer arrived within the HTTP client's timeout.",
                 ex);
         }
     }
 
-    private static SpeechProviderFailureException NoAnswer(string provider, string message, Exception innerException)
+    /// <summary>
+    /// Reads the next bytes of a reply body the caller streams after the send, and raises a body that
+    /// dies before it ends as a provider failure with <see cref="SpeechProviderFailureSignal.Transport"/>:
+    /// no code, and the client's own <see cref="IOException"/> inside.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A separate method because a streaming client yields between reads, and a <c>yield return</c>
+    /// cannot sit inside a <c>try</c> that has a <c>catch</c>.
+    /// </para>
+    /// <para>
+    /// The <see cref="HttpClient.Timeout"/> does not cover these reads: with
+    /// <see cref="HttpCompletionOption.ResponseHeadersRead"/> it ends once the headers arrive, so a body
+    /// that stalls after them ends only when the caller's token is cancelled.
+    /// </para>
+    /// </remarks>
+    /// <param name="provider">The provider name.</param>
+    /// <param name="body">The reply body.</param>
+    /// <param name="buffer">Where the bytes go.</param>
+    /// <param name="ct">
+    /// The caller's token. When it is cancelled, whatever the read throws surfaces unchanged, never as a
+    /// provider failure.
+    /// </param>
+    /// <returns>The bytes read; <c>0</c> at the end of the body.</returns>
+    internal static async ValueTask<int> ReadBodyAsync(
+        string provider,
+        Stream body,
+        Memory<byte> buffer,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await body.ReadAsync(buffer, ct).ConfigureAwait(false);
+        }
+        catch (IOException ex) when (!ct.IsCancellationRequested)
+        {
+            throw TransportFailure(provider, $"{provider}: the reply was cut off before it ended.", ex);
+        }
+    }
+
+    private static SpeechProviderFailureException TransportFailure(string provider, string message, Exception innerException)
         => new(provider, SpeechProviderFailureSignal.Transport, code: null, message, innerException);
 
     /// <summary>

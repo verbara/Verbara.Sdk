@@ -232,7 +232,8 @@ public sealed class ProviderHttpStatusTests
         failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
         failure.Code.Should().BeNull("no status arrived");
         failure.InnerException.Should().BeSameAs(refused);
-        failure.Message.Should().Be($"{Provider}: the request got no HTTP answer; no status was received.");
+        failure.Message.Should().Be(
+            $"{Provider}: the request got no complete HTTP answer (refused, unreachable, or cut off before the reply ended).");
     }
 
     [Fact]
@@ -250,7 +251,7 @@ public sealed class ProviderHttpStatusTests
         failure.InnerException.Should().BeAssignableTo<OperationCanceledException>()
             .Which.InnerException.Should().BeOfType<TimeoutException>();
         failure.Message.Should().Be(
-            $"{Provider}: no HTTP answer arrived within the HTTP client's timeout; no status was received.");
+            $"{Provider}: no complete HTTP answer arrived within the HTTP client's timeout.");
     }
 
     [Fact]
@@ -269,6 +270,46 @@ public sealed class ProviderHttpStatusTests
         var act = async () => await send;
         var thrown = (await act.Should().ThrowAsync<OperationCanceledException>()).Which;
         thrown.CancellationToken.Should().Be(cts.Token, "the caller's own cancellation is what surfaces");
+    }
+
+    [Fact]
+    public async Task ReadBodyAsync_ShouldReturnTheBytesRead_WhenTheBodyArrives()
+    {
+        using var body = new MemoryStream([1, 2, 3]);
+        var buffer = new byte[8];
+
+        var read = await ProviderHttpStatus.ReadBodyAsync(Provider, body, buffer, TestContext.Current.CancellationToken);
+
+        read.Should().Be(3);
+        buffer.AsSpan(0, 3).ToArray().Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public async Task ReadBodyAsync_ShouldThrowTransportFailure_WhenTheBodyIsCutOff()
+    {
+        await using var body = new FailingStream();
+
+        var act = async () => await ProviderHttpStatus.ReadBodyAsync(
+            Provider, body, new byte[8], TestContext.Current.CancellationToken);
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be(Provider);
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("the status was a success; what failed is the body");
+        failure.InnerException.Should().BeOfType<IOException>().Which.Message.Should().Be("connection reset");
+        failure.Message.Should().Be($"{Provider}: the reply was cut off before it ended.");
+    }
+
+    [Fact]
+    public async Task ReadBodyAsync_ShouldLetTheReadFailureThrough_WhenTheCallerHasCancelled()
+    {
+        await using var body = new FailingStream();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        var act = async () => await ProviderHttpStatus.ReadBodyAsync(Provider, body, new byte[8], cts.Token);
+
+        await act.Should().ThrowExactlyAsync<IOException>("a cancelled caller is never told about a provider failure");
     }
 
     /// <summary>Answers with a reply the test owns and disposes.</summary>

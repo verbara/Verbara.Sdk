@@ -196,6 +196,28 @@ public class WhisperSpeechRecognizerTests
         failure.Message.Should().Contain("Incorrect API key provided: ");
     }
 
+    /// <summary>
+    /// This recognizer reads the whole reply inside the send, so a reply whose connection dies
+    /// mid-body never yields a complete answer, even when its status line arrived: it is a transport
+    /// failure with no code, and the message does not claim that no status was received.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenAnErrorReplyIsCutOffMidBody()
+    {
+        await using var cutOff = CutOffReplyEndpoint.Start(HttpStatusCode.InternalServerError);
+        using var http = new HttpClient();
+        var recognizer = RecognizerAt(cutOff.BaseAddress, http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("the reply never completed, so its status is not reported");
+        failure.Message.Should().Be(
+            "Whisper: the request got no complete HTTP answer (refused, unreachable, or cut off before the reply ended).");
+    }
+
     private static WhisperSpeechRecognizer RecognizerAt(Uri origin, HttpClient http) =>
         new(Options.Create(new WhisperOptions
             {

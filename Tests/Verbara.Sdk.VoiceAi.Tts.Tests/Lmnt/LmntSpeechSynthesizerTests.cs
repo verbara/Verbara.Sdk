@@ -1057,6 +1057,28 @@ public class LmntSpeechSynthesizerHttpTests
         failure.Message.Should().Contain("rejected credential [redacted] for this request");
     }
 
+    /// <summary>
+    /// A reply whose connection dies mid-body is a provider failure, never a raw I/O exception the
+    /// contract does not list: the status line and the first bytes arrived, the rest of the clip never
+    /// did, so the failure is the transport, with no code.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldThrowTransportFailure_WhenTheReplyIsCutOffMidBody()
+    {
+        await using var cutOff = CutOffReplyEndpoint.Start();
+        using var http = new HttpClient();
+        var synth = SynthesizerAt(cutOff.BaseAddress, http);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("LMNT");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("the status was a success; what failed is the body that never ended");
+        failure.InnerException.Should().BeAssignableTo<IOException>("the HTTP client's own read failure is the evidence");
+    }
+
     private static LmntSpeechSynthesizer SynthesizerAt(Uri origin, HttpClient http) =>
         new(Options.Create(new LmntTtsOptions
             {

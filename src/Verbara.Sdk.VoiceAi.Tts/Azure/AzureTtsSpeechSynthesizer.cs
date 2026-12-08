@@ -101,7 +101,7 @@ public sealed class AzureTtsSpeechSynthesizer : SpeechSynthesizer
         await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[_chunkSize];
         int read;
-        while ((read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        while ((read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false)) > 0)
         {
             var chunk = new byte[read];
             buf.AsSpan(0, read).CopyTo(chunk);

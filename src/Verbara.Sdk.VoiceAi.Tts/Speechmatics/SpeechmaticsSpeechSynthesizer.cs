@@ -123,7 +123,8 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
             // silently: a truncated stream is indistinguishable from a whole one, which is the
             // shape typed provider failures exist to retire. The token propagates to the caller's next
             // MoveNextAsync instead of being converted into a short result.
-            var read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false);
+            // A body cut off before it ends is a provider failure, never a raw I/O exception.
+            var read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false);
 
             if (read == 0)
             {
