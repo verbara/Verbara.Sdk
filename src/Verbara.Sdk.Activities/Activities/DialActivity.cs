@@ -14,9 +14,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
     /// <summary>DIALSTATUS channel variable captured after Dial execution (ANSWER, BUSY, NOANSWER, CANCEL, CONGESTION, CHANUNAVAIL).</summary>
     /// <remarks>
     /// Read whatever Dial returned, <c>-1</c> included: without its <c>g</c> option, Dial returns <c>-1</c> when the party
-    /// who answered hangs up first, with the caller still up, and <c>DIALSTATUS</c> is then <c>ANSWER</c>. It stays <see langword="null"/>
-    /// only when the channel had already reported its hangup (<see cref="IAgiChannel.HangupNoticeReceived"/>) by the
-    /// time Dial returned; the activity then completes and sends nothing more.
+    /// who answered hangs up first, with the caller still up, and <c>DIALSTATUS</c> is then <c>ANSWER</c>. It is read after a hangup inside Dial
+    /// too: Asterisk sends Dial's reply first and its <c>HANGUP</c> notice some tens of milliseconds later. It stays
+    /// <see langword="null"/> only when <see cref="IAgiChannel.HangupNoticeReceived"/> was already <see langword="true"/>
+    /// when Dial returned (a notice read before then); the activity then completes and sends nothing more.
     /// </remarks>
     public string? DialStatus { get; private set; }
 

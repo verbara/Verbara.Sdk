@@ -89,7 +89,8 @@ public interface IAgiChannel
     /// <c>Dial</c> (without its <c>g</c> option) and <c>Queue</c> return <c>-1</c> when the party who answered hangs up
     /// first, with the caller still up (<c>DIALSTATUS</c> is then <c>ANSWER</c>). When the channel itself hung up while the application ran (the
     /// application, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), Asterisk sends its <c>HANGUP</c>
-    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it once the next command is answered.
+    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it when the first command sent after the
+    /// notice arrived is answered.
     /// </description></item>
     /// </list>
     /// An application that does not exist is not returned: Asterisk replies <c>-2</c> and runs nothing, and the

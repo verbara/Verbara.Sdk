@@ -14,9 +14,10 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
     /// <remarks>
     /// Read whatever Queue returned, <c>-1</c> included: Queue returns <c>-1</c> when the member who answered hangs up
     /// first, with the caller still up, and Asterisk then leaves <c>QUEUESTATUS</c> unset, so a call a member answered
-    /// carries none of the values above. It stays <see langword="null"/> only when the channel had already reported
-    /// its hangup (<see cref="IAgiChannel.HangupNoticeReceived"/>) by the time Queue returned; the activity then
-    /// completes and sends nothing more.
+    /// carries none of the values above. It is read after a hangup inside Queue too: Asterisk sends Queue's reply first
+    /// and its <c>HANGUP</c> notice some tens of milliseconds later. It stays <see langword="null"/> only when
+    /// <see cref="IAgiChannel.HangupNoticeReceived"/> was already <see langword="true"/> when Queue returned (a notice
+    /// read before then); the activity then completes and sends nothing more.
     /// </remarks>
     public string? QueueStatus { get; private set; }
 

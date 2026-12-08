@@ -27,8 +27,8 @@ quoting it; the names the tests pass for the missing application and the missing
 
 Each file is one session; it was taken from ten sessions of the same case per version, all ten of which carried the
 same reply and the same lines after it, on every version. The `HANGUP` line arrived after the reply in every hangup
-session, 40 to 48 ms later. The first six cases are from one run of a lab cell (2026-12-07); the last four are from a
-second run of the same cell (2026-12-08), on images with the same base digests, whose server sent its commands 1 s
+session, 40 to 48 ms later. The first six cases are from one capture run (2026-12-07); the last four are from a second
+capture run of the same harness (2026-12-08), on images with the same base digests, whose server sent its commands 1 s
 after the reply, well after the notice.
 
 | Asterisk | Base image (`docker/asterisk-base-images.txt`) |
