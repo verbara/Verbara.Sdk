@@ -210,7 +210,7 @@ public class WhisperSpeechRecognizerTests
     [Fact]
     public async Task StreamAsync_ShouldThrowHttpRequestException_WhenTheRequestGetsNoHttpAnswer()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var refusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
