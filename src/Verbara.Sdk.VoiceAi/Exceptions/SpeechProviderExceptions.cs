@@ -40,15 +40,20 @@ public enum SpeechProviderFailureSignal
     Handshake,
 
     /// <summary>
-    /// The connection died mid-session, or a request/response provider's request got no HTTP answer
-    /// at all. Mid-session includes a vendor that sent nothing for 10 s after the end of input and did
+    /// The connection died mid-session, or a request/response provider's request got no complete HTTP
+    /// answer. Mid-session includes a vendor that sent nothing for 10 s after the end of input and did
     /// not end the session: a WebSocket speech client of this SDK treats that silence as a connection
     /// lost without a close, and the inner exception is then a <see cref="TimeoutException"/>. No
     /// answer means a refused or reset connection, a name or a TLS handshake that failed (the inner
     /// exception is the <see cref="System.Net.Http.HttpRequestException"/> the HTTP client raised), or
     /// the HTTP client's own timeout while the caller's token was not cancelled (the inner exception
-    /// is the client's <see cref="TaskCanceledException"/>). Distinct from the others in that nothing
-    /// was said: the evidence is the inner exception, and <see cref="SpeechProviderFailureException.Code"/>
+    /// is the client's <see cref="TaskCanceledException"/>). A reply whose body is cut off before it
+    /// ends is this signal too, even when its status line arrived: on Whisper, Azure Whisper and Google,
+    /// which read the whole reply before judging it, also a body not finished within the HTTP client's
+    /// timeout, and on Azure TTS, Speechmatics TTS and LMNT over HTTP, which stream the body, a
+    /// connection that dies mid-body (the inner exception is the client's
+    /// <see cref="System.IO.IOException"/>). Distinct from the others in that no complete answer was
+    /// given: the evidence is the inner exception, and <see cref="SpeechProviderFailureException.Code"/>
     /// is <see langword="null"/>. Previously a dead session ended the stream <em>normally</em>, which
     /// left a caller an empty — or silently truncated — result and no error.
     /// </summary>

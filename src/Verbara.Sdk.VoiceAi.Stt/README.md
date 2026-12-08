@@ -24,7 +24,9 @@ whose HTTP status is not 2xx is a failure with `Signal = HttpStatus` and the sta
 message carries the start of the reply body, at most 512 characters, with the recognizer's own API key masked. A
 request that gets no HTTP answer at all (a refused connection, a name or TLS handshake that fails, or the `HttpClient`
 timeout while your token is not cancelled) is a failure with `Signal = Transport`, no `Code`, and the client's own
-exception as `InnerException`; cancelling your token still throws `OperationCanceledException`. A reply
+exception as `InnerException`. These providers read the whole reply before judging it, so a reply whose body is cut
+off, or not finished within the `HttpClient` timeout, is also `Transport` with no `Code`, even when its status line
+arrived. Cancelling your token still throws `OperationCanceledException`. A reply
 body the recognizer cannot read is a failure too, reported with the body verbatim in the message. That includes a body
 that is not JSON, a self-hosted server that answers HTTP 200 with its own error object, and a Whisper reply without its
 required `text` field. A streaming provider does not end the session for one message it cannot read, such as a

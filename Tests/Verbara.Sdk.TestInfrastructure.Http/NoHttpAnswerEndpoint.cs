@@ -11,7 +11,7 @@ namespace Verbara.Sdk.TestInfrastructure.Http;
 /// </summary>
 /// <remarks>
 /// Every address is the IPv4 literal <c>127.0.0.1</c>, never <c>localhost</c>, which resolves
-/// <c>::1</c> first (ADR-0044): a refused port on one address family could otherwise be answered on
+/// <c>::1</c> first: a refused port on one address family could otherwise be answered on
 /// the other.
 /// </remarks>
 public sealed class NoHttpAnswerEndpoint : IAsyncDisposable

@@ -41,6 +41,10 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// a refused or reset connection, a name or a TLS handshake that failed, or the HTTP client's own
     /// timeout while <paramref name="ct"/> was not cancelled
     /// (<see cref="SpeechProviderFailureSignal.Transport"/>, no code, the client's exception inside).
+    /// On those providers a reply body cut off before it ends is the same
+    /// <see cref="SpeechProviderFailureSignal.Transport"/> failure; the HTTP client's timeout covers only
+    /// the wait for the reply's headers, so a body that stalls after them ends when
+    /// <paramref name="ct"/> is cancelled.
     /// <see cref="SpeechProviderFailureException.Signal"/> says which.
     /// </exception>
     /// <exception cref="SpeechProviderEmptyResultException">

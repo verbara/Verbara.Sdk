@@ -422,8 +422,15 @@ not resolve and a TLS failure, which threw `HttpRequestException` in 2.11.x, and
 
 - `Signal` set to `SpeechProviderFailureSignal.Transport`, the value a WebSocket provider already uses for a
   connection that died mid-session;
-- `Code` set to `null`, because no status arrived;
+- `Code` set to `null`, because no complete answer arrived;
 - `InnerException` set to the exception the `HttpClient` raised.
+
+A reply cut off before it ended is the same `Transport` failure with no `Code`, even when its status line arrived.
+Whisper, Azure Whisper and Google read the whole reply before judging it, so for them that includes a 4xx or 5xx whose
+body was cut off, or a body not finished within the `HttpClient` timeout. Azure TTS, Speechmatics and LMNT over HTTP
+stream the body: a connection that dies mid-body, which threw a raw `HttpIOException` in 2.11.x, now throws this
+failure after the audio that did arrive. Their `HttpClient` timeout covers only the wait for the headers, so a body
+that stalls after them still ends only when you cancel your token.
 
 Only a token you cancelled still throws `OperationCanceledException`.
 

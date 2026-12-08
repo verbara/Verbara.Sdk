@@ -32,8 +32,10 @@ Speechmatics, and LMNT on its HTTP transport) a reply whose status is not 2xx is
 and the status in `Code` (`"401"`, `"429"`); the message carries the start of the reply body, at most 512 characters,
 with the synthesizer's own API key masked. A request that gets no HTTP answer at all (a refused connection, a name or
 TLS handshake that fails, or the `HttpClient` timeout while your token is not cancelled) is a failure with
-`Signal = Transport`, no `Code`, and the client's own exception as `InnerException`. Cancelling your token still throws
-`OperationCanceledException`, never a provider failure.
+`Signal = Transport`, no `Code`, and the client's own exception as `InnerException`. A reply whose body is cut off
+mid-stream is the same `Transport` failure, after the audio that did arrive. The `HttpClient` timeout covers only the
+wait for the reply's headers: a body that stalls after them ends when you cancel your token. Cancelling your token
+still throws `OperationCanceledException`, never a provider failure.
 
 ## Observability — metric catalog
 
