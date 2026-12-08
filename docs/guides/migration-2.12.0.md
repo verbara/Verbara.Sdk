@@ -10,6 +10,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -350,6 +351,88 @@ the same images, 60 of them under a load that saturated Asterisk's CPU; a `Cause
 successor appears at the next reload; no relief is announced that did not happen, though a successor can then be
 misnamed in the narrow case described above. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
 lists the exits that were measured and what Live still does not see.
+
+## AGI
+
+### `ExecAsync` returns the application's value, and a missing application throws
+
+**What changed.** `IAgiChannel.ExecAsync` and `AgiChannel.ExecAsync` return `ValueTask<int>` instead of `ValueTask`:
+the integer of Asterisk's `200 result=` reply to `EXEC`, which is the dialplan application's own return value. Up to
+2.11.x the reply was read and dropped, so an `EXEC` of an application Asterisk does not have looked like a success,
+and so did every activity that runs one (`DialActivity`, `QueueActivity`, `ConfBridgeActivity`, `ParkActivity`, …).
+What the values mean, as Asterisk 22.12.0, 23.6.0 and 24.0.0 send them:
+
+| Asterisk replies | `ExecAsync` | What it means |
+|---|---|---|
+| `200 result=-2` | throws `AgiApplicationNotFoundException` (an `AgiException`; `Application` names it) | Asterisk has no application by that name and ran nothing. The channel is still up. |
+| `200 result=0` | returns `0` | The application ran and asked the dialplan to go on. **It does not mean the application did what was asked:** a `Dial` that reaches no one returns `0`, and its outcome is in `DIALSTATUS` (`CHANUNAVAIL`, `BUSY`, …); `Queue` sets `QUEUESTATUS`. |
+| `200 result=-1` | returns `-1` | The application ended the call's dialplan: the channel hung up while it ran (the application itself, as `Hangup` does, the far end, or an AMI `Hangup`). Asterisk then sends a `HANGUP` line after the reply; send nothing more on the channel. It is never reported as a missing application. |
+| any other `200 result=` integer | returns it | The application's own value. |
+| not `200` (for example `520`), or no integer after `result=` | throws `AgiException` | The command was refused or the reply is unreadable. `511` (already hung up) still throws `AgiHangupException`, as for every command. |
+
+The activities read it too. An activity whose application does not exist fails: `StartAsync` throws
+`AgiApplicationNotFoundException` and the status is `Failed`, whatever `IAgiChannel` it was given (a channel that
+returns `-2` instead of throwing is treated the same). When the application returns `-1`, the activity completes as it
+did in 2.11.x and sends nothing more on the channel; `DialActivity.DialStatus` and `QueueActivity.QueueStatus` are then
+`null`, where 2.11.x sent `GET VARIABLE` and read Asterisk's `HANGUP` line as its reply (an empty string).
+
+**Who is affected.**
+
+- Code that implements `IAgiChannel` (a fake in tests, a wrapper, a channel of your own) reports `CS0738` until its
+  `ExecAsync` returns `ValueTask<int>`. A mock set up to return a `ValueTask` no longer compiles; return a
+  `ValueTask<int>`, or an `int` (with NSubstitute, `Returns(0)`). A method group conversion to a delegate returning
+  `ValueTask` reports `CS0407`.
+- Code that only awaits `ExecAsync` compiles unchanged and now sees the exceptions above where it used to go on:
+  a misspelled application name, or a module that is not loaded, now stops the script instead of passing silently.
+- A binary built against 2.11.x or earlier that calls `ExecAsync` fails with `MissingMethodException` when it reaches
+  the call, until it is recompiled against 2.12.0.
+- Code that read `DialStatus` or `QueueStatus` after a call whose channel hung up during `Dial` or `Queue` gets `null`
+  instead of an empty string.
+
+**What to do.** Recompile. Where you ran an application and went on regardless, decide what each value means for your
+script. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
+var status = await channel.GetVariableAsync("DIALSTATUS", cancellationToken); // also ran after a hangup or a missing Dial
+```
+
+After:
+
+```csharp
+using Verbara.Sdk;
+using Verbara.Sdk.Agi.Server;
+
+static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cancellationToken)
+{
+    try
+    {
+        if (await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken) == -1)
+            return "the caller hung up"; // the channel is gone: send nothing more on it
+
+        // 0 says only that Dial ran; DIALSTATUS says how it went.
+        return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+    }
+    catch (AgiApplicationNotFoundException missing)
+    {
+        return $"Asterisk has no {missing.Application} application";
+    }
+}
+```
+
+An `IAgiChannel` of your own returns the integer of the reply, and throws on `-2` as `AgiChannel` does (or returns it;
+the activities fail either way):
+
+<!-- skip-doc-snippet -->
+```csharp
+public async ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
+{
+    var reply = await SendCommandAsync($"EXEC {application} {args}", cancellationToken);
+    var result = int.Parse(reply.Result, CultureInfo.InvariantCulture);
+    return result == -2 ? throw new AgiApplicationNotFoundException(application) : result;
+}
+```
 
 ## Provider replies
 
