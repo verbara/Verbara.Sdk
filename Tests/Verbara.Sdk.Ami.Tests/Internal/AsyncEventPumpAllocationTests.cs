@@ -309,13 +309,15 @@ public sealed class AsyncEventPumpAllocationTests
     /// </summary>
     /// <remarks>
     /// The window used to open inside an async handler after its own await, and close on whichever thread the consumer
-    /// then ran on. Two things leaked into it that were not the pump's. The handler's task completing resumed the
-    /// consumer inline, and that resumption read the thread's current task: in 20 processes of 400 windows each, 5
-    /// windows read 32 bytes, each on a pool thread's first such read (reading the current task before the window
-    /// opened left none of them, which points at the runtime's per-thread storage for it). And when the handler's task
-    /// completed before the consumer had awaited it, the consumer went on on its own thread and the window closed on a
-    /// thread it had not opened on (2 of the same 8,000). Here the window opens after the consumer has resumed and on
-    /// its thread, so neither can reach it.
+    /// then ran on. Two things leaked into it that were not the pump's; in 20 processes of 400 windows each, each was
+    /// seen a few times. The handler's task completing resumed the consumer inline, and that resumption read the
+    /// thread's current task: 5 windows read 32 bytes. A window forced onto a thread started for it read 32 bytes every
+    /// time, and none once the current task had been read on that thread before the window opened, so the bytes are the
+    /// runtime's, made on a thread's first such read. And when the handler's task completed before the consumer had
+    /// awaited it, the consumer went on on its own thread and the window closed on a thread it had not opened on: 3
+    /// windows did, and a pause between the handler's return and the consumer's await made every window do it. Here the
+    /// window opens after the consumer has resumed and on its thread, so neither can reach it: with the same pause, and
+    /// with the window forced onto a new thread, it reads 0 bytes on one thread.
     /// </remarks>
     private sealed class HeldHandler : IValueTaskSource
     {
