@@ -35,6 +35,18 @@ internal static class ProviderHttpStatus
 
     internal const string CredentialMask = "[redacted]";
 
+    /// <summary>Sends the request. No behaviour yet: the tests that pin a request with no HTTP answer compile against it.</summary>
+    internal static async ValueTask<HttpResponseMessage> SendAsync(
+        string provider,
+        HttpClient http,
+        HttpRequestMessage request,
+        HttpCompletionOption completion,
+        CancellationToken ct)
+    {
+        _ = provider;
+        return await http.SendAsync(request, completion, ct).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Returns when the reply's status is <c>2xx</c>; otherwise reads the start of the body and
     /// throws the provider failure.

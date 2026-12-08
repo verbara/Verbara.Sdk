@@ -1057,6 +1057,83 @@ public class LmntSpeechSynthesizerHttpTests
         failure.Message.Should().Contain("rejected credential [redacted] for this request");
     }
 
+    private static LmntSpeechSynthesizer SynthesizerAt(Uri origin, HttpClient http) =>
+        new(Options.Create(new LmntTtsOptions
+            {
+                ApiKey = ApiKey,
+                Voice = LmntVoices.Leah,
+                Transport = LmntTransport.Http,
+            }),
+            http,
+            origin.ToString().TrimEnd('/'));
+
+    /// <summary>
+    /// A request whose connection is refused got no HTTP answer, and it is still a provider failure:
+    /// the caller catches the one documented type, with the transport signal, no code (no status
+    /// arrived), and the HTTP client's own exception inside.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldThrowTransportFailure_WhenTheConnectionIsRefused()
+    {
+        using var http = new HttpClient();
+        var synth = SynthesizerAt(NoHttpAnswerEndpoint.RefusedOrigin(), http);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("LMNT");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A vendor that accepts the connection and never answers is a provider failure once the HTTP
+    /// client's own timeout ends the request, not a cancellation: the caller's token was never
+    /// cancelled, and the contract keeps <see cref="OperationCanceledException"/> for the caller.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldThrowTransportFailure_WhenNoAnswerArrivesWithinTheClientTimeout()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithShortTimeout();
+        var synth = SynthesizerAt(silent.BaseAddress, http);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("LMNT");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeAssignableTo<OperationCanceledException>(
+                "the HTTP client reports its own timeout as a cancellation")
+            .Which.InnerException.Should().BeOfType<TimeoutException>();
+    }
+
+    /// <summary>
+    /// The caller cancelling a request that is waiting for an answer is a cancellation, never a
+    /// provider failure. The token is cancelled only once the silent server has accepted the
+    /// connection, so the request is in flight, and the client has no timeout of its own.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldThrowOperationCanceled_WhenTheCallerCancelsARequestWithNoAnswer()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithoutTimeout();
+        var synth = SynthesizerAt(silent.BaseAddress, http);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var run = synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, cts.Token).ToListAsync(cts.Token).AsTask();
+        await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+
+        var act = async () => await run;
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
     /// <summary>
     /// D2 (<c>ADR-0050</c> E5) on the other transport: <c>200 OK</c> with an empty body. The contract
     /// is declared on <c>SpeechSynthesizer.SynthesizeAsync</c>, so it cannot hold over WebSocket and

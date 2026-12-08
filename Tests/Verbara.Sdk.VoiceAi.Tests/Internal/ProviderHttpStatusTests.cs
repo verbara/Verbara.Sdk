@@ -203,6 +203,99 @@ public sealed class ProviderHttpStatusTests
         excerpt.Should().Be(new string('x', ProviderHttpStatus.BodyExcerptLimit - 2) + "\U0001F600…");
     }
 
+    [Fact]
+    public async Task SendAsync_ShouldReturnTheReplyUnchecked_WhenAnAnswerArrives()
+    {
+        using var http = new HttpClient(new AnsweringHandler(HttpStatusCode.ServiceUnavailable));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/");
+
+        using var reply = await ProviderHttpStatus.SendAsync(
+            Provider, http, request, HttpCompletionOption.ResponseContentRead, TestContext.Current.CancellationToken);
+
+        reply.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable, "the status is EnsureSuccessAsync's to judge");
+    }
+
+    [Fact]
+    public async Task SendAsync_ShouldThrowTransportFailure_WhenTheRequestGetsNoHttpAnswer()
+    {
+        var refused = new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused (127.0.0.1:9)");
+        using var http = new HttpClient(new FailingHandler(refused));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/");
+
+        var act = async () => await ProviderHttpStatus.SendAsync(
+            Provider, http, request, HttpCompletionOption.ResponseContentRead, TestContext.Current.CancellationToken);
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be(Provider);
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no status arrived");
+        failure.InnerException.Should().BeSameAs(refused);
+        failure.Message.Should().Be($"{Provider}: the request got no HTTP answer; no status was received.");
+    }
+
+    [Fact]
+    public async Task SendAsync_ShouldThrowTransportFailure_WhenTheClientTimeoutEndsTheRequest()
+    {
+        using var http = new HttpClient(new SilentHandler()) { Timeout = TimeSpan.FromMilliseconds(100) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/");
+
+        var act = async () => await ProviderHttpStatus.SendAsync(
+            Provider, http, request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no status arrived");
+        failure.InnerException.Should().BeAssignableTo<OperationCanceledException>()
+            .Which.InnerException.Should().BeOfType<TimeoutException>();
+        failure.Message.Should().Be(
+            $"{Provider}: no HTTP answer arrived within the HTTP client's timeout; no status was received.");
+    }
+
+    [Fact]
+    public async Task SendAsync_ShouldThrowOperationCanceled_WhenTheCallerCancelsTheRequest()
+    {
+        var handler = new SilentHandler();
+        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var send = ProviderHttpStatus.SendAsync(
+            Provider, http, request, HttpCompletionOption.ResponseHeadersRead, cts.Token).AsTask();
+        await handler.Entered.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+
+        var act = async () => await send;
+        var thrown = (await act.Should().ThrowAsync<OperationCanceledException>()).Which;
+        thrown.CancellationToken.Should().Be(cts.Token, "the caller's own cancellation is what surfaces");
+    }
+
+    private sealed class AnsweringHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([]) });
+    }
+
+    private sealed class FailingHandler(Exception failure) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromException<HttpResponseMessage>(failure);
+    }
+
+    /// <summary>Accepts the request and never answers it: only a cancellation of its token ends it.</summary>
+    private sealed class SilentHandler : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Entered => _entered.Task;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            _entered.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException("unreachable: the delay never completes without a cancellation");
+        }
+    }
+
     private sealed class FailingStream : Stream
     {
         public override bool CanRead => true;

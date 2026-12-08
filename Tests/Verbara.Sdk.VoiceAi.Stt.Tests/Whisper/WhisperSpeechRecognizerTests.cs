@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Verbara.Sdk.Audio;
@@ -197,37 +196,79 @@ public class WhisperSpeechRecognizerTests
         failure.Message.Should().Contain("Incorrect API key provided: ");
     }
 
-    /// <summary>
-    /// A request that gets no HTTP answer at all is not a provider rejection: no status exists to
-    /// report, so the transport's own <see cref="HttpRequestException"/> reaches the caller unchanged,
-    /// with no status on it.
-    /// </summary>
-    /// <remarks>
-    /// The port is taken from a listener that is stopped before the request, so the connection is
-    /// refused. The address is the IPv4 loopback literal, never <c>localhost</c>, so the request
-    /// cannot fall through to another address family.
-    /// </remarks>
-    [Fact]
-    public async Task StreamAsync_ShouldThrowHttpRequestException_WhenTheRequestGetsNoHttpAnswer()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var refusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        using var http = new HttpClient();
-        var recognizer = new WhisperSpeechRecognizer(
-            Options.Create(new WhisperOptions
+    private static WhisperSpeechRecognizer RecognizerAt(Uri origin, HttpClient http) =>
+        new(Options.Create(new WhisperOptions
             {
                 ApiKey = ApiKey,
-                Endpoint = new Uri($"http://127.0.0.1:{refusedPort}{TranscriptionsPath}"),
+                Endpoint = new Uri(origin, TranscriptionsPath.TrimStart('/')),
             }),
             http);
 
-        var act = async () => await recognizer
-            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+    /// <summary>
+    /// A request whose connection is refused got no HTTP answer, and it is still a provider failure:
+    /// the caller catches the one documented type, with the transport signal, no code (no status
+    /// arrived), and the HTTP client's own exception inside.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenTheConnectionIsRefused()
+    {
+        using var http = new HttpClient();
+        var recognizer = RecognizerAt(NoHttpAnswerEndpoint.RefusedOrigin(), http);
 
-        var thrown = (await act.Should().ThrowExactlyAsync<HttpRequestException>()).Which;
-        thrown.StatusCode.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A vendor that accepts the connection and never answers is a provider failure once the HTTP
+    /// client's own timeout ends the request, not a cancellation: the caller's token was never
+    /// cancelled, and the contract keeps <see cref="OperationCanceledException"/> for the caller.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenNoAnswerArrivesWithinTheClientTimeout()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithShortTimeout();
+        var recognizer = RecognizerAt(silent.BaseAddress, http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeAssignableTo<OperationCanceledException>(
+                "the HTTP client reports its own timeout as a cancellation")
+            .Which.InnerException.Should().BeOfType<TimeoutException>();
+    }
+
+    /// <summary>
+    /// The caller cancelling a request that is waiting for an answer is a cancellation, never a
+    /// provider failure. The token is cancelled only once the silent server has accepted the
+    /// connection, so the request is in flight, and the client has no timeout of its own.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowOperationCanceled_WhenTheCallerCancelsARequestWithNoAnswer()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithoutTimeout();
+        var recognizer = RecognizerAt(silent.BaseAddress, http);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var run = recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(cts.Token).AsTask();
+        await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+
+        var act = async () => await run;
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]
