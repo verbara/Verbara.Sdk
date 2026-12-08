@@ -24,12 +24,38 @@ quoting it; the names the tests pass for the missing application and the missing
 | `queue-member-hangs-up` | `EXEC Queue cellq`; the member answers and hangs up first; then `GET VARIABLE QUEUESTATUS` and `CHANNEL STATUS` | `200 result=-1` | `200 result=0` (`QUEUESTATUS` unset), `200 result=6` (no `HANGUP`) |
 | `app-hangs-up-then-commands` | `EXEC Hangup`; then, 1 s later, `GET VARIABLE CELLMARK`, `CHANNEL STATUS`, `STREAM FILE beep ""` and `EXEC Playback beep` | `200 result=-1` | `HANGUP`, then `200 result=1 (alive)`, `511 …`, `511 …`, `200 result=0` (the replies to those four) |
 | `bye-inside-app-then-commands` | `EXEC Wait 10`, the far phone hangs up 1 s into it; then the same four commands | `200 result=-1` | the same as `app-hangs-up-then-commands` |
+| `dial-caller-hangs-up` | `EXEC Dial PJSIP/agentlong@loop,30`; the agent answers, then the caller is hung up (AMI `Hangup`) while bridged; at once after the reply, `GET VARIABLE DIALSTATUS`, then `GET VARIABLE CELLMARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `511 …` |
+| `queue-caller-hangs-up` | `EXEC Queue cellqlong`; the member answers, then the caller is hung up while bridged; at once, `GET VARIABLE QUEUESTATUS`, then `GET VARIABLE CELLMARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=0` (`QUEUESTATUS` unset), `200 result=1 (alive)`, `511 …` |
+| `dial-caller-hangs-up-read-later` | as `dial-caller-hangs-up`, with the three commands sent 1 s after the reply | `200 result=-1` | the same lines as `dial-caller-hangs-up` |
+| `dial-called-party-hangs-up-read-at-once` | as `dial-called-party-hangs-up`, with `GET VARIABLE DIALSTATUS`, `GET VARIABLE CELLMARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
+| `queue-member-hangs-up-read-at-once` | as `queue-member-hangs-up`, with `GET VARIABLE QUEUESTATUS`, `GET VARIABLE CELLMARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=0`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
 
 Each file is one session; it was taken from ten sessions of the same case per version, all ten of which carried the
-same reply and the same lines after it, on every version. The `HANGUP` line arrived after the reply in every hangup
-session, 40 to 48 ms later. The first six cases are from one capture run (2026-12-07); the last four are from a second
-capture run of the same harness (2026-12-08), on images with the same base digests, whose server sent its commands 1 s
-after the reply, well after the notice.
+same reply and the same lines after it, in the same order, on every version. The `HANGUP` line never arrived before the
+reply. The first six cases are from one capture run (2026-12-07); the next four are from a second capture run of the
+same harness (2026-12-08), on images with the same base digests, whose server sent its commands 1 s after the reply,
+well after the notice, which arrived 40 to 48 ms after the reply. The last five are from a third capture run
+(2026-12-08, same base digests), whose server sent its first command as soon as the reply arrived (0.03 to 0.18 ms
+later), except in `dial-caller-hangs-up-read-later`, the control, which waited 1 s.
+
+The files hold only the bytes received, so the order those lines reached the server in, relative to the commands it
+sent, is recorded here; the tests replay these five in that order (`AgiExecCapture.OpenInOrderAsync`), each line only
+after the commands before it were sent. `X` is the `EXEC`, `R` its reply, `Ck` the k-th command after it, `Ak` that
+command's reply, `H` the `HANGUP` notice:
+
+| Case | Order received (30 of 30 sessions) |
+|---|---|
+| `dial-caller-hangs-up`, `queue-caller-hangs-up` | `X R C1 H A1 C2 A2 C3 A3` |
+| `dial-caller-hangs-up-read-later` | `X R H C1 A1 C2 A2 C3 A3` |
+| `dial-called-party-hangs-up-read-at-once`, `queue-member-hangs-up-read-at-once` | `X R C1 A1 C2 A2 C3 A3` |
+
+When the caller hung up and the server sent a command at once, the notice reached it 0.004 to 0.070 ms after that
+command and the command's reply 40 to 48 ms after it; without a command, the notice came 40 to 48 ms after the reply.
+Both orders are what Asterisk sends: it writes the notice right after the reply and answers the command at once, and
+the 40 to 48 ms is the time its unacknowledged write waits for the server's acknowledgement (its socket does not set
+`TCP_NODELAY`), which a command sent at once carries. That reading of the delay is from Asterisk's source and the
+timings, not measured on its own. Every `GET VARIABLE` sent at once was answered with the variable (150 of 150
+sessions across the three versions, the caller hung up in 90 of them), never with `511`.
 
 | Asterisk | Base image (`docker/asterisk-base-images.txt`) |
 |---|---|
@@ -69,7 +95,22 @@ after the reply, well after the notice.
 | `exec-bye-inside-app-then-commands-asterisk-22.12.0.raw` | 664 | `9c452c931ba4b187296259f5795cf16f9324df61e18f6d3a6411a283295d7a54` |
 | `exec-bye-inside-app-then-commands-asterisk-23.6.0.raw` | 663 | `4226717d4b15186dcf89692c9010c1867c52fe25f902e2620df4c2f7dbc6b31d` |
 | `exec-bye-inside-app-then-commands-asterisk-24.0.0.raw` | 663 | `b9458155fc2f2e0cdd982372ced28e7966a1a4f57a8c97e86b4d586073161ba5` |
+| `exec-dial-caller-hangs-up-asterisk-22.12.0.raw` | 609 | `0074b0263c07a7cdaea91dd2f231b2e95c428d51895247d45eee23ee0b7f51bc` |
+| `exec-dial-caller-hangs-up-asterisk-23.6.0.raw` | 608 | `ccf997eff33afe168ce20128b734c6061c470f60f802f80ca9fe19f73ab9f8a5` |
+| `exec-dial-caller-hangs-up-asterisk-24.0.0.raw` | 608 | `c6fb687bf87724f265fd3e27d48cce86389fe18843a09e24560dee822f1531c7` |
+| `exec-queue-caller-hangs-up-asterisk-22.12.0.raw` | 599 | `35b70af76ecc9cdee4c7832badb6c47db3d2e1d1bd4ca848cf60bd023fab6dbd` |
+| `exec-queue-caller-hangs-up-asterisk-23.6.0.raw` | 598 | `e8a87bc398660bf9094084da451f46b4fdaf8474fbca274cd8ca8143f8835603` |
+| `exec-queue-caller-hangs-up-asterisk-24.0.0.raw` | 598 | `f1650551ca9677015ece20b8f360d34a4111d5bd1d9132cea433aee6609e2f79` |
+| `exec-dial-caller-hangs-up-read-later-asterisk-22.12.0.raw` | 609 | `096c9b627137a6b32f260c849d3b09f40c9210d5dae9f52924c44aa9cd4323b6` |
+| `exec-dial-caller-hangs-up-read-later-asterisk-23.6.0.raw` | 608 | `5a80f212e8d4c2fff9419562696d891d69c5b078a9ed446fa118e8f100ae487e` |
+| `exec-dial-caller-hangs-up-read-later-asterisk-24.0.0.raw` | 608 | `0d18599fce94166fb15d76d4dc24754dd00d56f17078d22b858cf556c7206efd` |
+| `exec-dial-called-party-hangs-up-read-at-once-asterisk-22.12.0.raw` | 549 | `80b5bb3fb4644dea5ea20d1cdce12b38c8347f37e5b2397383505f571627369d` |
+| `exec-dial-called-party-hangs-up-read-at-once-asterisk-23.6.0.raw` | 548 | `a0c06ad27aa497cb79194693127af3d5dc6998e311e6c9eb8fac7279124f81ae` |
+| `exec-dial-called-party-hangs-up-read-at-once-asterisk-24.0.0.raw` | 548 | `c175e6838d8c52bb88853fa7f8c296a1d219292072892a1b7c46a163f8386164` |
+| `exec-queue-member-hangs-up-read-at-once-asterisk-22.12.0.raw` | 541 | `a1a0f8febc1663c9c4c594f42441c673b9edde1f12f6ca033242b78777d6ce1c` |
+| `exec-queue-member-hangs-up-read-at-once-asterisk-23.6.0.raw` | 540 | `7035beef676bf71a2bb0b586045cc7b43001b4dfdff0bef462850cf584116376` |
+| `exec-queue-member-hangs-up-read-at-once-asterisk-24.0.0.raw` | 540 | `a9d7764d3fcbca48fbf7055f76ff4b843d0cf4b2ec91426c0985316ea97a51ef` |
 
 What these captures do not show: an application that returns `-1` on arguments it rejects (the two tried, `Wait abc`
-and `Dial` with no argument, returned `0`); `Dial` with its `g` option; and a command sent inside the 40 to 48 ms
-between a `-1` reply and the `HANGUP` notice.
+and `Dial` with no argument, returned `0`); `Dial` with its `g` option; and the order of a command sent at once after
+the reply on a socket that acknowledges at once, which would let the notice reach the server before that command.

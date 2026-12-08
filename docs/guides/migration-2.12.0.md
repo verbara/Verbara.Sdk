@@ -380,8 +380,9 @@ The activities read it too. An activity whose application does not exist fails: 
 `AgiApplicationNotFoundException` and the status is `Failed`, whatever `IAgiChannel` it was given (a channel that
 returns `-2` instead of throwing is treated the same). Any other value completes the activity, `-1` included.
 `DialActivity` and `QueueActivity` then read `DIALSTATUS` or `QUEUESTATUS` whatever the value was, as 2.11.x did,
-also after the channel hung up inside the application: Asterisk sends the reply first and its `HANGUP` notice 40 to 48 ms
-later (measured), so the status is still read. They skip it, leaving `DialStatus` or `QueueStatus` `null`, only when
+also after the channel hung up inside the application: Asterisk sends the reply before its `HANGUP` notice, and it
+answers a `GET VARIABLE` sent at once after that reply with the variable's value, never `511` (measured), so the status
+is still read and the activity completes. They skip it, leaving `DialStatus` or `QueueStatus` `null`, only when
 the channel had already read a `HANGUP` notice before the application returned (`IAgiChannel.HangupNoticeReceived`
 was already `true`). On a call the party who answered hung up first, `DialStatus` is `ANSWER`; Asterisk leaves
 `QUEUESTATUS` unset on a queue call a member answered.
@@ -453,7 +454,8 @@ and every reply after it was the previous command's, one line off. From 2.12.0 t
 returns the command's own reply, and the notice is reported by the new `HangupNoticeReceived` on `FastAgiReader`,
 `AgiChannel` and `IAgiChannel`. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
 
-- After a hangup inside `EXEC`, the notice follows the `-1` reply 40 to 48 ms later, never before it. The reader takes
+- After a hangup inside `EXEC`, the notice follows the `-1` reply, never before it: 40 to 48 ms later when nothing is
+  sent, or right after a command sent at once after the reply, ahead of that command's own reply. The reader takes
   it while it waits for the next reply, so `HangupNoticeReceived` turns `true` when the first command sent after the
   notice is answered.
 - Asterisk goes on answering after the notice: `GET VARIABLE` returns the variable's value, `EXEC Playback` runs

@@ -1,0 +1,28 @@
+agi_network: yes
+agi_network_script: 92002
+agi_request: agi://172.17.0.1:44325/92002
+agi_channel: PJSIP/loop-00000005
+agi_language: en
+agi_type: PJSIP
+agi_uniqueid: 1796741345.5
+agi_version: 22.12.0
+agi_callerid: 92002
+agi_calleridname: Agi
+agi_callingpres: 0
+agi_callingani2: 0
+agi_callington: 0
+agi_callingtns: 0
+agi_dnid: 92002
+agi_rdnis: unknown
+agi_context: capture-sip
+agi_extension: 92002
+agi_priority: 3
+agi_enhanced: 0.0
+agi_accountcode: 
+agi_threadid: 140276468725440
+
+200 result=-1
+HANGUP
+200 result=0
+200 result=1 (alive)
+511 Command Not Permitted on a dead channel or intercept routine

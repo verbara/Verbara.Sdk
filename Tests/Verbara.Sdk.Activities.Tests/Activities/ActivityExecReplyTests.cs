@@ -139,6 +139,51 @@ public sealed class ActivityExecReplyTests
             .And.Subject.First().Should().StartWith($"EXEC {application}");
     }
 
+    /// <summary>
+    /// Each activity over the sessions whose server read the status as soon as the <c>-1</c> reply arrived, replayed in
+    /// the order the lines reached it: what the activity ends with, its status, and whether the notice was read.
+    /// </summary>
+    public static TheoryData<string, string, string, string, bool> StatusReadAtOnceByVersion()
+    {
+        var data = new TheoryData<string, string, string, string, bool>();
+        foreach (var version in AgiExecCapture.Versions)
+        {
+            // The caller hangs up inside the application: HANGUP reaches the reader between the read and its reply.
+            data.Add("Dial", "dial-caller-hangs-up", version, "ANSWER", true);
+            data.Add("Queue", "queue-caller-hangs-up", version, "0", true);
+            // The same hangup, with HANGUP in before the read (the capture's server sent it 1 s after the reply).
+            data.Add("Dial", "dial-caller-hangs-up-read-later", version, "ANSWER", true);
+            // The called party or member hangs up first: no HANGUP, the caller is still up.
+            data.Add("Dial", "dial-called-party-hangs-up-read-at-once", version, "ANSWER", false);
+            data.Add("Queue", "queue-member-hangs-up-read-at-once", version, "0", false);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(StatusReadAtOnceByVersion))]
+    public async Task StatusActivity_ShouldCompleteWithTheStatusAsteriskSent_WhenItReadsTheStatusAtOnceAfterMinusOne(
+        string name, string kind, string version, string expectedStatus, bool hangupNotice)
+    {
+        // Asterisk answers a GET VARIABLE sent at once after the -1 reply with the variable, never 511 (150/150 sessions
+        // of the capture run); QUEUESTATUS is unset there, which Asterisk reports as 200 result=0.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenInOrderAsync(kind, version, ct);
+        var (activity, application) = Create(name, replay.Channel);
+
+        await activity.StartAsync(ct);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        StatusOf(activity).Should().Be(expectedStatus);
+        replay.Channel.HangupNoticeReceived.Should().Be(hangupNotice);
+        var variable = name == "Dial" ? "DIALSTATUS" : "QUEUESTATUS";
+        (await replay.SentCommandsAsync()).Should().HaveCount(2)
+            .And.Subject.Should().SatisfyRespectively(
+                exec => exec.Should().StartWith($"EXEC {application} "),
+                read => read.Should().Be($"GET VARIABLE {variable}"));
+    }
+
     private static string? StatusOf(IActivity activity) => activity switch
     {
         DialActivity dial => dial.DialStatus,

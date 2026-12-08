@@ -201,6 +201,48 @@ public sealed class AgiChannelExecReplyTests
         replay.Channel.HangupNoticeReceived.Should().BeFalse("Asterisk sent no HANGUP notice");
     }
 
+    /// <summary>
+    /// The caller hangs up inside the application and the status is read at once after the <c>-1</c> reply; the
+    /// <c>HANGUP</c> notice reaches the reader between that read and its reply (<c>R C1 H A1</c>), or before the read when
+    /// it is sent a second later (<c>R H C1 A1</c>). The capture's server read the status, then <c>CELLMARK</c>, then
+    /// sent <c>CHANNEL STATUS</c>.
+    /// </summary>
+    public static TheoryData<string, string, string, string, string> StatusReadAfterCallerHangupByVersion()
+    {
+        var data = new TheoryData<string, string, string, string, string>();
+        foreach (var version in AgiExecCapture.Versions)
+        {
+            data.Add("dial-caller-hangs-up", version, "Dial", "DIALSTATUS", "ANSWER");
+            data.Add("queue-caller-hangs-up", version, "Queue", "QUEUESTATUS", "0");
+            data.Add("dial-caller-hangs-up-read-later", version, "Dial", "DIALSTATUS", "ANSWER");
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(StatusReadAfterCallerHangupByVersion))]
+    public async Task GetVariableAsync_ShouldReadItsOwnReply_WhenTheCallerHungUpInsideTheApplication(
+        string kind, string version, string application, string variable, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenInOrderAsync(kind, version, ct);
+
+        var result = await replay.Channel.ExecAsync(application, "x", ct);
+        var noticeAfterExec = replay.Channel.HangupNoticeReceived;
+        var value = await replay.Channel.GetVariableAsync(variable, ct);
+        var noticeAfterRead = replay.Channel.HangupNoticeReceived;
+        var mark = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        var status = async () => await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
+
+        result.Should().Be(-1);
+        noticeAfterExec.Should().BeFalse("the notice never reached the reader before the -1 reply");
+        value.Should().Be(expected, "Asterisk answers the status read with the variable, not with 511");
+        noticeAfterRead.Should().BeTrue("the notice reached the reader before the read's reply");
+        mark.Should().Be("alive");
+        await status.Should().ThrowExactlyAsync<AgiHangupException>("a command that needs a live channel is refused with 511");
+    }
+
     [Fact]
     public void HangupNoticeReceived_ShouldBeFalse_WhenTheImplementationDoesNotReadTheNotice()
     {
