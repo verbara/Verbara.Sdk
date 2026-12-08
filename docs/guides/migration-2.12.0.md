@@ -11,6 +11,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
+| `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A non-2xx reply from an HTTP speech provider throws `SpeechProviderFailureException`](#a-non-2xx-reply-from-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
@@ -394,6 +395,64 @@ static async Task<string?> TranscribeAsync(
 }
 ```
 
+### A non-2xx reply from an HTTP speech provider throws `SpeechProviderFailureException`
+
+**What changed.** The six providers that call their vendor over HTTP — `WhisperSpeechRecognizer`,
+`AzureWhisperSpeechRecognizer` and `GoogleSpeechRecognizer` (`Verbara.Sdk.VoiceAi.Stt`), and
+`AzureTtsSpeechSynthesizer`, `SpeechmaticsSpeechSynthesizer` and `LmntSpeechSynthesizer` on its HTTP transport
+(`Verbara.Sdk.VoiceAi.Tts`) — now throw `SpeechProviderFailureException` from the `await foreach` when the vendor answers
+with a status outside 2xx. In 2.11.x they threw the `HttpRequestException` of `EnsureSuccessStatusCode`, which no
+`StreamAsync` or `SynthesizeAsync` contract listed, so a caller that caught the documented type missed every HTTP
+rejection. The new exception has:
+
+- `Signal` set to the new `SpeechProviderFailureSignal.HttpStatus`;
+- `Code` set to the status as a string (`"401"`, `"429"`, `"503"`);
+- a message naming the provider and carrying the start of the reply body (at most 512 characters, on one line, with
+  the provider's own API key replaced by `[redacted]`), or saying the reply had no body;
+- `InnerException` set to an `HttpRequestException` whose `StatusCode` is the same status.
+
+A request that got no HTTP answer at all (a refused connection, a name that does not resolve, a TLS failure) still
+throws the `HttpRequestException` the `HttpClient` raised, and a cancelled token still throws
+`OperationCanceledException`.
+
+**Who is affected.** Code that enumerates `StreamAsync` or `SynthesizeAsync` on one of these six providers itself and
+catches `HttpRequestException`, or reads its `StatusCode`, to handle a rejection. Nothing reports a compiler error:
+against 2.12.0 that `catch` no longer runs for a non-2xx reply. A `switch` over `SpeechProviderFailureSignal` that
+lists every value without a default arm now misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes: a failed
+recognition or synthesis is still counted, still publishes a `PipelineErrorEvent`, and the pipeline goes on.
+
+**What to do.** Catch `SpeechProviderFailureException` and read `Code` for the status, as for every other provider
+failure. Keep a separate `HttpRequestException` handler only for the no-answer case:
+
+```csharp
+using System.Net.Http;
+using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi;
+
+static async Task<bool> SpeakAsync(
+    SpeechSynthesizer synthesizer, string text, AudioFormat format, Func<ReadOnlyMemory<byte>, ValueTask> play,
+    CancellationToken ct)
+{
+    try
+    {
+        await foreach (var chunk in synthesizer.SynthesizeAsync(text, format, ct))
+            await play(chunk);
+
+        return true;
+    }
+    catch (SpeechProviderFailureException failure) when (failure.Code is "429" or "503")
+    {
+        // The vendor is busy: retry later. Every other code (401, 400, ...) needs a configuration fix.
+        return false;
+    }
+    catch (HttpRequestException)
+    {
+        // No HTTP answer at all: the vendor could not be reached.
+        return false;
+    }
+}
+```
+
 ### A reply missing a field its contract requires is rejected
 
 **What changed.** For the fields below, the vendor's published contract says the field is always sent. Up to 2.11.x a
@@ -402,7 +461,7 @@ no audio, a function call with an empty name. From 2.12.0 that reply is rejected
 
 | Surface | Required key | What you see when it is missing |
 |---|---|---|
-| Whisper, Azure Whisper | `text` | `StreamAsync` throws `SpeechProviderFailureException` (see the previous section) instead of completing with no result. |
+| Whisper, Azure Whisper | `text` | `StreamAsync` throws `SpeechProviderFailureException` (see [the unreadable-reply section](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception)) instead of completing with no result. |
 | Deepgram (Stt) | `channel.alternatives`, and `transcript` in each alternative | When `channel` is an object, the message is counted as unreadable and skipped; later results still arrive. |
 | Speechmatics (Stt) | `language_pack_info.word_delimiter` | When the greeting carries a language pack, the greeting is counted and skipped; the session goes on with its default delimiter. |
 | OpenAI Realtime audio delta | `delta` | The event is skipped, logged at Warning and counted on `openai_realtime.frames.unparseable`; the call goes on, without that audio chunk. |
