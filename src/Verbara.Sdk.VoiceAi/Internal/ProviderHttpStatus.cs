@@ -27,9 +27,9 @@ internal static class ProviderHttpStatus
     internal const int BodyExcerptLimit = 512;
 
     /// <summary>
-    /// The most bytes of the reply body read. At least four times the excerpt, so the excerpt and a
-    /// credential that straddles its end are both decoded in full before masking, whatever the
-    /// encoding width.
+    /// The most bytes of the reply body read. UTF-8 spends at most three bytes on a UTF-16 code unit,
+    /// so at least three times the excerpt is read, and the excerpt and a credential that straddles its
+    /// end are both decoded in full before masking, whatever the encoding width.
     /// </summary>
     internal const int BodyReadLimit = 4096;
 
@@ -85,8 +85,8 @@ internal static class ProviderHttpStatus
 
     /// <summary>
     /// The body as the message carries it: credential masked, control characters flattened to spaces,
-    /// trimmed, and cut at <see cref="BodyExcerptLimit"/> characters; <see langword="null"/> when
-    /// nothing is left.
+    /// trimmed, and cut at <see cref="BodyExcerptLimit"/> characters (one fewer when the cut would split
+    /// a surrogate pair); <see langword="null"/> when nothing is left.
     /// </summary>
     internal static string? Excerpt(string? body, string? credential)
     {
@@ -102,6 +102,10 @@ internal static class ProviderHttpStatus
         {
             if (builder.Length == BodyExcerptLimit)
             {
+                // Never end on the first half of a surrogate pair whose second half was cut off.
+                if (char.IsHighSurrogate(builder[^1]))
+                    builder.Length--;
+
                 var kept = builder.ToString().Trim();
                 return kept.Length == 0 ? null : kept + "…";
             }

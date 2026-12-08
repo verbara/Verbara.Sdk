@@ -171,11 +171,33 @@ public sealed class ProviderHttpStatusTests
     }
 
     [Fact]
-    public void Excerpt_ShouldReadAtLeastFourBytesPerExcerptCharacter()
+    public void Excerpt_ShouldReadAtLeastThreeBytesPerExcerptCharacter()
     {
         // The read limit is what lets the masking see a credential that straddles the cut in full,
-        // whatever the encoding width: UTF-8 spends at most four bytes on a UTF-16 code unit.
-        ProviderHttpStatus.BodyReadLimit.Should().BeGreaterThanOrEqualTo(4 * ProviderHttpStatus.BodyExcerptLimit);
+        // whatever the encoding width: UTF-8 spends at most three bytes on a UTF-16 code unit (a
+        // surrogate pair is four bytes for two units).
+        ProviderHttpStatus.BodyReadLimit.Should().BeGreaterThanOrEqualTo(3 * ProviderHttpStatus.BodyExcerptLimit);
+    }
+
+    [Fact]
+    public void Excerpt_ShouldNotEndOnHalfASurrogatePair_WhenTheCutFallsInsideOne()
+    {
+        // U+1F600 is two UTF-16 code units; placed so the limit falls between them.
+        var body = new string('x', ProviderHttpStatus.BodyExcerptLimit - 1) + "\U0001F600" + new string('y', 10);
+
+        var excerpt = ProviderHttpStatus.Excerpt(body, credential: null);
+
+        excerpt.Should().Be(new string('x', ProviderHttpStatus.BodyExcerptLimit - 1) + "…");
+    }
+
+    [Fact]
+    public void Excerpt_ShouldKeepAWholeSurrogatePair_WhenItEndsExactlyAtTheCut()
+    {
+        var body = new string('x', ProviderHttpStatus.BodyExcerptLimit - 2) + "\U0001F600" + new string('y', 10);
+
+        var excerpt = ProviderHttpStatus.Excerpt(body, credential: null);
+
+        excerpt.Should().Be(new string('x', ProviderHttpStatus.BodyExcerptLimit - 2) + "\U0001F600…");
     }
 
     private sealed class FailingStream : Stream
