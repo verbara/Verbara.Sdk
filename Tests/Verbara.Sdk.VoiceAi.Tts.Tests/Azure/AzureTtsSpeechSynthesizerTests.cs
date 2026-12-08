@@ -292,7 +292,7 @@ public class AzureTtsSpeechSynthesizerTests
         var synth = SynthesizerAt(silent.BaseAddress, http);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        var run = synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(cts.Token).AsTask();
+        var run = synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(CancellationToken.None).AsTask();
         await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 

@@ -1126,7 +1126,7 @@ public class LmntSpeechSynthesizerHttpTests
         var synth = SynthesizerAt(silent.BaseAddress, http);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        var run = synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, cts.Token).ToListAsync(cts.Token).AsTask();
+        var run = synth.SynthesizeAsync("hello http", AudioFormat.Slin16Mono16kHz, cts.Token).ToListAsync(CancellationToken.None).AsTask();
         await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 

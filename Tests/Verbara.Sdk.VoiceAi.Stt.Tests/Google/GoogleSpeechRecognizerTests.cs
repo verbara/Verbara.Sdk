@@ -331,7 +331,7 @@ public class GoogleSpeechRecognizerTests
         var recognizer = RecognizerAt(silent.BaseAddress, http);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        var run = recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(cts.Token).AsTask();
+        var run = recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(CancellationToken.None).AsTask();
         await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 

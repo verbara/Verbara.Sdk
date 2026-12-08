@@ -291,7 +291,7 @@ public sealed class ProviderHttpStatusTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false); // fence-allow: SIMULATED-WORK — a vendor that never answers, ended only by the request token
             throw new InvalidOperationException("unreachable: the delay never completes without a cancellation");
         }
     }
