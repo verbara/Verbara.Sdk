@@ -1,0 +1,3048 @@
+Asterisk Call Manager/13.0.0
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796676991.859913
+UserEvent: CaptureProvenance
+AsteriskVersion: Asterisk 24.0.0
+Image: asterisk-sdk-test-cache:24.0.0@sha256:d124df51e57ae6aa5f83e21f99c6d919cb334bc47818fb60a8c53077cc8ae5f4
+Workload: hold-at-hangup
+ActionID: cap-2
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796676991.860639
+UserEvent: CaptureMarker
+Step: X2-far-party-bye-1
+ActionID: cap-4
+
+Response: Success
+ActionID: cap-5
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676991.861307
+Channel: PJSIP/holdloop-00000000
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796676991.861326
+Channel: PJSIP/holdloop-00000000
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676991.861332
+Channel: PJSIP/holdloop-00000000
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796676991.862305
+DestChannel: PJSIP/holdloop-00000000
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 5000
+DestCallerIDName: Hold
+DestConnectedLineNum: 5000
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-001-o
+DestLinkedid: hah-01-001-o
+DialString: hold-in@holdloop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676991.862707
+Channel: PJSIP/loop-00000001
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676991.862905
+Channel: PJSIP/agent1-00000002
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796676991.862927
+Channel: PJSIP/agent1-00000002
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676991.862929
+Channel: PJSIP/agent1-00000002
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796676991.863181
+Channel: PJSIP/loop-00000001
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+DestChannel: PJSIP/agent1-00000002
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5000
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: hold-in
+DestPriority: 1
+DestUniqueid: 1796676991.2
+DestLinkedid: 1796676991.1
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676991.863199
+Channel: PJSIP/loop-00000001
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676991.863295
+Channel: PJSIP/loop-00000003
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796676991.3
+Linkedid: 1796676991.3
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676991.863352
+Channel: PJSIP/loop-00000003
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796676991.3
+Linkedid: 1796676991.3
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676991.863378
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676991.863724
+Channel: PJSIP/agent1-00000002
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676991.863746
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796676991.863753
+Channel: PJSIP/loop-00000001
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+DestChannel: PJSIP/agent1-00000002
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5000
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796676991.2
+DestLinkedid: 1796676991.1
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676991.863758
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796676991.863797
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676991.863826
+Channel: PJSIP/holdloop-00000000
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796676991.863833
+DestChannel: PJSIP/holdloop-00000000
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 5000
+DestCallerIDName: Hold
+DestConnectedLineNum: 5000
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-001-o
+DestLinkedid: hah-01-001-o
+DialStatus: ANSWER
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676991.863838
+Device: PJSIP/holdloop
+State: INUSE
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796676991.863839
+ActionID: cap-5
+Response: Success
+Channel: PJSIP/holdloop-00000000
+Application: Stasis
+Data: capture-hold
+Reason: 4
+Uniqueid: hah-01-001-o
+CallerIDNum: 5000
+CallerIDName: Hold
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796676991.863853
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000002
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796676991.863879
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676992.875930
+Device: PJSIP/holdloop
+State: ONHOLD
+
+Event: Hold
+Privilege: call,all
+Timestamp: 1796676992.876260
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+MusicClass: default
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676992.876386
+Device: PJSIP/agent1
+State: ONHOLD
+
+Response: Success
+ActionID: cap-6
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796676993.877882
+Channel: PJSIP/loop-00000003
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796676991.3
+Linkedid: 1796676991.3
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676993.878117
+Channel: PJSIP/loop-00000003
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796676991.3
+Linkedid: 1796676991.3
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796676993.878318
+Channel: PJSIP/agent1-00000002
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796676993.878389
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000002
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796676993.878412
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796676993.878423
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676993.878430
+Channel: PJSIP/agent1-00000002
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676991.2
+Linkedid: 1796676991.1
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796676993.878470
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+Cause: 16
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676993.878473
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676993.878521
+Channel: PJSIP/loop-00000001
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676991.1
+Linkedid: 1796676991.1
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676993.878539
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796676993.878611
+Channel: PJSIP/holdloop-00000000
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676993.878677
+Channel: PJSIP/holdloop-00000000
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5000
+CallerIDName: Hold
+ConnectedLineNum: 5000
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-001-o
+Linkedid: hah-01-001-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676993.878697
+Device: PJSIP/holdloop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-7
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-7
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-8
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796676994.379644
+UserEvent: CellHoldOutcome
+Kind: X2-far-party-bye
+Take: 1
+Iter: 1
+Result: ok
+O: hah-01-001-o
+I: 1796676991.1
+A: 1796676991.2
+AP: 1796676991.3
+OName: PJSIP/holdloop-00000000
+IName: PJSIP/loop-00000001
+ExitWall: 1796676993.877654
+LeftOver: 0
+ActionID: cap-8
+
+Response: Success
+ActionID: cap-9
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796676996.887132
+UserEvent: CaptureMarker
+Step: X1-holding-phone-bye-1
+ActionID: cap-14
+
+Response: Success
+ActionID: cap-15
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676996.887480
+Channel: PJSIP/holdloop-00000008
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-003-o
+Linkedid: hah-01-003-o
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796676996.887497
+Channel: PJSIP/holdloop-00000008
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-003-o
+Linkedid: hah-01-003-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676996.887501
+Channel: PJSIP/holdloop-00000008
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-003-o
+Linkedid: hah-01-003-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796676996.888008
+DestChannel: PJSIP/holdloop-00000008
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 5002
+DestCallerIDName: Hold
+DestConnectedLineNum: 5002
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-003-o
+DestLinkedid: hah-01-003-o
+DialString: hold-in@holdloop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676996.888214
+Channel: PJSIP/loop-00000009
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676996.888414
+Channel: PJSIP/agent1-0000000a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796676996.888437
+Channel: PJSIP/agent1-0000000a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676996.888438
+Channel: PJSIP/agent1-0000000a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796676996.888561
+Channel: PJSIP/loop-00000009
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+DestChannel: PJSIP/agent1-0000000a
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5002
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: hold-in
+DestPriority: 1
+DestUniqueid: 1796676996.10
+DestLinkedid: 1796676996.9
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796676996.888585
+Channel: PJSIP/loop-00000009
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796676996.888697
+Channel: PJSIP/loop-0000000b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796676996.11
+Linkedid: 1796676996.11
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676996.888751
+Channel: PJSIP/loop-0000000b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796676996.11
+Linkedid: 1796676996.11
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676996.888778
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676996.888882
+Channel: PJSIP/agent1-0000000a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676996.888899
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796676996.888922
+Channel: PJSIP/loop-00000009
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+DestChannel: PJSIP/agent1-0000000a
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5002
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796676996.10
+DestLinkedid: 1796676996.9
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676996.888932
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796676996.888989
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796676996.889018
+Channel: PJSIP/holdloop-00000008
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-003-o
+Linkedid: hah-01-003-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796676996.889029
+DestChannel: PJSIP/holdloop-00000008
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 5002
+DestCallerIDName: Hold
+DestConnectedLineNum: 5002
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-003-o
+DestLinkedid: hah-01-003-o
+DialStatus: ANSWER
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676996.889032
+Device: PJSIP/holdloop
+State: INUSE
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796676996.889044
+ActionID: cap-15
+Response: Success
+Channel: PJSIP/holdloop-00000008
+Application: Stasis
+Data: capture-hold
+Reason: 4
+Uniqueid: hah-01-003-o
+CallerIDNum: 5002
+CallerIDName: Hold
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796676996.889047
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000000a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796676996.889076
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676997.890724
+Device: PJSIP/holdloop
+State: ONHOLD
+
+Event: Hold
+Privilege: call,all
+Timestamp: 1796676997.891045
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+MusicClass: default
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676997.891166
+Device: PJSIP/agent1
+State: ONHOLD
+
+Response: Success
+ActionID: cap-16
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676998.892785
+Channel: PJSIP/holdloop-00000008
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-003-o
+Linkedid: hah-01-003-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676998.892827
+Device: PJSIP/holdloop
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796676998.892940
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796676998.893036
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796676998.893051
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000000a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676998.893077
+Device: PJSIP/agent1
+State: INUSE
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796676998.893080
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796676998.893086
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676998.893139
+Channel: PJSIP/agent1-0000000a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5002
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796676996.10
+Linkedid: 1796676996.9
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676998.893142
+Channel: PJSIP/loop-00000009
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796676996.9
+Linkedid: 1796676996.9
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676998.893159
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796676998.893227
+Channel: PJSIP/loop-0000000b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796676996.11
+Linkedid: 1796676996.11
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796676998.893240
+Channel: PJSIP/loop-0000000b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796676996.11
+Linkedid: 1796676996.11
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796676998.893262
+Channel: PJSIP/loop-0000000b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5002
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796676996.11
+Linkedid: 1796676996.11
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796676998.893276
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-17
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-17
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-18
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796676999.394130
+UserEvent: CellHoldOutcome
+Kind: X1-holding-phone-bye
+Take: 1
+Iter: 1
+Result: ok
+O: hah-01-003-o
+I: 1796676996.9
+A: 1796676996.10
+AP: 1796676996.11
+OName: PJSIP/holdloop-00000008
+IName: PJSIP/loop-00000009
+ExitWall: 1796676998.892229
+LeftOver: 0
+ActionID: cap-18
+
+Response: Success
+ActionID: cap-19
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796677009.425085
+UserEvent: CaptureMarker
+Step: X3-ami-hangup-onhold-1
+ActionID: cap-39
+
+Response: Success
+ActionID: cap-40
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677009.425468
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796677009.425488
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677009.425492
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796677009.425982
+DestChannel: PJSIP/holdloop-0000001c
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 5007
+DestCallerIDName: Hold
+DestConnectedLineNum: 5007
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-008-o
+DestLinkedid: hah-01-008-o
+DialString: hold-in@holdloop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677009.426271
+Channel: PJSIP/loop-0000001d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677009.426460
+Channel: PJSIP/agent1-0000001e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796677009.426482
+Channel: PJSIP/agent1-0000001e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677009.426484
+Channel: PJSIP/agent1-0000001e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796677009.426597
+Channel: PJSIP/loop-0000001d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+DestChannel: PJSIP/agent1-0000001e
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5007
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: hold-in
+DestPriority: 1
+DestUniqueid: 1796677009.30
+DestLinkedid: 1796677009.29
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677009.426616
+Channel: PJSIP/loop-0000001d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677009.426742
+Channel: PJSIP/loop-0000001f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796677009.31
+Linkedid: 1796677009.31
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677009.426790
+Channel: PJSIP/loop-0000001f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796677009.31
+Linkedid: 1796677009.31
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677009.426816
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677009.426915
+Channel: PJSIP/agent1-0000001e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677009.426942
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796677009.426947
+Channel: PJSIP/loop-0000001d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+DestChannel: PJSIP/agent1-0000001e
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5007
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796677009.30
+DestLinkedid: 1796677009.29
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677009.426961
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796677009.427013
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796677009.427045
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000001e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677009.427062
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796677009.427069
+DestChannel: PJSIP/holdloop-0000001c
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 5007
+DestCallerIDName: Hold
+DestConnectedLineNum: 5007
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-008-o
+DestLinkedid: hah-01-008-o
+DialStatus: ANSWER
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677009.427074
+Device: PJSIP/holdloop
+State: INUSE
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796677009.427077
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796677009.427078
+ActionID: cap-40
+Response: Success
+Channel: PJSIP/holdloop-0000001c
+Application: Stasis
+Data: capture-hold
+Reason: 4
+Uniqueid: hah-01-008-o
+CallerIDNum: 5007
+CallerIDName: Hold
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677010.428823
+Device: PJSIP/holdloop
+State: ONHOLD
+
+Event: Hold
+Privilege: call,all
+Timestamp: 1796677010.429197
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+MusicClass: default
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677010.429322
+Device: PJSIP/agent1
+State: ONHOLD
+
+Response: Success
+ActionID: cap-41
+Message: Channel Hungup
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796677011.430177
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796677011.430188
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000001e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796677011.430209
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796677011.430214
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+Cause: 16
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677011.430216
+Device: PJSIP/agent1
+State: INUSE
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677011.430460
+Channel: PJSIP/agent1-0000001e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677009.30
+Linkedid: 1796677009.29
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677011.430465
+Channel: PJSIP/loop-0000001d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677009.29
+Linkedid: 1796677009.29
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677011.430486
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796677011.430616
+Channel: PJSIP/loop-0000001f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677009.31
+Linkedid: 1796677009.31
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796677011.430633
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796677011.430637
+Channel: PJSIP/loop-0000001f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677009.31
+Linkedid: 1796677009.31
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677011.430671
+Channel: PJSIP/loop-0000001f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677009.31
+Linkedid: 1796677009.31
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677011.430701
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677011.430711
+Channel: PJSIP/holdloop-0000001c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5007
+CallerIDName: Hold
+ConnectedLineNum: 5007
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-008-o
+Linkedid: hah-01-008-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677011.430717
+Device: PJSIP/holdloop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-42
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-42
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-43
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796677011.931665
+UserEvent: CellHoldOutcome
+Kind: X3-ami-hangup-onhold
+Take: 1
+Iter: 1
+Result: ok
+O: hah-01-008-o
+I: 1796677009.29
+A: 1796677009.30
+AP: 1796677009.31
+OName: PJSIP/holdloop-0000001c
+IName: PJSIP/loop-0000001d
+ExitWall: 1796677011.429884
+LeftOver: 0
+ActionID: cap-43
+
+Response: Success
+ActionID: cap-44
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796677016.945385
+UserEvent: CaptureMarker
+Step: U0-unhold-then-bye-1
+ActionID: cap-54
+
+Response: Success
+ActionID: cap-55
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677016.945766
+Channel: PJSIP/holdloop-00000028
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-011-o
+Linkedid: hah-01-011-o
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796677016.945784
+Channel: PJSIP/holdloop-00000028
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-011-o
+Linkedid: hah-01-011-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677016.945788
+Channel: PJSIP/holdloop-00000028
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-011-o
+Linkedid: hah-01-011-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796677016.946202
+DestChannel: PJSIP/holdloop-00000028
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 5010
+DestCallerIDName: Hold
+DestConnectedLineNum: 5010
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-011-o
+DestLinkedid: hah-01-011-o
+DialString: hold-in@holdloop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677016.946461
+Channel: PJSIP/loop-00000029
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677016.946680
+Channel: PJSIP/agent1-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796677016.946703
+Channel: PJSIP/agent1-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677016.946704
+Channel: PJSIP/agent1-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796677016.946833
+Channel: PJSIP/loop-00000029
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+DestChannel: PJSIP/agent1-0000002a
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5010
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: hold-in
+DestPriority: 1
+DestUniqueid: 1796677016.42
+DestLinkedid: 1796677016.41
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796677016.946857
+Channel: PJSIP/loop-00000029
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796677016.946990
+Channel: PJSIP/loop-0000002b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796677016.43
+Linkedid: 1796677016.43
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677016.947048
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796677016.43
+Linkedid: 1796677016.43
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677016.947081
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677016.947174
+Channel: PJSIP/agent1-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677016.947204
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796677016.947209
+Channel: PJSIP/loop-00000029
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+DestChannel: PJSIP/agent1-0000002a
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: hold-in
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 5010
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796677016.42
+DestLinkedid: 1796677016.41
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677016.947213
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796677016.947264
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796677016.947291
+Channel: PJSIP/holdloop-00000028
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-011-o
+Linkedid: hah-01-011-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796677016.947298
+DestChannel: PJSIP/holdloop-00000028
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 5010
+DestCallerIDName: Hold
+DestConnectedLineNum: 5010
+DestConnectedLineName: Hold
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hah-01-011-o
+DestLinkedid: hah-01-011-o
+DialStatus: ANSWER
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677016.947302
+Device: PJSIP/holdloop
+State: INUSE
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796677016.947303
+ActionID: cap-55
+Response: Success
+Channel: PJSIP/holdloop-00000028
+Application: Stasis
+Data: capture-hold
+Reason: 4
+Uniqueid: hah-01-011-o
+CallerIDNum: 5010
+CallerIDName: Hold
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796677016.947334
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796677016.947371
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677017.949099
+Device: PJSIP/holdloop
+State: ONHOLD
+
+Event: Hold
+Privilege: call,all
+Timestamp: 1796677017.949430
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+MusicClass: default
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677017.949539
+Device: PJSIP/agent1
+State: ONHOLD
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677018.950710
+Device: PJSIP/holdloop
+State: INUSE
+
+Event: Unhold
+Privilege: call,all
+Timestamp: 1796677018.951038
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677018.951175
+Device: PJSIP/agent1
+State: INUSE
+
+Response: Success
+ActionID: cap-56
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677019.952271
+Channel: PJSIP/holdloop-00000028
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hah-01-011-o
+Linkedid: hah-01-011-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677019.952339
+Device: PJSIP/holdloop
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796677019.952455
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796677019.952529
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796677019.952543
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796677019.952571
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796677019.952587
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677019.952624
+Channel: PJSIP/loop-00000029
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: hold-in
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hold-in
+Priority: 1
+Uniqueid: 1796677016.41
+Linkedid: 1796677016.41
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677019.952676
+Channel: PJSIP/agent1-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: hold-in
+CallerIDName: <unknown>
+ConnectedLineNum: 5010
+ConnectedLineName: Hold
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796677016.42
+Linkedid: 1796677016.41
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677019.952701
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796677019.952761
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677016.43
+Linkedid: 1796677016.43
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796677019.952778
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677016.43
+Linkedid: 1796677016.43
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796677019.952805
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 5010
+CallerIDName: Hold
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796677016.43
+Linkedid: 1796677016.43
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796677019.952825
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-57
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-57
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-58
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796677020.453715
+UserEvent: CellHoldOutcome
+Kind: U0-unhold-then-bye
+Take: 1
+Iter: 1
+Result: ok
+O: hah-01-011-o
+I: 1796677016.41
+A: 1796677016.42
+AP: 1796677016.43
+OName: PJSIP/holdloop-00000028
+IName: PJSIP/loop-00000029
+ExitWall: 1796677019.951694
+LeftOver: 0
+ActionID: cap-58
+
+Response: Success
+ActionID: cap-59
+Message: Event Sent
+

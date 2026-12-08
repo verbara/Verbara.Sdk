@@ -12,7 +12,8 @@ workload (`dialplan-and-parking-*`), and transfers and bridges of a waiting call
 answered by a dial and then queued, a hold, transfers that return to connected, connected calls that hang up
 waiting in a later queue, queue visits that end unanswered, and callers who leave a queue by its exit key
 (`connected-signal-matrix-*`), and the ways a participant leaves a ConfBridge room, reliefs by `Replaces`
-included (`conference-relief-cause-*`, replayed by the Live suite). This suite replays them through the SDK's own parsing path, so a
+included (`conference-relief-cause-*`, replayed by the Live suite), and connected calls that end while one of their
+channels is on hold (`hold-at-hangup-*`). This suite replays them through the SDK's own parsing path, so a
 call-session assertion made here is checked against what Asterisk actually sent rather than against
 what a test author believed it sends.
 
@@ -66,6 +67,9 @@ what a test author believed it sends.
 | `conference-relief-cause-asterisk-22.12.0.raw` | 22.12.0 | `Asterisk Call Manager/11.0.0` | 179 909 |
 | `conference-relief-cause-asterisk-23.6.0.raw` | 23.6.0 | `Asterisk Call Manager/12.0.0` | 179 907 |
 | `conference-relief-cause-asterisk-24.0.0.raw` | 24.0.0 | `Asterisk Call Manager/13.0.0` | 179 907 |
+| `hold-at-hangup-asterisk-22.12.0.raw` | 22.12.0 | `Asterisk Call Manager/11.0.0` | 63 953 |
+| `hold-at-hangup-asterisk-23.6.0.raw` | 23.6.0 | `Asterisk Call Manager/12.0.0` | 63 951 |
+| `hold-at-hangup-asterisk-24.0.0.raw` | 24.0.0 | `Asterisk Call Manager/13.0.0` | 63 951 |
 
 The call and queue shapes were captured 2026-09-27, the reload, exit and loop captures 2026-09-28. The
 `.gitattributes` rule `**/Recordings/**/*.raw binary` keeps the CRLF framing byte-exact; never open
@@ -1148,6 +1152,40 @@ What these files pin about the wire, on all three versions (`ConferenceReliefCap
 
 They are replayed into a live server over a real AMI connection by the Live suite (`ConferenceCaptureReplay`), which
 answers the SDK's own `ConfbridgeList` with the step's captured answer, its `ActionID` set to the request's.
+
+## The hold-at-hangup captures
+
+One take of the `hold-at-hangup` workload, a plug-in to `scripts/capture-ami-recording.py` (driver sha256
+`17cffbb75382bd3c56b59b44dd83ff3d4acfd86a24250e9255373e8366d22db4`) kept outside this repository, on each CI image,
+captured 2026-12-07. The images are the CI cache images built from `docker/Dockerfile.asterisk` on the pinned bases of
+`docker/asterisk-base-images.txt`:
+
+| File | Base image digest | CI image id | Source tap sha256 |
+|------|-------------------|-------------|-------------------|
+| `hold-at-hangup-asterisk-22.12.0.raw` | `sha256:470d10b0382e9c822c7b334780f0795e1d09f61e111d798a43b959ba7e959df7` | `sha256:5bc7abc363980eb4806f09e0a5482bb4018cf1bcab46f3bb18632ad184bb1ed4` | `d2c2ee7e889ac4d57a70fd1d809c4611d47b545cda20984c4f8b741ccd6e32d7` |
+| `hold-at-hangup-asterisk-23.6.0.raw` | `sha256:bed956493e84e22841013d7ba356ce68be529bf11fcf65ef95b59cfd0b4eb1b5` | `sha256:be9d4303945c10aa2e9750c62659c5ecb9e16753ec9c6717b4e74d9788a1edf9` | `06436f54504a999a83ec251c62277db471ef46254e63d9d338b99bdeeba9e686` |
+| `hold-at-hangup-asterisk-24.0.0.raw` | `sha256:09d05c27812adc0ab863be12f325acd71bbba040a3d71c639f07dbdc00a7cd7f` | `sha256:d124df51e57ae6aa5f83e21f99c6d919cb334bc47818fb60a8c53077cc8ae5f4` | `7c52b7f9ff85c90997c4d762201524cb28ba6f2b1d40f6f1dc546335db50eccc` |
+
+Each iteration has four channels on a PJSIP loopback: the caller's phone (`PJSIP/holdloop-…`, an originated
+channel that is its own call), the PBX's inbound leg from it (`PJSIP/loop-…`, the call the replay follows), which runs
+`Dial(PJSIP/agent1)`, the PBX's outbound leg to `agent1`, and the agent's phone (another `PJSIP/loop-…`, its own call),
+which answers at once. Once the inbound leg and `agent1`'s leg are bridged, an ARI hold on the caller's phone reaches
+the PBX as a `sendonly` re-INVITE (the endpoint has `moh_passthrough`), so Asterisk puts the inbound leg on hold. The
+call then ends while that leg is held, or, in the control, after it is taken off hold. Each take ran ten iterations of
+each kind; each file is the take reduced with `--keep-steps` to the first iteration of each kind and
+`--drop-events VarSet,Newexten` (202 of 5 012 frames kept, 4 UUIDs replaced, no address):
+
+| Step | What happens |
+|------|--------------|
+| `X1-holding-phone-bye-1` | The caller's phone hangs up (an AMI `Hangup` of it: a `BYE` reaches the held leg). |
+| `X2-far-party-bye-1` | The agent's phone hangs up (a `BYE` reaches `agent1`'s leg; the held leg's `Dial` returns). |
+| `X3-ami-hangup-onhold-1` | An AMI `Hangup` of the held leg itself. |
+| `U0-unhold-then-bye-1` | Control: an ARI unhold on the caller's phone, then the caller's phone hangs up as in `X1`. |
+
+What these files pin about the wire, on all three versions: the held leg reports one `Hold` and no `Unhold`, before or
+after its `Hangup`, when the call ends while it is held (`X1`, `X2`, `X3`); in the control it reports one `Unhold`
+before its `Hangup`; no other channel of the call reports a hold. In the measured run, ten iterations of each kind on
+each image, this held in 90 of 90 exits on hold and 30 of 30 controls. They are replayed by `HoldAtHangupReplayTests`.
 
 ## Capturing on a new Asterisk build
 
