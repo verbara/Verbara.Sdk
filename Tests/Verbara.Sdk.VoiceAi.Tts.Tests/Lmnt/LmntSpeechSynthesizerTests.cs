@@ -1036,6 +1036,28 @@ public class LmntSpeechSynthesizerHttpTests
     }
 
     /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there: this
+    /// pins that the key this synthesizer sends in its <c>X-API-Key</c> header is the one masked.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string echoedBody = "rejected credential " + ApiKey + " for this request";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Text(echoedBody, "text/plain", HttpStatusCode.Unauthorized));
+        var synth = SynthesizerFor(server);
+
+        var act = async () => await synth
+            .SynthesizeAsync("fail", AudioFormat.Slin16Mono16kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Code.Should().Be("401");
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("rejected credential [redacted] for this request");
+    }
+
+    /// <summary>
     /// D2 (<c>ADR-0050</c> E5) on the other transport: <c>200 OK</c> with an empty body. The contract
     /// is declared on <c>SpeechSynthesizer.SynthesizeAsync</c>, so it cannot hold over WebSocket and
     /// not here.

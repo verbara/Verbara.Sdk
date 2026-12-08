@@ -207,4 +207,26 @@ public class AzureTtsSpeechSynthesizerTests
         failure.InnerException.Should().BeOfType<HttpRequestException>()
             .Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
     }
+
+    /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there: this
+    /// pins that the key this synthesizer sends in its subscription-key header is the one masked.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string echoedBody = "rejected credential " + ApiKey + " for this request";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Text(echoedBody, "text/plain", HttpStatusCode.Unauthorized));
+        var synth = SynthesizerFor(server);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Code.Should().Be("401");
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("rejected credential [redacted] for this request");
+    }
 }

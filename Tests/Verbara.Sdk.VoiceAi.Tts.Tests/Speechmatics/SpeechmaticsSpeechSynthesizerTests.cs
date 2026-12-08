@@ -303,6 +303,28 @@ public class SpeechmaticsSpeechSynthesizerTests
     }
 
     /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there: this
+    /// pins that the bearer key this synthesizer sends is the one masked.
+    /// </summary>
+    [Fact]
+    public async Task SynthesizeAsync_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string echoedBody = "rejected credential " + ApiKey + " for this request";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Text(echoedBody, "text/plain", HttpStatusCode.Unauthorized));
+        var synth = SynthesizerFor(server);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Code.Should().Be("401");
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("rejected credential [redacted] for this request");
+    }
+
+    /// <summary>
     /// <c>ADR-0050</c> E5 on the HTTP transport: a request that succeeds but carries no audio must
     /// reach the caller as <see cref="SpeechProviderEmptyResultException"/>, not as a stream that
     /// simply ends.

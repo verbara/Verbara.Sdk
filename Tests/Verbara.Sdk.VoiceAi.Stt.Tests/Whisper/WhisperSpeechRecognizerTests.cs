@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Verbara.Sdk.Audio;
@@ -194,6 +195,39 @@ public class WhisperSpeechRecognizerTests
         var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
         failure.Message.Should().NotContain(ApiKey);
         failure.Message.Should().Contain("Incorrect API key provided: ");
+    }
+
+    /// <summary>
+    /// A request that gets no HTTP answer at all is not a provider rejection: no status exists to
+    /// report, so the transport's own <see cref="HttpRequestException"/> reaches the caller unchanged,
+    /// with no status on it.
+    /// </summary>
+    /// <remarks>
+    /// The port is taken from a listener that is stopped before the request, so the connection is
+    /// refused. The address is the IPv4 loopback literal, never <c>localhost</c>, so the request
+    /// cannot fall through to another address family.
+    /// </remarks>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowHttpRequestException_WhenTheRequestGetsNoHttpAnswer()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var refusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        using var http = new HttpClient();
+        var recognizer = new WhisperSpeechRecognizer(
+            Options.Create(new WhisperOptions
+            {
+                ApiKey = ApiKey,
+                Endpoint = new Uri($"http://127.0.0.1:{refusedPort}{TranscriptionsPath}"),
+            }),
+            http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var thrown = (await act.Should().ThrowExactlyAsync<HttpRequestException>()).Which;
+        thrown.StatusCode.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
     }
 
     [Fact]

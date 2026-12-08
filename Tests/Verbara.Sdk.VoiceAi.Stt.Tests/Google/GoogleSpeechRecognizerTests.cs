@@ -247,6 +247,28 @@ public class GoogleSpeechRecognizerTests
             .Which.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there: this
+    /// pins that the key this recognizer sends in the query string is the one masked.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string echoedBody = "rejected credential " + ApiKey + " for this request";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(RecognizeRequest(), HttpProviderResponse.Text(echoedBody, "text/plain", HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Code.Should().Be("401");
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("rejected credential [redacted] for this request");
+    }
+
     [Fact]
     public async Task StreamAsync_ShouldAbort_WhenCancelled()
     {
