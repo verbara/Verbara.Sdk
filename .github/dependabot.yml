@@ -55,7 +55,16 @@ updates:
       # literal), and inside a group it retries the whole group after each failed
       # write: the group grew from about 5 minutes to 25-38 minutes per run and
       # pushed the daily job past its 55-minute limit. Handled one package at a
-      # time, the same packages cost about 3 minutes in total.
+      # time the same failed writes still run once per src/ project, about 20
+      # minutes of every daily run, but no longer once per group retry.
+      #
+      # Every group costs a full discovery of the solution (every project
+      # evaluated, 3.5 to 6 minutes each run), and the job pays one more for
+      # the ungrouped packages: with four version groups, those five
+      # discoveries took 17 to 27 of the job's 55 minutes. So a group is kept only where its packages must move
+      # together. The test stack and the third-party analyzers are not
+      # grouped: the final pass already analyzes them one by one, and as
+      # groups 51 of their 55 PRs carried a single update.
       #
       # The rest of the runtime band (Roslyn and System.* packages) is still
       # grouped into a single PR, minor and patch only, so a major stays an
@@ -67,20 +76,6 @@ updates:
         patterns:
           - "Microsoft.CodeAnalysis.*"
           - "System.*"
-      # Group all xunit/test-stack bumps together.
-      test-stack:
-        patterns:
-          - "xunit*"
-          - "FluentAssertions"
-          - "NSubstitute*"
-          - "coverlet.*"
-          - "Microsoft.NET.Test.Sdk"
-      # Group analyzer bumps.
-      analyzers:
-        patterns:
-          - "Meziantou.*"
-          - "IDisposableAnalyzers"
-          - "Microsoft.VisualStudio.Threading.Analyzers"
       # Move every OpenTelemetry package in one PR, majors included. The
       # exporters call internals of the core package, so a core bump without
       # the matching exporter bump can compile, pass CI and still drop
