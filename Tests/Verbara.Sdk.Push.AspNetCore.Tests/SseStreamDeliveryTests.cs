@@ -578,6 +578,26 @@ public sealed class SseStreamBoundTests
 
     [Theory]
     [MemberData(nameof(Settings))]
+    public async Task Stream_ShouldCountTheDropsOnTheDocumentedInstrument_WhenTheBoundDropsFrames(bool allowSynchronousIO)
+    {
+        // The Push README's metrics table names the instrument; dashboards and alerts are written against that name.
+        const string documentedName = "asterisk.push.sse.events.dropped";
+        var episode = await RunStoppedReaderEpisodeAsync(16_000, allowSynchronousIO, heartbeat: null);
+        var reported = GapAnalysis.Of(episode.Frames, episode.Published).Gaps.Sum(static g => g.Count ?? 0);
+
+        using (new AssertionScope($"AllowSynchronousIO={allowSynchronousIO}"))
+        {
+            AssertEpisodeRan(episode);
+            reported.Should().BePositive("the episode dropped event frames");
+            episode.StreamMetric.Keys.Should().Equal([documentedName],
+                "the stream's drops are counted on the instrument the README documents, and on no other");
+            episode.StreamMetric.GetValueOrDefault(documentedName).Should().Be(reported,
+                "the instrument counts one per dropped event frame, as many as the .gap frames report");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Settings))]
     public async Task Stream_ShouldNeverWriteAnEventAsTheGapMarker_WhenItsTypeIsTheReservedName(bool allowSynchronousIO)
     {
         const string sentinel = "queue.9.sentinel";

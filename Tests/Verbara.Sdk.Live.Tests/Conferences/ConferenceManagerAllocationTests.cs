@@ -2,7 +2,7 @@ using System.Globalization;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Verbara.Sdk.Live.Conferences;
-using static Verbara.Sdk.Live.Tests.Harness.AllocationReadings;
+using static Verbara.Sdk.Tests.Shared.Allocation.AllocationReadings;
 
 namespace Verbara.Sdk.Live.Tests.Conferences;
 

@@ -28,7 +28,8 @@ internal sealed class GuardRun : IAsyncDisposable
         WebhookDeliveryOptions options,
         HttpStatusCode status,
         WebhookSubscription[] subscriptions,
-        Func<IPushEventBus, IPushEventBus>? decorate)
+        Func<IPushEventBus, IPushEventBus>? decorate,
+        IWebhookPayloadSerializer? serializer)
     {
         _pushMetrics = new PushMetrics();
         InnerBus = new RxPushEventBus(
@@ -53,7 +54,7 @@ internal sealed class GuardRun : IAsyncDisposable
         _meterListener.Start();
         Store = new FixedStore(subscriptions);
         Service = new WebhookDeliveryService(
-            Bus, Store, new HmacSha256Signer(), new DefaultWebhookPayloadSerializer(), new FakeFactory(Endpoint),
+            Bus, Store, new HmacSha256Signer(), serializer ?? new DefaultWebhookPayloadSerializer(), new FakeFactory(Endpoint),
             Options.Create(options), _webhookMetrics, Log);
     }
 
@@ -92,10 +93,14 @@ internal sealed class GuardRun : IAsyncDisposable
         TargetUrl = new Uri("http://127.0.0.1:9/" + id),
     };
 
-    /// <summary>Starts a run with one subscription <c>s-fail</c>; the service is subscribed once its start completes.</summary>
-    public static async Task<GuardRun> StartAsync(WebhookDeliveryOptions options, HttpStatusCode status, string pattern = "fail.**")
+    /// <summary>
+    /// Starts a run with one subscription <c>s-fail</c>; the service is subscribed once its start completes.
+    /// <paramref name="serializer"/> replaces the default payload serializer when given.
+    /// </summary>
+    public static async Task<GuardRun> StartAsync(
+        WebhookDeliveryOptions options, HttpStatusCode status, string pattern = "fail.**", IWebhookPayloadSerializer? serializer = null)
     {
-        var run = Create(options, status, [Subscription("s-fail", pattern)]);
+        var run = Create(options, status, [Subscription("s-fail", pattern)], serializer: serializer);
         await run.StartServiceAsync(CancellationToken.None);
         return run;
     }
@@ -105,8 +110,9 @@ internal sealed class GuardRun : IAsyncDisposable
         WebhookDeliveryOptions options,
         HttpStatusCode status,
         WebhookSubscription[] subscriptions,
-        Func<IPushEventBus, IPushEventBus>? decorate = null)
-        => new(options, status, subscriptions, decorate);
+        Func<IPushEventBus, IPushEventBus>? decorate = null,
+        IWebhookPayloadSerializer? serializer = null)
+        => new(options, status, subscriptions, decorate, serializer);
 
     public Task StartServiceAsync(CancellationToken cancellationToken)
     {

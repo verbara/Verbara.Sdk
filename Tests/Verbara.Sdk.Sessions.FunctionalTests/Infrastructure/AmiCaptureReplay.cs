@@ -158,6 +158,18 @@ internal static class AmiCaptureReplay
     ];
 
     /// <summary>
+    /// The hold-at-hangup captures, one per image (22.12.0, 23.6.0, 24.0.0): a connected call whose channel is put on
+    /// hold and that ends while held, three ways, plus a control whose hold is taken off first (the folder's README,
+    /// <i>The hold-at-hangup captures</i>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> HoldAtHangupCaptures =
+    [
+        "hold-at-hangup-asterisk-22.12.0.raw",
+        "hold-at-hangup-asterisk-23.6.0.raw",
+        "hold-at-hangup-asterisk-24.0.0.raw",
+    ];
+
+    /// <summary>
     /// The connected-signal-matrix capture of two queue visits that end unanswered, on 22.12.0: a call answered by a
     /// plain dial, then queued in <c>q-tmo</c>, whose timeout releases it to the dialplan, which puts it on hold (step
     /// <c>aq-timeout-hold-01</c>); and a call that waits in <c>q-tmo</c> first, times out, and is answered by an overflow
