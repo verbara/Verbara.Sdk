@@ -32,6 +32,8 @@ public sealed class WebhookDeliveryGuardTests
 {
     private const int BackoffFailedEventId = 8;
     private const int RetriesExhaustedEventId = 5;
+    private const int DispatchFailedEventId = 9;
+    private const int FailedOutsideAttemptsEventId = 10;
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
 
     [Fact]
@@ -122,8 +124,62 @@ public sealed class WebhookDeliveryGuardTests
         calls.Should().Be(1, "only the valid event reaches the endpoint");
         errors.Should().ContainSingle("one Error entry names the dispatch failure");
         if (errors.Length == 1)
+        {
+            errors[0].EventId.Should().Be(DispatchFailedEventId, "a dispatch failure is the README's EventId 9");
             errors[0].Exception.Should().BeAssignableTo<ArgumentException>("the entry carries the topic parse failure");
+        }
         faulted.Should().BeEmpty("no dispatch task faults unobserved");
+    }
+
+    [Fact]
+    public async Task Delivery_ShouldDeadLetterWithOneOutsideAttemptsError_WhenTheSerializerThrows()
+    {
+        using var unobserved = new UnobservedTaskExceptions();
+        var serializer = new ThrowingOnTopicSerializer("fail.serializer");
+        bool deadLettered;
+        bool laterDelivered;
+        int calls;
+        long deadLetterCount;
+        CapturedLogEntry[] errors;
+        await using (var run = await GuardRun.StartAsync(GuardRun.ValidOptions(), HttpStatusCode.OK, serializer: serializer))
+        {
+            await run.PublishAsync("fail.serializer");
+            deadLettered = await run.DeadLetters.WaitForAsync(1, Bound);
+            // The dead letter is counted before the Error entry is written: wait for the entry too.
+            _ = await run.Log.Errors.WaitForAsync(1, Bound);
+            await run.PublishAsync("fail.later");
+            laterDelivered = await run.Succeeded.WaitForAsync(1, Bound);
+            calls = run.Endpoint.Calls;
+            deadLetterCount = run.Metrics.DeadLetter;
+            errors = run.Log.Entries.Where(e => e.Level >= LogLevel.Error).ToArray();
+        }
+        var faulted = unobserved.Collect();
+
+        using var scope = new AssertionScope();
+        deadLettered.Should().BeTrue("a delivery that fails outside its attempts is dead-lettered");
+        deadLetterCount.Should().Be(1, "the dead-letter counter records that delivery once");
+        calls.Should().Be(1, "the event whose payload could not be built is never sent; only the later one is");
+        laterDelivered.Should().BeTrue("later events are unaffected");
+        errors.Should().ContainSingle("exactly one Error entry is written for the failed delivery");
+        if (errors.Length == 1)
+        {
+            errors[0].EventId.Should().Be(FailedOutsideAttemptsEventId, "a failure outside the attempts is the README's EventId 10");
+            errors[0].Message.Should().Contain("s-fail", "the entry names the subscription");
+            errors[0].Message.Should().Contain(GuardEvent.Type, "the entry names the event type");
+            errors[0].Exception.Should().BeSameAs(serializer.Thrown, "the entry carries the serializer's failure");
+        }
+        faulted.Should().BeEmpty("no delivery task faults unobserved");
+    }
+
+    /// <summary>Throws for the one topic path it is given; serializes every other event as the default does.</summary>
+    private sealed class ThrowingOnTopicSerializer(string topicPath) : IWebhookPayloadSerializer
+    {
+        private readonly DefaultWebhookPayloadSerializer _inner = new();
+
+        public InvalidOperationException Thrown { get; } = new("serializer failure for the test");
+
+        public byte[] Serialize(PushEvent evt)
+            => string.Equals(evt.Metadata?.TopicPath, topicPath, StringComparison.Ordinal) ? throw Thrown : _inner.Serialize(evt);
     }
 }
 

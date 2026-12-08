@@ -326,6 +326,36 @@ public sealed class SseSubscriberClaimTypesHostTests
 
     [Theory]
     [MemberData(nameof(Settings))]
+    public async Task StreamRequest_ShouldBeAnsweredMissingTenantIdBeforeAskingOrSubscribing_WhenNoListedTenantTypeHasAValue(bool allowSynchronousIO)
+    {
+        // The host reads the tenant from "org" only. The request carries a tenantId claim, the default type, which
+        // is not in the host's list: no listed type has a value, so the answer is 400 with the fixed text that
+        // names the default, not the host's type.
+        var authorizer = new RecordingAuthorizer(static _ => true);
+        await using var host = await SseTestHost.StartAsync(new SseHostOptions
+        {
+            AllowSynchronousIO = allowSynchronousIO,
+            Authorizer = authorizer,
+            ConfigureStream = static o => o.TenantIdClaimTypes = ["org"],
+        });
+        var principal = SseTestHost.Principal(null, ("tenantId", "T1"), ("sub", "u1"));
+
+        await using var client = await SseStreamClient.OpenAsync(ct => host.OpenStreamAsync(string.Empty, principal, ct), Bound);
+        var body = await client.ReadBodyAsync(Bound);
+        var completed = await host.StreamRequestsCompleted.WaitUntilAsync(static n => n >= 1, Bound);
+
+        using (new AssertionScope($"AllowSynchronousIO={allowSynchronousIO}"))
+        {
+            client.Status.Should().Be(HttpStatusCode.BadRequest, "no type in the host's tenant list has a value");
+            body.Should().Be("Missing tenantId claim.", "the text names the default whatever the list holds");
+            completed.Should().BeTrue();
+            authorizer.Asked.Should().BeEmpty("the request is refused before the authorizer is asked");
+            host.Bus.Subscribers.Value.Should().Be(0, "the request is refused before it subscribes to the bus");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Settings))]
     public async Task StreamRequest_ShouldBeAnsweredMissingTenant_WhenAnUnvalidatedHostEmptiedTheTenantList(bool allowSynchronousIO)
     {
         var authorizer = new RecordingAuthorizer(static _ => true);

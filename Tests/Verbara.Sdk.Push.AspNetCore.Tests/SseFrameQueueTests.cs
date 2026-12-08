@@ -1,6 +1,7 @@
 namespace Verbara.Sdk.Push.AspNetCore.Tests;
 
 using System.Text;
+using FluentAssertions.Execution;
 using Microsoft.Extensions.Options;
 
 /// <summary>
@@ -138,6 +139,21 @@ public sealed class SseFrameQueueTests
         using var sp = services.BuildServiceProvider();
 
         sp.GetRequiredService<IOptions<SsePushStreamOptions>>().Value.MaxQueuedBytesPerConnection.Should().Be(1_048_576);
+    }
+
+    [Fact]
+    public void Options_ShouldHeartbeatEvery15Seconds_WhenOnlyAddVerbaraPushIsRegistered()
+    {
+        // The stream sends ': heartbeat' every SsePushStreamOptions.HeartbeatInterval; the endpoint falls back to
+        // SsePushStreamOptions.Default when no stream options are registered. Both are the documented 15 seconds.
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddVerbaraPush();
+        using var sp = services.BuildServiceProvider();
+
+        using var scope = new AssertionScope();
+        sp.GetRequiredService<IOptions<SsePushStreamOptions>>().Value.HeartbeatInterval.Should().Be(TimeSpan.FromSeconds(15));
+        SsePushStreamOptions.Default.HeartbeatInterval.Should().Be(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
