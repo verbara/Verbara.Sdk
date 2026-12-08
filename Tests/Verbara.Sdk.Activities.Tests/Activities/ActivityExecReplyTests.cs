@@ -111,7 +111,7 @@ public sealed class ActivityExecReplyTests
     {
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("dial-fails", version, ct);
-        var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "nosuchcell") };
+        var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "nosuchendpoint") };
 
         await dial.StartAsync(ct);
 

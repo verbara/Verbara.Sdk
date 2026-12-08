@@ -9,14 +9,17 @@ The tests replay them through the SDK's own reader and `AgiChannel` (`AgiChannel
 tests in `Verbara.Sdk.Activities.Tests`, which link these files), so what `ExecAsync` returns or throws is checked
 against what Asterisk actually sends.
 
+The captures hold only what Asterisk sent, so the command column describes what the server sent rather than
+quoting it; the names the tests pass for the missing application and the missing endpoint are their own.
+
 | Case | Command sent | Reply | Then |
 |---|---|---|---|
-| `missing-app` | `EXEC NoSuchCellApplication x` | `200 result=-2` | nothing |
+| `missing-app` | `EXEC` of an application name Asterisk does not have, with one argument `x` | `200 result=-2` | nothing |
 | `returns-zero` | `EXEC Wait 0.2` | `200 result=0` | nothing |
 | `app-hangs-up` | `EXEC Hangup` | `200 result=-1` | `HANGUP` |
 | `bye-inside-app` | `EXEC Wait 10`, the far phone hangs up 1 s into it | `200 result=-1` | `HANGUP` |
 | `ami-hangup-inside-app` | `EXEC Wait 10`, an AMI `Hangup` of the channel 1 s into it | `200 result=-1` | `HANGUP` |
-| `dial-fails` | `EXEC Dial PJSIP/nosuchcell`, then `GET VARIABLE DIALSTATUS` | `200 result=0` | `200 result=1 (CHANUNAVAIL)` (the reply to the `GET VARIABLE`) |
+| `dial-fails` | `EXEC Dial` to a `PJSIP/` endpoint that does not exist, then `GET VARIABLE DIALSTATUS` | `200 result=0` | `200 result=1 (CHANUNAVAIL)` (the reply to the `GET VARIABLE`) |
 
 Each file is one session; it was taken from ten sessions of the same case per version, all ten of which carried the
 same reply and the same lines after it, on every version. The `HANGUP` line arrived after the reply in every hangup

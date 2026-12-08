@@ -30,10 +30,10 @@ public sealed class AgiChannelExecReplyTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("missing-app", version, ct);
 
-        var act = async () => await replay.Channel.ExecAsync("NoSuchCellApplication", "x", ct);
+        var act = async () => await replay.Channel.ExecAsync("NoSuchApplication", "x", ct);
 
         await act.Should().ThrowAsync<AgiException>()
-            .WithMessage("*'NoSuchCellApplication'*result=-2*");
+            .WithMessage("*'NoSuchApplication'*result=-2*");
     }
 
     [Theory]
@@ -55,10 +55,10 @@ public sealed class AgiChannelExecReplyTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("missing-app", version, ct);
 
-        var act = async () => await replay.Channel.ExecAsync("NoSuchCellApplication", "x", ct);
+        var act = async () => await replay.Channel.ExecAsync("NoSuchApplication", "x", ct);
 
         (await act.Should().ThrowExactlyAsync<AgiApplicationNotFoundException>())
-            .Which.Application.Should().Be("NoSuchCellApplication");
+            .Which.Application.Should().Be("NoSuchApplication");
     }
 
     [Theory]
@@ -86,13 +86,26 @@ public sealed class AgiChannelExecReplyTests
     }
 
     [Theory]
+    [MemberData(nameof(HangupKindsByVersion))]
+    public async Task ExecAsync_ShouldLeaveHangupAsTheNextLine_WhenChannelHungUpInsideTheApplication(string kind, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+
+        await replay.Channel.ExecAsync("Wait", "10", ct);
+        var next = await replay.Reader.ReadLineAsync(ct);
+
+        next.Should().Be("HANGUP", "Asterisk sends its HANGUP notice after the -1 reply");
+    }
+
+    [Theory]
     [MemberData(nameof(Versions))]
     public async Task ExecAsync_ShouldReturnZero_WhenDialReachesNoOne_AndDialStatusCarriesTheOutcome(string version)
     {
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("dial-fails", version, ct);
 
-        var result = await replay.Channel.ExecAsync("Dial", "PJSIP/nosuchcell", ct);
+        var result = await replay.Channel.ExecAsync("Dial", "PJSIP/nosuchendpoint", ct);
         var dialStatus = await replay.Channel.GetVariableAsync("DIALSTATUS", ct);
 
         result.Should().Be(0, "0 says only that Dial ran");

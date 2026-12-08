@@ -31,12 +31,15 @@ internal static class AgiExecCapture
         if (request.Script is null)
             throw new InvalidOperationException($"The capture {PathOf(kind, version)} carries no AGI request header.");
 
-        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), commands);
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, commands);
     }
 
-    internal sealed class Replay(AgiChannel channel, Pipe commands)
+    internal sealed class Replay(AgiChannel channel, FastAgiReader reader, Pipe commands)
     {
         public AgiChannel Channel { get; } = channel;
+
+        /// <summary>The reader the channel reads from, to read the lines the capture holds after a reply.</summary>
+        public FastAgiReader Reader { get; } = reader;
 
         /// <summary>The command lines the channel sent, in order.</summary>
         public async Task<string[]> SentCommandsAsync()
