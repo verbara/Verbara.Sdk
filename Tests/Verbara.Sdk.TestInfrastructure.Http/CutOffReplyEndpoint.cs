@@ -101,12 +101,12 @@ public sealed class CutOffReplyEndpoint : IAsyncDisposable
         }
 
         var head = Encoding.ASCII.GetString(received.GetRange(0, headEnd).ToArray());
-        var contentLength = 0;
-        foreach (var line in head.Split("\r\n"))
-        {
-            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-                contentLength = int.Parse(line["Content-Length:".Length..].Trim(), CultureInfo.InvariantCulture);
-        }
+        const string lengthHeader = "Content-Length:";
+        var lengthLine = Array.Find(
+            head.Split("\r\n"), line => line.StartsWith(lengthHeader, StringComparison.OrdinalIgnoreCase));
+        var contentLength = lengthLine is null
+            ? 0
+            : int.Parse(lengthLine[lengthHeader.Length..].Trim(), CultureInfo.InvariantCulture);
 
         var bodyRead = received.Count - (headEnd + 4);
         while (bodyRead < contentLength)
