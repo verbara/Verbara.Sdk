@@ -111,6 +111,34 @@ public sealed class DocSnippetCompilationTests
     }
 
     [Fact]
+    public void ConferenceRoom_ShouldNotCompile_WhenAConsumerDerivesFromIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using Verbara.Sdk.Live.Conferences;
+
+            _ = typeof(CustomRoom);
+
+            sealed class CustomRoom : ConferenceRoom;
+            """);
+
+        errors.Should().Equal("CS0509");
+    }
+
+    [Fact]
+    public void ConferenceUser_ShouldNotCompile_WhenAConsumerDerivesFromIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using Verbara.Sdk.Live.Conferences;
+
+            _ = typeof(CustomUser);
+
+            sealed class CustomUser : ConferenceUser;
+            """);
+
+        errors.Should().Equal("CS0509");
+    }
+
+    [Fact]
     public void FormerConferenceNames_ShouldNotCompile_WhenAConsumerStillNamesThem()
     {
         var errors = ConsumerCompilationErrors("""

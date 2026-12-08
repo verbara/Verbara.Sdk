@@ -6,7 +6,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | Package | Change | Kind |
 |---|---|---|
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
-| `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) | sealed class, BREAKING |
+| `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) (and `ConferenceRoom`, `ConferenceUser`) | sealed classes, BREAKING |
 | `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
@@ -141,6 +141,10 @@ public sealed class CountingConferences(ILogger logger)
 
 For the server's own table, use the extension on `server.Conferences`: the server creates that manager, and a
 subclass of it was never what the server held.
+
+`ConferenceRoom` and `ConferenceUser` are sealed too. Neither has a public or protected constructor, so no code
+outside the SDK could derive from them before: such a class reported `CS1729`, and now reports `CS0509`. Code that
+reads, holds or compares rooms and participants is not affected.
 
 ### `CallFailedEvent` is removed
 

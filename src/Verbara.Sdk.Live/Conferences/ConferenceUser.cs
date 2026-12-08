@@ -2,7 +2,7 @@ namespace Verbara.Sdk.Live.Conferences;
 
 /// <summary>A participant of a <see cref="ConferenceRoom"/>.</summary>
 /// <remarks>Only the manager creates and changes participants.</remarks>
-public class ConferenceUser
+public sealed class ConferenceUser
 {
     internal ConferenceUser()
     {

@@ -6,7 +6,7 @@ namespace Verbara.Sdk.Live.Conferences;
 
 /// <summary>A ConfBridge (or app_meetme, fed by direct calls) conference room that <see cref="ConferenceManager"/> holds.</summary>
 /// <remarks>Only the manager creates rooms.</remarks>
-public class ConferenceRoom
+public sealed class ConferenceRoom
 {
     internal readonly Lock SyncRoot = new();
 

@@ -1,9 +1,9 @@
 using System.Globalization;
 
-namespace Verbara.Sdk.Live.Tests.Harness;
+namespace Verbara.Sdk.Tests.Shared.Allocation;
 
 /// <summary>
-/// Heap bytes a round of reports costs on the measuring thread, read with the per-thread allocation counter. A round
+/// Heap bytes a round of work costs on the measuring thread, read with the per-thread allocation counter. A round
 /// costs the same bytes every time it runs the same compiled code, so two readings in a row that agree are what it
 /// cost; a reading taken while a background collection runs can be a few bytes to a few kilobytes off, either way, and
 /// is read again. A cost paid in every round is caught; one paid in fewer than half of them is not what these readings
@@ -42,6 +42,34 @@ internal static class AllocationReadings
 
         throw new Xunit.Sdk.XunitException(string.Create(CultureInfo.InvariantCulture,
             $"no two of {MaxReadings} readings of the same round agreed; the last read {previous} bytes"));
+    }
+
+    /// <summary>
+    /// As <see cref="Measure"/>, for a window that the code under test opens and closes on a thread of its own (a
+    /// consumer's): each call of <paramref name="window"/> runs one round, checks its own premises, and returns the
+    /// bytes the window read. Warm-up windows first, then windows until two in a row agree.
+    /// </summary>
+    /// <remarks>
+    /// The window runs where the code under test runs it, so its execution context is not emptied: a window that must
+    /// hold none of the runner's bytes keeps the context out of the path it measures.
+    /// </remarks>
+    public static async Task<long> MeasureWindowsAsync(Func<Task<long>> window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        for (var i = 0; i < WarmUpRounds; i++)
+            await window().ConfigureAwait(false);
+
+        long? previous = null;
+        for (var reading = 0; reading < MaxReadings; reading++)
+        {
+            var allocated = await window().ConfigureAwait(false);
+            if (allocated == previous)
+                return allocated;
+            previous = allocated;
+        }
+
+        throw new Xunit.Sdk.XunitException(string.Create(CultureInfo.InvariantCulture,
+            $"no two of {MaxReadings} readings of the same window agreed; the last read {previous} bytes"));
     }
 
     /// <summary>
