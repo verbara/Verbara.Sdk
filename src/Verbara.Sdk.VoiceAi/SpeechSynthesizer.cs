@@ -37,16 +37,14 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// upgrade, a connection that died mid-stream, or, on a request/response provider (Azure, LMNT
     /// over HTTP, Speechmatics), a reply whose HTTP status is not <c>2xx</c>
     /// (<see cref="SpeechProviderFailureSignal.HttpStatus"/>, the status in
-    /// <see cref="SpeechProviderFailureException.Code"/>).
+    /// <see cref="SpeechProviderFailureException.Code"/>) or a request that got no HTTP answer at all:
+    /// a refused or reset connection, a name or a TLS handshake that failed, or the HTTP client's own
+    /// timeout while <paramref name="ct"/> was not cancelled
+    /// (<see cref="SpeechProviderFailureSignal.Transport"/>, no code, the client's exception inside).
     /// <see cref="SpeechProviderFailureException.Signal"/> says which.
     /// </exception>
     /// <exception cref="SpeechProviderEmptyResultException">
     /// The session ended cleanly, was not cancelled, reported no failure, and produced no audio.
-    /// </exception>
-    /// <exception cref="HttpRequestException">
-    /// A request/response provider got no HTTP answer at all: the connection was refused or reset, or
-    /// the name or the TLS handshake failed. No status exists, so this is not reported as
-    /// <see cref="SpeechProviderFailureSignal.HttpStatus"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure,

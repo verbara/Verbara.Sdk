@@ -49,7 +49,8 @@ public sealed class AzureWhisperSpeechRecognizer : SpeechRecognizer
         req.Headers.Add("api-key", _options.ApiKey);
         req.Content = form;
 
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        using var resp = await ProviderHttpStatus.SendAsync(
+            ProviderName, _http, req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
         await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

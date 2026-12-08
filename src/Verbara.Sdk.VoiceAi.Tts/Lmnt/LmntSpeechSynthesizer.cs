@@ -530,14 +530,12 @@ public sealed class LmntSpeechSynthesizer : SpeechSynthesizer
         request.Headers.TryAddWithoutValidation("lmnt-version", _options.ApiVersion);
 
         var http = _httpClient!;
-        using var response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            ct).ConfigureAwait(false);
+        // A request with no HTTP answer (a refused connection, the client's timeout) and a non-2xx status
+        // are both provider failures, like a failed or rejected upgrade on the WebSocket transport, so a
+        // caller catches one type whichever transport the options select.
+        using var response = await ProviderHttpStatus.SendAsync(
+            ProviderName, http, request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
-        // A non-2xx status is a provider failure like a rejected upgrade on the WebSocket transport,
-        // so for a rejected request a caller catches one type whichever transport the options select.
-        // A request that gets no HTTP answer still throws HttpRequestException here.
         await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

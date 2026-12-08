@@ -40,11 +40,16 @@ public enum SpeechProviderFailureSignal
     Handshake,
 
     /// <summary>
-    /// The connection died mid-session, including a vendor that sent nothing for 10 s after the end
-    /// of input and did not end the session: a WebSocket speech client of this SDK treats that
-    /// silence as a connection lost without a close, and the inner exception is then a
-    /// <see cref="TimeoutException"/>. Distinct from the others in that nothing was said: the
-    /// evidence is the inner exception. Previously this ended the stream <em>normally</em>, which
+    /// The connection died mid-session, or a request/response provider's request got no HTTP answer
+    /// at all. Mid-session includes a vendor that sent nothing for 10 s after the end of input and did
+    /// not end the session: a WebSocket speech client of this SDK treats that silence as a connection
+    /// lost without a close, and the inner exception is then a <see cref="TimeoutException"/>. No
+    /// answer means a refused or reset connection, a name or a TLS handshake that failed (the inner
+    /// exception is the <see cref="System.Net.Http.HttpRequestException"/> the HTTP client raised), or
+    /// the HTTP client's own timeout while the caller's token was not cancelled (the inner exception
+    /// is the client's <see cref="TaskCanceledException"/>). Distinct from the others in that nothing
+    /// was said: the evidence is the inner exception, and <see cref="SpeechProviderFailureException.Code"/>
+    /// is <see langword="null"/>. Previously a dead session ended the stream <em>normally</em>, which
     /// left a caller an empty — or silently truncated — result and no error.
     /// </summary>
     Transport,
@@ -59,8 +64,8 @@ public enum SpeechProviderFailureSignal
     /// </summary>
     /// <remarks>
     /// A request that got no HTTP answer at all — a refused connection, a name that does not
-    /// resolve, a TLS failure — is not this signal: no status was received, and that failure keeps
-    /// surfacing as the transport exception the HTTP client raised.
+    /// resolve, a TLS failure, the HTTP client's own timeout — is not this signal: no status was
+    /// received, so it is <see cref="Transport"/>.
     /// </remarks>
     HttpStatus
 }

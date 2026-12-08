@@ -94,8 +94,8 @@ public sealed class AzureTtsSpeechSynthesizer : SpeechSynthesizer
         req.Headers.Add("X-Microsoft-OutputFormat", outputFormatStr);
         req.Content = new StringContent(ssml, Encoding.UTF8, "application/ssml+xml");
 
-        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)
-            .ConfigureAwait(false);
+        using var resp = await ProviderHttpStatus.SendAsync(
+            ProviderName, _http, req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
         await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

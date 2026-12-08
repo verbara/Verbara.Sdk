@@ -35,7 +35,10 @@ public abstract class SpeechRecognizer : IAsyncDisposable
     /// The provider reported a failure — its own error frame, a failure close code, a rejected
     /// upgrade, a connection that died mid-stream, or, on a request/response provider, a reply whose
     /// HTTP status is not <c>2xx</c> (<see cref="SpeechProviderFailureSignal.HttpStatus"/>, the status
-    /// in <see cref="SpeechProviderFailureException.Code"/>).
+    /// in <see cref="SpeechProviderFailureException.Code"/>) or a request that got no HTTP answer at
+    /// all: a refused or reset connection, a name or a TLS handshake that failed, or the HTTP client's
+    /// own timeout while <paramref name="ct"/> was not cancelled
+    /// (<see cref="SpeechProviderFailureSignal.Transport"/>, no code, the client's exception inside).
     /// <see cref="SpeechProviderFailureException.Signal"/> says which. On a request/response
     /// provider (Whisper, Azure Whisper, Google) a reply body this client cannot read is the failed
     /// recognition and is reported here too, as <see cref="SpeechProviderFailureSignal.ErrorFrame"/>
@@ -46,11 +49,6 @@ public abstract class SpeechRecognizer : IAsyncDisposable
     /// <exception cref="SpeechProviderEmptyResultException">
     /// The session ended cleanly, was not cancelled, reported no failure, and no frame of any kind
     /// arrived from the vendor.
-    /// </exception>
-    /// <exception cref="HttpRequestException">
-    /// A request/response provider got no HTTP answer at all: the connection was refused or reset, or
-    /// the name or the TLS handshake failed. No status exists, so this is not reported as
-    /// <see cref="SpeechProviderFailureSignal.HttpStatus"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="ct"/> was cancelled. Cancellation is never reported as a provider failure,

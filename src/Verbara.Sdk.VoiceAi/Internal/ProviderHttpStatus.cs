@@ -5,9 +5,11 @@ using System.Text;
 namespace Verbara.Sdk.VoiceAi.Internal;
 
 /// <summary>
-/// The one rule every request/response speech provider applies to the status of its reply: a status
-/// outside <c>2xx</c> is a provider failure, raised as <see cref="SpeechProviderFailureException"/> with
-/// <see cref="SpeechProviderFailureSignal.HttpStatus"/>.
+/// The one rule every request/response speech provider applies to its request: a request that got no
+/// HTTP answer is a provider failure with <see cref="SpeechProviderFailureSignal.Transport"/>
+/// (<see cref="SendAsync"/>), and a status outside <c>2xx</c> is one with
+/// <see cref="SpeechProviderFailureSignal.HttpStatus"/> (<see cref="EnsureSuccessAsync"/>), both raised as
+/// <see cref="SpeechProviderFailureException"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,7 +37,31 @@ internal static class ProviderHttpStatus
 
     internal const string CredentialMask = "[redacted]";
 
-    /// <summary>Sends the request. No behaviour yet: the tests that pin a request with no HTTP answer compile against it.</summary>
+    /// <summary>
+    /// Sends the request, and raises a request that got no HTTP answer as a provider failure with
+    /// <see cref="SpeechProviderFailureSignal.Transport"/>: no code, because no status arrived, and the
+    /// HTTP client's own exception inside.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// No answer means the client raised <see cref="HttpRequestException"/> (a refused or reset
+    /// connection, a name that does not resolve, a TLS failure), or its own timeout ended the request.
+    /// The client reports that timeout as a <see cref="TaskCanceledException"/>, the type the contract
+    /// keeps for the caller's cancellation, so it is told apart by the caller's token: when that token
+    /// is not cancelled, the caller did not end the request, and the vendor's silence is a failure.
+    /// </para>
+    /// <para>
+    /// The reply is returned whatever its status: <see cref="EnsureSuccessAsync"/> judges it.
+    /// </para>
+    /// </remarks>
+    /// <param name="provider">The provider name.</param>
+    /// <param name="http">The client that sends the request.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="completion">When the send completes: headers read, or the whole body buffered.</param>
+    /// <param name="ct">
+    /// The caller's token. Its cancellation surfaces as <see cref="OperationCanceledException"/>, never
+    /// as a provider failure.
+    /// </param>
     internal static async ValueTask<HttpResponseMessage> SendAsync(
         string provider,
         HttpClient http,
@@ -43,9 +69,25 @@ internal static class ProviderHttpStatus
         HttpCompletionOption completion,
         CancellationToken ct)
     {
-        _ = provider;
-        return await http.SendAsync(request, completion, ct).ConfigureAwait(false);
+        try
+        {
+            return await http.SendAsync(request, completion, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw NoAnswer(provider, $"{provider}: the request got no HTTP answer; no status was received.", ex);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw NoAnswer(
+                provider,
+                $"{provider}: no HTTP answer arrived within the HTTP client's timeout; no status was received.",
+                ex);
+        }
     }
+
+    private static SpeechProviderFailureException NoAnswer(string provider, string message, Exception innerException)
+        => new(provider, SpeechProviderFailureSignal.Transport, code: null, message, innerException);
 
     /// <summary>
     /// Returns when the reply's status is <c>2xx</c>; otherwise reads the start of the body and

@@ -108,10 +108,8 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
 
-        using var response = await _http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            ct).ConfigureAwait(false);
+        using var response = await ProviderHttpStatus.SendAsync(
+            ProviderName, _http, request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
         await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
