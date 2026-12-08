@@ -152,38 +152,56 @@ public sealed class WebhookEndToEndTests
     {
         // Arrange: failure threshold of 2 → after the 2nd consecutive failure the
         // circuit opens; subsequent events to the same URL are short-circuited.
+        // Each publish starts its delivery without waiting for it, and a delivery checks the circuit once, before its
+        // first attempt. So the test waits on the circuit's own signals, never on elapsed time: the opening before
+        // the next events are published, and their short-circuits before the request count is read.
+        var log = new LogEventCounter();
+        var timeout = TimeSpan.FromSeconds(10);
         await using var subscriber = TestSubscriberServer.Create(_ => Results.ServerError);
         await using var harness = await WebhookHarness.StartAsync(subscriber,
-            new WebhookSubscription
-            {
-                Id = "sub-circuit",
-                TopicPattern = TopicPattern.Parse("**"),
-                TargetUrl = subscriber.BaseUri,
-                Secret = "s",
-                MaxRetries = 0,    // one shot per event so the failure count is direct
-            },
+            [
+                new WebhookSubscription
+                {
+                    Id = "sub-circuit",
+                    TopicPattern = TopicPattern.Parse("**"),
+                    TargetUrl = subscriber.BaseUri,
+                    Secret = "s",
+                    MaxRetries = 0,    // one shot per event so the failure count is direct
+                },
+            ],
             opts =>
             {
                 opts.InitialDelay = TimeSpan.FromMilliseconds(10);
                 opts.MaxDelay = TimeSpan.FromMilliseconds(50);
                 opts.CircuitBreakerFailureThreshold = 2;
                 opts.CircuitBreakerOpenDuration = TimeSpan.FromSeconds(60);
-            });
+            },
+            log);
 
-        // Act: publish 5 events; expect the first 2 to hit the subscriber (and fail),
-        // the 3rd-5th to be short-circuited without hitting the wire.
-        for (var i = 0; i < 5; i++)
-        {
-            await harness.Bus.PublishAsync(new TestEvent
+        // Act: 2 events fail against the subscriber and open the circuit.
+        for (var i = 0; i < 2; i++)
+            await PublishAsync(harness, i);
+
+        (await log.WaitForCountAsync(LogEventCounter.CircuitOpened, 1, timeout))
+            .Should().BeTrue("the second consecutive failure opens the circuit");
+
+        // Then 3 more events to the same URL, published only once the circuit is open.
+        for (var i = 2; i < 5; i++)
+            await PublishAsync(harness, i);
+
+        (await log.WaitForCountAsync(LogEventCounter.CircuitSkipped, 3, timeout))
+            .Should().BeTrue("every event published after the opening is short-circuited");
+
+        // Assert: subscriber received exactly 2 (the two failures that opened the breaker). The 3 later deliveries
+        // ended at the circuit check, before sending anything, so the count is final here.
+        subscriber.ReceivedCount.Should().Be(2);
+        log.Count(LogEventCounter.CircuitOpened).Should().Be(1);
+
+        static Task PublishAsync(WebhookHarness harness, int i)
+            => harness.Bus.PublishAsync(new TestEvent
             {
                 Metadata = new PushEventMetadata("t", $"u{i}", DateTimeOffset.UtcNow, $"c{i}", "any.topic"),
-            }, TestContext.Current.CancellationToken);
-            await Task.Delay(50, TestContext.Current.CancellationToken); // serial-ish so each delivery's failure is observed before the next
-        }
-
-        // Assert: subscriber received exactly 2 (the two failures that opened the breaker).
-        await Task.Delay(300, TestContext.Current.CancellationToken); // last delivery's settle time
-        subscriber.ReceivedCount.Should().Be(2);
+            }, TestContext.Current.CancellationToken).AsTask();
     }
 
     [Fact]
@@ -462,6 +480,81 @@ internal sealed class OutgoingRequestCounter : DelegatingHandler
     }
 }
 
+/// <summary>
+/// Counts the log entries of one harness's delivery service by event id, and lets a test wait until a count is
+/// reached. Handed to <see cref="WebhookHarness"/> as its logger factory, so it sees only that harness's entries,
+/// whatever other tests run alongside it.
+/// </summary>
+internal sealed class LogEventCounter : ILoggerFactory, ILogger
+{
+    /// <summary>The delivery service's event id for a delivery short-circuited by an open circuit.</summary>
+    public const int CircuitSkipped = 6;
+
+    /// <summary>The delivery service's event id for a circuit that opened.</summary>
+    public const int CircuitOpened = 7;
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, int> _counts = [];
+    private readonly List<(int EventId, int Count, TaskCompletionSource Signal)> _waiters = [];
+
+    public int Count(int eventId)
+    {
+        lock (_gate)
+            return _counts.GetValueOrDefault(eventId);
+    }
+
+    /// <summary>
+    /// <c>true</c> once <paramref name="eventId"/> has been logged at least <paramref name="count"/> times, before or
+    /// after the call; <c>false</c> if that has not happened within <paramref name="timeout"/>.
+    /// </summary>
+    public async Task<bool> WaitForCountAsync(int eventId, int count, TimeSpan timeout)
+    {
+        Task signal;
+        lock (_gate)
+        {
+            if (_counts.GetValueOrDefault(eventId) >= count) return true;
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiters.Add((eventId, count, tcs));
+            signal = tcs.Task;
+        }
+
+        try
+        {
+            await signal.WaitAsync(timeout);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    public void Log<TState>(
+        LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        lock (_gate)
+        {
+            var reached = _counts.GetValueOrDefault(eventId.Id) + 1;
+            _counts[eventId.Id] = reached;
+            _waiters.RemoveAll(w => w.EventId == eventId.Id && reached >= w.Count && w.Signal.TrySetResult());
+        }
+    }
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public void AddProvider(ILoggerProvider provider)
+    {
+    }
+
+    public void Dispose()
+    {
+    }
+}
+
 internal readonly record struct ResponseSpec(HttpStatusCode StatusCode, string? Body);
 
 internal static class Results
@@ -509,10 +602,11 @@ internal sealed class WebhookHarness : IAsyncDisposable
     public static async Task<WebhookHarness> StartAsync(
         TestSubscriberServer subscriber,
         IReadOnlyList<WebhookSubscription> subscriptions,
-        Action<WebhookDeliveryOptions>? configureOptions = null)
+        Action<WebhookDeliveryOptions>? configureOptions = null,
+        ILoggerFactory? loggerFactory = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton(loggerFactory ?? NullLoggerFactory.Instance);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
 
         // Push bus + store + signer
