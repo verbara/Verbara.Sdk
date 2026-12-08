@@ -11,7 +11,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
-| `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A non-2xx reply from an HTTP speech provider throws `SpeechProviderFailureException`](#a-non-2xx-reply-from-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
+| `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
@@ -395,7 +395,7 @@ static async Task<string?> TranscribeAsync(
 }
 ```
 
-### A non-2xx reply from an HTTP speech provider throws `SpeechProviderFailureException`
+### A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`
 
 **What changed.** The six providers that call their vendor over HTTP — `WhisperSpeechRecognizer`,
 `AzureWhisperSpeechRecognizer` and `GoogleSpeechRecognizer` (`Verbara.Sdk.VoiceAi.Stt`), and
@@ -411,21 +411,30 @@ rejection. The new exception has:
   the provider's own API key replaced by `[redacted]`), or saying the reply had no body;
 - `InnerException` set to an `HttpRequestException` whose `StatusCode` is the same status.
 
-A request that got no HTTP answer at all (a refused connection, a name that does not resolve, a TLS failure) still
-throws the `HttpRequestException` the `HttpClient` raised, and a cancelled token still throws
-`OperationCanceledException`.
+A request that got no HTTP answer at all is a provider failure too. A refused or reset connection, a name that does
+not resolve and a TLS failure, which threw `HttpRequestException` in 2.11.x, and the `HttpClient` timeout, which threw
+`TaskCanceledException` (an `OperationCanceledException`, so it read as your own cancellation), now throw
+`SpeechProviderFailureException` with:
+
+- `Signal` set to `SpeechProviderFailureSignal.Transport`, the value a WebSocket provider already uses for a
+  connection that died mid-session;
+- `Code` set to `null`, because no status arrived;
+- `InnerException` set to the exception the `HttpClient` raised.
+
+Only a token you cancelled still throws `OperationCanceledException`.
 
 **Who is affected.** Code that enumerates `StreamAsync` or `SynthesizeAsync` on one of these six providers itself and
-catches `HttpRequestException`, or reads its `StatusCode`, to handle a rejection. Nothing reports a compiler error:
-against 2.12.0 that `catch` no longer runs for a non-2xx reply. A `switch` over `SpeechProviderFailureSignal` that
-lists every value without a default arm now misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes: a failed
+catches `HttpRequestException`, or reads its `StatusCode`, to handle a rejection or an unreachable vendor, or that
+catches `OperationCanceledException` to handle a vendor that did not answer in time. Nothing reports a compiler error:
+against 2.12.0 that `catch` no longer runs for a non-2xx reply or for a request with no answer. A `switch` over
+`SpeechProviderFailureSignal` that lists every value without a default arm now misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes: a failed
 recognition or synthesis is still counted, still publishes a `PipelineErrorEvent`, and the pipeline goes on.
 
 **What to do.** Catch `SpeechProviderFailureException` and read `Code` for the status, as for every other provider
-failure. Keep a separate `HttpRequestException` handler only for the no-answer case:
+failure; a `Transport` failure with no `Code` means the vendor could not be reached or did not answer. Drop the
+`HttpRequestException` handler:
 
 ```csharp
-using System.Net.Http;
 using Verbara.Sdk.Audio;
 using Verbara.Sdk.VoiceAi;
 
@@ -440,14 +449,11 @@ static async Task<bool> SpeakAsync(
 
         return true;
     }
-    catch (SpeechProviderFailureException failure) when (failure.Code is "429" or "503")
+    catch (SpeechProviderFailureException failure)
+        when (failure.Code is "429" or "503" || failure.Signal == SpeechProviderFailureSignal.Transport)
     {
-        // The vendor is busy: retry later. Every other code (401, 400, ...) needs a configuration fix.
-        return false;
-    }
-    catch (HttpRequestException)
-    {
-        // No HTTP answer at all: the vendor could not be reached.
+        // The vendor is busy, unreachable or silent: retry later. Every other code (401, 400, ...) needs a
+        // configuration fix. A token you cancelled still throws OperationCanceledException, not caught here.
         return false;
     }
 }

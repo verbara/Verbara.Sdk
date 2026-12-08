@@ -21,7 +21,10 @@ All providers report metrics via the `Verbara.Sdk.VoiceAi.Stt` `Meter` (latency 
 Every recognizer reports a provider failure by throwing `SpeechProviderFailureException` from the `await foreach` over
 `StreamAsync`; its `Signal` says how the failure arrived. On the batch providers (Whisper, Azure Whisper, Google) a reply
 whose HTTP status is not 2xx is a failure with `Signal = HttpStatus` and the status in `Code` (`"401"`, `"429"`); the
-message carries the start of the reply body, at most 512 characters, with the recognizer's own API key masked. A reply
+message carries the start of the reply body, at most 512 characters, with the recognizer's own API key masked. A
+request that gets no HTTP answer at all (a refused connection, a name or TLS handshake that fails, or the `HttpClient`
+timeout while your token is not cancelled) is a failure with `Signal = Transport`, no `Code`, and the client's own
+exception as `InnerException`; cancelling your token still throws `OperationCanceledException`. A reply
 body the recognizer cannot read is a failure too, reported with the body verbatim in the message. That includes a body
 that is not JSON, a self-hosted server that answers HTTP 200 with its own error object, and a Whisper reply without its
 required `text` field. A streaming provider does not end the session for one message it cannot read, such as a
