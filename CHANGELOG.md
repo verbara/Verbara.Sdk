@@ -223,7 +223,8 @@ replacement for each.
   which track the same rooms, participants and events. Code that still names the old types reports `CS0246`.
 - **`ConferenceManager` is sealed.** A class that derives from it reports `CS0509`; a binary built against 2.11.x
   that derives from it fails to load. Wrap the manager or add extension methods instead. `ConferenceRoom` and
-  `ConferenceUser` are unchanged.
+  `ConferenceUser` are sealed too (#735); neither has a public or protected constructor, so no class outside the SDK
+  could derive from them, and such a class now reports `CS0509` instead of `CS1729`.
 - **The `live.server` span tag.** Live activities carry `server.id` only. A dashboard or trace query that filters on
   `live.server` matches nothing until it filters on `server.id`. The meter `live.server.subscriber_faults` keeps its
   name.
