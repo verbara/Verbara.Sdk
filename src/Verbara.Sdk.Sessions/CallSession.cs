@@ -146,8 +146,15 @@ public sealed class CallSession
     public TimeSpan? TalkTime => CompletedAt.HasValue && ConnectedAt.HasValue
         ? (CompletedAt.Value - ConnectedAt.Value) - HoldTime
         : null;
+
+    /// <summary>
+    /// How long the call has been on hold: every hold that has ended, plus the one still running, if any, up to now. A
+    /// hold ends when its channel is taken off hold or when the call ends, whichever comes first: Asterisk sends no end of
+    /// hold for a call that ends while held, so the ending stops the hold at <see cref="CompletedAt"/>. Once the call has
+    /// ended it is a fixed value, and so is <see cref="TalkTime"/>; an end of hold reported after the ending adds nothing.
+    /// </summary>
     public TimeSpan HoldTime => _accumulatedHoldTime +
-        (_holdStartedAt.HasValue ? DateTimeOffset.UtcNow - _holdStartedAt.Value : TimeSpan.Zero);
+        (_holdStartedAt is { } startedAt ? HoldRunUntil(startedAt, CompletedAt ?? DateTimeOffset.UtcNow) : TimeSpan.Zero);
 
     // Metadata
     private ConcurrentDictionary<string, string> MetadataStorage =>
@@ -802,6 +809,7 @@ public sealed class CallSession
         ConnectedAt ??= answeredAt;
         State = CallSessionState.Completed;
         CompletedAt ??= DateTimeOffset.UtcNow;
+        StopHoldAtTheEnding();
         return true;
     }
 
@@ -829,6 +837,7 @@ public sealed class CallSession
 
         State = CallSessionState.Completed;
         CompletedAt ??= DateTimeOffset.UtcNow;
+        StopHoldAtTheEnding();
         return true;
     }
 
@@ -863,15 +872,35 @@ public sealed class CallSession
         HoldChannelUniqueId = channelUniqueId;
     }
 
-    internal void EndHold()
+    /// <summary>
+    /// Ends the running hold, if any, now, or at <see cref="CompletedAt"/> when the call has already ended: the ending
+    /// stopped the hold there, so an end of hold reported after it adds nothing.
+    /// </summary>
+    internal void EndHold() => EndHoldAt(CompletedAt ?? DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Ends the running hold, if any, at <see cref="CompletedAt"/>: called by every route that ends the call, right after
+    /// it sets <see cref="CompletedAt"/>. A hold whose end was already reported is not counted again.
+    /// </summary>
+    private void StopHoldAtTheEnding()
     {
-        if (_holdStartedAt.HasValue)
+        if (CompletedAt is { } completedAt)
+            EndHoldAt(completedAt);
+    }
+
+    private void EndHoldAt(DateTimeOffset end)
+    {
+        if (_holdStartedAt is { } startedAt)
         {
-            _accumulatedHoldTime += DateTimeOffset.UtcNow - _holdStartedAt.Value;
+            _accumulatedHoldTime += HoldRunUntil(startedAt, end);
             _holdStartedAt = null;
         }
         HoldChannelUniqueId = null;
     }
+
+    /// <summary>The time from <paramref name="startedAt"/> to <paramref name="end"/>, never negative.</summary>
+    private static TimeSpan HoldRunUntil(DateTimeOffset startedAt, DateTimeOffset end) =>
+        end > startedAt ? end - startedAt : TimeSpan.Zero;
 
     /// <summary>
     /// The channel whose hold started the running hold clock, or <see langword="null"/> when no hold is running or it is
@@ -912,7 +941,9 @@ public sealed class CallSession
             case CallSessionState.Completed:
             case CallSessionState.Failed:
             case CallSessionState.TimedOut:
-                CompletedAt ??= now; break;
+                CompletedAt ??= now;
+                StopHoldAtTheEnding();
+                break;
         }
     }
 }
