@@ -206,12 +206,14 @@ public sealed class ProviderHttpStatusTests
     [Fact]
     public async Task SendAsync_ShouldReturnTheReplyUnchecked_WhenAnAnswerArrives()
     {
-        using var http = new HttpClient(new AnsweringHandler(HttpStatusCode.ServiceUnavailable));
+        using var answer = Reply(HttpStatusCode.ServiceUnavailable);
+        using var http = new HttpClient(new AnsweringHandler(answer));
         using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/");
 
-        using var reply = await ProviderHttpStatus.SendAsync(
+        var reply = await ProviderHttpStatus.SendAsync(
             Provider, http, request, HttpCompletionOption.ResponseContentRead, TestContext.Current.CancellationToken);
 
+        reply.Should().BeSameAs(answer);
         reply.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable, "the status is EnsureSuccessAsync's to judge");
     }
 
@@ -269,10 +271,11 @@ public sealed class ProviderHttpStatusTests
         thrown.CancellationToken.Should().Be(cts.Token, "the caller's own cancellation is what surfaces");
     }
 
-    private sealed class AnsweringHandler(HttpStatusCode status) : HttpMessageHandler
+    /// <summary>Answers with a reply the test owns and disposes.</summary>
+    private sealed class AnsweringHandler(HttpResponseMessage answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([]) });
+            Task.FromResult(answer);
     }
 
     private sealed class FailingHandler(Exception failure) : HttpMessageHandler
