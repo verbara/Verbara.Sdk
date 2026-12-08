@@ -187,6 +187,9 @@ public sealed class ProviderHttpStatusTests
 
         var excerpt = ProviderHttpStatus.Excerpt(body, credential: null);
 
+        // Checked as a boolean first: a failure message that quoted a lone surrogate would not survive
+        // the test runner's report, and the failure would go unseen.
+        excerpt!.Any(char.IsSurrogate).Should().BeFalse("half of a pair is not text");
         excerpt.Should().Be(new string('x', ProviderHttpStatus.BodyExcerptLimit - 1) + "…");
     }
 
