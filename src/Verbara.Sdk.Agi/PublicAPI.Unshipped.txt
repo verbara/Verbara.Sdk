@@ -4,3 +4,5 @@ Verbara.Sdk.Agi.Server.AgiChannel.ExecAsync(string! application, string! args = 
 Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException
 Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.AgiApplicationNotFoundException(string! application) -> void
 Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.Application.get -> string!
+Verbara.Sdk.Agi.Server.AgiChannel.HangupNoticeReceived.get -> bool
+Verbara.Sdk.Agi.Server.FastAgiReader.HangupNoticeReceived.get -> bool

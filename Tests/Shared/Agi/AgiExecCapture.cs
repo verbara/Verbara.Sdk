@@ -15,6 +15,12 @@ internal static class AgiExecCapture
     /// <summary>The three ways a channel was hung up inside the application; each replied <c>200 result=-1</c>, then <c>HANGUP</c>.</summary>
     public static readonly string[] HangupKinds = ["app-hangs-up", "bye-inside-app", "ami-hangup-inside-app"];
 
+    /// <summary>
+    /// Two of those hangups, with the commands the server sent after the <c>HANGUP</c> notice and Asterisk's answers:
+    /// <c>GET VARIABLE</c>, <c>CHANNEL STATUS</c>, <c>STREAM FILE</c> and <c>EXEC Playback</c>, in that order.
+    /// </summary>
+    public static readonly string[] CommandsAfterHangupKinds = ["app-hangs-up-then-commands", "bye-inside-app-then-commands"];
+
     public static string PathOf(string kind, string version) =>
         Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"exec-{kind}-asterisk-{version}.raw");
 
@@ -31,6 +37,21 @@ internal static class AgiExecCapture
         if (request.Script is null)
             throw new InvalidOperationException($"The capture {PathOf(kind, version)} carries no AGI request header.");
 
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, commands);
+    }
+
+    /// <summary>
+    /// A channel over reply lines written for the test, not captured, for an order Asterisk was not measured sending
+    /// (for example its <c>HANGUP</c> notice before a reply).
+    /// </summary>
+    public static async Task<Replay> OverRepliesAsync(string replies, CancellationToken cancellationToken)
+    {
+        var commands = new Pipe();
+        var pipe = new Pipe();
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(replies), cancellationToken);
+        await pipe.Writer.CompleteAsync();
+
+        var reader = new FastAgiReader(pipe.Reader);
         return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, commands);
     }
 

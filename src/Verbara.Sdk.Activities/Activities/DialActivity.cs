@@ -13,8 +13,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
 
     /// <summary>DIALSTATUS channel variable captured after Dial execution (ANSWER, BUSY, NOANSWER, CANCEL, CONGESTION, CHANUNAVAIL).</summary>
     /// <remarks>
-    /// <see langword="null"/> when the channel hung up while Dial ran (Dial returned <c>-1</c>): the activity completes
-    /// without reading the variable, because the channel is gone. Read the call's outcome from its events instead.
+    /// Read whatever Dial returned, <c>-1</c> included: without its <c>g</c> option, Dial returns <c>-1</c> when the party
+    /// who answered hangs up first, with the caller still up, and <c>DIALSTATUS</c> is then <c>ANSWER</c>. It stays <see langword="null"/>
+    /// only when the channel had already reported its hangup (<see cref="IAgiChannel.HangupNoticeReceived"/>) by the
+    /// time Dial returned; the activity then completes and sends nothing more.
     /// </remarks>
     public string? DialStatus { get; private set; }
 
@@ -26,9 +28,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
             ? $"{dialStr},{timeoutSec},{Options}"
             : $"{dialStr},{timeoutSec}";
 
-        // -1: the channel hung up while Dial ran. The next line Asterisk sends is then its HANGUP notice, which a
-        // GET VARIABLE would read as its own reply.
-        if (await Channel.RunAsync("Dial", args, cancellationToken) == AgiExec.DialplanEnded)
+        // Dial's value does not say whether the channel hung up (-1 also ends an answered call the called party hung up
+        // first); Asterisk's HANGUP notice does.
+        await Channel.RunAsync("Dial", args, cancellationToken);
+        if (Channel.HangupNoticeReceived)
             return;
 
         DialStatus = await Channel.GetVariableAsync("DIALSTATUS", cancellationToken);

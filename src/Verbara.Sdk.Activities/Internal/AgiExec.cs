@@ -4,15 +4,13 @@ namespace Verbara.Sdk.Activities.Internal;
 
 /// <summary>
 /// How an activity reads the value its <c>EXEC</c> returned. Asterisk replies <c>-2</c> when it has no application by
-/// that name, which fails the activity, and <c>-1</c> when the application ended the call's dialplan, as it does when
-/// the channel hangs up while it runs: the activity then completes, as it did before the value was read, and sends
-/// nothing more on the channel.
+/// that name, which fails the activity. Any other value is returned: <c>-1</c> says the application asked the dialplan
+/// to stop, which is not the same as the channel hanging up (an answered <c>Dial</c> or <c>Queue</c> whose called
+/// party hangs up first returns it with the caller still up), so an activity that reads a status variable after its
+/// application goes by <see cref="IAgiChannel.HangupNoticeReceived"/>, not by the value.
 /// </summary>
 internal static class AgiExec
 {
-    /// <summary>The application ended the call's dialplan; after a hangup the next line Asterisk sends is <c>HANGUP</c>.</summary>
-    internal const int DialplanEnded = -1;
-
     private const int ApplicationNotFound = -2;
 
     /// <summary>

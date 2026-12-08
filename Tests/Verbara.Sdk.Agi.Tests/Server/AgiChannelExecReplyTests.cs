@@ -1,3 +1,4 @@
+using Verbara.Sdk;
 using System.IO.Pipelines;
 using System.Text;
 using Verbara.Sdk.Agi.Server;
@@ -110,6 +111,113 @@ public sealed class AgiChannelExecReplyTests
 
         result.Should().Be(0, "0 says only that Dial ran");
         dialStatus.Should().Be("CHANUNAVAIL");
+    }
+
+    public static TheoryData<string, string> CommandsAfterHangupByVersion()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var kind in AgiExecCapture.CommandsAfterHangupKinds)
+            foreach (var version in AgiExecCapture.Versions)
+                data.Add(kind, version);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CommandsAfterHangupByVersion))]
+    public async Task GetVariableAsync_ShouldReadItsOwnReply_WhenTheHangupNoticeCameBeforeIt(string kind, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+
+        await replay.Channel.ExecAsync("Wait", "10", ct);
+        var value = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        value.Should().Be("alive", "Asterisk answers GET VARIABLE after its HANGUP notice, and the notice is not a reply");
+    }
+
+    [Theory]
+    [MemberData(nameof(CommandsAfterHangupByVersion))]
+    public async Task HangupNoticeReceived_ShouldTurnTrue_WhenTheCommandAfterTheNoticeIsAnswered(string kind, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+
+        await replay.Channel.ExecAsync("Wait", "10", ct);
+        var afterExec = replay.Channel.HangupNoticeReceived;
+        await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        afterExec.Should().BeFalse("the notice follows the -1 reply, and is read with the next reply");
+        replay.Channel.HangupNoticeReceived.Should().BeTrue();
+    }
+
+    [Theory]
+    [MemberData(nameof(CommandsAfterHangupByVersion))]
+    public async Task SendCommandAsync_ShouldStayInStepWithAsterisk_WhenCommandsFollowTheHangupNotice(string kind, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+        await replay.Channel.ExecAsync("Wait", "10", ct);
+        await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        var status = async () => await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
+        var stream = async () => await replay.Channel.StreamFileAsync("beep", cancellationToken: ct);
+
+        await status.Should().ThrowExactlyAsync<AgiHangupException>("a command that needs a live channel is refused with 511");
+        await stream.Should().ThrowExactlyAsync<AgiHangupException>();
+        (await replay.Channel.ExecAsync("Playback", "beep", ct)).Should().Be(0, "Asterisk still runs EXEC after the notice");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task ExecAsync_ShouldReturnMinusOne_WithTheCallerStillUp_WhenTheCalledPartyHungUpADialFirst(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("dial-called-party-hangs-up", version, ct);
+
+        var result = await replay.Channel.ExecAsync("Dial", "PJSIP/agent@loop,30", ct);
+        var dialStatus = await replay.Channel.GetVariableAsync("DIALSTATUS", ct);
+        var channelStatus = await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
+
+        result.Should().Be(-1);
+        dialStatus.Should().Be("ANSWER");
+        channelStatus.ResultAsInt.Should().Be(6, "the caller's channel is still up");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse("Asterisk sent no HANGUP notice");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task ExecAsync_ShouldReturnMinusOne_WithTheCallerStillUp_WhenAQueueMemberHungUpFirst(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("queue-member-hangs-up", version, ct);
+
+        var result = await replay.Channel.ExecAsync("Queue", "cellq", ct);
+        var queueStatus = await replay.Channel.SendCommandAsync("GET VARIABLE QUEUESTATUS", ct);
+        var channelStatus = await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
+
+        result.Should().Be(-1);
+        queueStatus.RawLine.Should().Be("200 result=0", "Asterisk leaves QUEUESTATUS unset on a queue call a member answered");
+        channelStatus.ResultAsInt.Should().Be(6, "the caller's channel is still up");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse("Asterisk sent no HANGUP notice");
+    }
+
+    [Fact]
+    public void HangupNoticeReceived_ShouldBeFalse_WhenTheImplementationDoesNotReadTheNotice()
+    {
+        IAgiChannel channel = new ChannelWithoutNotice();
+
+        channel.HangupNoticeReceived.Should().BeFalse("the interface's default");
+    }
+
+    private sealed class ChannelWithoutNotice : IAgiChannel
+    {
+        public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask HangupAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default) => new(string.Empty);
+        public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => new('\0');
+        public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => new(string.Empty);
+        public ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => new(0);
     }
 
     [Fact]

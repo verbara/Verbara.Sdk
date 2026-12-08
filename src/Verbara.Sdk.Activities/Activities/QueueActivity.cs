@@ -12,8 +12,11 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
 
     /// <summary>QUEUESTATUS channel variable captured after Queue execution (TIMEOUT, FULL, JOINEMPTY, LEAVEEMPTY, JOINUNAVAIL, LEAVEUNAVAIL).</summary>
     /// <remarks>
-    /// <see langword="null"/> when the channel hung up while Queue ran (Queue returned <c>-1</c>): the activity
-    /// completes without reading the variable, because the channel is gone.
+    /// Read whatever Queue returned, <c>-1</c> included: Queue returns <c>-1</c> when the member who answered hangs up
+    /// first, with the caller still up, and Asterisk then leaves <c>QUEUESTATUS</c> unset, so a call a member answered
+    /// carries none of the values above. It stays <see langword="null"/> only when the channel had already reported
+    /// its hangup (<see cref="IAgiChannel.HangupNoticeReceived"/>) by the time Queue returned; the activity then
+    /// completes and sends nothing more.
     /// </remarks>
     public string? QueueStatus { get; private set; }
 
@@ -31,9 +34,10 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
             }
         }
 
-        // -1: the channel hung up while Queue ran. The next line Asterisk sends is then its HANGUP notice, which a
-        // GET VARIABLE would read as its own reply.
-        if (await Channel.RunAsync("Queue", args, cancellationToken) == AgiExec.DialplanEnded)
+        // Queue's value does not say whether the channel hung up (-1 also ends a call the member who answered hung up
+        // first); Asterisk's HANGUP notice does.
+        await Channel.RunAsync("Queue", args, cancellationToken);
+        if (Channel.HangupNoticeReceived)
             return;
 
         QueueStatus = await Channel.GetVariableAsync("QUEUESTATUS", cancellationToken);

@@ -85,10 +85,11 @@ public interface IAgiChannel
     /// <c>DIALSTATUS</c> channel variable (<c>Queue</c> sets <c>QUEUESTATUS</c>, and so on).
     /// </description></item>
     /// <item><description>
-    /// <c>-1</c> means the application ended the call's dialplan: the channel hung up while it ran (the application
-    /// itself, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>).
-    /// After a hangup Asterisk sends a <c>HANGUP</c> notice line once the reply is out, so treat the channel as gone
-    /// and send no further command on it.
+    /// <c>-1</c> means the application asked the dialplan to stop. It does not by itself mean the channel hung up:
+    /// <c>Dial</c> (without its <c>g</c> option) and <c>Queue</c> return <c>-1</c> when the party who answered hangs up
+    /// first, with the caller still up (<c>DIALSTATUS</c> is then <c>ANSWER</c>). When the channel itself hung up while the application ran (the
+    /// application, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), Asterisk sends its <c>HANGUP</c>
+    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it once the next command is answered.
     /// </description></item>
     /// </list>
     /// An application that does not exist is not returned: Asterisk replies <c>-2</c> and runs nothing, and the
@@ -100,6 +101,29 @@ public interface IAgiChannel
     /// which would split the command into several on the wire. Nothing is sent.
     /// </exception>
     ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether Asterisk has sent its <c>HANGUP</c> notice on this AGI session: a line it sends on its own when the
+    /// channel hangs up, which answers no command.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The notice is read while a reply is awaited, so this turns <see langword="true"/> when the first command sent
+    /// after the notice arrived is answered, not when Asterisk sends it. After a hangup inside <c>EXEC</c> the notice
+    /// follows the <c>-1</c> reply some tens of milliseconds later.
+    /// </para>
+    /// <para>
+    /// Asterisk goes on answering commands after the notice: <c>GET VARIABLE</c> returns the variable's value and
+    /// <c>EXEC</c> runs its application, while a command that needs a live channel (for example <c>CHANNEL STATUS</c>
+    /// or <c>STREAM FILE</c>) is refused with status <c>511</c>, which <c>AgiChannel</c> throws as
+    /// <c>AgiHangupException</c>.
+    /// </para>
+    /// <para>
+    /// The default implementation returns <see langword="false"/>, for an implementation that does not read the
+    /// notice.
+    /// </para>
+    /// </remarks>
+    bool HangupNoticeReceived => false;
 }
 
 /// <summary>

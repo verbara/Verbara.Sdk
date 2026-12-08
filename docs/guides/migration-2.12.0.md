@@ -11,6 +11,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -366,15 +367,17 @@ What the values mean, as Asterisk 22.12.0, 23.6.0 and 24.0.0 send them:
 |---|---|---|
 | `200 result=-2` | throws `AgiApplicationNotFoundException` (an `AgiException`; `Application` names it) | Asterisk has no application by that name and ran nothing. The channel is still up. |
 | `200 result=0` | returns `0` | The application ran and asked the dialplan to go on. **It does not mean the application did what was asked:** a `Dial` that reaches no one returns `0`, and its outcome is in `DIALSTATUS` (`CHANUNAVAIL`, `BUSY`, …); `Queue` sets `QUEUESTATUS`. |
-| `200 result=-1` | returns `-1` | The application ended the call's dialplan: the channel hung up while it ran (the application itself, as `Hangup` does, the far end, or an AMI `Hangup`). Asterisk then sends a `HANGUP` line after the reply; send nothing more on the channel. It is never reported as a missing application. |
+| `200 result=-1` | returns `-1` | The application asked the dialplan to stop. **It does not by itself mean the channel hung up:** `Dial` (without its `g` option) and `Queue` return `-1` when the party who answered hangs up first, with the caller still up (`DIALSTATUS` is then `ANSWER`). When the channel itself hung up while the application ran (the application, as `Hangup` does, the far end, or an AMI `Hangup`), Asterisk also sends its `HANGUP` notice after the reply ([below](#asterisks-hangup-notice-is-no-longer-read-as-a-reply)). It is never reported as a missing application. |
 | any other `200 result=` integer | returns it | The application's own value. |
 | not `200` (for example `520`), or no integer after `result=` | throws `AgiException` | The command was refused or the reply is unreadable. `511` (already hung up) still throws `AgiHangupException`, as for every command. |
 
 The activities read it too. An activity whose application does not exist fails: `StartAsync` throws
 `AgiApplicationNotFoundException` and the status is `Failed`, whatever `IAgiChannel` it was given (a channel that
-returns `-2` instead of throwing is treated the same). When the application returns `-1`, the activity completes as it
-did in 2.11.x and sends nothing more on the channel; `DialActivity.DialStatus` and `QueueActivity.QueueStatus` are then
-`null`, where 2.11.x sent `GET VARIABLE` and read Asterisk's `HANGUP` line as its reply (an empty string).
+returns `-2` instead of throwing is treated the same). Any other value completes the activity, `-1` included.
+`DialActivity` and `QueueActivity` then read `DIALSTATUS` or `QUEUESTATUS` whatever the value was, as 2.11.x did; they
+skip it, leaving `DialStatus` or `QueueStatus` `null`, only when the channel had already read Asterisk's `HANGUP` notice
+by the time the application returned. On a call the party who answered hung up first, `DialStatus` is `ANSWER`;
+Asterisk leaves `QUEUESTATUS` unset on a queue call a member answered.
 
 **Who is affected.**
 
@@ -386,8 +389,8 @@ did in 2.11.x and sends nothing more on the channel; `DialActivity.DialStatus` a
   a misspelled application name, or a module that is not loaded, now stops the script instead of passing silently.
 - A binary built against 2.11.x or earlier that calls `ExecAsync` fails with `MissingMethodException` when it reaches
   the call, until it is recompiled against 2.12.0.
-- Code that read `DialStatus` or `QueueStatus` after a call whose channel hung up during `Dial` or `Queue` gets `null`
-  instead of an empty string.
+- Code that read `DialStatus` or `QueueStatus` after a call whose channel hung up during `Dial` or `Queue` gets the
+  variable's value, where 2.11.x gave an empty string (it read the `HANGUP` notice as the variable's reply).
 
 **What to do.** Recompile. Where you ran an application and went on regardless, decide what each value means for your
 script. Before (2.11.x):
@@ -408,11 +411,11 @@ static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cance
 {
     try
     {
-        if (await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken) == -1)
-            return "the caller hung up"; // the channel is gone: send nothing more on it
-
-        // 0 says only that Dial ran; DIALSTATUS says how it went.
-        return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+        // 0 or -1 says only how Dial left the dialplan (-1 also when the party who answered hung up first);
+        // DIALSTATUS says how the call went.
+        await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
+        var status = await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+        return channel.HangupNoticeReceived ? $"{status}, and the caller has hung up" : status;
     }
     catch (AgiApplicationNotFoundException missing)
     {
@@ -433,6 +436,30 @@ public async ValueTask<int> ExecAsync(string application, string args = "", Canc
     return result == -2 ? throw new AgiApplicationNotFoundException(application) : result;
 }
 ```
+
+### Asterisk's `HANGUP` notice is no longer read as a reply
+
+**What changed.** When a channel hangs up, Asterisk sends a line of its own, `HANGUP`, which answers no command. Up to
+2.11.x `FastAgiReader.ReadReplyAsync` returned that line as the reply to the next command (status `-1`, empty result),
+and every reply after it was the previous command's, one line off. From 2.12.0 the reader sets the notice aside and
+returns the command's own reply, and the notice is reported by the new `HangupNoticeReceived` on `FastAgiReader`,
+`AgiChannel` and `IAgiChannel`. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
+
+- After a hangup inside `EXEC`, the notice follows the `-1` reply 40 to 48 ms later, never before it. The reader takes
+  it while it waits for the next reply, so `HangupNoticeReceived` turns `true` when the first command sent after the
+  notice is answered.
+- Asterisk goes on answering after the notice: `GET VARIABLE` returns the variable's value, `EXEC Playback` runs
+  (`200 result=0`), and `CHANNEL STATUS` and `STREAM FILE`, which need a live channel, are refused with `511`, which
+  `AgiChannel` throws as `AgiHangupException`.
+
+**Who is affected.** A script that sent commands after its channel hung up now gets each command's own reply and,
+for a command that needs a live channel, `AgiHangupException`, where it used to read a shifted reply. Code that read
+`ReadReplyAsync` directly no longer sees a `HANGUP` reply; `ReadLineAsync` still returns every line as it comes.
+`IAgiChannel.HangupNoticeReceived` has a default implementation that returns `false`, so an `IAgiChannel` of your own
+compiles unchanged.
+
+**What to do.** Nothing, unless your script branched on a reply whose raw line was `HANGUP`: read
+`HangupNoticeReceived`, or catch `AgiHangupException` from the next command that needs a live channel.
 
 ## Provider replies
 

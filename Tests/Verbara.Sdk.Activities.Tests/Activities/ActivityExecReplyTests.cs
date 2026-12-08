@@ -11,8 +11,9 @@ namespace Verbara.Sdk.Activities.Tests.Activities;
 /// <summary>
 /// What each activity that runs a dialplan application does with Asterisk's reply to its <c>EXEC</c>, replayed through
 /// a real <see cref="AgiChannel"/> from the sessions a real Asterisk sent (Recordings/agi-exec-reply/README.md):
-/// <c>-2</c> (no such application) fails the activity; <c>-1</c> (the channel hung up inside the application) ends it
-/// as it ended in 2.11.0, completed, with no further command sent on the hung-up channel.
+/// <c>-2</c> (no such application) fails the activity; <c>-1</c> completes it. <c>-1</c> does not say the channel hung
+/// up (an answered <c>Dial</c> or <c>Queue</c> whose called party hangs up first returns it), so Dial and Queue read
+/// their status variable after it unless Asterisk's <c>HANGUP</c> notice had already been read.
 /// </summary>
 public sealed class ActivityExecReplyTests
 {
@@ -32,10 +33,13 @@ public sealed class ActivityExecReplyTests
         return data;
     }
 
+    /// <summary>The activities that read a status variable after their application: <c>DIALSTATUS</c> and <c>QUEUESTATUS</c>.</summary>
+    public static readonly string[] StatusActivities = ["Dial", "Queue"];
+
     public static TheoryData<string, string, string> ActivitiesByHangupKindAndVersion()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var activity in ExecActivities)
+        foreach (var activity in ExecActivities.Except(StatusActivities))
             foreach (var kind in AgiExecCapture.HangupKinds)
                 foreach (var version in AgiExecCapture.Versions)
                     data.Add(activity, kind, version);
@@ -70,40 +74,77 @@ public sealed class ActivityExecReplyTests
         await activity.StartAsync(ct);
 
         activity.Status.Should().Be(ActivityStatus.Completed);
-        (await replay.SentCommandsAsync()).Should().ContainSingle(
-                "after -1 the next line Asterisk sends is its HANGUP notice, which a further command would read as its reply")
+        (await replay.SentCommandsAsync()).Should().ContainSingle("the activity's work ends with its application")
             .Which.Should().StartWith($"EXEC {application}");
     }
 
     [Theory]
     [MemberData(nameof(Versions))]
-    public async Task DialActivity_ShouldLeaveDialStatusUnset_WhenChannelHungUpInsideDial(string version)
+    public async Task DialActivity_ShouldReadDialStatus_WhenTheCalledPartyHungUpFirst(string version)
     {
-        foreach (var kind in AgiExecCapture.HangupKinds)
-        {
-            var replay = await AgiExecCapture.OpenAsync(kind, version, TestContext.Current.CancellationToken);
-            var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "100") };
+        // Dial returns -1 when the called party hangs up an answered call first, and the caller is still up.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("dial-called-party-hangs-up", version, ct);
+        var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "100") };
 
-            await dial.StartAsync(TestContext.Current.CancellationToken);
+        await dial.StartAsync(ct);
 
-            dial.DialStatus.Should().BeNull($"the {kind} capture's next line is HANGUP, not a DIALSTATUS reply");
-        }
+        dial.Status.Should().Be(ActivityStatus.Completed);
+        dial.DialStatus.Should().Be("ANSWER");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE DIALSTATUS");
     }
 
     [Theory]
     [MemberData(nameof(Versions))]
-    public async Task QueueActivity_ShouldLeaveQueueStatusUnset_WhenChannelHungUpInsideQueue(string version)
+    public async Task QueueActivity_ShouldReadQueueStatus_WhenAMemberHungUpFirst(string version)
     {
-        foreach (var kind in AgiExecCapture.HangupKinds)
-        {
-            var replay = await AgiExecCapture.OpenAsync(kind, version, TestContext.Current.CancellationToken);
-            var queue = new QueueActivity(replay.Channel) { QueueName = "sales" };
+        // Queue returns -1 when the member who answered hangs up first, and the caller is still up.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("queue-member-hangs-up", version, ct);
+        var queue = new QueueActivity(replay.Channel) { QueueName = "sales" };
 
-            await queue.StartAsync(TestContext.Current.CancellationToken);
+        await queue.StartAsync(ct);
 
-            queue.QueueStatus.Should().BeNull($"the {kind} capture's next line is HANGUP, not a QUEUESTATUS reply");
-        }
+        queue.Status.Should().Be(ActivityStatus.Completed);
+        queue.QueueStatus.Should().NotBeNull("the activity read the variable");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Queue sales", "GET VARIABLE QUEUESTATUS");
     }
+
+    public static TheoryData<string, string, string> StatusActivitiesByCommandsAfterHangupAndVersion()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var activity in StatusActivities)
+            foreach (var kind in AgiExecCapture.CommandsAfterHangupKinds)
+                foreach (var version in AgiExecCapture.Versions)
+                    data.Add(activity, kind, version);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(StatusActivitiesByCommandsAfterHangupAndVersion))]
+    public async Task StatusActivity_ShouldReadItsStatusPastTheHangupNotice_WhenChannelHungUpInsideTheApplication(
+        string name, string kind, string version)
+    {
+        // The notice arrives after the -1 reply; the GET VARIABLE that follows is answered after it, and the capture's
+        // answer to the server's own GET VARIABLE is "alive".
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+        var (activity, application) = Create(name, replay.Channel);
+
+        await activity.StartAsync(ct);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        StatusOf(activity).Should().Be("alive", "the HANGUP notice is not read as the variable's reply");
+        (await replay.SentCommandsAsync()).Should().HaveCount(2)
+            .And.Subject.First().Should().StartWith($"EXEC {application}");
+    }
+
+    private static string? StatusOf(IActivity activity) => activity switch
+    {
+        DialActivity dial => dial.DialStatus,
+        QueueActivity queue => queue.QueueStatus,
+        _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, "not a status activity"),
+    };
 
     [Theory]
     [MemberData(nameof(Versions))]
@@ -177,8 +218,60 @@ public sealed class ActivityExecReplyTests
         activity.Status.Should().Be(ActivityStatus.Failed);
     }
 
+    public static TheoryData<string> ActivitiesWithoutStatus() => new(ExecActivities.Except(StatusActivities));
+
+    public static TheoryData<string> ActivitiesWithStatus() => new(StatusActivities);
+
     [Theory]
-    [MemberData(nameof(Activities))]
+    [MemberData(nameof(ActivitiesWithStatus))]
+    public async Task StatusActivity_ShouldReadItsStatus_WhenTheChannelReturnsMinusOne(string name)
+    {
+        // -1 does not say the channel hung up: an answered Dial or Queue whose called party hangs up first returns it.
+        var channel = Substitute.For<IAgiChannel>();
+        channel.ExecAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(-1);
+        channel.GetVariableAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("ANSWER");
+        var (activity, _) = Create(name, channel);
+
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        StatusOf(activity).Should().Be("ANSWER");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesWithStatus))]
+    public async Task StatusActivity_ShouldNotReadItsStatus_WhenTheHangupNoticeWasAlreadyRead(string name)
+    {
+        var channel = Substitute.For<IAgiChannel>();
+        channel.ExecAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(-1);
+        channel.HangupNoticeReceived.Returns(true);
+        var (activity, _) = Create(name, channel);
+
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        StatusOf(activity).Should().BeNull();
+        await channel.DidNotReceive().GetVariableAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesWithStatus))]
+    public async Task StatusActivity_ShouldSendNothingAfterItsApplication_WhenTheNoticeCameBeforeTheReply(string name)
+    {
+        // Not an order Asterisk was measured sending (0/90 sessions); the reader sets the notice aside wherever it falls.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("HANGUP\n200 result=-1\n", ct);
+        var (activity, application) = Create(name, replay.Channel);
+
+        await activity.StartAsync(ct);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        StatusOf(activity).Should().BeNull();
+        (await replay.SentCommandsAsync()).Should().ContainSingle().Which.Should().StartWith($"EXEC {application}");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesWithoutStatus))]
     public async Task StartAsync_ShouldCompleteWithoutReadingAVariable_WhenTheChannelReturnsMinusOne(string name)
     {
         var channel = Substitute.For<IAgiChannel>();

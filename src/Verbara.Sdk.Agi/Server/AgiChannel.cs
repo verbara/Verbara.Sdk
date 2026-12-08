@@ -88,6 +88,9 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <inheritdoc />
+    public bool HangupNoticeReceived => _reader.HangupNoticeReceived;
+
+    /// <inheritdoc />
     public async ValueTask AnswerAsync(CancellationToken cancellationToken = default)
     {
         var reply = await SendCommandAsync("ANSWER", cancellationToken);
