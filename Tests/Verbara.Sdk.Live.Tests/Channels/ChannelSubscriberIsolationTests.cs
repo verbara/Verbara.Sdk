@@ -203,7 +203,7 @@ public sealed class ChannelSubscriberIsolationTests
 
         // On an empty execution context, so the bytes read are the manager's and not the test runner's
         // (AllocationReadings.OnEmptyExecutionContext).
-        var allocated = Harness.AllocationReadings.OnEmptyExecutionContext(() =>
+        var allocated = AllocationReadings.OnEmptyExecutionContext(() =>
         {
             for (var round = 0; round < 3; round++)
                 foreach (var id in ids)
