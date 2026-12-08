@@ -16,7 +16,7 @@ internal static class AgiExecCapture
     public static readonly string[] HangupKinds = ["app-hangs-up", "bye-inside-app", "ami-hangup-inside-app"];
 
     public static string PathOf(string kind, string version) =>
-        Path.Combine(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"exec-{kind}-asterisk-{version}.raw");
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"exec-{kind}-asterisk-{version}.raw");
 
     public static async Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken)
     {
