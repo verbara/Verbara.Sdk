@@ -148,6 +148,49 @@ public sealed class CallSessionHoldClockTests
     }
 
     [Fact]
+    public void HoldTime_ShouldBeTheAccumulatedTime_WhenARestoredRecordsHoldStartedAfterItsEnding()
+    {
+        // A record whose hold start is later than its ending: a node whose clock ran ahead wrote the hold's start.
+        var completedAt = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(5);
+        var accumulated = TimeSpan.FromSeconds(3);
+        var snapshot = new CallSessionSnapshot
+        {
+            SessionId = "s-1", LinkedId = "l-1", ServerId = "srv-1", State = CallSessionState.Completed,
+            CreatedAt = completedAt - TimeSpan.FromMinutes(2),
+            ConnectedAt = completedAt - TimeSpan.FromMinutes(1),
+            CompletedAt = completedAt,
+            HoldStartedAt = completedAt + HeldFor,
+            AccumulatedHoldTime = accumulated,
+        };
+
+        var restored = snapshot.ToSession();
+        var read = restored.HoldTime;
+        restored.EndHold();
+
+        using var scope = new AssertionScope();
+        read.Should().Be(accumulated, "a hold that starts after the ending runs for no time");
+        restored.HoldTime.Should().Be(accumulated, "ending that hold at the ending adds nothing, and takes nothing away");
+        restored.TalkTime.Should().Be(TimeSpan.FromMinutes(1) - accumulated);
+    }
+
+    [Fact]
+    public void HoldTime_ShouldBeTheAccumulatedTime_WhenTheEndingIsSetBeforeTheRunningHoldStarted()
+    {
+        var session = Connected();
+        var holdStartedAt = StartHoldAgo(session, HeldFor);
+        session.State = CallSessionState.OnHold;
+        session.CompletedAt = holdStartedAt - TimeSpan.FromSeconds(1);
+
+        var ended = session.TryTransition(CallSessionState.Completed);
+
+        using var scope = new AssertionScope();
+        ended.Should().BeTrue("premise: a call on hold may complete");
+        session.CompletedAt.Should().Be(holdStartedAt - TimeSpan.FromSeconds(1), "premise: the ending set first is kept");
+        session.HoldTime.Should().Be(TimeSpan.Zero, "a hold that starts after the ending runs for no time");
+        session._holdStartedAt.Should().BeNull("the ending stopped the hold clock");
+    }
+
+    [Fact]
     public void Snapshot_ShouldCarryNoRunningHold_WhenTheCallEndedOnHold()
     {
         var session = Connected();
