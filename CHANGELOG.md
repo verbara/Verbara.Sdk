@@ -254,6 +254,34 @@ replacement for each.
 Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
 renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
 
+### Changed — BREAKING: AGI `ExecAsync` returns Asterisk's reply, a missing application throws, and the `HANGUP` notice is no longer read as a reply (#737)
+
+`IAgiChannel.ExecAsync` and `AgiChannel.ExecAsync` (`Verbara.Sdk.Agi`) return `ValueTask<int>`: the integer of Asterisk's
+`200 result=` reply to `EXEC`, which is the dialplan application's own value. Up to 2.11.x the reply was read and
+dropped, so an `EXEC` of an application Asterisk does not have looked like a success. `200 result=-2` (no such
+application; nothing ran) now throws the new `AgiApplicationNotFoundException`, an `AgiException` whose `Application`
+names it; any other reply that is not `200`, or carries no integer, throws `AgiException` with the raw reply line, and
+`511` still throws `AgiHangupException`. `0` says only that the application ran: a `Dial` that reaches no one returns
+`0`, and its outcome is in `DIALSTATUS`. `-1` is returned, never thrown, and does not by itself mean the channel hung
+up: `Dial` without its `g` option, and `Queue`, return `-1` when the party who answered hangs up first, with the caller
+still connected. The AGI reader no longer reads Asterisk's `HANGUP` notice as a reply: up to 2.11.x
+`FastAgiReader.ReadReplyAsync` returned it as the reply to the next command (status `-1`, empty result), and every later
+reply was one line off. The reader now returns the command's own reply and reports the notice in the new
+`HangupNoticeReceived` on `FastAgiReader`, `AgiChannel` and `IAgiChannel` (a default interface member returning
+`false`), which turns `true` once the first reply read after the notice is read. In `Verbara.Sdk.Activities`, the twelve
+AGI activities that run `EXEC` fail when the application does not exist (`StartAsync` throws
+`AgiApplicationNotFoundException`, status `Failed`), and any other value completes them; `DialActivity` and
+`QueueActivity` read `DIALSTATUS`/`QUEUESTATUS` after `EXEC` returns unless the channel had already read the `HANGUP`
+notice, so an answered call whose called party hung up first gives `DialStatus` `ANSWER`. Code that implements
+`IAgiChannel` reports `CS0738` until its `ExecAsync` returns `ValueTask<int>`, and a method-group conversion to a
+delegate returning `ValueTask` reports `CS0407`; code that only awaits `ExecAsync` compiles unchanged, and a binary
+built against 2.11.x that calls it fails with `MissingMethodException`. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0
+over three capture runs (570 sessions): `-2` for a missing application in 30 of 30 sessions; `-1` with the caller still
+up after an answered `Dial` or `Queue` whose called party hung up first, in 60 of 60; after a hang-up inside the
+application the notice never preceded the `-1` reply, and Asterisk answered every command sent after it; a status read
+sent at once after the `-1` reply got its value in 150 of 150. See
+[the migration guide](docs/guides/migration-2.12.0.md#execasync-returns-the-applications-value-and-a-missing-application-throws).
+
 ### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#688)
 
 `MeetmeActivity` always ran ConfBridge, not app_meetme. `ConfBridgeActivity`, in the same namespace, is named for the

@@ -75,12 +75,58 @@ public interface IAgiChannel
     /// </exception>
     ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
 
-    /// <summary>Send EXEC to run a dialplan application.</summary>
+    /// <summary>Send EXEC to run a dialplan application, and return the value the application returned.</summary>
+    /// <returns>
+    /// The integer of Asterisk's <c>200 result=</c> reply, which is the application's own return value:
+    /// <list type="bullet">
+    /// <item><description>
+    /// <c>0</c> means only that the application ran and asked the dialplan to go on. It does not mean the application
+    /// did what was asked: a <c>Dial</c> that reaches no one returns <c>0</c>, and its outcome is in the
+    /// <c>DIALSTATUS</c> channel variable (<c>Queue</c> sets <c>QUEUESTATUS</c>, and so on).
+    /// </description></item>
+    /// <item><description>
+    /// <c>-1</c> means the application asked the dialplan to stop. It does not by itself mean the channel hung up:
+    /// <c>Dial</c> (without its <c>g</c> option) and <c>Queue</c> return <c>-1</c> when the party who answered hangs up
+    /// first, with the caller still up (<c>DIALSTATUS</c> is then <c>ANSWER</c>). When the channel itself hung up while the application ran (the
+    /// application, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), Asterisk sends its <c>HANGUP</c>
+    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it once the first reply that follows the
+    /// notice has been read.
+    /// </description></item>
+    /// </list>
+    /// An application that does not exist is not returned: Asterisk replies <c>-2</c> and runs nothing, and the
+    /// implementation throws instead (<c>AgiChannel</c> throws <c>AgiApplicationNotFoundException</c>, an
+    /// <c>AgiException</c>). <c>-1</c> is never reported as a missing application.
+    /// </returns>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="application"/> or <paramref name="args"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
     /// </exception>
-    ValueTask ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
+    ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether Asterisk has sent its <c>HANGUP</c> notice on this AGI session: a line it sends on its own when the
+    /// channel hangs up, which answers no command.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The notice is read while a reply is awaited, so this turns <see langword="true"/> when the first reply that
+    /// follows the notice is read, not when Asterisk sends it. After a hangup inside <c>EXEC</c> the notice follows the
+    /// <c>-1</c> reply, and a command sent at once after that reply can go out before the notice arrives: the notice
+    /// then comes ahead of that command's reply, and this turns <see langword="true"/> when that reply is read. Asterisk
+    /// still answers a <c>GET VARIABLE</c> sent then with the variable's value, so a status read after the reply works.
+    /// </para>
+    /// <para>
+    /// Asterisk goes on answering commands after the notice: <c>GET VARIABLE</c> returns the variable's value and
+    /// <c>EXEC</c> runs its application, while a command that needs a live channel (for example <c>CHANNEL STATUS</c>
+    /// or <c>STREAM FILE</c>) is refused with status <c>511</c>, which <c>AgiChannel</c> throws as
+    /// <c>AgiHangupException</c>.
+    /// </para>
+    /// <para>
+    /// The default implementation returns <see langword="false"/>, for an implementation that does not read the
+    /// notice.
+    /// </para>
+    /// </remarks>
+    bool HangupNoticeReceived => false;
 }
 
 /// <summary>

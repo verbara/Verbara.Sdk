@@ -1,0 +1,196 @@
+using System.Buffers;
+using System.IO.Pipelines;
+using System.Text;
+using Verbara.Sdk.Agi.Server;
+
+namespace Verbara.Sdk.Tests.Shared.Agi;
+
+/// <summary>
+/// Replays one AGI session Asterisk sent (Recordings/agi-exec-reply/README.md) through the SDK's own reader and
+/// <see cref="AgiChannel"/>: the request header is read first, so the channel reads the replies that follow it.
+/// </summary>
+internal static class AgiExecCapture
+{
+    public static readonly string[] Versions = ["22.12.0", "23.6.0", "24.0.0"];
+
+    /// <summary>The three ways a channel was hung up inside the application; each replied <c>200 result=-1</c>, then <c>HANGUP</c>.</summary>
+    public static readonly string[] HangupKinds = ["app-hangs-up", "bye-inside-app", "ami-hangup-inside-app"];
+
+    /// <summary>
+    /// Two of those hangups, with the commands the server sent after the <c>HANGUP</c> notice and Asterisk's answers:
+    /// <c>GET VARIABLE</c>, <c>CHANNEL STATUS</c>, <c>STREAM FILE</c> and <c>EXEC Playback</c>, in that order.
+    /// </summary>
+    public static readonly string[] CommandsAfterHangupKinds = ["app-hangs-up-then-commands", "bye-inside-app-then-commands"];
+
+    /// <summary>
+    /// The sessions whose server sent its first command as soon as the reply to <c>EXEC</c> arrived, each with the order
+    /// its lines reached the server in, relative to the commands the server sent: <c>X</c> the <c>EXEC</c>, <c>R</c> its
+    /// reply, <c>Ck</c> the k-th command after it, <c>Ak</c> that command's reply and <c>H</c> the <c>HANGUP</c> notice.
+    /// <see cref="OpenInOrderAsync"/> delivers each line only once the commands before it have been sent.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> ReceivedOrders = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["dial-caller-hangs-up"] = "X R C1 H A1 C2 A2 C3 A3",
+        ["queue-caller-hangs-up"] = "X R C1 H A1 C2 A2 C3 A3",
+        ["dial-caller-hangs-up-read-later"] = "X R H C1 A1 C2 A2 C3 A3",
+        ["dial-called-party-hangs-up-read-at-once"] = "X R C1 A1 C2 A2 C3 A3",
+        ["queue-member-hangs-up-read-at-once"] = "X R C1 A1 C2 A2 C3 A3",
+    };
+
+    public static string PathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"exec-{kind}-asterisk-{version}.raw");
+
+    public static async Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var bytes = await File.ReadAllBytesAsync(PathOf(kind, version), cancellationToken);
+        var commands = new Pipe();
+        var replies = new Pipe();
+        await replies.Writer.WriteAsync(bytes, cancellationToken);
+        await replies.Writer.CompleteAsync();
+
+        var reader = new FastAgiReader(replies.Reader);
+        var request = await reader.ReadRequestAsync(cancellationToken);
+        if (request.Script is null)
+            throw new InvalidOperationException($"The capture {PathOf(kind, version)} carries no AGI request header.");
+
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+    }
+
+    /// <summary>
+    /// Replays one of the <see cref="ReceivedOrders"/> sessions in the order its lines reached the server: the request
+    /// header at once, and every later line only after the commands that preceded it in the capture have been sent, so a
+    /// command sent at once after a reply meets the line Asterisk sent next, not a line that arrived after a later
+    /// command. A command the capture holds no reply for finds the connection closed.
+    /// </summary>
+    public static async Task<Replay> OpenInOrderAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(PathOf(kind, version), cancellationToken));
+        var headerEnd = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {PathOf(kind, version)} carries no AGI request header.");
+
+        var lines = text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var gates = CommandsSentBefore(ReceivedOrders[kind]);
+        if (gates.Length != lines.Length)
+            throw new InvalidOperationException(
+                $"The capture {PathOf(kind, version)} holds {lines.Length} lines after its header; its order names {gates.Length}.");
+
+        var commands = new Pipe();
+        var replies = new Pipe();
+        await replies.Writer.WriteAsync(Encoding.UTF8.GetBytes(text[..(headerEnd + 2)]), cancellationToken);
+
+        var reader = new FastAgiReader(replies.Reader);
+        await reader.ReadRequestAsync(cancellationToken);
+
+        var sent = new List<string>();
+        var pump = PumpInOrderAsync(commands.Reader, replies.Writer, lines, gates, sent);
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, async () =>
+        {
+            await commands.Writer.CompleteAsync();
+            await pump;
+            return [.. sent];
+        });
+    }
+
+    /// <summary>For each line after the request header, how many commands the server had sent when it arrived.</summary>
+    private static int[] CommandsSentBefore(string order)
+    {
+        var gates = new List<int>();
+        var sent = 0;
+        foreach (var token in order.Split(' '))
+        {
+            if (token == "X" || token.StartsWith('C'))
+                sent++;
+            else
+                gates.Add(sent);
+        }
+
+        return [.. gates];
+    }
+
+    private static async Task PumpInOrderAsync(PipeReader commands, PipeWriter replies, string[] lines, int[] gates, List<string> sent)
+    {
+        var next = 0;
+        var closed = false;
+        Exception? failure = null;
+        try
+        {
+            while (true)
+            {
+                var read = await commands.ReadAsync();
+                var buffer = read.Buffer;
+                while (buffer.PositionOf((byte)'\n') is { } eol)
+                {
+                    sent.Add(Encoding.UTF8.GetString(buffer.Slice(0, eol)));
+                    buffer = buffer.Slice(buffer.GetPosition(1, eol));
+
+                    while (next < lines.Length && gates[next] <= sent.Count)
+                        await replies.WriteAsync(Encoding.UTF8.GetBytes(lines[next++] + "\n"));
+
+                    // The capture holds nothing more for this command: close, as a peer with nothing to say would.
+                    if (!closed && next == lines.Length && gates[^1] < sent.Count)
+                    {
+                        closed = true;
+                        await replies.CompleteAsync();
+                    }
+                }
+
+                commands.AdvanceTo(buffer.Start, read.Buffer.End);
+                if (read.IsCompleted)
+                    break;
+            }
+        }
+        catch (Exception ex) when (Remember(ex, out failure))
+        {
+            // Never entered: the filter only keeps the failure, which the finally hands to both pipes, so a reply the
+            // reader awaits fails with it instead of reading as a peer that closed; SentCommandsAsync rethrows it.
+            throw;
+        }
+        finally
+        {
+            if (!closed)
+                await replies.CompleteAsync(failure);
+            await commands.CompleteAsync(failure);
+        }
+    }
+
+    private static bool Remember(Exception ex, out Exception? failure)
+    {
+        failure = ex;
+        return false;
+    }
+
+    private static async Task<string[]> ReadSentAsync(Pipe commands)
+    {
+        await commands.Writer.CompleteAsync();
+        var read = await commands.Reader.ReadAsync();
+        var text = Encoding.UTF8.GetString(read.Buffer);
+        return text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>
+    /// A channel over reply lines written for the test, not captured, for an order Asterisk was not measured sending
+    /// (for example its <c>HANGUP</c> notice before a reply).
+    /// </summary>
+    public static async Task<Replay> OverRepliesAsync(string replies, CancellationToken cancellationToken)
+    {
+        var commands = new Pipe();
+        var pipe = new Pipe();
+        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(replies), cancellationToken);
+        await pipe.Writer.CompleteAsync();
+
+        var reader = new FastAgiReader(pipe.Reader);
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+    }
+
+    internal sealed class Replay(AgiChannel channel, FastAgiReader reader, Func<Task<string[]>> sentCommands)
+    {
+        public AgiChannel Channel { get; } = channel;
+
+        /// <summary>The reader the channel reads from, to read the lines the capture holds after a reply.</summary>
+        public FastAgiReader Reader { get; } = reader;
+
+        /// <summary>The command lines the channel sent, in order.</summary>
+        public Task<string[]> SentCommandsAsync() => sentCommands();
+    }
+}

@@ -11,6 +11,10 @@ namespace Verbara.Sdk.Agi.Server;
 public sealed class FastAgiReader
 {
     private static readonly byte[] Lf = "\n"u8.ToArray();
+
+    // The line Asterisk sends on its own when the channel hangs up (res_agi); it answers no command.
+    private const string HangupNotice = "HANGUP";
+
     private readonly PipeReader _reader;
 
     public FastAgiReader(PipeReader reader)
@@ -62,12 +66,32 @@ public sealed class FastAgiReader
     }
 
     /// <summary>
-    /// Read a single AGI reply line from Asterisk.
+    /// Whether a <c>HANGUP</c> notice has been read: Asterisk sends that line on its own when the channel hangs up.
+    /// It is read by <see cref="ReadReplyAsync"/>, so it is set while the first reply after the notice is awaited, not
+    /// when Asterisk sends it.
+    /// </summary>
+    public bool HangupNoticeReceived { get; private set; }
+
+    /// <summary>
+    /// Read the next AGI reply line from Asterisk, or <see langword="null"/> when the stream ends first. A <c>HANGUP</c>
+    /// notice line is not a reply: it is skipped, and recorded in <see cref="HangupNoticeReceived"/>.
     /// </summary>
     public async ValueTask<AgiReply?> ReadReplyAsync(CancellationToken ct = default)
     {
-        var line = await ReadLineAsync(ct);
-        return line is not null ? AgiReply.Parse(line) : null;
+        while (true)
+        {
+            var line = await ReadLineAsync(ct);
+            if (line is null)
+                return null;
+
+            if (line == HangupNotice)
+            {
+                HangupNoticeReceived = true;
+                continue;
+            }
+
+            return AgiReply.Parse(line);
+        }
     }
 
     /// <summary>Read a single line (terminated by \n, with optional \r stripped).</summary>

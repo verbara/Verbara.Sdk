@@ -1,5 +1,6 @@
 using Verbara.Sdk;
 using Verbara.Sdk.Activities.Models;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -10,6 +11,6 @@ public sealed class BlindTransferActivity(IAgiChannel channel) : ActivityBase(ch
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.ExecAsync("BlindTransfer", $"{Destination.Extension}@{Destination.Context}", cancellationToken);
+        await Channel.RunAsync("BlindTransfer", $"{Destination.Extension}@{Destination.Context}", cancellationToken);
     }
 }

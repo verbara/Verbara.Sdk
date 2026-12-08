@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -32,7 +33,7 @@ public sealed class ConfBridgeActivity(IAgiChannel channel) : ActivityBase(chann
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.ExecAsync("ConfBridge", BuildArguments(), cancellationToken);
+        await Channel.RunAsync("ConfBridge", BuildArguments(), cancellationToken);
     }
 
     // Trailing unset slots are cut; an inner unset slot is sent empty, which ConfBridge reads as that slot's default.

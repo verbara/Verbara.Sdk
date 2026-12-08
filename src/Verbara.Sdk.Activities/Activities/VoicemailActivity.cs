@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -13,6 +14,6 @@ public sealed class VoicemailActivity(IAgiChannel channel) : ActivityBase(channe
     {
         var target = Context is not null ? $"{Mailbox}@{Context}" : Mailbox;
         var options = Urgent ? "u" : "";
-        await Channel.ExecAsync("VoiceMail", $"{target},{options}", cancellationToken);
+        await Channel.RunAsync("VoiceMail", $"{target},{options}", cancellationToken);
     }
 }

@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -20,6 +21,6 @@ public sealed class MeetmeActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var args = Options is not null ? $"{RoomNumber},{Options}" : RoomNumber;
-        await Channel.ExecAsync("ConfBridge", args, cancellationToken);
+        await Channel.RunAsync("ConfBridge", args, cancellationToken);
     }
 }

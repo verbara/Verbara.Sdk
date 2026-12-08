@@ -168,6 +168,62 @@ public sealed class DocSnippetCompilationTests
     }
 
     [Fact]
+    public void ExecAsync_ShouldNotCompile_WhenAConsumerChannelStillReturnsValueTask()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            _ = typeof(OldChannel);
+
+            sealed class OldChannel : IAgiChannel
+            {
+                public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask HangupAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
+                public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
+                public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
+                public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
+            }
+            """);
+
+        errors.Should().Equal("CS0738");
+    }
+
+    [Fact]
+    public void ExecAsync_ShouldNotCompile_WhenAConsumerConvertsItToADelegateReturningValueTask()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = null!;
+            Func<string, string, CancellationToken, ValueTask> exec = channel.ExecAsync;
+            """);
+
+        errors.Should().Equal("CS0407");
+    }
+
+    [Fact]
+    public void ExecAsync_ShouldCompile_WhenAConsumerOnlyAwaitsIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = null!;
+            await channel.ExecAsync("Dial", "PJSIP/2000,30");
+            """);
+
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
     public void ConferenceUser_ShouldNotCompile_WhenAConsumerSetsItsState()
     {
         var errors = ConsumerCompilationErrors("""
