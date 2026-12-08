@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*Verbara.Sdk.IAgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Verbara.Sdk.IAgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>

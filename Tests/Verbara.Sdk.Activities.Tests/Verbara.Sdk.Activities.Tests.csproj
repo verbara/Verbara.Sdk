@@ -7,6 +7,13 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Sockets\LoopbackServerBind.cs" Link="Shared\Sockets\LoopbackServerBind.cs" />
+    <Compile Include="..\Shared\Agi\AgiExecCapture.cs" Link="Shared\Agi\AgiExecCapture.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The AGI EXEC captures, kept with the AGI tests (Verbara.Sdk.Agi.Tests/Recordings/agi-exec-reply/README.md). -->
+    <None Include="..\Verbara.Sdk.Agi.Tests\Recordings\agi-exec-reply\*.raw"
+          Link="Recordings\agi-exec-reply\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

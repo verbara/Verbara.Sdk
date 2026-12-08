@@ -1,0 +1,229 @@
+using Verbara.Sdk;
+using Verbara.Sdk.Activities.Activities;
+using Verbara.Sdk.Activities.Models;
+using Verbara.Sdk.Agi.Server;
+using Verbara.Sdk.Tests.Shared.Agi;
+using FluentAssertions;
+using NSubstitute;
+
+namespace Verbara.Sdk.Activities.Tests.Activities;
+
+/// <summary>
+/// What each activity that runs a dialplan application does with Asterisk's reply to its <c>EXEC</c>, replayed through
+/// a real <see cref="AgiChannel"/> from the sessions a real Asterisk sent (Recordings/agi-exec-reply/README.md):
+/// <c>-2</c> (no such application) fails the activity; <c>-1</c> (the channel hung up inside the application) ends it
+/// as it ended in 2.11.0, completed, with no further command sent on the hung-up channel.
+/// </summary>
+public sealed class ActivityExecReplyTests
+{
+    /// <summary>Every activity that runs its work through <see cref="IAgiChannel.ExecAsync"/>, by name.</summary>
+    public static readonly string[] ExecActivities =
+    [
+        "Barge", "BlindTransfer", "Bridge", "ChanSpy", "ConfBridge", "Dial", "Hangup", "Hold", "Meetme", "Park", "Queue",
+        "Voicemail",
+    ];
+
+    public static TheoryData<string, string> ActivitiesByVersion()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var activity in ExecActivities)
+            foreach (var version in AgiExecCapture.Versions)
+                data.Add(activity, version);
+        return data;
+    }
+
+    public static TheoryData<string, string, string> ActivitiesByHangupKindAndVersion()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var activity in ExecActivities)
+            foreach (var kind in AgiExecCapture.HangupKinds)
+                foreach (var version in AgiExecCapture.Versions)
+                    data.Add(activity, kind, version);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesByVersion))]
+    public async Task StartAsync_ShouldFailNamingTheApplication_WhenAsteriskHasNoSuchApplication(string name, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("missing-app", version, ct);
+        var (activity, application) = Create(name, replay.Channel);
+
+        var act = async () => await activity.StartAsync(ct);
+
+        await act.Should().ThrowAsync<AgiException>().WithMessage($"*'{application}'*result=-2*");
+        activity.Status.Should().Be(ActivityStatus.Failed);
+        (await replay.SentCommandsAsync()).Should().ContainSingle()
+            .Which.Should().StartWith($"EXEC {application}", "nothing more is sent once the application is known not to exist");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesByHangupKindAndVersion))]
+    public async Task StartAsync_ShouldCompleteWithoutAnotherCommand_WhenChannelHungUpInsideTheApplication(
+        string name, string kind, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
+        var (activity, application) = Create(name, replay.Channel);
+
+        await activity.StartAsync(ct);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        (await replay.SentCommandsAsync()).Should().ContainSingle(
+                "after -1 the next line Asterisk sends is its HANGUP notice, which a further command would read as its reply")
+            .Which.Should().StartWith($"EXEC {application}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task DialActivity_ShouldLeaveDialStatusUnset_WhenChannelHungUpInsideDial(string version)
+    {
+        foreach (var kind in AgiExecCapture.HangupKinds)
+        {
+            var replay = await AgiExecCapture.OpenAsync(kind, version, TestContext.Current.CancellationToken);
+            var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "100") };
+
+            await dial.StartAsync(TestContext.Current.CancellationToken);
+
+            dial.DialStatus.Should().BeNull($"the {kind} capture's next line is HANGUP, not a DIALSTATUS reply");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task QueueActivity_ShouldLeaveQueueStatusUnset_WhenChannelHungUpInsideQueue(string version)
+    {
+        foreach (var kind in AgiExecCapture.HangupKinds)
+        {
+            var replay = await AgiExecCapture.OpenAsync(kind, version, TestContext.Current.CancellationToken);
+            var queue = new QueueActivity(replay.Channel) { QueueName = "sales" };
+
+            await queue.StartAsync(TestContext.Current.CancellationToken);
+
+            queue.QueueStatus.Should().BeNull($"the {kind} capture's next line is HANGUP, not a QUEUESTATUS reply");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task DialActivity_ShouldCompleteWithDialStatus_WhenDialRanButReachedNoOne(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("dial-fails", version, ct);
+        var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "nosuchcell") };
+
+        await dial.StartAsync(ct);
+
+        dial.Status.Should().Be(ActivityStatus.Completed, "Dial ran, and replied 0; its outcome is DIALSTATUS");
+        dial.DialStatus.Should().Be("CHANUNAVAIL");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivitiesByVersion))]
+    public async Task StartAsync_ShouldComplete_WhenTheApplicationRanAndReturnedZero(string name, string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenAsync("returns-zero", version, ct);
+        var (activity, _) = Create(name, replay.Channel);
+
+        // Dial and Queue read their status variable next, and the capture holds no reply for it.
+        if (name is "Dial" or "Queue")
+        {
+            var act = async () => await activity.StartAsync(ct);
+            await act.Should().ThrowAsync<AgiException>().WithMessage("Connection closed while waiting for reply");
+            return;
+        }
+
+        await activity.StartAsync(ct);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+    }
+
+    public static TheoryData<string> Activities() => new(ExecActivities);
+
+    [Theory]
+    [MemberData(nameof(Activities))]
+    public async Task StartAsync_ShouldFailWithApplicationNotFound_WhenTheChannelReturnsMinusTwo(string name)
+    {
+        // A channel other than AgiChannel may return -2 instead of throwing; the activity fails all the same.
+        var channel = Substitute.For<IAgiChannel>();
+        channel.ExecAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(-2);
+        var (activity, application) = Create(name, channel);
+
+        var act = async () => await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowExactlyAsync<AgiApplicationNotFoundException>())
+            .Which.Application.Should().Be(application);
+        activity.Status.Should().Be(ActivityStatus.Failed);
+        await channel.DidNotReceive().GetVariableAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [MemberData(nameof(Activities))]
+    public async Task StartAsync_ShouldFailWithApplicationNotFound_WhenTheChannelThrowsIt(string name)
+    {
+        var channel = Substitute.For<IAgiChannel>();
+        var (activity, application) = Create(name, channel);
+        var missing = new AgiApplicationNotFoundException(application);
+#pragma warning disable CA2012 // NSubstitute's setup call: the ValueTask it returns is never consumed.
+        channel.ExecAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ValueTask.FromException<int>(missing));
+#pragma warning restore CA2012
+
+        var act = async () => await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowExactlyAsync<AgiApplicationNotFoundException>()).Which.Should().BeSameAs(missing);
+        activity.Status.Should().Be(ActivityStatus.Failed);
+    }
+
+    [Theory]
+    [MemberData(nameof(Activities))]
+    public async Task StartAsync_ShouldCompleteWithoutReadingAVariable_WhenTheChannelReturnsMinusOne(string name)
+    {
+        var channel = Substitute.For<IAgiChannel>();
+        channel.ExecAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(-1);
+        var (activity, _) = Create(name, channel);
+
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        activity.Status.Should().Be(ActivityStatus.Completed);
+        await channel.DidNotReceive().GetVariableAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Test code: lists the types of the Activities assembly, never trimmed here.")]
+    public void ExecActivities_ShouldNameEveryAgiActivityThatRunsAnApplication()
+    {
+        // Every AGI activity but PlayMessageActivity (STREAM FILE, not EXEC) runs its work through EXEC; a new one
+        // must be added to ExecActivities so the reply cases above reach it.
+        var agiActivities = typeof(ActivityBase).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false } && t.IsSubclassOf(typeof(ActivityBase)))
+            .Select(t => t.Name)
+            .Where(n => n != nameof(PlayMessageActivity));
+
+        agiActivities.Select(n => n.Replace("Activity", string.Empty, StringComparison.Ordinal))
+            .Should().BeEquivalentTo(ExecActivities);
+    }
+
+    public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
+
+    internal static (IActivity Activity, string Application) Create(string name, IAgiChannel channel) => name switch
+    {
+        "Barge" => (new BargeActivity(channel) { TargetChannel = "PJSIP/alice" }, "ChanSpy"),
+        "BlindTransfer" => (new BlindTransferActivity(channel) { Destination = new DialPlanExtension("from-internal", "2000") }, "BlindTransfer"),
+        "Bridge" => (new BridgeActivity(channel) { TargetChannel = "PJSIP/bob-00000001" }, "Bridge"),
+        "ChanSpy" => (new ChanSpyActivity(channel) { TargetChannel = "PJSIP/alice" }, "ChanSpy"),
+        "ConfBridge" => (new ConfBridgeActivity(channel) { RoomNumber = "100" }, "ConfBridge"),
+        "Dial" => (new DialActivity(channel) { Target = new EndPoint(TechType.PJSIP, "100") }, "Dial"),
+        "Hangup" => (new HangupActivity(channel) { CauseCode = 16 }, "Hangup"),
+        "Hold" => (new HoldActivity(channel), "MusicOnHold"),
+#pragma warning disable VSDK0010 // MeetmeActivity is deprecated, and still runs ConfBridge through EXEC until it leaves.
+        "Meetme" => (new MeetmeActivity(channel) { RoomNumber = "100" }, "ConfBridge"),
+#pragma warning restore VSDK0010
+        "Park" => (new ParkActivity(channel), "Park"),
+        "Queue" => (new QueueActivity(channel) { QueueName = "sales" }, "Queue"),
+        "Voicemail" => (new VoicemailActivity(channel) { Mailbox = "100" }, "VoiceMail"),
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not an EXEC activity"),
+    };
+}

@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -9,6 +10,6 @@ public sealed class BridgeActivity(IAgiChannel channel) : ActivityBase(channel)
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.ExecAsync("Bridge", TargetChannel, cancellationToken);
+        await Channel.RunAsync("Bridge", TargetChannel, cancellationToken);
     }
 }

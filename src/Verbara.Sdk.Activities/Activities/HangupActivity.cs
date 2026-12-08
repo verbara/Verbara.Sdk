@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -10,7 +11,7 @@ public sealed class HangupActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         if (CauseCode.HasValue)
-            await Channel.ExecAsync("Hangup", CauseCode.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+            await Channel.RunAsync("Hangup", CauseCode.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
         else
             await Channel.HangupAsync(cancellationToken);
     }

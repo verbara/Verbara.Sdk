@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -29,6 +30,6 @@ public sealed class BargeActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var combined = "B" + (Options ?? string.Empty);
-        await Channel.ExecAsync("ChanSpy", $"{TargetChannel},{combined}", cancellationToken);
+        await Channel.RunAsync("ChanSpy", $"{TargetChannel},{combined}", cancellationToken);
     }
 }

@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -10,6 +11,10 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
     public TimeSpan? Timeout { get; init; }
 
     /// <summary>QUEUESTATUS channel variable captured after Queue execution (TIMEOUT, FULL, JOINEMPTY, LEAVEEMPTY, JOINUNAVAIL, LEAVEUNAVAIL).</summary>
+    /// <remarks>
+    /// <see langword="null"/> when the channel hung up while Queue ran (Queue returned <c>-1</c>): the activity
+    /// completes without reading the variable, because the channel is gone.
+    /// </remarks>
     public string? QueueStatus { get; private set; }
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
@@ -26,7 +31,11 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
             }
         }
 
-        await Channel.ExecAsync("Queue", args, cancellationToken);
+        // -1: the channel hung up while Queue ran. The next line Asterisk sends is then its HANGUP notice, which a
+        // GET VARIABLE would read as its own reply.
+        if (await Channel.RunAsync("Queue", args, cancellationToken) == AgiExec.DialplanEnded)
+            return;
+
         QueueStatus = await Channel.GetVariableAsync("QUEUESTATUS", cancellationToken);
     }
 }

@@ -75,12 +75,31 @@ public interface IAgiChannel
     /// </exception>
     ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
 
-    /// <summary>Send EXEC to run a dialplan application.</summary>
+    /// <summary>Send EXEC to run a dialplan application, and return the value the application returned.</summary>
+    /// <returns>
+    /// The integer of Asterisk's <c>200 result=</c> reply, which is the application's own return value:
+    /// <list type="bullet">
+    /// <item><description>
+    /// <c>0</c> means only that the application ran and asked the dialplan to go on. It does not mean the application
+    /// did what was asked: a <c>Dial</c> that reaches no one returns <c>0</c>, and its outcome is in the
+    /// <c>DIALSTATUS</c> channel variable (<c>Queue</c> sets <c>QUEUESTATUS</c>, and so on).
+    /// </description></item>
+    /// <item><description>
+    /// <c>-1</c> means the application ended the call's dialplan: the channel hung up while it ran (the application
+    /// itself, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), or the application stopped on an error.
+    /// After a hangup Asterisk sends a <c>HANGUP</c> notice line once the reply is out, so treat the channel as gone
+    /// and send no further command on it.
+    /// </description></item>
+    /// </list>
+    /// An application that does not exist is not returned: Asterisk replies <c>-2</c> and runs nothing, and the
+    /// implementation throws instead (<c>AgiChannel</c> throws <c>AgiApplicationNotFoundException</c>, an
+    /// <c>AgiException</c>). <c>-1</c> is never reported as a missing application.
+    /// </returns>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="application"/> or <paramref name="args"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
     /// </exception>
-    ValueTask ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
+    ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
 }
 
 /// <summary>

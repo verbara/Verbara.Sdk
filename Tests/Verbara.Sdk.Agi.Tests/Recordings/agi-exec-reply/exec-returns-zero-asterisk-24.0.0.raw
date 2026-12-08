@@ -1,0 +1,24 @@
+agi_network: yes
+agi_network_script: 92007
+agi_request: agi://172.17.0.1:40137/92007
+agi_channel: PJSIP/loop-0000000d
+agi_language: en
+agi_type: PJSIP
+agi_uniqueid: 1796679013.13
+agi_version: 24.0.0
+agi_callerid: 92007
+agi_calleridname: Agi
+agi_callingpres: 0
+agi_callingani2: 0
+agi_callington: 0
+agi_callingtns: 0
+agi_dnid: 92007
+agi_rdnis: unknown
+agi_context: capture-sip
+agi_extension: 92007
+agi_priority: 2
+agi_enhanced: 0.0
+agi_accountcode: 
+agi_threadid: 140189095560896
+
+200 result=0

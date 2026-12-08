@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -62,6 +63,6 @@ public sealed class ChanSpyActivity(IAgiChannel channel) : ActivityBase(channel)
             _ => $"{TargetChannel},{combined}",
         };
 
-        await Channel.ExecAsync("ChanSpy", args, cancellationToken);
+        await Channel.RunAsync("ChanSpy", args, cancellationToken);
     }
 }

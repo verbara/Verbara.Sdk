@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -10,6 +11,6 @@ public sealed class ParkActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var args = ParkingLot ?? string.Empty;
-        await Channel.ExecAsync("Park", args, cancellationToken);
+        await Channel.RunAsync("Park", args, cancellationToken);
     }
 }

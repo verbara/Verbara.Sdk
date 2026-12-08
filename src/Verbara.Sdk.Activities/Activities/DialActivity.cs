@@ -1,5 +1,6 @@
 using Verbara.Sdk;
 using Verbara.Sdk.Activities.Models;
+using Verbara.Sdk.Activities.Internal;
 
 namespace Verbara.Sdk.Activities.Activities;
 
@@ -11,6 +12,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
     public string? Options { get; init; }
 
     /// <summary>DIALSTATUS channel variable captured after Dial execution (ANSWER, BUSY, NOANSWER, CANCEL, CONGESTION, CHANUNAVAIL).</summary>
+    /// <remarks>
+    /// <see langword="null"/> when the channel hung up while Dial ran (Dial returned <c>-1</c>): the activity completes
+    /// without reading the variable, because the channel is gone. Read the call's outcome from its events instead.
+    /// </remarks>
     public string? DialStatus { get; private set; }
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
@@ -21,7 +26,11 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
             ? $"{dialStr},{timeoutSec},{Options}"
             : $"{dialStr},{timeoutSec}";
 
-        await Channel.ExecAsync("Dial", args, cancellationToken);
+        // -1: the channel hung up while Dial ran. The next line Asterisk sends is then its HANGUP notice, which a
+        // GET VARIABLE would read as its own reply.
+        if (await Channel.RunAsync("Dial", args, cancellationToken) == AgiExec.DialplanEnded)
+            return;
+
         DialStatus = await Channel.GetVariableAsync("DIALSTATUS", cancellationToken);
     }
 }

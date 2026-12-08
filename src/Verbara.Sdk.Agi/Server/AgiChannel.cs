@@ -1,3 +1,4 @@
+using System.Globalization;
 using Verbara.Sdk;
 using Verbara.Sdk.Agi.Commands;
 using Microsoft.Extensions.Logging;
@@ -133,9 +134,33 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <inheritdoc />
-    public async ValueTask ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
+    /// <exception cref="AgiApplicationNotFoundException">
+    /// Asterisk replied <c>200 result=-2</c>: it has no application named <paramref name="application"/>, and ran
+    /// nothing.
+    /// </exception>
+    /// <exception cref="AgiHangupException">The channel was already hung up: Asterisk refused the command (status 511).</exception>
+    /// <exception cref="AgiException">
+    /// The reply is not a <c>200</c> success (for example <c>520</c>, a usage error), carries no integer result, or the
+    /// connection closed before it arrived.
+    /// </exception>
+    public async ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
     {
         var cmd = string.IsNullOrEmpty(args) ? $"EXEC {application}" : $"EXEC {application} {args}";
-        await SendCommandAsync(cmd, cancellationToken);
+        var reply = await SendCommandAsync(cmd, cancellationToken);
+
+        if (!reply.IsSuccess)
+            throw new AgiException($"EXEC {application} failed: {reply.RawLine}");
+
+        if (!int.TryParse(reply.Result, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result))
+            throw new AgiException($"EXEC {application}: the reply carries no integer result: {reply.RawLine}");
+
+        // -2 is Asterisk's own "no such application" (res_agi); -1 is the application ending the dialplan, which is
+        // returned, never read as a missing application.
+        if (result == ApplicationNotFoundResult)
+            throw new AgiApplicationNotFoundException(application);
+
+        return result;
     }
+
+    private const int ApplicationNotFoundResult = -2;
 }

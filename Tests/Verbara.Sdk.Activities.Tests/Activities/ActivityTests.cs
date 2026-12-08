@@ -257,7 +257,7 @@ public class ActivityTests
             .Returns(callInfo =>
             {
                 var ct = callInfo.Arg<CancellationToken>();
-                return new ValueTask(Task.Delay(Timeout.Infinite, ct));
+                return UntilCancelled(ct);
             });
 #pragma warning restore CA2012
 
@@ -295,7 +295,7 @@ public class ActivityTests
             .Returns(callInfo =>
             {
                 capturedToken = callInfo.ArgAt<CancellationToken>(2);
-                return new ValueTask(Task.Delay(Timeout.Infinite, capturedToken));
+                return UntilCancelled(capturedToken);
             });
 #pragma warning restore CA2012
 
@@ -394,7 +394,7 @@ public class ActivityTests
             .Returns(callInfo =>
             {
                 var ct = callInfo.Arg<CancellationToken>();
-                return new ValueTask(Task.Delay(Timeout.Infinite, ct));
+                return UntilCancelled(ct);
             });
 #pragma warning restore CA2012
 
@@ -1017,5 +1017,12 @@ public class ActivityTests
         await act.Should().NotThrowAsync("cancelling a pending activity should be a no-op");
         activity.Status.Should().Be(ActivityStatus.Pending,
             "status should remain Pending when cancel is called before start");
+    }
+
+    // An EXEC that runs until its token is cancelled, as an application that never ends on its own.
+    private static async ValueTask<int> UntilCancelled(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return 0;
     }
 }

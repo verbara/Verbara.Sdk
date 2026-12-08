@@ -1,1 +1,6 @@
 #nullable enable
+*REMOVED*Verbara.Sdk.Agi.Server.AgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Verbara.Sdk.Agi.Server.AgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.AgiApplicationNotFoundException(string! application) -> void
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.Application.get -> string!

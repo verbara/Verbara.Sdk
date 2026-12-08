@@ -8,6 +8,12 @@
     <Compile Include="..\Shared\Sockets\ReleaseSignallingClient.cs" Link="Shared\Sockets\ReleaseSignallingClient.cs" />
     <Compile Include="..\Shared\Sockets\UnobservedServerFaults.cs" Link="Shared\Sockets\UnobservedServerFaults.cs" />
     <Compile Include="..\Shared\Sockets\LoopbackServerBind.cs" Link="Shared\Sockets\LoopbackServerBind.cs" />
+    <Compile Include="..\Shared\Agi\AgiExecCapture.cs" Link="Shared\Agi\AgiExecCapture.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The AGI sessions Asterisk sent for each way an EXEC ends (Recordings/agi-exec-reply/README.md). -->
+    <None Include="Recordings\agi-exec-reply\*.raw" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
