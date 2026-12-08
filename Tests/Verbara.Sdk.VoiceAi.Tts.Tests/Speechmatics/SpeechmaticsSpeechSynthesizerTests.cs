@@ -272,6 +272,34 @@ public class SpeechmaticsSpeechSynthesizerTests
     }
 
     /// <summary>
+    /// A rejected credential reaches the caller as the typed provider failure carrying the status.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface, and the vendor's text-to-speech documentation
+    /// (docs.speechmatics.com, text-to-speech quickstart) documents no error status or body. The
+    /// fixture is therefore a bare 401, the status an HTTP API answers to a rejected bearer
+    /// credential; the test pins the mapping, not a vendor-specific body.
+    /// </remarks>
+    [Fact]
+    public async Task SynthesizeAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Status(HttpStatusCode.Unauthorized));
+        var synth = SynthesizerFor(server);
+
+        var act = async () => await synth
+            .SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz)
+            .ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Speechmatics");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("401");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
     /// <c>ADR-0050</c> E5 on the HTTP transport: a request that succeeds but carries no audio must
     /// reach the caller as <see cref="SpeechProviderEmptyResultException"/>, not as a stream that
     /// simply ends.

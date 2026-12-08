@@ -1004,6 +1004,34 @@ public class LmntSpeechSynthesizerHttpTests
     }
 
     /// <summary>
+    /// A rejected credential on the HTTP transport reaches the caller as the typed provider failure
+    /// carrying the status, the same type the WebSocket transport of this synthesizer already raises
+    /// for a rejected upgrade.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this route, and no vendor documentation of an error body is
+    /// available to cite, so the fixture is a bare 401; the test pins the mapping, not a body.
+    /// </remarks>
+    [Fact]
+    public async Task SynthesizeAsync_Http_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Status(HttpStatusCode.Unauthorized));
+        var synth = SynthesizerFor(server);
+
+        var act = async () => await synth
+            .SynthesizeAsync("fail", AudioFormat.Slin16Mono16kHz)
+            .ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("LMNT");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("401");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
     /// D2 (<c>ADR-0050</c> E5) on the other transport: <c>200 OK</c> with an empty body. The contract
     /// is declared on <c>SpeechSynthesizer.SynthesizeAsync</c>, so it cannot hold over WebSocket and
     /// not here.

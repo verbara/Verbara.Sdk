@@ -140,6 +140,60 @@ public class WhisperSpeechRecognizerTests
         await act.Should().ThrowAsync<HttpRequestException>();
     }
 
+    /// <summary>
+    /// The vendor's own rejection of a credential reaches the caller as the typed provider failure,
+    /// carrying the status and what the vendor said.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface, so the body is a fixture. Its shape is the
+    /// <c>Error</c> object of OpenAI's published OpenAPI description (<c>message</c>, <c>type</c>,
+    /// <c>param</c>, <c>code</c>; github.com/openai/openai-openapi), and the status and message are the
+    /// "401 - Incorrect API key provided" row of the vendor's error-code guide
+    /// (developers.openai.com/api/docs/guides/error-codes).
+    /// </remarks>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        const string vendorBody =
+            """{"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("401");
+        failure.Message.Should().Contain("Incorrect API key provided.");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string vendorBody =
+            """{"error":{"message":"Incorrect API key provided: """ + ApiKey +
+            """.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("Incorrect API key provided: ");
+    }
+
     [Fact]
     public async Task StreamAsync_ShouldAbort_WhenCancelled()
     {

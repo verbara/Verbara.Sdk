@@ -134,6 +134,38 @@ public class AzureWhisperSpeechRecognizerTests
         await act.Should().ThrowAsync<HttpRequestException>();
     }
 
+    /// <summary>
+    /// The vendor's own rejection of a credential reaches the caller as the typed provider failure,
+    /// carrying the status and what the vendor said.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface, so the body is a fixture. Its shape is the
+    /// <c>error</c> object (<c>code</c>, <c>message</c>) of the Microsoft REST API Guidelines
+    /// (github.com/microsoft/api-guidelines, "Error condition responses"), which Azure AI services
+    /// follow. The message is illustrative of the text Azure AI services answer to an invalid key; the
+    /// test asserts that the vendor's text reaches the caller, not what that text is.
+    /// </remarks>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        const string vendorBody =
+            """{"error":{"code":"401","message":"Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource."}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be(recognizer.ProviderName);
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("401");
+        failure.Message.Should().Contain("Access denied due to invalid subscription key");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task StreamAsync_ShouldAbort_WhenCancelled()
     {

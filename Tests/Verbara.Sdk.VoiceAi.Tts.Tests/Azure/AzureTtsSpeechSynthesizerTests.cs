@@ -177,4 +177,32 @@ public class AzureTtsSpeechSynthesizerTests
 
         await act.Should().ThrowAsync<HttpRequestException>();
     }
+
+    /// <summary>
+    /// A rate-limited request reaches the caller as the typed provider failure carrying the status,
+    /// which is what a retry policy reads.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface. The vendor documents this status, "429 Too
+    /// many requests", in the status table of its text-to-speech REST reference
+    /// (learn.microsoft.com, "Text to speech API reference (REST)", HTTP status codes) and documents
+    /// no error body for it, so the fixture carries none.
+    /// </remarks>
+    [Fact]
+    public async Task SynthesizeAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(SynthesisRequest(), HttpProviderResponse.Status(HttpStatusCode.TooManyRequests));
+        var synth = SynthesizerFor(server);
+
+        var act = async () =>
+            await synth.SynthesizeAsync("hola", AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Azure");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("429");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
 }

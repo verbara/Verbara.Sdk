@@ -212,6 +212,39 @@ public class GoogleSpeechRecognizerTests
         await act.Should().ThrowAsync<HttpRequestException>();
     }
 
+    /// <summary>
+    /// The vendor's own rejection of a credential reaches the caller as the typed provider failure,
+    /// carrying the status and what the vendor said. This surface sends its key in the query string,
+    /// so the key must not reach the message either.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface, so the body is a fixture. Its shape is
+    /// Google's published error model (google.aip.dev/193: <c>error</c> with <c>code</c>,
+    /// <c>message</c> and <c>status</c>); the message is illustrative of the text the API answers to an
+    /// invalid key, and the test asserts that the vendor's text reaches the caller, not what it is.
+    /// </remarks>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        const string vendorBody =
+            """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(RecognizeRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.BadRequest));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Google");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("400");
+        failure.Message.Should().Contain("API key not valid. Please pass a valid API key.");
+        failure.Message.Should().NotContain(ApiKey);
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task StreamAsync_ShouldAbort_WhenCancelled()
     {

@@ -47,7 +47,22 @@ public enum SpeechProviderFailureSignal
     /// evidence is the inner exception. Previously this ended the stream <em>normally</em>, which
     /// left a caller an empty — or silently truncated — result and no error.
     /// </summary>
-    Transport
+    Transport,
+
+    /// <summary>
+    /// A request/response provider (Whisper, Azure Whisper, Google, Azure TTS, LMNT over HTTP,
+    /// Speechmatics TTS) answered its request with a status outside the <c>2xx</c> range.
+    /// <see cref="SpeechProviderFailureException.Code"/> is that status (<c>401</c>, <c>429</c>,
+    /// <c>503</c>), the message carries the start of the reply body with the client's own credential
+    /// masked, and the inner exception is an <see cref="System.Net.Http.HttpRequestException"/> whose
+    /// <see cref="System.Net.Http.HttpRequestException.StatusCode"/> is the same status.
+    /// </summary>
+    /// <remarks>
+    /// A request that got no HTTP answer at all — a refused connection, a name that does not
+    /// resolve, a TLS failure — is not this signal: no status was received, and that failure keeps
+    /// surfacing as the transport exception the HTTP client raised.
+    /// </remarks>
+    HttpStatus
 }
 
 /// <summary>Base exception for failures raised by a speech provider surface (TTS or STT).</summary>
