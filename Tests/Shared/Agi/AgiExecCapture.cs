@@ -112,6 +112,7 @@ internal static class AgiExecCapture
     {
         var next = 0;
         var closed = false;
+        Exception? failure = null;
         try
         {
             while (true)
@@ -139,12 +140,24 @@ internal static class AgiExecCapture
                     break;
             }
         }
+        catch (Exception ex) when (Remember(ex, out failure))
+        {
+            // Never entered: the filter only keeps the failure, which the finally hands to both pipes, so a reply the
+            // reader awaits fails with it instead of reading as a peer that closed; SentCommandsAsync rethrows it.
+            throw;
+        }
         finally
         {
             if (!closed)
-                await replies.CompleteAsync();
-            await commands.CompleteAsync();
+                await replies.CompleteAsync(failure);
+            await commands.CompleteAsync(failure);
         }
+    }
+
+    private static bool Remember(Exception ex, out Exception? failure)
+    {
+        failure = ex;
+        return false;
     }
 
     private static async Task<string[]> ReadSentAsync(Pipe commands)

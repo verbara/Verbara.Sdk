@@ -166,8 +166,8 @@ public sealed class ActivityExecReplyTests
     public async Task StatusActivity_ShouldCompleteWithTheStatusAsteriskSent_WhenItReadsTheStatusAtOnceAfterMinusOne(
         string name, string kind, string version, string expectedStatus, bool hangupNotice)
     {
-        // Asterisk answers a GET VARIABLE sent at once after the -1 reply with the variable, never 511 (150/150 sessions
-        // of the capture run); QUEUESTATUS is unset there, which Asterisk reports as 200 result=0.
+        // Asterisk answers the status read (a GET VARIABLE sent at once after the -1 reply) with the variable, never 511
+        // (150/150 sessions of the capture run); QUEUESTATUS is unset there, which Asterisk reports as 200 result=0.
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenInOrderAsync(kind, version, ct);
         var (activity, application) = Create(name, replay.Channel);

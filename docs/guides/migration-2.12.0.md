@@ -380,12 +380,12 @@ The activities read it too. An activity whose application does not exist fails: 
 `AgiApplicationNotFoundException` and the status is `Failed`, whatever `IAgiChannel` it was given (a channel that
 returns `-2` instead of throwing is treated the same). Any other value completes the activity, `-1` included.
 `DialActivity` and `QueueActivity` then read `DIALSTATUS` or `QUEUESTATUS` whatever the value was, as 2.11.x did,
-also after the channel hung up inside the application: Asterisk sends the reply before its `HANGUP` notice, and it
-answers a `GET VARIABLE` sent at once after that reply with the variable's value, never `511` (measured), so the status
-is still read and the activity completes. They skip it, leaving `DialStatus` or `QueueStatus` `null`, only when
-the channel had already read a `HANGUP` notice before the application returned (`IAgiChannel.HangupNoticeReceived`
-was already `true`). On a call the party who answered hung up first, `DialStatus` is `ANSWER`; Asterisk leaves
-`QUEUESTATUS` unset on a queue call a member answered.
+also after the channel hung up inside the application: Asterisk answers a `GET VARIABLE` sent at once after the `-1`
+reply with the variable's value, not `511`, in all 150 sessions measured, so the status is still read and the activity
+completes. They skip it, leaving `DialStatus` or `QueueStatus` `null`, only when the channel had already read a
+`HANGUP` notice before the application returned (`IAgiChannel.HangupNoticeReceived` was already `true`). On a call
+the party who answered hung up first, `DialStatus` is `ANSWER`; Asterisk leaves `QUEUESTATUS` unset on a queue call a
+member answered.
 
 **Who is affected.**
 
@@ -422,8 +422,8 @@ static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cance
         // 0 or -1 says only how Dial left the dialplan (-1 also when the party who answered hung up first);
         // DIALSTATUS says how the call went.
         await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
-        // Read after a hangup inside Dial too: the reply comes before Asterisk's HANGUP notice, so this answers with
-        // the status, and HangupNoticeReceived is still most likely false here (it reports only a notice already read).
+        // Read after a hangup inside Dial too: Asterisk answers it with the status even after the caller hung up. If
+        // the caller did, HangupNoticeReceived is true once this read returns: the notice arrives ahead of its reply.
         return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
     }
     catch (AgiApplicationNotFoundException missing)
@@ -456,8 +456,9 @@ returns the command's own reply, and the notice is reported by the new `HangupNo
 
 - After a hangup inside `EXEC`, the notice follows the `-1` reply, never before it: 40 to 48 ms later when nothing is
   sent, or right after a command sent at once after the reply, ahead of that command's own reply. The reader takes
-  it while it waits for the next reply, so `HangupNoticeReceived` turns `true` when the first command sent after the
-  notice is answered.
+  it while it waits for the next reply, so `HangupNoticeReceived` turns `true` when the first reply that follows the
+  notice is read: with a command sent at once, which goes out before the notice arrives, that is the command's own
+  reply.
 - Asterisk goes on answering after the notice: `GET VARIABLE` returns the variable's value, `EXEC Playback` runs
   (`200 result=0`), and `CHANNEL STATUS` and `STREAM FILE`, which need a live channel, are refused with `511`, which
   `AgiChannel` throws as `AgiHangupException`.

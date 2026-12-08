@@ -89,8 +89,8 @@ public interface IAgiChannel
     /// <c>Dial</c> (without its <c>g</c> option) and <c>Queue</c> return <c>-1</c> when the party who answered hangs up
     /// first, with the caller still up (<c>DIALSTATUS</c> is then <c>ANSWER</c>). When the channel itself hung up while the application ran (the
     /// application, as <c>Hangup</c> does, the far end, or an AMI <c>Hangup</c>), Asterisk sends its <c>HANGUP</c>
-    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it when the first command sent after the
-    /// notice arrived is answered.
+    /// notice after the reply, and <see cref="HangupNoticeReceived"/> reports it once the first reply that follows the
+    /// notice has been read.
     /// </description></item>
     /// </list>
     /// An application that does not exist is not returned: Asterisk replies <c>-2</c> and runs nothing, and the
@@ -109,9 +109,11 @@ public interface IAgiChannel
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The notice is read while a reply is awaited, so this turns <see langword="true"/> when the first command sent
-    /// after the notice arrived is answered, not when Asterisk sends it. After a hangup inside <c>EXEC</c> the notice
-    /// follows the <c>-1</c> reply some tens of milliseconds later.
+    /// The notice is read while a reply is awaited, so this turns <see langword="true"/> when the first reply that
+    /// follows the notice is read, not when Asterisk sends it. After a hangup inside <c>EXEC</c> the notice follows the
+    /// <c>-1</c> reply, and a command sent at once after that reply can go out before the notice arrives: the notice
+    /// then comes ahead of that command's reply, and this turns <see langword="true"/> when that reply is read. Asterisk
+    /// still answers a <c>GET VARIABLE</c> sent then with the variable's value, so a status read after the reply works.
     /// </para>
     /// <para>
     /// Asterisk goes on answering commands after the notice: <c>GET VARIABLE</c> returns the variable's value and
