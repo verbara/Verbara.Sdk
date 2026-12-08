@@ -34,7 +34,17 @@ public abstract class SpeechSynthesizer : IAsyncDisposable
     /// </remarks>
     /// <exception cref="SpeechProviderFailureException">
     /// The provider reported a failure — its own error frame, a failure close code, a rejected
-    /// upgrade, or a connection that died mid-stream.
+    /// upgrade, a connection that died mid-stream, or, on a request/response provider (Azure, LMNT
+    /// over HTTP, Speechmatics), a reply whose HTTP status is not <c>2xx</c>
+    /// (<see cref="SpeechProviderFailureSignal.HttpStatus"/>, the status in
+    /// <see cref="SpeechProviderFailureException.Code"/>) or a request that got no HTTP answer at all:
+    /// a refused or reset connection, a name or a TLS handshake that failed, or the HTTP client's own
+    /// timeout while <paramref name="ct"/> was not cancelled
+    /// (<see cref="SpeechProviderFailureSignal.Transport"/>, no code, the client's exception inside).
+    /// On those providers a reply body cut off before it ends is the same
+    /// <see cref="SpeechProviderFailureSignal.Transport"/> failure; the HTTP client's timeout covers only
+    /// the wait for the reply's headers, so a body that stalls after them ends when
+    /// <paramref name="ct"/> is cancelled.
     /// <see cref="SpeechProviderFailureException.Signal"/> says which.
     /// </exception>
     /// <exception cref="SpeechProviderEmptyResultException">

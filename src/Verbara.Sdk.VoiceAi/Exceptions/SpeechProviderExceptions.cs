@@ -40,14 +40,39 @@ public enum SpeechProviderFailureSignal
     Handshake,
 
     /// <summary>
-    /// The connection died mid-session, including a vendor that sent nothing for 10 s after the end
-    /// of input and did not end the session: a WebSocket speech client of this SDK treats that
-    /// silence as a connection lost without a close, and the inner exception is then a
-    /// <see cref="TimeoutException"/>. Distinct from the others in that nothing was said: the
-    /// evidence is the inner exception. Previously this ended the stream <em>normally</em>, which
+    /// The connection died mid-session, or a request/response provider's request got no complete HTTP
+    /// answer. Mid-session includes a vendor that sent nothing for 10 s after the end of input and did
+    /// not end the session: a WebSocket speech client of this SDK treats that silence as a connection
+    /// lost without a close, and the inner exception is then a <see cref="TimeoutException"/>. No
+    /// answer means a refused or reset connection, a name or a TLS handshake that failed (the inner
+    /// exception is the <see cref="System.Net.Http.HttpRequestException"/> the HTTP client raised), or
+    /// the HTTP client's own timeout while the caller's token was not cancelled (the inner exception
+    /// is the client's <see cref="TaskCanceledException"/>). A reply whose body is cut off before it
+    /// ends is this signal too, even when its status line arrived: on Whisper, Azure Whisper and Google,
+    /// which read the whole reply before judging it, also a body not finished within the HTTP client's
+    /// timeout, and on Azure TTS, Speechmatics TTS and LMNT over HTTP, which stream the body, a
+    /// connection that dies mid-body (the inner exception is the client's
+    /// <see cref="System.IO.IOException"/>). Distinct from the others in that no complete answer was
+    /// given: the evidence is the inner exception, and <see cref="SpeechProviderFailureException.Code"/>
+    /// is <see langword="null"/>. Previously a dead session ended the stream <em>normally</em>, which
     /// left a caller an empty — or silently truncated — result and no error.
     /// </summary>
-    Transport
+    Transport,
+
+    /// <summary>
+    /// A request/response provider (Whisper, Azure Whisper, Google, Azure TTS, LMNT over HTTP,
+    /// Speechmatics TTS) answered its request with a status outside the <c>2xx</c> range.
+    /// <see cref="SpeechProviderFailureException.Code"/> is that status (<c>401</c>, <c>429</c>,
+    /// <c>503</c>), the message carries the start of the reply body with the client's own credential
+    /// masked, and the inner exception is an <see cref="System.Net.Http.HttpRequestException"/> whose
+    /// <see cref="System.Net.Http.HttpRequestException.StatusCode"/> is the same status.
+    /// </summary>
+    /// <remarks>
+    /// A request that got no HTTP answer at all — a refused connection, a name that does not
+    /// resolve, a TLS failure, the HTTP client's own timeout — is not this signal: no status was
+    /// received, so it is <see cref="Transport"/>.
+    /// </remarks>
+    HttpStatus
 }
 
 /// <summary>Base exception for failures raised by a speech provider surface (TTS or STT).</summary>
@@ -78,8 +103,9 @@ public class SpeechProviderException(string provider, string message, Exception?
 /// said.
 /// </summary>
 /// <remarks>
-/// One type for all four channels in <see cref="SpeechProviderFailureSignal"/>, so a caller's
-/// <c>catch</c> does not depend on which validation regime a vendor happens to use.
+/// One type for every channel in <see cref="SpeechProviderFailureSignal"/>, so a caller's
+/// <c>catch</c> does not depend on which validation regime, or which transport, a vendor happens to
+/// use.
 /// </remarks>
 public class SpeechProviderFailureException(
     string provider,
@@ -95,11 +121,12 @@ public class SpeechProviderFailureException(
     /// <summary>
     /// The vendor's own code, verbatim and unparsed — an error code from a failure frame
     /// (<c>invalid_api_key</c>, <c>3007</c>), a WebSocket close code (<c>4001</c>), an HTTP status
-    /// from a rejected upgrade (<c>401</c>) — or <see langword="null"/> when the vendor gave none,
-    /// which is always the case for <see cref="SpeechProviderFailureSignal.Transport"/>.
+    /// from a rejected upgrade or a rejected request (<c>401</c>, <c>429</c>) — or
+    /// <see langword="null"/> when the vendor gave none, which is always the case for
+    /// <see cref="SpeechProviderFailureSignal.Transport"/>.
     /// </summary>
     /// <remarks>
-    /// A string because the four channels do not share a numbering scheme, and this SDK does not
+    /// A string because the channels do not share a numbering scheme, and this SDK does not
     /// normalise across vendors. Retry policy reads this; it must not read
     /// <see cref="Signal"/> or the exception type.
     /// </remarks>

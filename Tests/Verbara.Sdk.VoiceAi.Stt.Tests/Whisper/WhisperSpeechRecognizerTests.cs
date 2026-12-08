@@ -122,7 +122,8 @@ public class WhisperSpeechRecognizerTests
         var act = async () => await recognizer
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("404", "the substrate answers a request no stub matches with 404");
         server.UnmatchedRequests.Should().ContainSingle();
     }
 
@@ -137,7 +138,159 @@ public class WhisperSpeechRecognizerTests
         var act = async () => await recognizer
             .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await act.Should().ThrowAsync<SpeechProviderFailureException>())
+            .Which.Code.Should().Be("429");
+    }
+
+    /// <summary>
+    /// The vendor's own rejection of a credential reaches the caller as the typed provider failure,
+    /// carrying the status and what the vendor said.
+    /// </summary>
+    /// <remarks>
+    /// No recorded error reply exists for this surface, so the body is a fixture. Its shape is the
+    /// <c>Error</c> object of OpenAI's published OpenAPI description (<c>message</c>, <c>type</c>,
+    /// <c>param</c>, <c>code</c>; github.com/openai/openai-openapi), and the status and message are the
+    /// "401 - Incorrect API key provided" row of the vendor's error-code guide
+    /// (developers.openai.com/api/docs/guides/error-codes).
+    /// </remarks>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowProviderFailureCarryingTheStatus_WhenTheVendorRejectsTheRequest()
+    {
+        const string vendorBody =
+            """{"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.HttpStatus);
+        failure.Code.Should().Be("401");
+        failure.Message.Should().Contain("Incorrect API key provided.");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
+    /// The reply body goes into the exception message, and an exception message ends up in logs. A
+    /// vendor (or a proxy in front of it) that echoes the credential back must not put it there.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldMaskTheCredential_WhenTheRejectionEchoesIt()
+    {
+        const string vendorBody =
+            """{"error":{"message":"Incorrect API key provided: """ + ApiKey +
+            """.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}""";
+        await using var server = HttpProviderMockServer.Start();
+        server.Stub(TranscriptionRequest(), HttpProviderResponse.Json(vendorBody, HttpStatusCode.Unauthorized));
+        var recognizer = RecognizerFor(server);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Message.Should().NotContain(ApiKey);
+        failure.Message.Should().Contain("Incorrect API key provided: ");
+    }
+
+    /// <summary>
+    /// This recognizer reads the whole reply inside the send, so a reply whose connection dies
+    /// mid-body never yields a complete answer, even when its status line arrived: it is a transport
+    /// failure with no code, and the message does not claim that no status was received.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenAnErrorReplyIsCutOffMidBody()
+    {
+        await using var cutOff = CutOffReplyEndpoint.Start(HttpStatusCode.InternalServerError);
+        using var http = new HttpClient();
+        var recognizer = RecognizerAt(cutOff.BaseAddress, http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("the reply never completed, so its status is not reported");
+        failure.Message.Should().Be(
+            "Whisper: the request got no complete HTTP answer (refused, unreachable, or cut off before the reply ended).");
+    }
+
+    private static WhisperSpeechRecognizer RecognizerAt(Uri origin, HttpClient http) =>
+        new(Options.Create(new WhisperOptions
+            {
+                ApiKey = ApiKey,
+                Endpoint = new Uri(origin, TranscriptionsPath.TrimStart('/')),
+            }),
+            http);
+
+    /// <summary>
+    /// A request whose connection is refused got no HTTP answer, and it is still a provider failure:
+    /// the caller catches the one documented type, with the transport signal, no code (no status
+    /// arrived), and the HTTP client's own exception inside.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenTheConnectionIsRefused()
+    {
+        using var http = new HttpClient();
+        var recognizer = RecognizerAt(NoHttpAnswerEndpoint.RefusedOrigin(), http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeOfType<HttpRequestException>()
+            .Which.StatusCode.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A vendor that accepts the connection and never answers is a provider failure once the HTTP
+    /// client's own timeout ends the request, not a cancellation: the caller's token was never
+    /// cancelled, and the contract keeps <see cref="OperationCanceledException"/> for the caller.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowTransportFailure_WhenNoAnswerArrivesWithinTheClientTimeout()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithShortTimeout();
+        var recognizer = RecognizerAt(silent.BaseAddress, http);
+
+        var act = async () => await recognizer
+            .StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, TestContext.Current.CancellationToken).ToListAsync();
+
+        var failure = (await act.Should().ThrowAsync<SpeechProviderFailureException>()).Which;
+        failure.Provider.Should().Be("Whisper");
+        failure.Signal.Should().Be(SpeechProviderFailureSignal.Transport);
+        failure.Code.Should().BeNull("no HTTP answer arrived, so there is no status to carry");
+        failure.InnerException.Should().BeAssignableTo<OperationCanceledException>(
+                "the HTTP client reports its own timeout as a cancellation")
+            .Which.InnerException.Should().BeOfType<TimeoutException>();
+    }
+
+    /// <summary>
+    /// The caller cancelling a request that is waiting for an answer is a cancellation, never a
+    /// provider failure. The token is cancelled only once the silent server has accepted the
+    /// connection, so the request is in flight, and the client has no timeout of its own.
+    /// </summary>
+    [Fact]
+    public async Task StreamAsync_ShouldThrowOperationCanceled_WhenTheCallerCancelsARequestWithNoAnswer()
+    {
+        await using var silent = NoHttpAnswerEndpoint.StartSilent();
+        using var http = NoHttpAnswerEndpoint.ClientWithoutTimeout();
+        var recognizer = RecognizerAt(silent.BaseAddress, http);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var run = recognizer.StreamAsync(SingleFrame(), AudioFormat.Slin16Mono8kHz, cts.Token).ToListAsync(CancellationToken.None).AsTask();
+        await silent.Accepted.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+
+        var act = async () => await run;
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

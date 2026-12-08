@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Verbara.Sdk.Audio;
+using Verbara.Sdk.VoiceAi.Internal;
 using Verbara.Sdk.VoiceAi.Tts.Internal;
 using Microsoft.Extensions.Options;
 
@@ -107,12 +108,10 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
 
-        using var response = await _http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            ct).ConfigureAwait(false);
+        using var response = await ProviderHttpStatus.SendAsync(
+            ProviderName, _http, request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
-        response.EnsureSuccessStatusCode();
+        await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, response, _options.ApiKey, ct).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[ChunkSize];
@@ -124,7 +123,8 @@ public sealed class SpeechmaticsSpeechSynthesizer : SpeechSynthesizer
             // silently: a truncated stream is indistinguishable from a whole one, which is the
             // shape typed provider failures exist to retire. The token propagates to the caller's next
             // MoveNextAsync instead of being converted into a short result.
-            var read = await stream.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false);
+            // A body cut off before it ends is a provider failure, never a raw I/O exception.
+            var read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false);
 
             if (read == 0)
             {
