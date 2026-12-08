@@ -1182,9 +1182,10 @@ each kind; each file is the take reduced with `--keep-steps` to the first iterat
 | `X3-ami-hangup-onhold-1` | An AMI `Hangup` of the held leg itself. |
 | `U0-unhold-then-bye-1` | Control: an ARI unhold on the caller's phone, then the caller's phone hangs up as in `X1`. |
 
-What these files pin about the wire, on all three versions: the held leg reports one `Hold` and no `Unhold`, before or
-after its `Hangup`, when the call ends while it is held (`X1`, `X2`, `X3`); in the control it reports one `Unhold`
-before its `Hangup`; no other channel of the call reports a hold. In the measured run, ten iterations of each kind on
+What these files pin about the wire, on all three versions: within its step, the held leg reports one `Hold` and no
+`Unhold`, before or after its `Hangup`, when the call ends while it is held (`X1`, `X2`, `X3`); in the control it
+reports one `Unhold` before its `Hangup` and none after it; no other channel of the step reports a hold. The replay
+checks each of these on every file. In the measured run, ten iterations of each kind on
 each image, this held in 90 of 90 exits on hold and 30 of 30 controls. They are replayed by `HoldAtHangupReplayTests`.
 
 ## Capturing on a new Asterisk build
