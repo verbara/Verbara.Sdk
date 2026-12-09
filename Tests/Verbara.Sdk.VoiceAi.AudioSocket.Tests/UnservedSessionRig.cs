@@ -20,7 +20,8 @@ namespace Verbara.Sdk.VoiceAi.AudioSocket.Tests;
 /// "Decided" is the end of the connection's <c>audiosocket.session</c> activity, which the server stops only when its
 /// connection handler returns: after every <see cref="AudioSocketServer.OnSessionStarted"/> subscriber returned and
 /// the server armed the unserved clock, ended the session, or left it alone. The counters are process-wide and carry
-/// no tag, so every class that uses this rig runs in the connection-metrics collection, which is not parallelised.
+/// no tag, so every class that uses this rig runs in the connection-metrics collection, which is not parallelised, and
+/// each total keeps only what the running test caused (see <see cref="CounterTotal"/>).
 /// </remarks>
 internal sealed class UnservedSessionRig : IAsyncDisposable
 {
@@ -132,7 +133,18 @@ internal sealed class UnservedSessionRig : IAsyncDisposable
         _decided.GetOrAdd(channelId, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
 }
 
-/// <summary>Totals one instrument of the AudioSocket meter, found by name so the test builds before it exists.</summary>
+/// <summary>
+/// Totals one instrument of the AudioSocket meter, found by name so the test builds before it exists, counting only the
+/// measurements the test that created it caused.
+/// </summary>
+/// <remarks>
+/// A session of an earlier test can still end after that test returned: a session that ends on its own (its peer
+/// closed, or its subscriber disposed it) is not one the server's stop claims, so the stop does not wait for its
+/// hangup, which its read loop raises later. Its close then lands while the next test is listening. Everything the
+/// server does for a test runs in that test's execution context (its accept loop, connection handlers and read loops
+/// are started from it, and the fake clock's callbacks run on the test's own thread), so a measurement taken in
+/// another test's context is not this test's and is left out.
+/// </remarks>
 internal sealed class CounterTotal : IDisposable
 {
     private readonly MeterListener _listener = new();
@@ -140,12 +152,17 @@ internal sealed class CounterTotal : IDisposable
 
     public CounterTotal(string name)
     {
+        var owner = TestContext.Current.Test?.UniqueID;
         _listener.InstrumentPublished = (instrument, listener) =>
         {
             if (ReferenceEquals(instrument.Meter, AudioSocketMetrics.Meter) && instrument.Name == name)
                 listener.EnableMeasurementEvents(instrument);
         };
-        _listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref _total, value));
+        _listener.SetMeasurementEventCallback<long>((_, value, _, _) =>
+        {
+            if (string.Equals(TestContext.Current.Test?.UniqueID, owner, StringComparison.Ordinal))
+                Interlocked.Add(ref _total, value);
+        });
         _listener.Start();
     }
 
