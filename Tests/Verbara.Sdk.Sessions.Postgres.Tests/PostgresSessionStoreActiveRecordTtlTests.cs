@@ -15,7 +15,7 @@ namespace Verbara.Sdk.Sessions.Postgres.Tests;
 /// </summary>
 [Collection("Postgres")]
 [Trait("Category", "Integration")]
-public sealed class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
+public sealed partial class PostgresSessionStoreActiveRecordTtlTests : IAsyncLifetime
 {
     private const string Table = "ttl_sessions";
     private const string Owners = "ttl_sessions_owners";
