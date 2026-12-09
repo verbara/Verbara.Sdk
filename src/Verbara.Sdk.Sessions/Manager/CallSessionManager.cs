@@ -658,6 +658,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 break;
             if (attempt is ArrivalResult.Withdrawn)
                 return;
+            if (attempt is ArrivalResult.NotPublished)
+                Step(HandlerStep.ArrivalClaimLost, serverId, channel.UniqueId);
         }
 
         _ = PersistAsync(session);

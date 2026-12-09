@@ -86,6 +86,71 @@ public sealed class CallSessionManagerArrivalRaceTests
     }
 
     [Fact]
+    public async Task GetByChannelId_ShouldNotReturnTheLosingCall_WhenItsArrivalIsStoppedBeforeLookingAgain()
+    {
+        // The arrival that lost the linkedid claim withdraws its channel-id entry before it returns, not on its next
+        // look for the channel's owner: stopped between the two, no lookup of its channel finds the call it built,
+        // which was never announced and is no longer held.
+        await using var rig = await ReleaseRig.StartAsync(Server);
+        var channels = rig[Server].Server.Channels;
+        using var heldById = StepParker.Install(rig.Manager, HandlerStep.ArrivalHeldById, Server, FirstLeg);
+        using var claimLost = StepParker.Install(rig.Manager, HandlerStep.ArrivalClaimLost, Server, FirstLeg);
+
+        var first = ReleaseRig.OnThread(() => channels.OnNewChannel(FirstLeg, "PJSIP/trunk-race-1", ChannelState.Up,
+            context: "from-trunk", linkedId: LinkedId));
+        heldById.WaitUntilParked(ReleaseRig.Bound);
+        var loser = rig.Manager.ActiveSessions.Single(s => s.LinkedId == LinkedId);
+
+        var second = ReleaseRig.OnThread(() => channels.OnNewChannel(SecondLeg, "PJSIP/trunk-race-2", ChannelState.Up,
+            context: "from-trunk", linkedId: LinkedId));
+        var secondReturned = ReleaseRig.Returns(second);
+        var winner = rig.Manager.GetByLinkedId(Server, LinkedId);
+
+        heldById.LetGo();
+        claimLost.WaitUntilParked(ReleaseRig.Bound);
+        var indexes = rig.Manager.InspectIndexes();
+        var inTheGap = new
+        {
+            FirstStillParked = !first.IsCompleted,
+            FoundByChannelId = rig.Manager.GetByChannelId(FirstLeg)?.SessionId,
+            FoundByScopedChannelId = rig.Manager.GetByChannelId(Server, FirstLeg)?.SessionId,
+            LoserInChannelIndex = indexes.ChannelIds.Any(e => ReferenceEquals(e.Value, loser)),
+            LoserById = rig.Manager.GetById(loser.SessionId) is not null,
+        };
+
+        claimLost.LetGo();
+        var firstReturned = ReleaseRig.Returns(first);
+
+        new
+        {
+            SecondReturned = secondReturned,
+            WinnerIsAnotherCall = winner is not null && !ReferenceEquals(winner, loser),
+            InTheGap = inTheGap,
+            FirstReturned = firstReturned,
+            FirstLegOwnedByWinner = ReferenceEquals(rig.Manager.GetByChannelId(FirstLeg), winner),
+        }.Should().BeEquivalentTo(
+            new
+            {
+                SecondReturned = true,
+                WinnerIsAnotherCall = true,
+                InTheGap = new
+                {
+                    FirstStillParked = true,
+                    FoundByChannelId = default(string),
+                    FoundByScopedChannelId = default(string),
+                    LoserInChannelIndex = false,
+                    LoserById = false,
+                },
+                FirstReturned = true,
+                FirstLegOwnedByWinner = true,
+            },
+            "a lost linkedid claim takes its channel-id entry back before the arrival returns from the attempt, so no "
+            + "lookup in between finds a call that was never announced. " + rig.Describe());
+        heldById.Faults.Should().BeEmpty();
+        claimLost.Faults.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Arrival_ShouldLeaveOneCallForItsLinkedId_WhenNoOtherArrivalRacesIt()
     {
         // Control: the same two legs, one after the other. The first publishes and the second joins it, so the race

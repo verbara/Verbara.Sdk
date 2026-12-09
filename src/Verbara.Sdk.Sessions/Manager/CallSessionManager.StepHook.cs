@@ -154,6 +154,13 @@ internal enum HandlerStep
     /// before the arrival decides that call for it; the id is the arriving channel id.
     /// </summary>
     ArrivalJoinDeparted,
+
+    /// <summary>
+    /// A publish attempt lost its <c>linkedid</c> claim and withdrew its channel-id and session-id entries, outside the
+    /// new session's lock (released on return) and before the arrival looks again for its channel's owner; the id is
+    /// the arriving channel id.
+    /// </summary>
+    ArrivalClaimLost,
 }
 
 public sealed partial class CallSessionManager
