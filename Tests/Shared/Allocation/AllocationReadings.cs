@@ -1,4 +1,5 @@
 using System.Globalization;
+using Verbara.Sdk.Tests.Shared.Threading;
 
 namespace Verbara.Sdk.Tests.Shared.Allocation;
 
@@ -132,7 +133,7 @@ internal static class AllocationReadings
     {
         T result = default!;
         Exception? failure = null;
-        var thread = new Thread(() =>
+        var thread = TestThread.Create(() =>
         {
             try
             {
@@ -142,7 +143,7 @@ internal static class AllocationReadings
             {
                 failure = ex;
             }
-        }) { IsBackground = true, Name = "allocation-reading" };
+        }, "allocation-reading");
 
         using (ExecutionContext.SuppressFlow())
             thread.Start();

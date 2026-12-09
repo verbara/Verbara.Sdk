@@ -252,7 +252,7 @@ internal sealed class HandlerOffloadProbe
         if (Interlocked.Exchange(ref _offloaded, 1) != 0)
             return;
 
-        var thread = new Thread(() =>
+        var thread = TestThread.Create(() =>
         {
             try
             {
@@ -267,11 +267,7 @@ internal sealed class HandlerOffloadProbe
             {
                 _finished.SetResult();
             }
-        })
-        {
-            IsBackground = true,
-            Name = "handler-offload",
-        };
+        }, "handler-offload");
         thread.Start();
         _finishedInsideHandler = _finished.Task.Wait(HandlerWait);
     }

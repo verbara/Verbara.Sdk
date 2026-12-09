@@ -148,11 +148,8 @@ public sealed class ReleaseOnArrivalTests
 
         // Server A: the call's last leg hangs up, so its ending runs a release walk, which parks inside
         // its read of the release clock. Server B: a leg arrives with the victim's linkedid.
-        var endingThread = new Thread(() => Capture(() => rig.HangUp("a"), ex => endingFault = ex)) { IsBackground = true };
-        var arrivalThread = new Thread(() => Capture(() => rig.LegJoins("x-v", "v", on: serverB), ex => arrivalFault = ex))
-        {
-            IsBackground = true,
-        };
+        var endingThread = TestThread.Create(() => Capture(() => rig.HangUp("a"), ex => endingFault = ex));
+        var arrivalThread = TestThread.Create(() => Capture(() => rig.LegJoins("x-v", "v", on: serverB), ex => arrivalFault = ex));
 
         string arrival;
         try
@@ -218,7 +215,7 @@ public sealed class ReleaseOnArrivalTests
     /// started, can only be the walk's lock, since the parked walk holds nothing else the arrival
     /// takes. Ends on the first of those; the bound only turns a thread that shows none into a report.
     /// </summary>
-    private static string WhatTheArrivalDid(Thread arrivalThread, ReadHold hold)
+    private static string WhatTheArrivalDid(TestThread arrivalThread, ReadHold hold)
     {
         using var bound = new CancellationTokenSource(Bound);
         while (true)

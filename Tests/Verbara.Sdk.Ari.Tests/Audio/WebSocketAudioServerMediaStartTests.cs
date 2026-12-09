@@ -498,7 +498,7 @@ public sealed class WebSocketAudioServerMediaStartTests
         using var started = new ManualResetEventSlim();
         var deadline = DateTime.UtcNow + WaitLimit;
         (string Format, int Rate, ChanWebSocketMediaStart? MediaStart)? firstChange = null;
-        var reader = new Thread(() =>
+        var reader = TestThread.Create(() =>
         {
             started.Set();
             while (DateTime.UtcNow < deadline)
@@ -512,7 +512,7 @@ public sealed class WebSocketAudioServerMediaStartTests
                     return;
                 }
             }
-        }) { IsBackground = true, Name = "format-reader" };
+        }, "format-reader");
         reader.Start();
         started.Wait(WaitLimit, TestContext.Current.CancellationToken).Should().BeTrue("the reader runs before the MEDIA_START is sent");
 

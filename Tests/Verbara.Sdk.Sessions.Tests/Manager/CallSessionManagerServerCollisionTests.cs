@@ -277,7 +277,7 @@ public sealed class CallSessionManagerServerCollisionTests : IAsyncLifetime
                 Leg(server, "1700000000." + i.ToString(CultureInfo.InvariantCulture));
         }
 
-        var threads = new[] { new Thread(() => Report(a)), new Thread(() => Report(b)) };
+        var threads = new[] { TestThread.Create(() => Report(a)), TestThread.Create(() => Report(b)) };
         foreach (var thread in threads) thread.Start();
         foreach (var thread in threads) thread.Join(CleanupBound).Should().BeTrue("premise: the reporting thread finished");
 

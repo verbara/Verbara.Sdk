@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
+    <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Timing.PeriodicTimeProvider" Alias="FakeTimeProvider" />
   </ItemGroup>
 

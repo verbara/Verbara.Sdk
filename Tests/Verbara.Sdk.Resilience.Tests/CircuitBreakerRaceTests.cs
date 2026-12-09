@@ -2,6 +2,7 @@ using System.Diagnostics;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Verbara.Sdk.Resilience.Diagnostics;
+using Verbara.Sdk.Tests.Shared.Threading;
 using Xunit;
 
 namespace Verbara.Sdk.Resilience.Tests;
@@ -144,7 +145,7 @@ public sealed class CircuitBreakerRaceTests
         var doneOne = 0;
         var doneTwo = 0;
 
-        Thread Worker(Action body, Action<int> done) => new(() =>
+        TestThread Worker(Action body, Action<int> done) => TestThread.Create(() =>
         {
             var seen = 0;
             while (true)
@@ -160,7 +161,7 @@ public sealed class CircuitBreakerRaceTests
                 body();
                 done(seen);
             }
-        }) { IsBackground = true };
+        });
 
         var first = Worker(one, i => Volatile.Write(ref doneOne, i));
         var second = Worker(two, i => Volatile.Write(ref doneTwo, i));
@@ -169,18 +170,31 @@ public sealed class CircuitBreakerRaceTests
 
         var clock = Stopwatch.StartNew();
         var round = 0;
-        while (round < Rounds && clock.Elapsed < Budget) // fence-allow: GUARD-TIMEOUT — caps a starved lane; the rounds are the test, not a wait
+        try
         {
-            round++;
-            Volatile.Write(ref go, round);
-            while (Volatile.Read(ref doneOne) < round || Volatile.Read(ref doneTwo) < round)
-                Thread.SpinWait(1); // fence-allow: LOOP-DRIVER — waits for the two workers of this round, which always finish
-            after();
+            while (round < Rounds && clock.Elapsed < Budget) // fence-allow: GUARD-TIMEOUT — caps a starved lane; the rounds are the test, not a wait
+            {
+                round++;
+                Volatile.Write(ref go, round);
+                // A worker leaves its loop before stop only by throwing: the wait ends there, and the join rethrows it.
+                while ((Volatile.Read(ref doneOne) < round || Volatile.Read(ref doneTwo) < round) && first.IsAlive && second.IsAlive)
+                    Thread.SpinWait(1); // fence-allow: LOOP-DRIVER — waits for the two workers of this round, which finish or throw
+                if (!first.IsAlive || !second.IsAlive)
+                    break;
+                after();
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The round's own failure stays first: a worker's fault is added to it, never thrown in its place.
+            Volatile.Write(ref stop, 1);
+            if (TestThread.JoinAllBehind(ex, [first, second]) is { } both)
+                throw both;
+            throw;
         }
 
         Volatile.Write(ref stop, 1);
-        first.Join();
-        second.Join();
+        TestThread.JoinAll([first, second]);
         return round;
     }
 

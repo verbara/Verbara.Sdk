@@ -282,13 +282,13 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         engine.AttachToServer(_server, "default");
         // A thread that already ran before the start, as a host's own worker would: it makes the very attach the SDK
         // would make on the engine, during the SDK's attach, but it is not the SDK's call.
-        var other = new Thread(() =>
+        var other = TestThread.Create(() =>
         {
             if (!release.Wait(Bound))
                 return;
             engine.AttachToServer(_server, "default");
             attached.Set();
-        }) { IsBackground = true };
+        });
         other.Start();
 
         await host.StartAsync(CancellationToken.None).WaitAsync(Bound, TestContext.Current.CancellationToken);
@@ -313,11 +313,11 @@ public sealed class SessionManagerHostedServiceOwnershipTests : IAsyncLifetime
         var host = BuildHost(decorated: true, onDecorator: d => decorator = d, attachVia: forward =>
         {
             var caller = Environment.CurrentManagedThreadId;
-            var worker = new Thread(() =>
+            var worker = TestThread.Create(() =>
             {
                 forwardedOnAnotherThread.Enqueue(Environment.CurrentManagedThreadId != caller);
                 forward();
-            }) { IsBackground = true };
+            });
             worker.Start();
             worker.Join(Bound).Should().BeTrue("the forwarding thread finished within the bound");
         });

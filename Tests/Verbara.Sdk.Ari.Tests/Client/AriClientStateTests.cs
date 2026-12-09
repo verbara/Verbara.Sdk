@@ -1949,6 +1949,7 @@ public sealed class AriClientStateTests
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
             Volatile.Read(ref _armed) != 0
                 ? throw OutOfMemory()
+                // thread-allow: RUNTIME-DISPATCH — hands the product's timer callback to the system provider, as the default clock does
                 : System.CreateTimer(callback, state, dueTime, period);
     }
 
@@ -2052,6 +2053,7 @@ public sealed class AriClientStateTests
                 (ClientWebSocket?)AttemptSocketField.GetValue(client));
             lock (_gate)
                 _attempts.Add(attempt);
+            // thread-allow: RUNTIME-DISPATCH — hands the product's timer callback to the system provider, as the default clock does
             return System.CreateTimer(callback, state, dueTime, period);
         }
     }

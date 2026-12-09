@@ -92,7 +92,7 @@ public sealed class CallSessionManagerStoreReleaseTests : IAsyncLifetime
         var during = new DuringTheSave();
         store.ArmSaveOf(call.SessionId, () =>
         {
-            var arrival = new Thread(() =>
+            var arrival = TestThread.Create(() =>
             {
                 try
                 {
@@ -149,7 +149,7 @@ public sealed class CallSessionManagerStoreReleaseTests : IAsyncLifetime
         var during = new DuringTheRelease();
         store.ArmReleaseOf(call.SessionId, () =>
         {
-            var departure = new Thread(() =>
+            var departure = TestThread.Create(() =>
             {
                 try
                 {

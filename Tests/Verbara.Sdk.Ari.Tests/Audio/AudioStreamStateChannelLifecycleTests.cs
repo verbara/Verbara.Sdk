@@ -166,7 +166,7 @@ public sealed class AudioStreamStateChannelLifecycleTests
             }
         }
 
-        var threads = new[] { new Thread(() => Loop(first)), new Thread(() => Loop(second)) };
+        var threads = new[] { TestThread.Create(() => Loop(first)), TestThread.Create(() => Loop(second)) };
         foreach (var thread in threads)
             thread.Start();
         foreach (var _ in threads.Where(thread => !thread.Join(RaceTimeout)))

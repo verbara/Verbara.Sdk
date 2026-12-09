@@ -242,6 +242,7 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
         rig.OpenTheGate();
         await rig.EndAndDrainAsync();
         var (created, released) = rig.SocketCounts();
+        context.Close();
 
         using (new AssertionScope())
         {
@@ -466,11 +467,12 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
     private sealed class SingleThreadContext : SynchronizationContext, IDisposable
     {
         private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
-        private readonly Thread _thread;
+        private readonly TestThread _thread;
+        private int _stopped;
 
         public SingleThreadContext()
         {
-            _thread = new Thread(Run) { IsBackground = true, Name = "Single-threaded context" };
+            _thread = TestThread.Create(Run, "Single-threaded context");
             _thread.Start();
         }
 
@@ -484,13 +486,29 @@ public sealed class AmiConnectionConnectAfterLossBoundTests
             throw new NotSupportedException("Nothing under test sends synchronously to this context.");
 
         /// <summary>
-        /// Stops the thread once what is queued has run, waiting at most <see cref="Bound"/>. The queue is disposed only
-        /// once the thread has left it; a thread still blocked is a background thread and is left to the process.
+        /// Stops the thread as <see cref="Dispose"/> does, then rethrows what the thread's own body threw. The test calls it
+        /// on its success path; <see cref="Dispose"/> never throws, so it cannot replace a failure already in flight.
         /// </summary>
-        public void Dispose()
+        public void Close()
         {
+            Stop();
+            _thread.ThrowIfFaulted();
+        }
+
+        /// <summary>
+        /// Stops the thread once what is queued has run, waiting at most <see cref="Bound"/>. The queue is disposed once the
+        /// thread has left it, whether or not its body threw; a thread still blocked is a background thread and is left to
+        /// the process. Never throws: the thread's fault is <see cref="Close"/>'s to rethrow.
+        /// </summary>
+        public void Dispose() => Stop();
+
+        private void Stop()
+        {
+            if (Interlocked.Exchange(ref _stopped, 1) != 0)
+                return;
+
             _queue.CompleteAdding();
-            if (_thread.Join(Bound))
+            if (_thread.Wait(Bound))
                 _queue.Dispose();
         }
 

@@ -125,6 +125,7 @@ internal sealed class ThreadHold
     /// the continuations then never wait on that thread's local queue.
     /// </summary>
     public static void Signal(TaskCompletionSource signal) =>
+        // thread-allow: CANNOT-THROW — TrySetResult reports a completed source by its return value, never by throwing
         ThreadPool.UnsafeQueueUserWorkItem(static s => s.TrySetResult(), signal, preferLocal: false);
 
     /// <summary>
@@ -132,6 +133,7 @@ internal sealed class ThreadHold
     /// blocks its thread right after (see <see cref="Signal(TaskCompletionSource)"/>).
     /// </summary>
     public static void Signal<T>(TaskCompletionSource<T> signal, T result) =>
+        // thread-allow: CANNOT-THROW — TrySetResult reports a completed source by its return value, never by throwing
         ThreadPool.UnsafeQueueUserWorkItem(static s => s.Signal.TrySetResult(s.Result), (Signal: signal, Result: result), preferLocal: false);
 
     /// <summary>

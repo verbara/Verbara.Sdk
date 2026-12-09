@@ -64,6 +64,7 @@ public sealed class AmiConnectionBlockingConnectTests
         var doneAfterValve = await CompletesWithinBoundAsync(blocked.Task);
         var outcome = doneAfterValve ? Describe(await blocked.Task) : StillBlocked;
         var peerLoggedIn = await CompletesWithinBoundAsync(loggedIn);
+        context.Close();
 
         using (new AssertionScope())
         {
@@ -90,7 +91,7 @@ public sealed class AmiConnectionBlockingConnectTests
         await using var connection = Create(sockets);
         var loggedIn = LogInNextPeerAsync(sockets, peerCts.Token);
         var blocked = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        var thread = TestThread.Create(() =>
         {
             try
             {
@@ -101,7 +102,7 @@ public sealed class AmiConnectionBlockingConnectTests
             {
                 blocked.TrySetResult(ex);
             }
-        }) { IsBackground = true, Name = "Blocking caller without a context" };
+        }, "Blocking caller without a context");
 
         thread.Start();
         var done = await CompletesWithinBoundAsync(blocked.Task);
@@ -168,15 +169,16 @@ public sealed class AmiConnectionBlockingConnectTests
     {
         private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
         private readonly TaskCompletionSource _postedWhileBusy = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly Thread _thread;
+        private readonly TestThread _thread;
         // Post and OpenValve under one lock, so nothing is queued after the valve has drained the queue.
         private readonly Lock _gate = new();
         private int _busy;
+        private int _stopped;
         private bool _valveOpen;
 
         public ValvedSingleThreadContext()
         {
-            _thread = new Thread(Run) { IsBackground = true, Name = "Single-threaded context" };
+            _thread = TestThread.Create(Run, "Single-threaded context");
             _thread.Start();
         }
 
@@ -189,6 +191,7 @@ public sealed class AmiConnectionBlockingConnectTests
             {
                 if (_valveOpen)
                 {
+                    // thread-allow: RUNTIME-DISPATCH — a posted continuation, run as the default context runs it
                     ThreadPool.QueueUserWorkItem(_ => d(state));
                     return;
                 }
@@ -213,20 +216,37 @@ public sealed class AmiConnectionBlockingConnectTests
                 while (_queue.TryTake(out var item))
                 {
                     var (callback, state) = item;
+                    // thread-allow: RUNTIME-DISPATCH — a posted continuation, run as the default context runs it
                     ThreadPool.QueueUserWorkItem(_ => callback(state));
                 }
             }
         }
 
         /// <summary>
-        /// Stops the thread once what is queued has run, waiting at most <see cref="Bound"/>. The queue is disposed only
-        /// once the thread has left it; a thread still blocked is a background thread and is left to the process.
+        /// Stops the thread as <see cref="Dispose"/> does, then rethrows what the thread's own body threw. The test calls it
+        /// on its success path; <see cref="Dispose"/> never throws, so it cannot replace a failure already in flight.
         /// </summary>
-        public void Dispose()
+        public void Close()
         {
+            Stop();
+            _thread.ThrowIfFaulted();
+        }
+
+        /// <summary>
+        /// Stops the thread once what is queued has run, waiting at most <see cref="Bound"/>. The queue is disposed once the
+        /// thread has left it, whether or not its body threw; a thread still blocked is a background thread and is left to
+        /// the process. Never throws: the thread's fault is <see cref="Close"/>'s to rethrow.
+        /// </summary>
+        public void Dispose() => Stop();
+
+        private void Stop()
+        {
+            if (Interlocked.Exchange(ref _stopped, 1) != 0)
+                return;
+
             OpenValve();
             _queue.CompleteAdding();
-            if (_thread.Join(Bound))
+            if (_thread.Wait(Bound))
                 _queue.Dispose();
         }
 

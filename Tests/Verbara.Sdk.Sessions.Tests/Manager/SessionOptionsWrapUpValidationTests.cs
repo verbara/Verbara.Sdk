@@ -59,6 +59,7 @@ public sealed class SessionOptionsWrapUpValidationTests
         Exception? atLargest = null;
         try
         {
+            // thread-allow: CANNOT-THROW — the callback is empty; the test only reads what the constructor accepts
             using var timer = TimeProvider.System.CreateTimer(
                 static _ => { }, null, TimeSpan.FromMilliseconds(LargestDueTimeMs), Timeout.InfiniteTimeSpan);
         }
@@ -69,6 +70,7 @@ public sealed class SessionOptionsWrapUpValidationTests
 
         var aboveLargest = Record.Exception(() =>
         {
+            // thread-allow: CANNOT-THROW — the callback is empty; the test only reads what the constructor accepts
             using var timer = TimeProvider.System.CreateTimer(
                 static _ => { }, null, TimeSpan.FromMilliseconds(LargestDueTimeMs + 1), Timeout.InfiniteTimeSpan);
         });
