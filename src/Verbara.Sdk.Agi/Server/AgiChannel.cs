@@ -105,10 +105,16 @@ public sealed class AgiChannel : IAgiChannel
 
     /// <inheritdoc />
     /// <remarks>
+    /// <para>
     /// The value is read from the reply line itself, up to its last closing parenthesis, because Asterisk sends it
     /// unescaped: <c>a)b</c> arrives as <c>200 result=1 (a)b)</c>. <see cref="AgiReply.Extra"/> keeps its cut at the
     /// first closing parenthesis for every command, so a <c>GET VARIABLE</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/>
     /// reads <c>a</c> there.
+    /// </para>
+    /// <para>
+    /// The known limits of <see cref="IAgiChannel.GetVariableAsync"/> apply: a value longer than 1023 bytes comes back
+    /// cut, unmarked, to its first 1023 bytes, and a value that contains a line feed is not reassembled.
+    /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
     /// <exception cref="AgiException">

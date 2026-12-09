@@ -115,8 +115,38 @@ public sealed class AgiChannelGetVariableTests
 
         var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
 
-        await act.Should().ThrowExactlyAsync<AgiException>()
-            .WithMessage("GET VARIABLE ANY failed: 510 Invalid or unknown command");
+        var thrown = await act.Should().ThrowExactlyAsync<AgiException>();
+        thrown.Which.Message.Should().Contain("510 Invalid or unknown command", "the message carries the raw reply line");
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldReportAFailedCommand_WhenTheReplyIs510()
+    {
+        // Written for the test, not captured: a 510 is a refused command, not a 200 whose value form is unreadable.
+        var (channel, replies) = Open();
+        await WriteAsync(replies, "510 Invalid or unknown command");
+
+        var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
+
+        var thrown = await act.Should().ThrowExactlyAsync<AgiException>();
+        thrown.Which.Message.Should().StartWith("GET VARIABLE ANY failed: ")
+            .And.NotContain("no value form", "only a 200 reply is read for its value form");
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldLeaveTheSecondLine_WhenALineFeedSplitsTheValue()
+    {
+        // Written for the test from the measured shape: Asterisk does not escape a line feed, so the value a LF b
+        // arrives as two lines. Only the first is read for the value; the second is the next command's reply.
+        var (channel, replies) = Open();
+        await WriteAsync(replies, "200 result=1 (a\nb)");
+        var ct = TestContext.Current.CancellationToken;
+
+        var act = async () => await channel.GetVariableAsync("WITH_LF", ct);
+        await act.Should().ThrowExactlyAsync<AgiException>();
+
+        var next = await channel.SendCommandAsync("NOOP", ct);
+        next.RawLine.Should().Be("b)");
     }
 
     [Fact]

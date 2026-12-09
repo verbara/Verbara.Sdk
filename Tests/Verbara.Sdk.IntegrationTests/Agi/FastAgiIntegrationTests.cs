@@ -88,7 +88,7 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetVariableAsync_ShouldTellNoValueFromAValue_AndReturnTheValueWhole()
+    public async Task GetVariableAsync_ShouldReturnNullForNoValueAndTheWholeValueOtherwise_WhenAsteriskAnswersALiveCall()
     {
         var reads = new TaskCompletionSource<(string? Unset, string? Set, string? Empty)>();
 

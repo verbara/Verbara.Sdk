@@ -54,6 +54,28 @@ public interface IAgiChannel
     /// when Asterisk reports no value (<c>200 result=0</c>): the variable was never set, or <paramref name="name"/> is
     /// a function that does not exist or failed. A variable whose value is the text <c>0</c> is returned as <c>"0"</c>.
     /// </returns>
+    /// <remarks>
+    /// <para>
+    /// A reply that is not a <c>200</c> success (for example <c>510</c>), or a <c>200</c> that is neither
+    /// <c>result=0</c> nor <c>result=1 (…)</c>, is not returned as a value: <c>AgiChannel</c> throws
+    /// <c>AgiException</c>, whose message carries the reply line as Asterisk sent it. A <c>511</c> reply is thrown
+    /// as <c>AgiHangupException</c>, as for every command.
+    /// </para>
+    /// <para>
+    /// Known limits, measured on Asterisk 22, 23 and 24:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// A value longer than 1023 bytes comes back cut to its first 1023 bytes, and nothing in the reply marks the cut:
+    /// the line looks complete. Asterisk's <c>GET FULL VARIABLE</c> command returned values of 4096 and 8192 bytes
+    /// whole.
+    /// </description></item>
+    /// <item><description>
+    /// A value that contains a line feed arrives split across two reply lines, which this method does not reassemble:
+    /// it reads only the first line, and the second is left to be read as the reply to the next command.
+    /// </description></item>
+    /// </list>
+    /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="name"/> contains a line break (CR or LF), which would split the command into
     /// several on the wire. Nothing is sent.
