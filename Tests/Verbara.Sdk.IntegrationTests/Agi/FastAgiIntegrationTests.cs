@@ -64,7 +64,7 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task AgiScript_ShouldExecuteGetVariable()
     {
-        var variableValue = new TaskCompletionSource<string>();
+        var variableValue = new TaskCompletionSource<string?>();
 
         _strategy.Add("test-script", new TestScript(async (channel, request) =>
         {
@@ -85,6 +85,38 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
 
         var result = await variableValue.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         result.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldReturnNullForNoValueAndTheWholeValueOtherwise_WhenAsteriskAnswersALiveCall()
+    {
+        var reads = new TaskCompletionSource<(string? Unset, string? Set, string? Empty)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            await channel.AnswerAsync();
+            await channel.SetVariableAsync("VSDK_WITH_PAREN", "a)b");
+            await channel.SetVariableAsync("VSDK_EMPTY", "");
+            var unset = await channel.GetVariableAsync("VSDK_NEVER_SET");
+            var set = await channel.GetVariableAsync("VSDK_WITH_PAREN");
+            var empty = await channel.GetVariableAsync("VSDK_EMPTY");
+            reads.TrySetResult((unset, set, empty));
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var (unsetValue, setValue, emptyValue) = await reads.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        unsetValue.Should().BeNull("Asterisk reports a variable never set as having no value");
+        setValue.Should().Be("a)b", "the value is returned whole, its closing parenthesis included");
+        emptyValue.Should().NotBeNull().And.BeEmpty();
     }
 
     [Fact]

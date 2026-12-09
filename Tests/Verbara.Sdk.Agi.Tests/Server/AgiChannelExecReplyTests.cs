@@ -207,13 +207,13 @@ public sealed class AgiChannelExecReplyTests
     /// it is sent a second later (<c>R H C1 A1</c>). The capture's server read the status, then <c>CELLMARK</c>, then
     /// sent <c>CHANNEL STATUS</c>.
     /// </summary>
-    public static TheoryData<string, string, string, string, string> StatusReadAfterCallerHangupByVersion()
+    public static TheoryData<string, string, string, string, string?> StatusReadAfterCallerHangupByVersion()
     {
-        var data = new TheoryData<string, string, string, string, string>();
+        var data = new TheoryData<string, string, string, string, string?>();
         foreach (var version in AgiExecCapture.Versions)
         {
             data.Add("dial-caller-hangs-up", version, "Dial", "DIALSTATUS", "ANSWER");
-            data.Add("queue-caller-hangs-up", version, "Queue", "QUEUESTATUS", "0");
+            data.Add("queue-caller-hangs-up", version, "Queue", "QUEUESTATUS", null);
             data.Add("dial-caller-hangs-up-read-later", version, "Dial", "DIALSTATUS", "ANSWER");
         }
 
@@ -223,7 +223,7 @@ public sealed class AgiChannelExecReplyTests
     [Theory]
     [MemberData(nameof(StatusReadAfterCallerHangupByVersion))]
     public async Task GetVariableAsync_ShouldReadItsOwnReply_WhenTheCallerHungUpInsideTheApplication(
-        string kind, string version, string application, string variable, string expected)
+        string kind, string version, string application, string variable, string? expected)
     {
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenInOrderAsync(kind, version, ct);
@@ -255,7 +255,7 @@ public sealed class AgiChannelExecReplyTests
     {
         public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public ValueTask HangupAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-        public ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default) => new(string.Empty);
+        public ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default) => new((string?)null);
         public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => new('\0');
         public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => new(string.Empty);

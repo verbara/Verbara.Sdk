@@ -319,6 +319,106 @@ public sealed class DocSnippetCompilationTests
     }
 
     /// <summary>
+    /// The guide's sample of a status read after <c>EXEC Dial</c>, as 2.11.x let it be written: it returns the awaited
+    /// <c>GetVariableAsync</c> as a <c>string</c>, which a consumer with nullable analysis on is warned about now that
+    /// the read returns <c>string?</c>.
+    /// </summary>
+    private const string StatusReadReturningString = """
+        using Verbara.Sdk;
+
+        static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cancellationToken)
+        {
+            await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
+            return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+        }
+        """;
+
+    /// <summary>The same sample migrated: it returns <c>string?</c>, so no value reaches the caller as <c>null</c>.</summary>
+    private const string StatusReadReturningNullableString = """
+        using Verbara.Sdk;
+
+        static async Task<string?> DialAsync(IAgiChannel channel, CancellationToken cancellationToken)
+        {
+            await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
+            return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+        }
+        """;
+
+    /// <summary>
+    /// The control for <see cref="MigrationGuideStatusReadSample_ShouldCompileWithoutNullableWarnings_WhenNullableIsEnabled"/>:
+    /// the nullable compilation reports the warning a consumer gets for the unmigrated sample, which
+    /// <see cref="Snippet_ShouldCompile"/> (nullable off, errors only) cannot see.
+    /// </summary>
+    [Fact]
+    public void NullableSnippetDiagnostics_ShouldReportCS8603_WhenASampleReturnsTheVariableReadAsString()
+    {
+        var diagnostics = NullableSnippetDiagnostics(StatusReadReturningString);
+
+        diagnostics.Select(d => d.Id).Should().Equal("CS8603");
+    }
+
+    [Fact]
+    public void NullableSnippetDiagnostics_ShouldBeEmpty_WhenASampleReturnsTheVariableReadAsNullableString()
+    {
+        var diagnostics = NullableSnippetDiagnostics(StatusReadReturningNullableString);
+
+        diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The migration guide's status-read sample (the <c>```csharp</c> block of <c>docs/guides/migration-2.12.0.md</c>
+    /// that declares <c>DialAsync(IAgiChannel channel, …)</c>) compiles with nullable analysis on and no warning, as a
+    /// reader with <c>&lt;Nullable&gt;enable&lt;/Nullable&gt;</c> copies it.
+    /// </summary>
+    [Fact]
+    public void MigrationGuideStatusReadSample_ShouldCompileWithoutNullableWarnings_WhenNullableIsEnabled()
+    {
+        const string guide = "docs/guides/migration-2.12.0.md";
+        var samples = EnumerateSnippets()
+            .Where(row => row.File == guide && row.Snippet.Contains("DialAsync(IAgiChannel channel", StringComparison.Ordinal))
+            .ToList();
+        samples.Should().ContainSingle(because: $"premise: {guide} holds one compiled sample that declares DialAsync");
+
+        var (_, line, snippet) = samples[0];
+        var diagnostics = NullableSnippetDiagnostics(snippet);
+
+        diagnostics.Select(d => $"{d.Id} at {d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
+            .Should().BeEmpty(because: $"the sample at {guide}:{line} is copied by readers who enable nullable analysis\n--- snippet ---\n{snippet}\n--- end ---");
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="snippet"/> in <see cref="WrapSnippet"/>'s shape twice, with nullable analysis off and on,
+    /// and returns the errors and warnings only the second compilation reports: what a reader who enables nullable
+    /// analysis sees, without the wrapper's own warnings (for example <c>CS0105</c> for a <c>using</c> the wrapper
+    /// already adds).
+    /// </summary>
+    private static List<Diagnostic> NullableSnippetDiagnostics(string snippet)
+    {
+        var source = WrapSnippet(snippet, "nullable", 0);
+        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest, kind: SourceCodeKind.Regular), cancellationToken: TestContext.Current.CancellationToken);
+
+        List<Diagnostic> Compile(NullableContextOptions nullable) =>
+            CSharpCompilation.Create(
+                    assemblyName: "DocSnippetNullable",
+                    syntaxTrees: [tree],
+                    references: GetCompilationReferences(),
+                    options: new CSharpCompilationOptions(
+                        OutputKind.ConsoleApplication,
+                        allowUnsafe: true,
+                        nullableContextOptions: nullable))
+                .GetDiagnostics(TestContext.Current.CancellationToken)
+                .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+                .ToList();
+
+        var withoutNullable = Compile(NullableContextOptions.Disable)
+            .Select(d => (d.Id, d.Location.SourceSpan))
+            .ToHashSet();
+        return Compile(NullableContextOptions.Enable)
+            .Where(d => !withoutNullable.Contains((d.Id, d.Location.SourceSpan)))
+            .ToList();
+    }
+
+    /// <summary>
     /// Compiles <paramref name="source"/> as a consumer does, under an assembly name no SDK package grants friend
     /// access to, and returns the ids of its errors.
     /// </summary>
@@ -377,6 +477,15 @@ public sealed class DocSnippetCompilationTests
     public static TheoryData<string, int, string> GetSnippets()
     {
         var data = new TheoryData<string, int, string>();
+        foreach (var (file, line, snippet) in EnumerateSnippets())
+            data.Add(file, line, snippet);
+        return data;
+    }
+
+    /// <summary>Every compiled <c>```csharp</c> block of <see cref="_snippetSources"/>: its file, first line and text.</summary>
+    private static List<(string File, int Line, string Snippet)> EnumerateSnippets()
+    {
+        var data = new List<(string File, int Line, string Snippet)>();
         var repoRoot = GetRepoRoot();
 
         foreach (var relativePath in _snippetSources)
@@ -409,7 +518,7 @@ public sealed class DocSnippetCompilationTests
                 }
 
                 var content = string.Join("\n", lines[blockStart..blockEnd]);
-                data.Add(relativePath, blockStart + 1, content);
+                data.Add((relativePath, blockStart + 1, content));
                 i = blockEnd;
             }
         }

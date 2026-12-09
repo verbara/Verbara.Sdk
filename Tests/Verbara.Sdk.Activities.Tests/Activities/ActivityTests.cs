@@ -36,7 +36,7 @@ public class ActivityTests
     {
 #pragma warning disable CA2012
         _channel.GetVariableAsync("DIALSTATUS", Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<string>("ANSWER"));
+            .Returns(new ValueTask<string?>("ANSWER"));
 #pragma warning restore CA2012
 
         var activity = new DialActivity(_channel)
@@ -115,7 +115,7 @@ public class ActivityTests
     {
 #pragma warning disable CA2012
         _channel.GetVariableAsync("QUEUESTATUS", Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<string>("TIMEOUT"));
+            .Returns(new ValueTask<string?>("TIMEOUT"));
 #pragma warning restore CA2012
 
         var activity = new QueueActivity(_channel)

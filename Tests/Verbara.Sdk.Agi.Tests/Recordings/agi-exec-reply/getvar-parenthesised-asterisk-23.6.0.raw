@@ -1,0 +1,24 @@
+agi_network: yes
+agi_network_script: 97001
+agi_request: agi://172.17.0.1:34567/97001
+agi_channel: PJSIP/loop-00000001
+agi_language: en
+agi_type: PJSIP
+agi_uniqueid: 1796769298.1
+agi_version: 23.6.0
+agi_callerid: 97001
+agi_calleridname: Agi
+agi_callingpres: 0
+agi_callingani2: 0
+agi_callington: 0
+agi_callingtns: 0
+agi_dnid: 97001
+agi_rdnis: unknown
+agi_context: capture-sip
+agi_extension: 97001
+agi_priority: 8
+agi_enhanced: 0.0
+agi_accountcode: 
+agi_threadid: 140604970215104
+
+200 result=1 ((x))
