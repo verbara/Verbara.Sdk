@@ -40,6 +40,9 @@ internal static partial class AudioSocketLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] No OnSessionStarted subscriber for channel {ChannelId}; hanging up")]
     public static partial void NoSessionStartedSubscriber(ILogger logger, Guid channelId);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] The stop returned with {Running} session hangup(s) still running")]
+    public static partial void StopLeftHangupsRunning(ILogger logger, int running);
+
     // ── Session ──
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AudioSocket] Read loop ended for channel {ChannelId}")]

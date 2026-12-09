@@ -114,6 +114,25 @@ public sealed class AudioSocketSession : IAsyncDisposable
     /// </summary>
     internal Action? Released { get; set; }
 
+    /// <summary>The session whose hangup the current thread is raising, if any; set only inside the hangup.</summary>
+    [ThreadStatic]
+    private static AudioSocketSession? _hangupOnThisThread;
+
+    /// <summary>
+    /// The session whose <see cref="OnHangup"/> handlers (or <see cref="Released"/>) the calling thread is running, or
+    /// <see langword="null"/>. A server stop called from one of them, synchronously, cannot wait for that session's
+    /// <see cref="HungUp"/>: it completes only once the handler that called the stop has returned.
+    /// </summary>
+    internal static AudioSocketSession? HangupRunningOnThisThread => _hangupOnThisThread;
+
+    /// <summary>Sets the calling thread's mark to <paramref name="session"/> and returns the mark it replaces.</summary>
+    private static AudioSocketSession? MarkHangupOnThisThread(AudioSocketSession? session)
+    {
+        var outer = _hangupOnThisThread;
+        _hangupOnThisThread = session;
+        return outer;
+    }
+
     internal AudioSocketSession(
         Guid channelId,
         TcpClient client,
@@ -415,6 +434,9 @@ public sealed class AudioSocketSession : IAsyncDisposable
     {
         if (Interlocked.CompareExchange(ref _hangupFired, 1, 0) == 0)
         {
+            // Marks this thread as running this session's hangup until HungUp completes, so a server stop that a
+            // handler runs synchronously on it does not wait for the very hangup that is running it.
+            var outer = MarkHangupOnThisThread(this);
             try
             {
                 _audioChannel.Writer.TryComplete();
@@ -433,6 +455,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
                 finally
                 {
                     _hungUp.TrySetResult();
+                    MarkHangupOnThisThread(outer);
                 }
             }
         }

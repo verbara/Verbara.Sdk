@@ -56,6 +56,17 @@ namespace Verbara.Sdk.VoiceAi.AudioSocket;
 /// its frame within it is closed without one.
 /// </para>
 /// <para>
+/// <b>The stop returns after every hangup.</b> Once the endings are done, <see cref="StopAsync"/> and disposal wait for
+/// the hangup of every session the server admitted, including one that ended on its own just before the stop (its far
+/// end hung up or closed, or its subscriber disposed it): the session's close is counted, every
+/// <see cref="AudioSocketSession.OnHangup"/> handler has returned and its place is given back before the stop returns.
+/// The wait is bounded (about five seconds, on the server's clock) and ends early when the stop's token is cancelled;
+/// a stop that returns with hangups still running logs a Warning that counts them. A stop called synchronously from a
+/// hangup handler does not wait for that handler's own session. An <see cref="OnSessionStarted"/> subscriber that is
+/// still running is not waited for: its session is ended, and the subscriber sees it ended. Up to 2.11.x the stop did
+/// not wait for any hangup, so a session's close could be counted, and its handlers run, after the stop returned.
+/// </para>
+/// <para>
 /// <b>Started once.</b> The server binds one listener and runs one accept loop in its lifetime. A start
 /// while it is running changes nothing, so a host that starts the same instance twice (as the hosted
 /// service <c>AddAudioSocketServer</c> registers and again by hand) keeps the one listener, and the stop
@@ -110,6 +121,14 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// ending waits only for a write in flight and for the frame's own flush. Runs on the server's clock.
     /// </summary>
     internal static readonly TimeSpan StopEndingBound = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How long the stop waits, after its endings, for the hangup of every session it admitted: the server's close
+    /// bookkeeping and every <see cref="AudioSocketSession.OnHangup"/> handler, which is the consumer's code and may take
+    /// longer than an ending. A bound against a handler that never returns, not a measured cost: a healthy hangup takes
+    /// microseconds once its read loop wakes. Runs on the server's clock.
+    /// </summary>
+    internal static readonly TimeSpan StopHangupBound = TimeSpan.FromSeconds(5);
     private readonly Meter _instanceMeter;
 
     /// <summary><see cref="OnUnserved"/>, allocated once for every session the server arms.</summary>
@@ -309,11 +328,19 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// A connection still being registered when the stop begins is not ended here: its registration
     /// refuses it, with a hangup frame.
     /// </para>
+    /// <para>
+    /// The stop then waits for the hangup of every session it admitted, the ones it ended and the ones that ended on
+    /// their own before it: when it returns, each one's close has been counted, every
+    /// <see cref="AudioSocketSession.OnHangup"/> handler has returned and its place is given back. That wait is bounded
+    /// at about five seconds; a stop that gives up on it logs a Warning that counts the hangups still running. A stop
+    /// called synchronously from a hangup handler does not wait for that handler's own session, and no
+    /// <see cref="OnSessionStarted"/> subscriber is waited for.
+    /// </para>
     /// </remarks>
     /// <param name="cancellationToken">
-    /// Ends the wait for the hangup frames early: once it is cancelled, every session still waiting to be
-    /// ended is closed without a frame. The listener and the sessions are released either way, and the stop
-    /// does not throw for it.
+    /// Ends the stop's waits early: once it is cancelled, every session still waiting to be ended is closed
+    /// without a frame, and the stop stops waiting for hangups. The listener and the sessions are released
+    /// either way, and the stop does not throw for it.
     /// </param>
     public Task StopAsync(CancellationToken cancellationToken) =>
         Volatile.Read(ref _released) != 0 ? Task.CompletedTask : StopCoreAsync(cancellationToken);
@@ -325,6 +352,10 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     private async Task StopCoreAsync(CancellationToken cancellationToken)
     {
+        // Read before the first await, on the caller's thread: a hangup handler that runs this stop synchronously is
+        // running that session's hangup, which cannot finish until the stop returns.
+        var hangupRunningHere = AudioSocketSession.HangupRunningOnThisThread;
+
         CancellationTokenSource? cts;
         TcpListener? listener;
         lock (_lifecycleGate)
@@ -351,10 +382,45 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             using var bound = new CancellationTokenSource(StopEndingBound, _timeProvider);
             using var ending = CancellationTokenSource.CreateLinkedTokenSource(bound.Token, cancellationToken);
             await Task.WhenAll(live.Select(s => EndWithinBoundAsync(s, ending.Token))).ConfigureAwait(false);
+            await WaitForHangupsAsync(live, hangupRunningHere, cancellationToken).ConfigureAwait(false);
         }
 
         _sessions.Clear();
         AudioSocketLog.ServerStopped(_logger);
+    }
+
+    /// <summary>
+    /// Waits for the hangup of every session in <paramref name="admitted"/> but <paramref name="exempt"/>, the one whose
+    /// hangup the stop's own thread is running, within <see cref="StopHangupBound"/> on the server's clock and until
+    /// <paramref name="ct"/> is cancelled. A session's hangup ends its read loop's work: the close counted, every
+    /// <see cref="AudioSocketSession.OnHangup"/> handler returned, its entry released and its place given back. Never
+    /// throws; a wait that ends with hangups still running is logged at Warning.
+    /// </summary>
+    private async Task WaitForHangupsAsync(
+        List<AudioSocketSession> admitted, AudioSocketSession? exempt, CancellationToken ct)
+    {
+        var running = admitted
+            .Where(s => !ReferenceEquals(s, exempt) && !s.HungUp.IsCompleted)
+            .Select(s => s.HungUp)
+            .ToList();
+        if (running.Count == 0)
+            return;
+
+        try
+        {
+            await Task.WhenAll(running).WaitAsync(StopHangupBound, _timeProvider, ct).ConfigureAwait(false);
+            return;
+        }
+        catch (TimeoutException)
+        {
+            // A hangup handler did not return within the bound.
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The host withdrew its graceful stop.
+        }
+
+        AudioSocketLog.StopLeftHangupsRunning(_logger, running.Count(t => !t.IsCompleted));
     }
 
     /// <summary>
