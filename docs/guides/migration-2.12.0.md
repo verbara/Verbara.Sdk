@@ -12,6 +12,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -382,10 +383,12 @@ returns `-2` instead of throwing is treated the same). Any other value completes
 `DialActivity` and `QueueActivity` then read `DIALSTATUS` or `QUEUESTATUS` whatever the value was, as 2.11.x did,
 also after the channel hung up inside the application: Asterisk answers a `GET VARIABLE` sent at once after the `-1`
 reply with the variable's value, not `511`, in all 150 sessions measured, so the status is still read and the activity
-completes. They skip it, leaving `DialStatus` or `QueueStatus` `null`, only when the channel had already read a
-`HANGUP` notice before the application returned (`IAgiChannel.HangupNoticeReceived` was already `true`). On a call
-the party who answered hung up first, `DialStatus` is `ANSWER`; Asterisk leaves `QUEUESTATUS` unset on a queue call a
-member answered.
+completes. They skip the read only when the channel had already read a `HANGUP` notice before the application
+returned (`IAgiChannel.HangupNoticeReceived` was already `true`), and the status is then `null`. A status Asterisk
+left unset is `null` too ([below](#getvariableasync-returns-null-for-a-variable-with-no-value)), and
+`HangupNoticeReceived` does not tell the two apart: the notice can also arrive while the read's reply is awaited, so a
+read that was done can end with it `true`. On a call the party who answered hung up first, `DialStatus` is `ANSWER`; Asterisk leaves
+`QUEUESTATUS` unset on a queue call a member answered, so `QueueStatus` is `null`.
 
 **Who is affected.**
 
@@ -415,7 +418,7 @@ After:
 using Verbara.Sdk;
 using Verbara.Sdk.Agi.Server;
 
-static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cancellationToken)
+static async Task<string?> DialAsync(IAgiChannel channel, CancellationToken cancellationToken)
 {
     try
     {
@@ -424,6 +427,7 @@ static async Task<string> DialAsync(IAgiChannel channel, CancellationToken cance
         await channel.ExecAsync("Dial", "PJSIP/2000,30", cancellationToken);
         // Read after a hangup inside Dial too: Asterisk answers it with the status even after the caller hung up. If
         // the caller did, HangupNoticeReceived is true once this read returns: the notice arrives ahead of its reply.
+        // null when Asterisk reports DIALSTATUS as having no value (2.11.x returned "0").
         return await channel.GetVariableAsync("DIALSTATUS", cancellationToken);
     }
     catch (AgiApplicationNotFoundException missing)
@@ -471,6 +475,57 @@ compiles unchanged.
 
 **What to do.** Nothing, unless your script branched on a reply whose raw line was `HANGUP`: read
 `HangupNoticeReceived`, or catch `AgiHangupException` from the next command that needs a live channel.
+
+### `GetVariableAsync` returns `null` for a variable with no value
+
+**What changed.** `IAgiChannel.GetVariableAsync` and `AgiChannel.GetVariableAsync` return `ValueTask<string?>`.
+Asterisk answers `GET VARIABLE` with `200 result=0` when there is no value and with `200 result=1 (value)` when there is
+one, and sends the value as it is, parentheses included. Up to 2.11.x both forms were read as text: no value came back
+as `"0"`, the same as a variable that holds the text `0`, and a value was cut at its first `)`. Measured on Asterisk
+22.12.0, 23.6.0 and 24.0.0:
+
+| Asterisk replies | When | 2.11.x returned | 2.12.0 returns |
+|---|---|---|---|
+| `200 result=0` | the variable was never set; a function that does not exist, or that failed (`SHARED` with nothing stored) | `"0"` | `null` |
+| `200 result=1 ()` | the variable is set to nothing; a function that ran and found nothing (`DB` with a missing key) | `""` | `""` |
+| `200 result=1 (0)` | the variable holds the text `0` | `"0"` | `"0"` |
+| `200 result=1 (a)b)` | the value `a)b` | `"a"` | `"a)b"`: the value runs to the last `)` |
+| not `200`, or a `200` in neither form | the command was refused, or the reply is unreadable | the text after `result=`, or `""` | throws `AgiException` with the reply line; `511` still throws `AgiHangupException` |
+
+`DialActivity.DialStatus` and `QueueActivity.QueueStatus` are read with it, so a status Asterisk left unset, such as
+`QUEUESTATUS` on a queue call a member answered, is `null` where 2.11.x gave `"0"`.
+
+Two limits are unchanged, measured on the same versions. A value longer than 1023 bytes comes back cut to its first
+1023 bytes, and nothing in the reply marks the cut. A value that holds a line feed arrives over two reply lines: the
+method returns what is on the first, and the second is read as the reply to the next command.
+
+**Who is affected.**
+
+- Code that compared the value with `"0"` to find an unset variable now gets `null`, and code that used the value
+  without a check (`.Length`, `.Trim()`, a `switch` on it) throws `NullReferenceException` on an unset variable.
+  Interpolating it prints nothing where it printed `0`.
+- With nullable reference types enabled, code that returns the value as a `string` reports `CS8603`, and an
+  `IAgiChannel` of your own whose `GetVariableAsync` returns `ValueTask<string>` reports `CS8613`.
+  These are warnings, and errors under `TreatWarningsAsErrors`. With nullable disabled nothing reports.
+- A binary built against 2.11.x keeps working without a recompile (the change is only in the nullable annotation), and
+  gets `null` for a variable with no value.
+- A `GET VARIABLE` sent through `SendCommandAsync` is unchanged: `AgiReply.Extra` still ends at the first `)`.
+
+**What to do.** Decide what no value means for your script, and say so where you read it: `?? ""` keeps 2.11.x's
+empty-text reading for an empty variable, and a test for `null` replaces a test for `"0"`. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+var department = await channel.GetVariableAsync("DEPARTMENT", cancellationToken);
+if (department == "0") department = "general"; // also hid a department named "0"
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+var department = await channel.GetVariableAsync("DEPARTMENT", cancellationToken) ?? "general";
+```
 
 ## Provider replies
 

@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — BREAKING: AGI `GetVariableAsync` returns `null` for a variable with no value, and the whole value otherwise (#NNN-getvariable)
+
+`IAgiChannel.GetVariableAsync` and `AgiChannel.GetVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) return
+`ValueTask<string?>`. Asterisk answers `GET VARIABLE` with `200 result=0` when there is no value (a variable never set,
+a function that does not exist or failed) and with `200 result=1 (value)` otherwise, the value unescaped. Up to 2.11.x
+the method returned `"0"` for no value, the same as for a variable holding the text `0`, cut a value at its first `)`,
+and read a refused command's reply as a value (usually `""`). It now returns `null` for no value, `""` for an
+empty one, and the whole value up to the reply line's last `)`; a reply that is not `200`, or a `200` in neither form,
+throws `AgiException` with the reply line, and `511` still throws `AgiHangupException`. `DialActivity.DialStatus` and
+`QueueActivity.QueueStatus` (`Verbara.Sdk.Activities`) are read with it, so a status Asterisk left unset, such as
+`QUEUESTATUS` on a queue call a member answered, is `null` where 2.11.x gave `"0"`; `HangupNoticeReceived` does not tell
+an unset status from a read that was skipped. `AgiReply.Parse` is unchanged, so a `GET VARIABLE` sent through
+`SendCommandAsync` still reads `Extra` up to the first `)`. The change is in the nullable annotation only: a binary built
+against 2.11.x keeps running and gets `null`; with nullable reference types enabled, code that returns the value as a
+`string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release does not change: a value longer than
+1023 bytes comes back cut to 1023 bytes with nothing marking the cut, and a value holding a line feed arrives over two
+reply lines, of which the method reads the first. See
+[the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
