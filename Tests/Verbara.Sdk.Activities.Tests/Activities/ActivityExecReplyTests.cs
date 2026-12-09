@@ -203,6 +203,35 @@ public sealed class ActivityExecReplyTests
                 read => read.Should().Be($"GET VARIABLE {variable}"));
     }
 
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task QueueActivity_ShouldEndAsASkippedReadEnds_WhenItsCompletedReadMetTheHangupNotice(string version)
+    {
+        // The captured session: 200 result=-1, then HANGUP while the QUEUESTATUS read's reply is awaited, then
+        // 200 result=0 (unset). The read is done, yet the activity ends exactly as one that skipped the read because the
+        // notice came first (hand-written lines, an order not measured): QueueStatus null and the flag true. Only the
+        // commands sent differ, which a caller of the activity does not see, so the flag being true does not tell the
+        // two causes of null apart.
+        var ct = TestContext.Current.CancellationToken;
+        var completed = await AgiExecCapture.OpenInOrderAsync("queue-caller-hangs-up", version, ct);
+        var completedQueue = new QueueActivity(completed.Channel) { QueueName = "support" };
+        var skipped = await AgiExecCapture.OverRepliesAsync("HANGUP\n200 result=-1\n", ct);
+        var skippedQueue = new QueueActivity(skipped.Channel) { QueueName = "support" };
+
+        await completedQueue.StartAsync(ct);
+        await skippedQueue.StartAsync(ct);
+
+        (await completed.SentCommandsAsync()).Should().HaveCount(2)
+            .And.Subject.Last().Should().Be("GET VARIABLE QUEUESTATUS", "this activity read the status");
+        (await skipped.SentCommandsAsync()).Should().ContainSingle("this activity skipped the read");
+        completedQueue.Status.Should().Be(ActivityStatus.Completed);
+        completedQueue.QueueStatus.Should().BeNull("Asterisk answered 200 result=0 for the unset variable");
+        completed.Channel.HangupNoticeReceived.Should().BeTrue("the notice arrived while the read's reply was awaited");
+        skippedQueue.Status.Should().Be(completedQueue.Status);
+        skippedQueue.QueueStatus.Should().Be(completedQueue.QueueStatus);
+        skipped.Channel.HangupNoticeReceived.Should().Be(completed.Channel.HangupNoticeReceived);
+    }
+
     private static string? StatusOf(IActivity activity) => activity switch
     {
         DialActivity dial => dial.DialStatus,

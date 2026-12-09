@@ -18,8 +18,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
     /// too: Asterisk answers the status read with the variable even after the caller hung up (measured in every session,
     /// 150 of 150). It is <see langword="null"/> for one of two causes: <see cref="IAgiChannel.HangupNoticeReceived"/> was
     /// already <see langword="true"/> when Dial returned (a notice read before then), so the activity completed without
-    /// reading it; or Asterisk reported <c>DIALSTATUS</c> as having no value. A caller that must tell the two apart reads
-    /// <see cref="IAgiChannel.HangupNoticeReceived"/>.
+    /// reading it; or Asterisk reported <c>DIALSTATUS</c> as having no value. <see cref="IAgiChannel.HangupNoticeReceived"/>
+    /// tells them apart only when it is <see langword="false"/>: the read was done and Asterisk reported no value. When it
+    /// is <see langword="true"/>, <see langword="null"/> may mean either, because the notice can arrive while the read's
+    /// reply is awaited, so a read that completed also ends with the flag <see langword="true"/>.
     /// </remarks>
     public string? DialStatus { get; private set; }
 

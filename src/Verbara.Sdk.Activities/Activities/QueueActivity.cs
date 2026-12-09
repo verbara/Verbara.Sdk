@@ -18,8 +18,12 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
     /// Asterisk answers the status read with the variable even after the caller hung up (measured in every session, 150
     /// of 150). It is <see langword="null"/> for one of two causes: <see cref="IAgiChannel.HangupNoticeReceived"/> was
     /// already <see langword="true"/> when Queue returned (a notice read before then), so the activity completed without
-    /// reading it; or Asterisk left <c>QUEUESTATUS</c> unset, as on a call a member answered. A caller that must tell the
-    /// two apart reads <see cref="IAgiChannel.HangupNoticeReceived"/>.
+    /// reading it; or Asterisk left <c>QUEUESTATUS</c> unset, as on a call a member answered.
+    /// <see cref="IAgiChannel.HangupNoticeReceived"/> tells them apart only when it is <see langword="false"/>: the read was
+    /// done and Asterisk left the variable unset. When it is <see langword="true"/>, <see langword="null"/> may mean
+    /// either, because the notice can arrive while the read's reply is awaited, so a read that completed also ends with
+    /// the flag <see langword="true"/> (a caller who hangs up while bridged inside Queue: the variable is unset and the
+    /// notice comes ahead of the read's reply).
     /// </remarks>
     public string? QueueStatus { get; private set; }
 
