@@ -30,11 +30,18 @@ updates:
       # the VSTest host the whole unit lane runs on, so it stays a reviewed, hand-made bump.
       - dependency-name: "Microsoft.NET.Test.Sdk"
         update-types: ["version-update:semver-major"]
-      # .NET 10 is the LTS line this repo targets (net10.0). A new .NET major (11.0.x is
-      # STS) moves every runtime-band package together and is planned by hand across
-      # Sdk, Pro and Platform; patches and minors of the 10.x line still come through.
+      # Microsoft.Extensions.* gets no version updates at all; it is raised by hand by
+      # editing the single MicrosoftExtensionsVersion property in Directory.Packages.props.
+      # Shipped projects declare the band's floor (major.minor.0), which Dependabot reads
+      # as an outdated reference in every src/ project and cannot write (the value is
+      # derived, not a literal). It retried that write about 240 times a run, 20 to 30
+      # minutes of the job's 55-minute limit, and produced no pull request. Security
+      # updates are not version updates, so a vulnerable version still gets its alert
+      # and its security pull request.
       - dependency-name: "Microsoft.Extensions.*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # .NET 10 is the LTS line this repo targets (net10.0). A new .NET major (11.0.x is
+      # STS) is planned by hand; patches and minors of the 10.x line still come through.
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
       # The AMI source generator compiles against Microsoft.CodeAnalysis.CSharp, and the
@@ -46,17 +53,8 @@ updates:
       - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      # Microsoft.Extensions.* is deliberately NOT grouped. Its packages already
-      # move together: Directory.Packages.props sets all of them from the single
-      # MicrosoftExtensionsVersion property, so one update rewrites that property
-      # and moves the whole set in one PR. Shipped packages also declare the
-      # band's floor (major.minor.0) instead of that version. Dependabot sees that
-      # floor in every src/ project, cannot write it (it is derived, not a
-      # literal), and inside a group it retries the whole group after each failed
-      # write: the group grew from about 5 minutes to 25-38 minutes per run and
-      # pushed the daily job past its 55-minute limit. Handled one package at a
-      # time the same failed writes still run once per src/ project, about 20
-      # minutes of every daily run, but no longer once per group retry.
+      # Microsoft.Extensions.* is not grouped: it gets no version updates (see
+      # the ignore list above for why).
       #
       # Every group costs a full discovery of the solution (every project
       # evaluated, 3.5 to 6 minutes each run), and the job pays one more for
