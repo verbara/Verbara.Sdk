@@ -259,6 +259,80 @@ public sealed class AmiReconnectLoopTests
     }
 
     /// <summary>
+    /// The ending lands while the loop's connect attempt is past the banner and waits for a response its peer
+    /// withholds: the login's, or the version probe's that follows it. The peer has read the action it will not
+    /// answer before the ending is issued, so the attempt is waiting on that response by construction, with no clock
+    /// and no window. The caller's ending must stop the attempt there, as it does at the banner, and own the state
+    /// while it releases the attempt's socket.
+    /// </summary>
+    [Theory]
+    [InlineData("Login")]
+    [InlineData("CoreSettings")]
+    public async Task DisposeAsync_ShouldStopTheReconnectLoop_WhenTheAttemptWaitsForAResponseAfterTheBanner(string withheld)
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var factory = new PipedSocketFactory();
+        var logger = new SignalingLogger<AmiConnection>();
+        var connection = CreateReconnecting(factory, logger);
+        var reconnects = new Counter();
+        connection.Reconnected += reconnects.Increment;
+        var first = await ConnectAsync(connection, factory, peerCts);
+
+        first.CloseFromPeer();
+        var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        AmiConnectionState? stateAtRelease = null;
+        attempt.DuringFirstDispose = () => stateAtRelease = connection.State;
+        var waiting = await ResultWithinBoundAsync(PlayUntilWithheldAsync(attempt, withheld, peerCts.Token));
+
+        var returned = await CompletesWithinBoundAsync(connection.DisposeAsync().AsTask());
+        var socketsAtReturn = factory.Created.Count;
+        var logins = new Counter();
+        var peers = LogInEveryNewSocketAsync(factory, logins, peerCts.Token);
+        var dialled = await factory.NextWithinAsync(DialWindow);
+
+        using (new AssertionScope())
+        {
+            waiting.Should().StartWith($"Action: {withheld}\r\n",
+                $"the attempt got past the banner and sent {withheld}, whose response its peer withholds");
+            returned.Should().BeTrue($"DisposeAsync returns while the loop's attempt waits for the {withheld} response");
+            attempt.DisposeCount.Should().Be(1, "the in-flight attempt's socket is released exactly once");
+            stateAtRelease.Should().Be(AmiConnectionState.Disconnecting,
+                "the caller's ending owns the state while it releases the attempt's socket: the attempt it cut short must not write Reconnecting over it");
+            dialled.Should().BeNull(
+                $"DisposeAsync stops the reconnect loop, so it dials no more in {DialWindow.TotalMilliseconds} ms, although Asterisk is back");
+            factory.Created.Should().HaveCount(socketsAtReturn, "the connection creates no socket after DisposeAsync returns");
+            logins.Count.Should().Be(0, "a disposed connection sends no login");
+            reconnects.Count.Should().Be(0, "a disposed connection never raises Reconnected");
+            connection.State.Should().Be(AmiConnectionState.Disconnected, "a disposed connection stays Disconnected");
+        }
+
+        await peerCts.CancelAsync();
+        (await CompletesWithinBoundAsync(peers)).Should().BeTrue("the peers stop with the test");
+    }
+
+    /// <summary>
+    /// Plays the peer through the banner and the login, answering every action until the one named
+    /// <paramref name="withheld"/>, which it reads and leaves unanswered. Returns that action, or an empty string
+    /// when the connection closed the socket first.
+    /// </summary>
+    private static async Task<string> PlayUntilWithheldAsync(PipedSocket peer, string withheld, CancellationToken ct)
+    {
+        await peer.WriteAsync("Asterisk Call Manager/6.0.0\r\n");
+        while (await peer.ReadActionAsync(ct) is { } action)
+        {
+            if (action.StartsWith($"Action: {withheld}\r\n", StringComparison.OrdinalIgnoreCase))
+                return action;
+
+            List<KeyValuePair<string, string>> fields = action.StartsWith("Action: Challenge\r\n", StringComparison.OrdinalIgnoreCase)
+                ? [new("Challenge", "abc123")]
+                : [];
+            await peer.RespondAsync("Success", PipedSocket.ActionIdOf(action), fields);
+        }
+
+        return "";
+    }
+
+    /// <summary>
     /// The ending lands after the loop's attempt has logged in and before the loop reports the reconnect. It
     /// is issued from inside the attempt's own <c>[AMI] Connected</c> line, which the attempt writes on the
     /// loop's task as its last step, so the order is fixed by construction: the login succeeded, the caller's
