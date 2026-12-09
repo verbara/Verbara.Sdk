@@ -47,12 +47,18 @@ public interface IAgiChannel
     /// <summary>Send HANGUP.</summary>
     ValueTask HangupAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Send GET VARIABLE and return the variable's value.</summary>
+    /// <summary>Send GET VARIABLE and return the variable's value, or <see langword="null"/> when it has none.</summary>
+    /// <returns>
+    /// The value Asterisk holds, whole, a closing parenthesis inside it included. An empty string when the variable is
+    /// set to nothing, or when <paramref name="name"/> is a function that ran and found nothing. <see langword="null"/>
+    /// when Asterisk reports no value (<c>200 result=0</c>): the variable was never set, or <paramref name="name"/> is
+    /// a function that does not exist or failed. A variable whose value is the text <c>0</c> is returned as <c>"0"</c>.
+    /// </returns>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="name"/> contains a line break (CR or LF), which would split the command into
     /// several on the wire. Nothing is sent.
     /// </exception>
-    ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default);
+    ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default);
 
     /// <summary>Send SET VARIABLE.</summary>
     /// <exception cref="System.ArgumentException">

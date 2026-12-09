@@ -104,11 +104,43 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <inheritdoc />
-    public async ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default)
+    /// <remarks>
+    /// The value is read from the reply line itself, up to its last closing parenthesis, because Asterisk sends it
+    /// unescaped: <c>a)b</c> arrives as <c>200 result=1 (a)b)</c>. <see cref="AgiReply.Extra"/> keeps its cut at the
+    /// first closing parenthesis for every command, so a <c>GET VARIABLE</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/>
+    /// reads <c>a</c> there.
+    /// </remarks>
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiException">
+    /// The reply is not a <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or
+    /// the connection closed before it arrived.
+    /// </exception>
+    public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
         var reply = await SendCommandAsync($"GET VARIABLE {name}", cancellationToken);
-        return reply.Extra ?? reply.Result;
+        if (!reply.IsSuccess)
+            throw new AgiException($"GET VARIABLE {name} failed: {reply.RawLine}");
+
+        var line = reply.RawLine.AsSpan().TrimEnd();
+        if (line.SequenceEqual(NoValueReply))
+            return null;
+
+        if (line.StartsWith(ValueReplyStart, StringComparison.Ordinal))
+        {
+            // Asterisk neither escapes nor balances the value's parentheses: the value ends at the line's last ')'.
+            var end = line.LastIndexOf(')');
+            if (end >= ValueReplyStart.Length)
+                return line[ValueReplyStart.Length..end].ToString();
+        }
+
+        throw new AgiException($"GET VARIABLE {name}: the reply carries no value form: {reply.RawLine}");
     }
+
+    /// <summary>Asterisk's reply to <c>GET VARIABLE</c> when the variable has no value, or the function does not exist or failed.</summary>
+    private const string NoValueReply = "200 result=0";
+
+    /// <summary>The start of Asterisk's reply to <c>GET VARIABLE</c> when it has a value, which follows in parentheses.</summary>
+    private const string ValueReplyStart = "200 result=1 (";
 
     /// <inheritdoc />
     public async ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default)

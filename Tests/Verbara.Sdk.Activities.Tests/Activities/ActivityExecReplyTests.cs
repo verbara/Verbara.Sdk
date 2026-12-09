@@ -96,9 +96,10 @@ public sealed class ActivityExecReplyTests
 
     [Theory]
     [MemberData(nameof(Versions))]
-    public async Task QueueActivity_ShouldReadQueueStatus_WhenAMemberHungUpFirst(string version)
+    public async Task QueueActivity_ShouldLeaveQueueStatusNull_WhenAsteriskLeftItUnset(string version)
     {
-        // Queue returns -1 when the member who answered hangs up first, and the caller is still up.
+        // A member answered and hung up first: Queue returns -1 with the caller still up, and Asterisk leaves QUEUESTATUS
+        // unset, which it reports as 200 result=0.
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("queue-member-hangs-up", version, ct);
         var queue = new QueueActivity(replay.Channel) { QueueName = "sales" };
@@ -106,8 +107,25 @@ public sealed class ActivityExecReplyTests
         await queue.StartAsync(ct);
 
         queue.Status.Should().Be(ActivityStatus.Completed);
-        queue.QueueStatus.Should().NotBeNull("the activity read the variable");
+        queue.QueueStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse("the read was not skipped: no HANGUP notice was sent");
         (await replay.SentCommandsAsync()).Should().Equal("EXEC Queue sales", "GET VARIABLE QUEUESTATUS");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task DialActivity_ShouldLeaveDialStatusNull_WhenAsteriskReportsNoValue(string version)
+    {
+        // Dial's 200 result=0 and an unset variable's 200 result=0, each captured from a real Asterisk, joined here.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenWithGetVariableReplyAsync("returns-zero", "unset", version, ct);
+        var dial = new DialActivity(replay.Channel) { Target = new EndPoint(TechType.PJSIP, "100") };
+
+        await dial.StartAsync(ct);
+
+        dial.Status.Should().Be(ActivityStatus.Completed);
+        dial.DialStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE DIALSTATUS");
     }
 
     public static TheoryData<string, string, string> StatusActivitiesByCommandsAfterHangupAndVersion()
@@ -143,19 +161,19 @@ public sealed class ActivityExecReplyTests
     /// Each activity over the sessions whose server read the status as soon as the <c>-1</c> reply arrived, replayed in
     /// the order the lines reached it: what the activity ends with, its status, and whether the notice was read.
     /// </summary>
-    public static TheoryData<string, string, string, string, bool> StatusReadAtOnceByVersion()
+    public static TheoryData<string, string, string, string?, bool> StatusReadAtOnceByVersion()
     {
-        var data = new TheoryData<string, string, string, string, bool>();
+        var data = new TheoryData<string, string, string, string?, bool>();
         foreach (var version in AgiExecCapture.Versions)
         {
             // The caller hangs up inside the application: HANGUP reaches the reader between the read and its reply.
             data.Add("Dial", "dial-caller-hangs-up", version, "ANSWER", true);
-            data.Add("Queue", "queue-caller-hangs-up", version, "0", true);
+            data.Add("Queue", "queue-caller-hangs-up", version, null, true);
             // The same hangup, with HANGUP in before the read (the capture's server sent it 1 s after the reply).
             data.Add("Dial", "dial-caller-hangs-up-read-later", version, "ANSWER", true);
             // The called party or member hangs up first: no HANGUP, the caller is still up.
             data.Add("Dial", "dial-called-party-hangs-up-read-at-once", version, "ANSWER", false);
-            data.Add("Queue", "queue-member-hangs-up-read-at-once", version, "0", false);
+            data.Add("Queue", "queue-member-hangs-up-read-at-once", version, null, false);
         }
 
         return data;
@@ -164,10 +182,11 @@ public sealed class ActivityExecReplyTests
     [Theory]
     [MemberData(nameof(StatusReadAtOnceByVersion))]
     public async Task StatusActivity_ShouldCompleteWithTheStatusAsteriskSent_WhenItReadsTheStatusAtOnceAfterMinusOne(
-        string name, string kind, string version, string expectedStatus, bool hangupNotice)
+        string name, string kind, string version, string? expectedStatus, bool hangupNotice)
     {
         // Asterisk answers the status read (a GET VARIABLE sent at once after the -1 reply) with the variable, never 511
-        // (150/150 sessions of the capture run); QUEUESTATUS is unset there, which Asterisk reports as 200 result=0.
+        // (150/150 sessions of the capture run); QUEUESTATUS is unset there, which Asterisk reports as 200 result=0 and
+        // the activity as null.
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenInOrderAsync(kind, version, ct);
         var (activity, application) = Create(name, replay.Channel);

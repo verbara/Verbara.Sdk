@@ -1,8 +1,9 @@
 # Recordings — agi-exec-reply
 
-The bytes a real Asterisk PBX sent to a FastAGI server over one AGI session, for each way an `EXEC` can end. The
-server recorded every byte it received before interpreting any of it, so the reply lines here are Asterisk's, not
-the output of an SDK encoder. Each file is the whole session as received: the `agi_*` request header up to its blank
+The bytes a real Asterisk PBX sent to a FastAGI server over one AGI session, for each way an `EXEC` can end, and the
+replies it sent to `GET VARIABLE` (see the last section). The server recorded every byte it received before
+interpreting any of it, so the reply lines here are Asterisk's, not the output of an SDK encoder. Each `exec-*` file is
+the whole session as received: the `agi_*` request header up to its blank
 line, the reply to `EXEC`, and whatever followed it before the server closed the connection.
 
 The tests replay them through the SDK's own reader and `AgiChannel` (`AgiChannelExecReplyTests`, and the activity
@@ -114,3 +115,63 @@ sessions across the three versions, the caller hung up in 90 of them), never wit
 What these captures do not show: an application that returns `-1` on arguments it rejects (the two tried, `Wait abc`
 and `Dial` with no argument, returned `0`); `Dial` with its `g` option; and the order of a command sent at once after
 the reply on a socket that acknowledges at once, which would let the notice reach the server before that command.
+
+## `GET VARIABLE` replies
+
+The `getvar-*` files are from a fourth capture run (2026-12-08, same base digests), whose server read one variable or
+function per command, 21 commands per session in a shuffled order (the ones not kept here are `GET FULL VARIABLE`), ten
+sessions per version. Every
+command got the same reply in all ten sessions on every version. Each file holds the request header of the session
+with the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte; the other replies
+of that session are left out, so files whose reply is the same line are byte-identical. In every session an AMI read
+of each variable confirmed it held the value the case names.
+
+| Case | `GET VARIABLE` of | Reply |
+|---|---|---|
+| `unset` | a variable never set | `200 result=0` |
+| `zero` | a variable set to `0` | `200 result=1 (0)` |
+| `empty` | a variable set to nothing | `200 result=1 ()` |
+| `closing-parenthesis` | a variable set to `a)b` | `200 result=1 (a)b)` |
+| `parenthesised` | a variable set to `(x)` | `200 result=1 ((x))` |
+| `function-channel-state` | the function `CHANNEL(state)` | `200 result=1 (Up)` |
+| `function-shared-without-store` | the function `SHARED` of a name never stored | `200 result=0` |
+| `function-db-missing-key` | the function `DB` of a key that does not exist | `200 result=1 ()` |
+| `function-unknown` | a function Asterisk does not have | `200 result=0` |
+
+Asterisk neither escapes nor balances the parentheses of a value: the value is everything between the `(` after
+`result=1 ` and the last `)` of the line. No value (`result=0`), an empty value (`()`) and the text `0` (`(0)`) are
+three different replies. A function that ran and found nothing replies `()`; one that does not exist or failed
+replies `result=0`.
+
+What these captures do not show: a value holding a line break, a long or non-ASCII value, a value with leading or
+trailing spaces, and a name holding a space.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-unset-asterisk-22.12.0.raw` | 492 | `0db7a73a9cb3836965afea0b976816f5665e6ce17d07f0419af4c3dfec5858ae` |
+| `getvar-zero-asterisk-22.12.0.raw` | 496 | `9190db78b5464e3a08345fe509571da5b04a48c6ca7e5ea3a34bac66b385830c` |
+| `getvar-empty-asterisk-22.12.0.raw` | 495 | `0eb8642737bb89bd640f4f76fcd834503be473d91624865340c9aafd8ddbfa28` |
+| `getvar-closing-parenthesis-asterisk-22.12.0.raw` | 498 | `4330933794afb9016670ab439cbfeac40ffab6233536b3f5ffa61f2833f6d9aa` |
+| `getvar-parenthesised-asterisk-22.12.0.raw` | 498 | `d437d31cac3211661573eabb6501f6531aac612040382b4c451346913b892761` |
+| `getvar-function-channel-state-asterisk-22.12.0.raw` | 497 | `66b223b7069f7d716742bf7ac8afe048585e6bbd86f6b6fd93d5006de42702f1` |
+| `getvar-function-shared-without-store-asterisk-22.12.0.raw` | 492 | `0db7a73a9cb3836965afea0b976816f5665e6ce17d07f0419af4c3dfec5858ae` |
+| `getvar-function-db-missing-key-asterisk-22.12.0.raw` | 495 | `0eb8642737bb89bd640f4f76fcd834503be473d91624865340c9aafd8ddbfa28` |
+| `getvar-function-unknown-asterisk-22.12.0.raw` | 492 | `0db7a73a9cb3836965afea0b976816f5665e6ce17d07f0419af4c3dfec5858ae` |
+| `getvar-unset-asterisk-23.6.0.raw` | 491 | `4242768ba0123007abc52e05cb572c218ca3ab2dadb3449bc3c91f04fae98026` |
+| `getvar-zero-asterisk-23.6.0.raw` | 495 | `c780b69e5c7d140a2957cbefc803a4f463f83ad332a0c80078d6cee78c512e41` |
+| `getvar-empty-asterisk-23.6.0.raw` | 494 | `96b08c1d35e8e36b684d961c51350bc285d00233cd6454f9937355d68963f7e6` |
+| `getvar-closing-parenthesis-asterisk-23.6.0.raw` | 497 | `075c5aee375ec277dc2dcb31813219634ea738bab49d395331435b9e5c2bc58a` |
+| `getvar-parenthesised-asterisk-23.6.0.raw` | 497 | `ecef41b6090f9f0645a06713ea8b58dbe3799f7b694553e332fb150d69559970` |
+| `getvar-function-channel-state-asterisk-23.6.0.raw` | 496 | `2b16f7a9c51c28b13c403e55aa50822abc936ad2c616961e52e820b1be172c05` |
+| `getvar-function-shared-without-store-asterisk-23.6.0.raw` | 491 | `4242768ba0123007abc52e05cb572c218ca3ab2dadb3449bc3c91f04fae98026` |
+| `getvar-function-db-missing-key-asterisk-23.6.0.raw` | 494 | `96b08c1d35e8e36b684d961c51350bc285d00233cd6454f9937355d68963f7e6` |
+| `getvar-function-unknown-asterisk-23.6.0.raw` | 491 | `4242768ba0123007abc52e05cb572c218ca3ab2dadb3449bc3c91f04fae98026` |
+| `getvar-unset-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
+| `getvar-zero-asterisk-24.0.0.raw` | 495 | `42410b932519161ff59955c272f3932ee044cfc423299c1068eff914951cb214` |
+| `getvar-empty-asterisk-24.0.0.raw` | 494 | `c2fd72a13c8df27bf05d70cdfb426fe916c1e3aa158dbc743d877e5a48ddb3e9` |
+| `getvar-closing-parenthesis-asterisk-24.0.0.raw` | 497 | `4b6ee1e7b3bcb49a43c714265de4b460dce42b24658d3da549dca4a10fd03ac3` |
+| `getvar-parenthesised-asterisk-24.0.0.raw` | 497 | `2ecaa0ec3f75a0187d6d2e39d7439abe84d5f1944b6fc2f8deff9ec12bc401fd` |
+| `getvar-function-channel-state-asterisk-24.0.0.raw` | 496 | `861de40748ee0d11b0071789b9ee882306cde96575ed9f7967d8c256773cb1ad` |
+| `getvar-function-shared-without-store-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
+| `getvar-function-db-missing-key-asterisk-24.0.0.raw` | 494 | `c2fd72a13c8df27bf05d70cdfb426fe916c1e3aa158dbc743d877e5a48ddb3e9` |
+| `getvar-function-unknown-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |

@@ -85,17 +85,6 @@ public class AgiChannelConvenienceTests
     }
 
     [Fact]
-    public async Task GetVariableAsync_ShouldReturnResult_WhenExtraIsNull()
-    {
-        var (channel, _, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=0");
-
-        var result = await channel.GetVariableAsync("MISSING_VAR", TestContext.Current.CancellationToken);
-
-        result.Should().Be("0");
-    }
-
-    [Fact]
     public async Task GetVariableAsync_ShouldSendCorrectCommand()
     {
         var (channel, cmdPipe, replyWriter) = CreateChannel();

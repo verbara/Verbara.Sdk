@@ -40,9 +40,49 @@ internal static class AgiExecCapture
     public static string PathOf(string kind, string version) =>
         Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"exec-{kind}-asterisk-{version}.raw");
 
-    public static async Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken)
+    /// <summary>
+    /// The <c>GET VARIABLE</c> replies of a capture run that read one variable or function per command, each saved as
+    /// the session's request header and that one reply: a variable never set (<c>200 result=0</c>), set to <c>0</c>,
+    /// set to nothing, set to <c>a)b</c> and to <c>(x)</c>, and four function reads.
+    /// </summary>
+    public static readonly string[] GetVariableKinds =
+    [
+        "unset", "zero", "empty", "closing-parenthesis", "parenthesised", "function-channel-state",
+        "function-shared-without-store", "function-db-missing-key", "function-unknown",
+    ];
+
+    public static string GetVariablePathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"getvar-{kind}-asterisk-{version}.raw");
+
+    public static Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(PathOf(kind, version), cancellationToken);
+
+    /// <summary>Replays the request header and the one <c>GET VARIABLE</c> reply of a <see cref="GetVariableKinds"/> capture.</summary>
+    public static Task<Replay> OpenGetVariableAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(GetVariablePathOf(kind, version), cancellationToken);
+
+    /// <summary>
+    /// Replays an <c>EXEC</c> capture followed by the <c>GET VARIABLE</c> reply of a <see cref="GetVariableKinds"/> capture
+    /// of the same version, for a status read whose answer was captured in another session: every line is one Asterisk
+    /// sent, joined here in the order a script would meet them.
+    /// </summary>
+    public static async Task<Replay> OpenWithGetVariableReplyAsync(
+        string execKind, string getVariableKind, string version, CancellationToken cancellationToken)
     {
-        var bytes = await File.ReadAllBytesAsync(PathOf(kind, version), cancellationToken);
+        var exec = await File.ReadAllBytesAsync(PathOf(execKind, version), cancellationToken);
+        var read = await File.ReadAllBytesAsync(GetVariablePathOf(getVariableKind, version), cancellationToken);
+        var headerEnd = Encoding.UTF8.GetString(read).IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {GetVariablePathOf(getVariableKind, version)} carries no AGI request header.");
+
+        return await OpenBytesAsync([.. exec, .. read.AsSpan(headerEnd + 2)], PathOf(execKind, version), cancellationToken);
+    }
+
+    private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
+        await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
+
+    private static async Task<Replay> OpenBytesAsync(byte[] bytes, string file, CancellationToken cancellationToken)
+    {
         var commands = new Pipe();
         var replies = new Pipe();
         await replies.Writer.WriteAsync(bytes, cancellationToken);
@@ -51,7 +91,7 @@ internal static class AgiExecCapture
         var reader = new FastAgiReader(replies.Reader);
         var request = await reader.ReadRequestAsync(cancellationToken);
         if (request.Script is null)
-            throw new InvalidOperationException($"The capture {PathOf(kind, version)} carries no AGI request header.");
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
 
         return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
     }
