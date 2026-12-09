@@ -355,7 +355,7 @@ public class SimpleCommandBatchTests
         { new SayTimeCommand { Time = 1000000L, EscapeDigits = "#" }, "SAY TIME 1000000 #" },
         { new SayTimeCommand { EscapeDigits = "#" }, "SAY TIME 0 #" },
         { new GetVariableCommand { Variable = "CALLERID(num)" }, "GET VARIABLE CALLERID(num)" },
-        { new SetVariableCommand { Variable = "MYVAR", Value = "hello" }, "SET VARIABLE MYVAR hello" },
+        { new SetVariableCommand { Variable = "MYVAR", Value = "hello" }, "SET VARIABLE \"MYVAR\" \"hello\"" },
         { new SetContextCommand { Context = "default" }, "SET CONTEXT default" },
         { new SetExtensionCommand { Extension = "s" }, "SET EXTENSION s" },
         { new SetPriorityCommand { Priority = "1" }, "SET PRIORITY 1" },
