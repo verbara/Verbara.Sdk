@@ -377,10 +377,13 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
     public async Task Pump_ShouldLogIdleTimeout_WhenItExpiresInTheMiddleOfAMessage()
     {
         using var beforePump = new ManualResetEventSlim();
-        await using var rig = new Rig(TimeSpan.FromMilliseconds(100), _ =>
+        // The idle deadline runs on a manual clock, so it cannot expire before the pump reads the first fragment.
+        var idle = TimeSpan.FromMilliseconds(100);
+        var idleClock = new FakeTimeProvider();
+        await using var rig = new Rig(idle, _ =>
         {
             if (!beforePump.Wait(Limit)) throw new TimeoutException("The first fragment was not queued before the read pump started.");
-        });
+        }, idleClock: idleClock);
         using var hook = new WebSocketReceiveHook();
         hook.Arm(() => { });
         await hook.Watch(() => rig.StartAsync());
@@ -391,6 +394,8 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             await peer.SendAsync("{"u8.ToArray().AsMemory(), WebSocketMessageType.Text, false, CancellationToken.None);
             beforePump.Set();
             await hook.Fired.WaitAsync(Limit, TestContext.Current.CancellationToken);
+            // The first fragment was read under the message's deadline; expire it before the rest arrives.
+            idleClock.Advance(idle);
             await rig.Log.Closed.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
             rig.Log.Entries.Should().Contain(e => e.Id.Name == "IdleTimeout");
             rig.Log.Entries.Should().NotContain(e => e.Level == LogLevel.Error);
@@ -513,15 +518,25 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
     [Fact]
     public async Task DisconnectAsync_ShouldPreserveTheCloseAttempt_WhenAnAlreadyArmedIdleDeadlineExpires()
     {
+        // The idle deadline runs on a manual clock that only this test moves, so the close starts before it
+        // expires however long the connect takes on a loaded machine.
         var idle = TimeSpan.FromMilliseconds(100);
-        await using var rig = new Rig(idle);
-        await rig.StartAsync();
+        var idleClock = new FakeTimeProvider();
+        await using var rig = new Rig(idle, idleClock: idleClock);
+        using var firstRead = new ReceiveStartSignal();
+        await firstRead.Watch(() => rig.StartAsync());
         using var peer = await rig.ConnectAsync();
+        // The pump publishes its deadline before its first receive starts: the deadline is armed and the connection holds it.
+        await firstRead.Started.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        var deadline = await idleClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
+        deadline.DueTime.Should().Be(idle, "the pump arms the configured idle deadline");
         var read = ReadCloseAsync(peer);
         var close = rig.Last!.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
         (await read.WaitAsync(Limit, TestContext.Current.CancellationToken)).Should().BeTrue("the close starts before the existing idle deadline");
+        // The close disarmed the deadline before its frame went out; read before the clock moves, since firing clears it too.
+        deadline.DueAt.Should().BeNull("the close disarms the idle deadline that was already armed");
         // Pass the configured old idle deadline after observing the close frame.
-        await Task.Delay(idle, TestContext.Current.CancellationToken); // fence-allow: SETTLE — exercise the configured idle expiry while its close handshake is pending
+        idleClock.Advance(idle);
         using (new AssertionScope())
         {
             close.IsCompleted.Should().BeFalse("the already-armed idle deadline cannot end the common close before its answer or close bound");
@@ -934,12 +949,14 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         internal ClosingLogger<AriOutboundListener> Log { get; } = new();
         internal AriOutboundListener Listener { get; }
         internal AriOutboundConnection? Last { get; private set; }
-        internal Rig(TimeSpan? idle = null, Action<AriOutboundConnection>? beforePump = null, TimeProvider? clock = null, Action? beforeClosed = null)
+        internal Rig(TimeSpan? idle = null, Action<AriOutboundConnection>? beforePump = null, TimeProvider? clock = null, Action? beforeClosed = null,
+            TimeProvider? idleClock = null)
         {
             Listener = new AriOutboundListener(Options.Create(new AriOutboundListenerOptions
             {
                 ListenAddress = "127.0.0.1", Port = 0, ConnectionIdleTimeout = idle ?? DefaultIdle
             }), beforeClosed is null ? Log : new BeforeClosedLogger(Log, beforeClosed), clock ?? TimeProvider.System);
+            if (idleClock is not null) Listener.IdleTimeProvider = idleClock;
             _subscription = Listener.OnConnectionAccepted.Subscribe(c =>
             {
                 _accepted.Writer.TryWrite(c);
