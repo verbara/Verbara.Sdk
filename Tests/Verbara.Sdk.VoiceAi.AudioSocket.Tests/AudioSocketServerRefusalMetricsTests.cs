@@ -52,8 +52,11 @@ public sealed class AudioSocketServerRefusalMetricsTests
                 && instrument.Name is "audiosocket.connections.accepted" or "audiosocket.connections.closed")
                 listener.EnableMeasurementEvents(instrument);
         };
+        var owner = TestContext.Current.Test?.UniqueID;
         meters.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
         {
+            // A session an earlier test left ending closes in that test's context: not this test's count.
+            if (!string.Equals(TestContext.Current.Test?.UniqueID, owner, StringComparison.Ordinal)) return;
             if (instrument.Name == "audiosocket.connections.accepted") Interlocked.Add(ref accepted, value);
             else Interlocked.Add(ref closed, value);
         });
@@ -156,7 +159,10 @@ public sealed class AudioSocketServerRefusalMetricsTests
             "a refused connection was never a session, so it opens no session span");
     }
 
-    /// <summary>Listens to the two process-wide connection counters of this package's meter.</summary>
+    /// <summary>
+    /// Listens to the two process-wide connection counters of this package's meter, keeping only what the calling test
+    /// caused.
+    /// </summary>
     private static MeterListener ListenToConnectionCounters(Action<long> onAccepted, Action<long> onClosed)
     {
         var meters = new MeterListener
@@ -168,8 +174,11 @@ public sealed class AudioSocketServerRefusalMetricsTests
                     listener.EnableMeasurementEvents(instrument);
             },
         };
+        var owner = TestContext.Current.Test?.UniqueID;
         meters.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
         {
+            // A session an earlier test left ending closes in that test's context: not this test's count.
+            if (!string.Equals(TestContext.Current.Test?.UniqueID, owner, StringComparison.Ordinal)) return;
             if (instrument.Name == "audiosocket.connections.accepted") onAccepted(value);
             else onClosed(value);
         });
