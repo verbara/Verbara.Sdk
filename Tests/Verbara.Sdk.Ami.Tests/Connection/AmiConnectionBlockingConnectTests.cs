@@ -62,7 +62,7 @@ public sealed class AmiConnectionBlockingConnectTests
 
         context.OpenValve();
         var doneAfterValve = await CompletesWithinBoundAsync(blocked.Task);
-        var outcome = doneAfterValve ? await blocked.Task : null;
+        var outcome = doneAfterValve ? Describe(await blocked.Task) : StillBlocked;
         var peerLoggedIn = await CompletesWithinBoundAsync(loggedIn);
 
         using (new AssertionScope())
@@ -72,7 +72,7 @@ public sealed class AmiConnectionBlockingConnectTests
             doneWhileStarved.Should().BeFalse("the call cannot return while the step it needs waits for the blocked thread");
             stateWhileStarved.Should().Be(AmiConnectionState.Connecting, "the attempt is in flight, stopped at its own await");
             doneAfterValve.Should().BeTrue("once what is posted runs elsewhere, the same call completes: the blocked thread was all it lacked");
-            outcome.Should().BeNull("the call logs in once it can resume");
+            outcome.Should().Be(Returned, "the call logs in once it can resume");
             peerLoggedIn.Should().BeTrue("the peer completes the login");
             connection.State.Should().Be(AmiConnectionState.Connected);
         }
@@ -105,13 +105,13 @@ public sealed class AmiConnectionBlockingConnectTests
 
         thread.Start();
         var done = await CompletesWithinBoundAsync(blocked.Task);
-        var outcome = done ? await blocked.Task : null;
+        var outcome = done ? Describe(await blocked.Task) : StillBlocked;
         var peerLoggedIn = await CompletesWithinBoundAsync(loggedIn);
 
         using (new AssertionScope())
         {
             done.Should().BeTrue("with no context to resume on, the blocking call completes");
-            outcome.Should().BeNull("the call logs in");
+            outcome.Should().Be(Returned, "the call logs in");
             peerLoggedIn.Should().BeTrue("the peer completes the login");
             thread.Join(Bound).Should().BeTrue("the calling thread returns");
             connection.State.Should().Be(AmiConnectionState.Connected);
@@ -136,6 +136,14 @@ public sealed class AmiConnectionBlockingConnectTests
             var peer = await sockets.NextAsync(ct);
             await peer.CompleteLoginAsync(ct);
         }, ct);
+
+    private const string Returned = "returned";
+
+    private const string StillBlocked = "still blocked";
+
+    /// <summary>What the blocking call ended with: <see cref="Returned"/>, or the exception's type and message.</summary>
+    private static string Describe(Exception? thrown) =>
+        thrown is null ? Returned : $"{thrown.GetType().Name}: {thrown.Message}";
 
     private static async Task<bool> CompletesWithinBoundAsync(Task task)
     {

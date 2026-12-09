@@ -41,6 +41,9 @@ public sealed class AmiConnectionNonAmiPeerTests
     /// </summary>
     private static readonly TimeSpan TimerGranularity = TimeSpan.FromMilliseconds(15);
 
+    /// <summary>Stands for "the connect returned": what the assertions read when nothing was thrown.</summary>
+    private static readonly Exception NotThrown = new InvalidOperationException("ConnectAsync returned without throwing.");
+
     /// <summary>The first line an OpenSSH server writes once a client has connected.</summary>
     private const string SshBanner = "SSH-2.0-OpenSSH_9.6p1 Debian-5\r\n";
 
@@ -69,7 +72,7 @@ public sealed class AmiConnectionNonAmiPeerTests
         }, peerCts.Token);
 
         var clock = Stopwatch.StartNew();
-        Exception? thrown = null;
+        var thrown = NotThrown;
         try
         {
             await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
