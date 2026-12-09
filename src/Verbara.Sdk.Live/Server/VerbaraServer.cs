@@ -1321,6 +1321,16 @@ public sealed class VerbaraServer : IVerbaraServer
             return _reliefListings.TryGetValue(roomNumber, out var listing) ? listing.Run : Task.CompletedTask;
     }
 
+    /// <summary>How many deferred loads, discoveries and relief listings the server still tracks. For tests.</summary>
+    internal int DeferredLoadCount
+    {
+        get
+        {
+            lock (_deferredLoadsGate)
+                return _deferredLoads.Count;
+        }
+    }
+
     /// <summary>How many discoveries are in flight. For tests.</summary>
     internal int PendingQueueDiscoveryCount
     {
