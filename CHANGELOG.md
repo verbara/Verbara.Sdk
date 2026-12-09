@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Changed — BREAKING: AGI `GetVariableAsync` returns `null` for a variable with no value, and the whole value otherwise (#NNN-getvariable)
+### Changed — BREAKING: AGI `GetVariableAsync` returns `null` for a variable with no value, and the whole value otherwise (#744)
 
 `IAgiChannel.GetVariableAsync` and `AgiChannel.GetVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) return
 `ValueTask<string?>`. Asterisk answers `GET VARIABLE` with `200 result=0` when there is no value (a variable never set,
