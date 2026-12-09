@@ -284,16 +284,20 @@ public sealed class AgiChannelExecReplyTests
         result.Should().Be(1);
     }
 
-    [Fact]
-    public async Task ExecAsync_ShouldThrowAgiException_WhenReplyIsNotSuccess()
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task ExecAsync_ShouldThrowCarryingTheWholeUsageBlock_WhenAsteriskRejectsTheSyntax(string version)
     {
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "520 Invalid command syntax.  Proper usage follows:");
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenUsageErrorAsync("exec-without-application", version, ct);
 
-        var act = async () => await channel.ExecAsync("Dial", "PJSIP/100", TestContext.Current.CancellationToken);
+        var act = async () => await replay.Channel.ExecAsync("", cancellationToken: ct);
 
-        await act.Should().ThrowAsync<AgiException>()
-            .WithMessage("EXEC Dial failed: 520 Invalid command syntax.*");
+        var thrown = await act.Should().ThrowExactlyAsync<AgiException>();
+        thrown.Which.Message.Should().StartWith("EXEC  failed: 520-Invalid command syntax.  Proper usage follows:\n")
+            .And.Contain("Returns whatever the <replaceable>application</replaceable> returns")
+            .And.EndWith("\n520 End of proper usage.");
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the next command reads its own reply");
     }
 
     [Fact]

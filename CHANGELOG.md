@@ -24,6 +24,20 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release d
 reply lines, of which the method reads the first. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
+### Fixed: an AGI command Asterisk rejects as bad syntax no longer pushes the channel out of step (#749)
+
+Asterisk answers a command whose syntax it rejects (for example `EXEC` with no application, or `SET VARIABLE` with an
+unquoted value holding a space) with a usage-error block: a `520-Invalid command syntax.` line, the command's usage
+text, and `520 End of proper usage.`. `FastAgiReader.ReadReplyAsync` (`Verbara.Sdk.Agi`) read only the first line, with
+`StatusCode` `-1`, and left the rest for the next commands, so each later command read part of the block or the reply
+meant for the one before it. The reader now reads the whole block as one reply: `StatusCode` is `520` and `RawLine`
+holds every line of the block joined by a line feed. `AnswerAsync`, `GetVariableAsync` and `ExecAsync` throw
+`AgiException` carrying the whole usage text; the other helpers return as before, and the next command reads its own
+reply. A consumer that checked `StatusCode == -1` for this reply now sees `520`. A one-line `520` reply is read as
+before, and a connection that closes inside a block throws the usual "Connection closed while waiting for reply".
+The reader's documentation now also states that a cancelled read leaves the channel out of step. Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0. No public API changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no

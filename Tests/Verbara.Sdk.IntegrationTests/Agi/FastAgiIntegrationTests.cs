@@ -120,6 +120,56 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SendCommandAsync_ShouldStayInStepWithAsterisk_WhenItRepliesWithAUsageBlock()
+    {
+        var outcome = new TaskCompletionSource<(AgiReply SetReply, string? GetFailure, string? After)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                await channel.SetVariableAsync("VSDK_AFTER_USAGE", "ok");
+                var setReply = await ((AgiChannel)channel).SendCommandAsync("SET VARIABLE VSDK_UNQUOTED a b");
+                string? getFailure = null;
+                try
+                {
+                    await channel.GetVariableAsync("VSDK NAME WITH SPACE");
+                }
+                catch (AgiException ex)
+                {
+                    getFailure = ex.Message;
+                }
+
+                var after = await channel.GetVariableAsync("VSDK_AFTER_USAGE");
+                outcome.TrySetResult((setReply, getFailure, after));
+            }
+            catch (AgiException ex)
+            {
+                // A reader out of step fails the next read with the line it took for that read's reply.
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var (setReply, getFailure, after) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        setReply.StatusCode.Should().Be(520, "Asterisk rejects an unquoted value holding a space with a usage block");
+        setReply.RawLine.Should().StartWith("520-").And.EndWith("\n520 End of proper usage.");
+        getFailure.Should().NotBeNull("a name holding a space is rejected with a usage block")
+            .And.EndWith("\n520 End of proper usage.");
+        after.Should().Be("ok", "each usage block is one reply, so the next read gets its own reply");
+    }
+
+    [Fact]
     public void AgiServer_ShouldBeRunning_AfterStart()
     {
         _agiServer!.IsRunning.Should().BeTrue();

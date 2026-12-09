@@ -1,0 +1,29 @@
+agi_network: yes
+agi_network_script: 97001
+agi_request: agi://172.17.0.1:46065/97001
+agi_channel: PJSIP/loop-00000001
+agi_language: en
+agi_type: PJSIP
+agi_uniqueid: 1796833900.1
+agi_version: 23.6.0
+agi_callerid: 97001
+agi_calleridname: Agi
+agi_callingpres: 0
+agi_callingani2: 0
+agi_callington: 0
+agi_callingtns: 0
+agi_dnid: 97001
+agi_rdnis: unknown
+agi_context: capture-sip
+agi_extension: 97001
+agi_priority: 42
+agi_enhanced: 0.0
+agi_accountcode: 
+agi_threadid: 139984478570176
+
+520-Invalid command syntax.  Proper usage follows:
+Executes <replaceable>application</replaceable> with given <replaceable>options</replaceable>.
+Returns whatever the <replaceable>application</replaceable> returns, or <literal>-2</literal> on failure to find <replaceable>application</replaceable>.
+<note>NOTE:</note> exec does not evaluate dialplan functions and variables unless it is explicitly enabled by setting the <variable>AGIEXECFULL</variable> variable to <literal>yes</literal>.
+520 End of proper usage.
+200 result=1 (alive)

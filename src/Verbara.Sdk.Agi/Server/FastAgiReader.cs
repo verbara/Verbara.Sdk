@@ -73,9 +73,24 @@ public sealed class FastAgiReader
     public bool HangupNoticeReceived { get; private set; }
 
     /// <summary>
-    /// Read the next AGI reply line from Asterisk, or <see langword="null"/> when the stream ends first. A <c>HANGUP</c>
+    /// Read the next AGI reply from Asterisk, or <see langword="null"/> when the stream ends first. A <c>HANGUP</c>
     /// notice line is not a reply: it is skipped, and recorded in <see cref="HangupNoticeReceived"/>.
     /// </summary>
+    /// <remarks>
+    /// A reply is one line, except a usage error: Asterisk answers a command whose syntax it rejects with a block that
+    /// opens with a line starting <c>520-</c>, carries the command's usage text, and ends with the first line starting
+    /// <c>520 </c> (<c>520 End of proper usage.</c>). The whole block is read as one reply, with
+    /// <see cref="AgiReply.StatusCode"/> <c>520</c> and <see cref="AgiReply.RawLine"/> holding every line of the block
+    /// joined by a line feed, so the next command reads its own reply. Lines inside the block are taken as text whatever
+    /// they hold, a usage example of a success reply included; a <c>HANGUP</c> notice inside it is skipped and recorded
+    /// as between replies. When the stream ends inside the block, the result is <see langword="null"/>: an incomplete
+    /// block is not a reply.
+    /// <para>
+    /// Cancelling <paramref name="ct"/> stops the wait, not the reply: whatever Asterisk sends for that command, or the
+    /// rest of a block already started, is still on the connection and is read by the next call as its own reply. After
+    /// a cancelled read the channel is out of step; close the connection rather than send another command.
+    /// </para>
+    /// </remarks>
     public async ValueTask<AgiReply?> ReadReplyAsync(CancellationToken ct = default)
     {
         while (true)
@@ -90,7 +105,36 @@ public sealed class FastAgiReader
                 continue;
             }
 
+            if (line.StartsWith(UsageBlockStart, StringComparison.Ordinal))
+                return await ReadUsageBlockAsync(line, ct);
+
             return AgiReply.Parse(line);
+        }
+    }
+
+    // A usage error opens with "520-" and ends at the first line starting "520 " (res_agi).
+    private const string UsageBlockStart = "520-";
+    private const string UsageBlockEnd = "520 ";
+    private const int UsageErrorStatus = 520;
+
+    private async ValueTask<AgiReply?> ReadUsageBlockAsync(string firstLine, CancellationToken ct)
+    {
+        var block = new StringBuilder(firstLine);
+        while (true)
+        {
+            var line = await ReadLineAsync(ct);
+            if (line is null)
+                return null;
+
+            if (line == HangupNotice)
+            {
+                HangupNoticeReceived = true;
+                continue;
+            }
+
+            block.Append('\n').Append(line);
+            if (line.StartsWith(UsageBlockEnd, StringComparison.Ordinal))
+                return new AgiReply { StatusCode = UsageErrorStatus, RawLine = block.ToString() };
         }
     }
 
