@@ -13,7 +13,7 @@ public sealed class AgiChannelPlaybackDigitTests
 {
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
 
-    /// <summary>Each no-key capture with the command the lab server sent for it.</summary>
+    /// <summary>Each no-key capture with the command the capture server sent for it.</summary>
     public static TheoryData<string, string, string> NoDigitKindsByVersion()
     {
         var data = new TheoryData<string, string, string>();
