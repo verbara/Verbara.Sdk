@@ -22,14 +22,14 @@ quoting it; the names the tests pass for the missing application and the missing
 | `ami-hangup-inside-app` | `EXEC Wait 10`, an AMI `Hangup` of the channel 1 s into it | `200 result=-1` | `HANGUP` |
 | `dial-fails` | `EXEC Dial` to a `PJSIP/` endpoint that does not exist, then `GET VARIABLE DIALSTATUS` | `200 result=0` | `200 result=1 (CHANUNAVAIL)` (the reply to the `GET VARIABLE`) |
 | `dial-called-party-hangs-up` | `EXEC Dial PJSIP/agent@loop,30` (no `g` option); the agent answers and hangs up first; then `GET VARIABLE DIALSTATUS` and `CHANNEL STATUS` | `200 result=-1` | `200 result=1 (ANSWER)`, `200 result=6` (no `HANGUP`: the caller is still up) |
-| `queue-member-hangs-up` | `EXEC Queue cellq`; the member answers and hangs up first; then `GET VARIABLE QUEUESTATUS` and `CHANNEL STATUS` | `200 result=-1` | `200 result=0` (`QUEUESTATUS` unset), `200 result=6` (no `HANGUP`) |
-| `app-hangs-up-then-commands` | `EXEC Hangup`; then, 1 s later, `GET VARIABLE CELLMARK`, `CHANNEL STATUS`, `STREAM FILE beep ""` and `EXEC Playback beep` | `200 result=-1` | `HANGUP`, then `200 result=1 (alive)`, `511 …`, `511 …`, `200 result=0` (the replies to those four) |
+| `queue-member-hangs-up` | `EXEC Queue vsdkq`; the member answers and hangs up first; then `GET VARIABLE QUEUESTATUS` and `CHANNEL STATUS` | `200 result=-1` | `200 result=0` (`QUEUESTATUS` unset), `200 result=6` (no `HANGUP`) |
+| `app-hangs-up-then-commands` | `EXEC Hangup`; then, 1 s later, `GET VARIABLE MARK`, `CHANNEL STATUS`, `STREAM FILE beep ""` and `EXEC Playback beep` | `200 result=-1` | `HANGUP`, then `200 result=1 (alive)`, `511 …`, `511 …`, `200 result=0` (the replies to those four) |
 | `bye-inside-app-then-commands` | `EXEC Wait 10`, the far phone hangs up 1 s into it; then the same four commands | `200 result=-1` | the same as `app-hangs-up-then-commands` |
-| `dial-caller-hangs-up` | `EXEC Dial PJSIP/agentlong@loop,30`; the agent answers, then the caller is hung up (AMI `Hangup`) while bridged; at once after the reply, `GET VARIABLE DIALSTATUS`, then `GET VARIABLE CELLMARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `511 …` |
-| `queue-caller-hangs-up` | `EXEC Queue cellqlong`; the member answers, then the caller is hung up while bridged; at once, `GET VARIABLE QUEUESTATUS`, then `GET VARIABLE CELLMARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=0` (`QUEUESTATUS` unset), `200 result=1 (alive)`, `511 …` |
+| `dial-caller-hangs-up` | `EXEC Dial PJSIP/agentlong@loop,30`; the agent answers, then the caller is hung up (AMI `Hangup`) while bridged; at once after the reply, `GET VARIABLE DIALSTATUS`, then `GET VARIABLE MARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `511 …` |
+| `queue-caller-hangs-up` | `EXEC Queue vsdkqlong`; the member answers, then the caller is hung up while bridged; at once, `GET VARIABLE QUEUESTATUS`, then `GET VARIABLE MARK` and `CHANNEL STATUS` | `200 result=-1` | `HANGUP`, `200 result=0` (`QUEUESTATUS` unset), `200 result=1 (alive)`, `511 …` |
 | `dial-caller-hangs-up-read-later` | as `dial-caller-hangs-up`, with the three commands sent 1 s after the reply | `200 result=-1` | the same lines as `dial-caller-hangs-up` |
-| `dial-called-party-hangs-up-read-at-once` | as `dial-called-party-hangs-up`, with `GET VARIABLE DIALSTATUS`, `GET VARIABLE CELLMARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
-| `queue-member-hangs-up-read-at-once` | as `queue-member-hangs-up`, with `GET VARIABLE QUEUESTATUS`, `GET VARIABLE CELLMARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=0`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
+| `dial-called-party-hangs-up-read-at-once` | as `dial-called-party-hangs-up`, with `GET VARIABLE DIALSTATUS`, `GET VARIABLE MARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=1 (ANSWER)`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
+| `queue-member-hangs-up-read-at-once` | as `queue-member-hangs-up`, with `GET VARIABLE QUEUESTATUS`, `GET VARIABLE MARK` and `CHANNEL STATUS` sent at once after the reply | `200 result=-1` | `200 result=0`, `200 result=1 (alive)`, `200 result=6` (no `HANGUP`) |
 
 Each file is one session; it was taken from ten sessions of the same case per version, all ten of which carried the
 same reply and the same lines after it, in the same order, on every version. The `HANGUP` line never arrived before the
@@ -184,15 +184,15 @@ Asterisk answers a command whose syntax it rejects with a usage-error block rath
 file holds the request header of the session with the lowest id, the block, and the reply to the command the server
 sent next, byte for byte; the other replies of that session are left out. In all ten sessions on every version the
 block was the same bytes and no `HANGUP` notice arrived. In the run of the first two cases the server sent
-`GET VARIABLE CELLMARK` after every command, and it was answered `200 result=1 (alive)` after the block in every
+`GET VARIABLE MARK` after every command, and it was answered `200 result=1 (alive)` after the block in every
 session; in the run of the third the commands came in a shuffled order, so the command after the block differs
 between sessions. The bytes after the request header are the same on the three versions.
 `AgiChannelUsageErrorTests` and `AgiChannelExecReplyTests` replay them.
 
 | Case | Command sent | Reply | Then |
 |---|---|---|---|
-| `exec-without-application` | `EXEC` with no application | a five-line block: `520-Invalid command syntax.  Proper usage follows:`, three lines of usage text, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE CELLMARK`) |
-| `set-variable-unquoted-space` | `SET VARIABLE` of a name and an unquoted value holding a space (`a b`) | a three-line block: `520-Invalid command syntax.  Proper usage follows:`, `Sets a variable to the current channel.`, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE CELLMARK`) |
+| `exec-without-application` | `EXEC` with no application | a five-line block: `520-Invalid command syntax.  Proper usage follows:`, three lines of usage text, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE MARK`) |
+| `set-variable-unquoted-space` | `SET VARIABLE` of a name and an unquoted value holding a space (`a b`) | a three-line block: `520-Invalid command syntax.  Proper usage follows:`, `Sets a variable to the current channel.`, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE MARK`) |
 | `get-variable-name-with-space` | `GET VARIABLE` of an unquoted name holding a space (`V SPACE`) | a four-line block whose third line is `Example return code: 200 result=1 (testvariable)` | `200 result=1 (  a b  )` (the reply to `GET VARIABLE V_SP`, a variable set to `  a b  `) |
 
 A line inside the block can read like a reply (`200 result=1 (testvariable)` above); only the first line that starts

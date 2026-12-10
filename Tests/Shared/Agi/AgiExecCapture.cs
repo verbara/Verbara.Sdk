@@ -58,7 +58,7 @@ internal static class AgiExecCapture
     /// The commands Asterisk rejected with a usage-error block (<c>520-</c> lines up to <c>520 End of proper usage.</c>),
     /// each saved as the session's request header, the block, and the reply to the command the server sent next:
     /// <c>EXEC</c> with no application, <c>SET VARIABLE</c> of an unquoted value holding a space (both followed by
-    /// <c>GET VARIABLE CELLMARK</c>), and <c>GET VARIABLE</c> of an unquoted name holding a space, whose block carries an
+    /// <c>GET VARIABLE MARK</c>), and <c>GET VARIABLE</c> of an unquoted name holding a space, whose block carries an
     /// example success reply (followed by <c>GET VARIABLE V_SP</c>).
     /// </summary>
     public static readonly string[] UsageErrorKinds = ["exec-without-application", "set-variable-unquoted-space", "get-variable-name-with-space"];

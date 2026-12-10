@@ -34,7 +34,7 @@ namespace Verbara.Sdk.FunctionalTests.Layer5_Integration.Sessions;
 /// The container is this class's alone, with a dialplan written for the call and ARI enabled for the snoop's
 /// application: the shared functional configuration loads its PJSIP endpoints from a database this container does not
 /// have. The assembly runs its test classes one at a time, so the session counters this class reads move only for its
-/// calls. Each test writes one <c>SNOOP-CELL</c> line with what it observed before it asserts anything.
+/// calls. Each test writes one <c>SNOOP-PROBE</c> line with what it observed before it asserts anything.
 /// </para>
 /// </remarks>
 [Trait("Category", "Functional")]
@@ -248,7 +248,7 @@ public sealed class SnoopChannelSessionTests : FunctionalTestBase, IClassFixture
                 notifications.Started,
                 notifications.Endings,
                 activeAtEnd);
-            _output.WriteLine("SNOOP-CELL " + reading);
+            _output.WriteLine("SNOOP-PROBE " + reading);
             return reading;
         }
         finally
@@ -286,7 +286,7 @@ public sealed class SnoopChannelSessionTests : FunctionalTestBase, IClassFixture
             ? "none"
             : string.Join(",", session.Participants.Select(p => p.Channel).Order(StringComparer.Ordinal));
 
-    /// <summary>What one call showed at each step; its text is the <c>SNOOP-CELL</c> line.</summary>
+    /// <summary>What one call showed at each step; its text is the <c>SNOOP-PROBE</c> line.</summary>
     private sealed record Reading(
         string Variant,
         int ActiveAtStart,
@@ -445,7 +445,7 @@ public sealed class SnoopChannelSessionTests : FunctionalTestBase, IClassFixture
         public const int AmiPort = 5038;
         public const int AriPort = 8088;
         public const string User = "snoop";
-        public const string Application = "snoop-cell";
+        public const string Application = "snoop-probe";
 
         private string? _configDirectory;
 
