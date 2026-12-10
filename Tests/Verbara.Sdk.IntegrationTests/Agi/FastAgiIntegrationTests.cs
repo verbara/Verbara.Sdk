@@ -302,6 +302,102 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task StreamFileAsync_ShouldReturnNullChar_WhenTheFilePlaysToItsEndWithNoKeyPressed()
+    {
+        // The test image carries no sound files: one second of u-law silence is written into the container.
+        await WriteSilenceAsync("/tmp/vsdk-silence-1s.ulaw", seconds: 1);
+        var outcome = new TaskCompletionSource<(char Digit, AgiReply Reply)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                var digit = await channel.StreamFileAsync("/tmp/vsdk-silence-1s", "0123456789#*");
+                var reply = await ((AgiChannel)channel).SendCommandAsync("STREAM FILE /tmp/vsdk-silence-1s \"0123456789#*\"");
+                outcome.TrySetResult((digit, reply));
+            }
+            catch (AgiException ex)
+            {
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await OriginateToAgiAsync();
+
+        var (digit, reply) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        reply.RawLine.Should().Be("200 result=0 endpos=8000", "the file played to its end, 8000 samples, with no key pressed");
+        digit.Should().Be('\0', "result=0 means no key was pressed, not the digit 0");
+    }
+
+    [Fact]
+    public async Task StreamFileAsync_ShouldReturnTheKey_WhenAKeyArrivesWhileTheFilePlays()
+    {
+        // Both legs of the Local channel run the script: the ;1 leg plays a long file and the ;2 leg sends the key 1,
+        // which Asterisk passes to the ;1 leg as a DTMF frame.
+        await WriteSilenceAsync("/tmp/vsdk-silence-8s.ulaw", seconds: 8);
+        var playing = new TaskCompletionSource();
+        var outcome = new TaskCompletionSource<(AgiReply Reply, char Digit)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                if (request.Channel?.EndsWith(";1", StringComparison.Ordinal) == true)
+                {
+                    playing.TrySetResult();
+                    var reply = await ((AgiChannel)channel).SendCommandAsync("STREAM FILE /tmp/vsdk-silence-8s \"0123456789#*\"");
+                    var digit = await channel.StreamFileAsync("/tmp/vsdk-silence-8s", "0123456789#*");
+                    outcome.TrySetResult((reply, digit));
+                }
+                else
+                {
+                    await playing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    await Task.Delay(TimeSpan.FromMilliseconds(500)); // fence-allow: SETTLE — the key must reach the ;1 leg once STREAM FILE plays: res_agi discards a key that arrives between commands; the 8 s file leaves the margin
+                    await channel.ExecAsync("SendDTMF", "1");
+                    await Task.Delay(TimeSpan.FromMilliseconds(500)); // fence-allow: SETTLE — the same, for the second STREAM FILE, which the ;1 leg sends as soon as the first returns
+                    await channel.ExecAsync("SendDTMF", "#");
+                    await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                }
+            }
+            catch (Exception ex) when (ex is AgiException or TimeoutException)
+            {
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await OriginateToAgiAsync();
+
+        var (reply, digit) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        reply.RawLine.Should().StartWith("200 result=49 endpos=", "Asterisk sends the key as its character code");
+        reply.ResultAsChar.Should().Be('1');
+        digit.Should().Be('#');
+    }
+
+    private async Task WriteSilenceAsync(string file, int seconds)
+    {
+        // 0xFF is u-law silence; 8000 bytes are one second at 8 kHz.
+        var result = await _fixture.Asterisk.ExecAsync(
+            ["sh", "-c", $"head -c {8000 * seconds} /dev/zero | tr '\\000' '\\377' > {file}"],
+            TestContext.Current.CancellationToken);
+        result.ExitCode.Should().Be(0, result.Stderr);
+    }
+
+    private async Task OriginateToAgiAsync()
+    {
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public void AgiServer_ShouldBeRunning_AfterStart()
     {
         _agiServer!.IsRunning.Should().BeTrue();

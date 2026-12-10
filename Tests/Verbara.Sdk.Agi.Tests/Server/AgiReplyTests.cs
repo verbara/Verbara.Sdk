@@ -56,4 +56,42 @@ public class AgiReplyTests
 
         reply.Extra.Should().Be(extra);
     }
+
+    [Theory]
+    [InlineData("200 result=0", '\0')]
+    [InlineData("200 result=0 endpos=800", '\0')]
+    [InlineData("200 result=-1 endpos=0", '\0')]
+    [InlineData("200 result=48 endpos=800", '0')]
+    [InlineData("200 result=49", '1')]
+    [InlineData("200 result=35", '#')]
+    [InlineData("200 result=42", '*')]
+    [InlineData("200 result=65", 'A')]
+    [InlineData("200 result=", '\0')]
+    [InlineData("200 result=x", '\0')]
+    public void ResultAsChar_ShouldReadTheResultAsACharacterCode_WhenTheResultIsAnInteger(string line, char expected)
+    {
+        // A key reply carries the key's character code (49 for 1), and 0 for no key: result=0 is not the digit 0.
+        var reply = AgiReply.Parse(line);
+
+        reply.ResultAsChar.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("200 result=5")]
+    [InlineData("200 result=9")]
+    public void ResultAsChar_ShouldNotReadAOneCharacterResultAsThatCharacter_WhenItIsANumber(string line)
+    {
+        // Up to 2.11.x a one-character result was taken literally, so result=5 read as the digit 5.
+        var reply = AgiReply.Parse(line);
+
+        reply.ResultAsChar.Should().Be((char)reply.ResultAsInt);
+    }
+
+    [Fact]
+    public void ResultAsChar_ShouldBeNullChar_WhenTheCodeIsBeyondACharacter()
+    {
+        var reply = AgiReply.Parse("200 result=70000");
+
+        reply.ResultAsChar.Should().Be('\0');
+    }
 }

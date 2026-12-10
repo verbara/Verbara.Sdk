@@ -104,7 +104,15 @@ public interface IAgiChannel
     /// </exception>
     ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default);
 
-    /// <summary>Send STREAM FILE and return the digit that stopped playback, if any.</summary>
+    /// <summary>Send STREAM FILE and return the digit that stopped playback, or <c>'\0'</c> when none did.</summary>
+    /// <remarks>
+    /// Asterisk replies <c>200 result=0</c> when the file played to its end with no key pressed, and the key's character
+    /// code when one of <paramref name="escapeDigits"/> stopped it, so <c>'0'</c> means the caller pressed 0 and
+    /// <c>'\0'</c> means no key. <c>'\0'</c> is also returned for <c>result=-1</c>, which Asterisk sends when the file
+    /// cannot be opened or the channel went away; to tell those apart, send the command through
+    /// <c>AgiChannel.SendCommandAsync</c> and read <c>AgiReply.ResultAsInt</c>. A <c>511</c> reply throws
+    /// <c>AgiHangupException</c>, as for every command. Up to 2.11.x no key returned <c>'0'</c>.
+    /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> or <paramref name="escapeDigits"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
