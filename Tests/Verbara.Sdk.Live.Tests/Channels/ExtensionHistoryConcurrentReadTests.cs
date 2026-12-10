@@ -24,7 +24,7 @@ public sealed class ExtensionHistoryConcurrentReadTests
         using var started = new ManualResetEventSlim();
         var writing = 1;
         Exception? writerFailure = null;
-        var writer = new Thread(() =>
+        var writer = TestThread.Create(() =>
         {
             try
             {
@@ -40,7 +40,7 @@ public sealed class ExtensionHistoryConcurrentReadTests
             {
                 Volatile.Write(ref writing, 0);
             }
-        }) { IsBackground = true, Name = "extension-history-writer" };
+        }, "extension-history-writer");
 
         var reads = 0;
         var readerFailures = new List<string>();

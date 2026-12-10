@@ -18,6 +18,7 @@
     <Compile Include="..\Verbara.Sdk.Live.Tests\Harness\BootingAsterisk.cs" Link="Harness\BootingAsterisk.cs" />
     <Compile Include="..\Verbara.Sdk.Live.Tests\Harness\HeldDispatch.cs" Link="Harness\HeldDispatch.cs" />
     <Compile Include="..\Shared\Threading\ThreadHold.cs" Link="Shared\Threading\ThreadHold.cs" />
+    <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Threading" />
     <Compile Include="..\Verbara.Sdk.Live.Tests\Server\ReloadEndingMarkerContractTests.cs" Link="Reconciliation\ReloadEndingMarkerContractTests.cs" />
   </ItemGroup>

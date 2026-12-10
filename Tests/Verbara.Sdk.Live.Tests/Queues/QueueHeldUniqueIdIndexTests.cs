@@ -182,12 +182,11 @@ public sealed class QueueHeldUniqueIdIndexTests
             var queues = new QueueManager(NullLogger.Instance);
             using var start = new Barrier(Threads);
             var workers = Enumerable.Range(0, Threads)
-                .Select(t => new Thread(() => Churn(queues, start, seed: (uint)((round * 100) + t + 1), Operations)))
+                .Select(t => TestThread.Create(() => Churn(queues, start, seed: (uint)((round * 100) + t + 1), Operations)))
                 .ToArray();
             foreach (var worker in workers)
                 worker.Start();
-            foreach (var worker in workers)
-                worker.Join();
+            TestThread.JoinAll(workers);
 
             queues.HeldUniqueIdCounts().Should().BeEquivalentTo(Recount(queues),
                 string.Create(CultureInfo.InvariantCulture, $"round {round}: the count must equal the table at rest"));

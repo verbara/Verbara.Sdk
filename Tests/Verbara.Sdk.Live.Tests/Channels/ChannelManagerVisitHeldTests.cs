@@ -71,7 +71,7 @@ public sealed class ChannelManagerVisitHeldTests
         Add(manager, "x", "call");
         var channel = manager.GetByUniqueId("x")!;
         var visits = 0;
-        (Thread Thread, Task Done)? worker = null;
+        (TestThread Thread, Task Done)? worker = null;
         Task? lookup = null;
         using var gateRead = new ManualResetEventSlim();
         try
@@ -104,7 +104,7 @@ public sealed class ChannelManagerVisitHeldTests
         Add(manager, "x", "call");
         var old = manager.GetByUniqueId("x")!;
         var seen = new List<AsteriskChannel>();
-        (Thread Thread, Task Done) visitor;
+        (TestThread Thread, Task Done) visitor;
         Task removal;
         lock (old.SyncRoot)
         {
@@ -199,19 +199,13 @@ public sealed class ChannelManagerVisitHeldTests
         else manager.VisitHeld(visit);
     }
 
-    private static (Thread Thread, Task Done) StartThread(Action action)
+    private static (TestThread Thread, Task Done) StartThread(Action action)
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try { action(); done.SetResult(); }
-            catch (Exception error) { done.SetException(error); }
-        }) { IsBackground = true };
-        thread.Start();
-        return (thread, done.Task);
+        var thread = TestThread.Start(action);
+        return (thread, thread.Completion);
     }
 
-    private static void WaitUntilBlocked(Thread thread) =>
+    private static void WaitUntilBlocked(TestThread thread) =>
         // fence-allow: GUARD-TIMEOUT — prove the dedicated visitor is waiting on the channel lock held by this test.
         SpinWait.SpinUntil(() => (thread.ThreadState & ThreadState.WaitSleepJoin) != ThreadState.Running, Bound)
             .Should().BeTrue("the dedicated visitor must actually be waiting for the held channel lock");

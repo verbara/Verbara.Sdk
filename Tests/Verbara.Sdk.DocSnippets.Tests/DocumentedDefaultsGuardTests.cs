@@ -228,6 +228,7 @@ public sealed class DocumentedDefaultsGuardTests
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Delays.Add(dueTime);
+            // thread-allow: RUNTIME-DISPATCH — fires the product's timer callback on the pool, as the system timer does
             ThreadPool.QueueUserWorkItem(_ => callback(state));
             return new InertTimer();
         }

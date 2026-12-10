@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Threading\ThreadHold.cs" Link="Shared\Threading\ThreadHold.cs" />
+    <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
     <Compile Include="..\Shared\Allocation\AllocationReadings.cs" Link="Shared\Allocation\AllocationReadings.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Allocation" />
     <Using Include="Verbara.Sdk.Tests.Shared.Threading" />

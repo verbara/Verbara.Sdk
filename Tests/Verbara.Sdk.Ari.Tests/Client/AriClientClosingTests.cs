@@ -221,6 +221,7 @@ public sealed class AriClientClosingTests(ITestOutputHelper output)
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             beforeAnswer();
+            // thread-allow: RUNTIME-DISPATCH — hands the product's timer callback to the system provider, as the default clock does
             return System.CreateTimer(callback, state, dueTime, period);
         }
     }

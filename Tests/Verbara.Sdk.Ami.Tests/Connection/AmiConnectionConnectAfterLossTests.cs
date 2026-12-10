@@ -83,15 +83,14 @@ public sealed class AmiConnectionConnectAfterLossTests
 
         using var pollCts = new CancellationTokenSource(Bound);
         var started = NewSignal<Task>();
-        var poller = new Thread(() =>
+        var poller = TestThread.Create(() =>
         {
             // A busy poll, as a caller that watches State would write it; bounded by pollCts so a defect fails the test.
             while (rig.Connection.State == AmiConnectionState.Connected && !pollCts.IsCancellationRequested)
                 Thread.Yield();
 
             started.TrySetResult(rig.Connection.ConnectAsync().AsTask());
-        })
-        { IsBackground = true, Name = "State poller" };
+        }, "State poller");
         poller.Start();
 
         await rig.LoseTheFirstSessionAsync();

@@ -58,7 +58,10 @@ internal abstract class ManualTimeProvider : TimeProvider
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         if (_timerBehavior == TimerBehavior.System)
+        {
+            // thread-allow: RUNTIME-DISPATCH — the System behavior is the default provider's timer, by contract
             return base.CreateTimer(callback, state, dueTime, period);
+        }
         if (_timerBehavior == TimerBehavior.Periodic)
         {
             var periodic = new PeriodicTimer(this, callback, state, dueTime, period);

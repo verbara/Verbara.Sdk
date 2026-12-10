@@ -87,7 +87,7 @@ public sealed class ChannelEventDeliveryTests
             }
         };
 
-        var causing = new Thread(() =>
+        var causing = TestThread.Create(() =>
         {
             causingThreadId = Environment.CurrentManagedThreadId;
             try
@@ -101,8 +101,8 @@ public sealed class ChannelEventDeliveryTests
                 causingFailure = ex;
                 order.Enqueue("causing-catch");
             }
-        }) { IsBackground = true, Name = "channel-causing-call" };
-        var unrelated = new Thread(() =>
+        }, "channel-causing-call");
+        var unrelated = TestThread.Create(() =>
         {
             unrelatedThreadId = Environment.CurrentManagedThreadId;
             try
@@ -115,7 +115,7 @@ public sealed class ChannelEventDeliveryTests
             {
                 unrelatedFailure = ex;
             }
-        }) { IsBackground = true, Name = "channel-unrelated-call" };
+        }, "channel-unrelated-call");
 
         bool causingJoined;
         bool unrelatedJoined;
@@ -168,8 +168,8 @@ public sealed class ChannelEventDeliveryTests
         var aliveAndPausedWhenAdopted = false;
         var bFinishedBeforeAResumed = false;
         var aWasAliveBeforeResume = false;
-        Thread? callerA = null;
-        callerA = new Thread(() =>
+        TestThread? callerA = null;
+        callerA = TestThread.Create(() =>
         {
             threadIdA = Environment.CurrentManagedThreadId;
             try
@@ -191,8 +191,8 @@ public sealed class ChannelEventDeliveryTests
             {
                 failureA = ex;
             }
-        }) { IsBackground = true, Name = "outbox-paused-caller-A" };
-        var callerB = new Thread(() =>
+        }, "outbox-paused-caller-A");
+        var callerB = TestThread.Create(() =>
         {
             threadIdB = Environment.CurrentManagedThreadId;
             try
@@ -214,7 +214,7 @@ public sealed class ChannelEventDeliveryTests
             {
                 finishedB.Set();
             }
-        }) { IsBackground = true, Name = "outbox-adopting-caller-B" };
+        }, "outbox-adopting-caller-B");
 
         bool joinedA;
         bool joinedB;

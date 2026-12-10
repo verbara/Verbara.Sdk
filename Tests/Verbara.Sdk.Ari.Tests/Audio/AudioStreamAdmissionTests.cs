@@ -74,10 +74,10 @@ public sealed class AudioStreamAdmissionTests
             using var polling = new CountdownEvent(workers);
 
             // Dedicated threads, not pool tasks: a barrier wider than the pool would stall on pool tasks.
-            var threads = new Thread[workers];
+            var threads = new TestThread[workers];
             for (var w = 0; w < workers; w++)
             {
-                threads[w] = new Thread(() =>
+                threads[w] = TestThread.Create(() =>
                 {
                     barrier.SignalAndWait();
                     polling.Signal();
@@ -85,8 +85,7 @@ public sealed class AudioStreamAdmissionTests
                         Thread.Yield();
                     if (admission.TryEnter(limit))
                         Interlocked.Increment(ref admitted);
-                })
-                { IsBackground = true };
+                });
                 threads[w].Start();
             }
 

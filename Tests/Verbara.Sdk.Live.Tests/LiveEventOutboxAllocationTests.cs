@@ -37,7 +37,7 @@ public sealed class LiveEventOutboxAllocationTests
         long bRaisedAt = 0;
         Exception? failure = null;
 
-        var callerA = new Thread(() =>
+        var callerA = TestThread.Create(() =>
         {
             try
             {
@@ -54,8 +54,8 @@ public sealed class LiveEventOutboxAllocationTests
             {
                 failure = ex;
             }
-        }) { IsBackground = true, Name = "outbox-raising-caller-A" };
-        var callerB = new Thread(() =>
+        }, "outbox-raising-caller-A");
+        var callerB = TestThread.Create(() =>
         {
             try
             {
@@ -66,7 +66,7 @@ public sealed class LiveEventOutboxAllocationTests
             {
                 failure = ex;
             }
-        }) { IsBackground = true, Name = "outbox-waiting-caller-B" };
+        }, "outbox-waiting-caller-B");
 
         callerA.Start();
         aRaising.Wait(WaitBound, TestContext.Current.CancellationToken).Should().BeTrue("caller A's handler must start");

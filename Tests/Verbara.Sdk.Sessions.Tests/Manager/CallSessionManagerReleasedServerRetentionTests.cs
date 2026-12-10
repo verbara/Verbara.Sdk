@@ -122,7 +122,7 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
         using var exit = new ManualResetEventSlim();
         Exception? holderFault = null;
         // The holder owns the call's lock and nothing of the server: a parked handler's own stack would root it.
-        var holder = new Thread(() =>
+        var holder = TestThread.Create(() =>
         {
             try
             {
@@ -142,7 +142,7 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
             {
                 holderFault = ex;
             }
-        }) { IsBackground = true, Name = "call-lock holder" };
+        }, "call-lock holder");
         holder.Start();
         entered.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue("premise: the holder takes the call's lock");
 

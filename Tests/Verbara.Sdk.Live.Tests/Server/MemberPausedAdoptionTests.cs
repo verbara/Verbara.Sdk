@@ -95,11 +95,14 @@ public sealed class MemberPausedAdoptionTests(ITestOutputHelper output)
         // A third thread's drain waits out its turn behind the blocked handler and claims the unowned pause.
         var adopter = Start("adopter", () => server.Queues.OnQueueParams("sales", 0, "ringall", 0, 0, 0, 0, 0));
         var adopterThread = adopter.ManagedThreadId;
-        var adopterFinished = adopter.Join(Bound);
+        // Each wait leaves a thread's fault in place, so every gate is released before anything is thrown; the faults are
+        // rethrown together once all three threads have had their bound.
+        var adopterFinished = adopter.Wait(Bound);
         releasePoster.Set();
-        var posterFinished = poster.Join(Bound);
+        var posterFinished = poster.Wait(Bound);
         releaseBlocker.Set();
-        var blockerFinished = blocker.Join(Bound);
+        var blockerFinished = blocker.Wait(Bound);
+        TestThread.ThrowIfAnyFaulted([adopter, poster, blocker]);
 
         output.WriteLine($"blocker={blocker.ManagedThreadId} poster={poster.ManagedThreadId} adopter={adopterThread}");
         foreach (var line in order)
@@ -118,9 +121,9 @@ public sealed class MemberPausedAdoptionTests(ITestOutputHelper output)
         }
     }
 
-    private static Thread Start(string name, Action body)
+    private static TestThread Start(string name, Action body)
     {
-        var thread = new Thread(() => body()) { IsBackground = true, Name = name };
+        var thread = TestThread.Create(() => body(), name);
         thread.Start();
         return thread;
     }

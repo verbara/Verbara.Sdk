@@ -123,14 +123,14 @@ public sealed class AsyncEventPumpLossDeliveredTests
         var writer = 0;
         var refused = true;
         var passedByTheWriter = false;
-        var writerThread = new Thread(() =>
+        var writerThread = TestThread.Create(() =>
         {
             writer = Environment.CurrentManagedThreadId;
             refused = !pump.TryEnqueue(new HangupEvent { Channel = "late" }, collected: false);
             passedByTheWriter = pump.DeliveredThroughLastLoss;
             // A promise task: waiting on it runs nothing inline, so no other work reaches this thread meanwhile.
             calledOn.Task.Wait(Bound);
-        }) { IsBackground = true, Name = "pump-writer" };
+        }, "pump-writer");
         writerThread.Start();
         var thread = await calledOn.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
         writerThread.Join(Bound).Should().BeTrue("the writer finished within the bound");

@@ -83,7 +83,7 @@ public sealed class LiveEventOrderAcrossThreadsTests
             throw new InvalidOperationException("leave-handler");
         };
         Exception? reportFailure = null;
-        var dispatch = new Thread(() =>
+        var dispatch = TestThread.Create(() =>
         {
             inHandler.Wait(OtherThreadWait);
             try
@@ -132,7 +132,7 @@ public sealed class LiveEventOrderAcrossThreadsTests
             throw new InvalidOperationException("snapshot-member-handler");
         };
         Exception? loadFailure = null;
-        var load = new Thread(() =>
+        var load = TestThread.Create(() =>
         {
             inHandler.Wait(OtherThreadWait);
             using var window = _queues.OpenSnapshotWindow();
@@ -165,7 +165,7 @@ public sealed class LiveEventOrderAcrossThreadsTests
         };
         _queues.CallerLeaveReported += report => seen.Enqueue("leave:" + report.UniqueId);
         channels.ChannelAdded += channel => seen.Enqueue("channel:" + channel.UniqueId);
-        var dispatch = new Thread(() =>
+        var dispatch = TestThread.Create(() =>
         {
             inHandler.Wait(OtherThreadWait);
             _queues.OnCallerLeaveReported("u1", Queue, "PJSIP/caller-1", Epoch);
@@ -253,14 +253,14 @@ public sealed class LiveEventOrderAcrossThreadsTests
         const int Threads = 8;
         const int Iterations = 2000;
         using var start = new Barrier(Threads);
-        var workers = Enumerable.Range(0, Threads).Select(thread => new Thread(() =>
+        var workers = Enumerable.Range(0, Threads).Select(thread => TestThread.Create(() =>
         {
             start.SignalAndWait();
             for (var i = 0; i < Iterations; i++)
                 step(thread, i);
         })).ToList();
         workers.ForEach(worker => worker.Start());
-        workers.ForEach(worker => worker.Join());
+        TestThread.JoinAll(workers);
     }
 
     private static List<string> OutOfOrder(IEnumerable<(object Key, char Kind)> log, Func<string, bool> inOrder) =>
@@ -275,7 +275,7 @@ public sealed class LiveEventOrderAcrossThreadsTests
         var reported = new List<string>();
         var outbox = new LiveEventOutbox(ex => reported.Add(ex.Message), TimeSpan.FromMilliseconds(50));
         var raised = new List<string>();
-        var poster = new Thread(() => outbox.Post(() =>
+        var poster = TestThread.Create(() => outbox.Post(() =>
         {
             raised.Add("abandoned");
             throw new InvalidOperationException("abandoned-handler");
@@ -307,7 +307,7 @@ public sealed class LiveEventOrderAcrossThreadsTests
             throw new InvalidOperationException("the host's logger fails on the report");
         }, TimeSpan.FromMilliseconds(50));
         var raised = new List<string>();
-        var poster = new Thread(() =>
+        var poster = TestThread.Create(() =>
         {
             outbox.Post(() =>
             {
@@ -348,12 +348,12 @@ public sealed class LiveEventOrderAcrossThreadsTests
             if (Interlocked.Exchange(ref hooked, 1) != 0)
                 return;
             // Started on the finishing drain's thread: the execution context, and the drain's frame with it, flows here.
-            var started = new Thread(() =>
+            var started = TestThread.Create(() =>
             {
                 outbox.Post(() => Interlocked.Increment(ref raised));
                 outbox.Drain();
                 Volatile.Write(ref raisedWhenItsDrainReturned, Volatile.Read(ref raised));
-            }) { IsBackground = true, Name = "outbox-frame-exit-poster" };
+            }, "outbox-frame-exit-poster");
             started.Start();
             started.Join(OtherThreadWait).Should().BeTrue("the started thread's drain must return");
         };

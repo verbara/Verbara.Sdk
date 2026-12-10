@@ -118,6 +118,7 @@ internal sealed class ThreadedTimeProvider : TimeProvider
         var hold = Interlocked.Exchange(ref _hold, null);
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         timer.InFlight = done.Task;
+        // thread-allow: CANNOT-THROW — the callback records every fault for the test to read and completes its source in finally
         ThreadPool.UnsafeQueueUserWorkItem(_ =>
         {
             try

@@ -41,7 +41,7 @@ public sealed class ChannelEventOrderAcrossThreadsTests
         manager.ChannelDialEnd += channel => Record(channel, "DialEnd");
         manager.ChannelRemoved += channel => Record(channel, "Removed");
 
-        var workers = new List<Thread>(Pairs * 2);
+        var workers = new List<TestThread>(Pairs * 2);
         for (var pair = 0; pair < Pairs; pair++)
         {
             var pairNumber = pair;
@@ -148,7 +148,7 @@ public sealed class ChannelEventOrderAcrossThreadsTests
             Interlocked.Increment(ref callbackCount);
         }
 
-        Thread Worker(Action action, string name) => new(() =>
+        TestThread Worker(Action action, string name) => TestThread.Create(() =>
         {
             try
             {
@@ -159,7 +159,7 @@ public sealed class ChannelEventOrderAcrossThreadsTests
                 workerFailures.Enqueue(ex);
                 deadline.Cancel();
             }
-        }) { IsBackground = true, Name = name };
+        }, name);
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public sealed class ChannelEventOrderAcrossThreadsTests
         manager.ChannelRemoved += _ => order.Enqueue("Removed");
         manager.ChannelStateChanged += _ => order.Enqueue("State");
 
-        var reporter = new Thread(() =>
+        var reporter = TestThread.Create(() =>
         {
             try
             {
@@ -210,7 +210,7 @@ public sealed class ChannelEventOrderAcrossThreadsTests
                 workerFailures.Enqueue(ex);
                 reporting.Set();
             }
-        }) { IsBackground = true, Name = "slow-admission-reporter" };
+        }, "slow-admission-reporter");
 
         reporter.Start();
         Exception? admissionFailure;
