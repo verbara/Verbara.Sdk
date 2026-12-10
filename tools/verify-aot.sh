@@ -37,6 +37,16 @@ on_exit() {
   return "$rc"
 }
 trap on_exit EXIT
+# A signal ends the script with no failing command, so the EXIT trap alone would see status 0 and
+# stay silent: name the stage and keep the conventional 128+signal status.
+on_signal() {
+  echo "verify-aot: killed by SIG$1 in stage '${STAGE}'." >&2
+  trap - EXIT
+  rm -f "$PUBLISH_LOG" "$INFO_LOG"
+  exit "$2"
+}
+trap 'on_signal TERM 143' TERM
+trap 'on_signal INT 130' INT
 
 # ILC is incremental: with its intermediates present and no input changed it does not run, prints
 # nothing, and a scan of its output would pass over a stale image. Clear them so every run compiles.
