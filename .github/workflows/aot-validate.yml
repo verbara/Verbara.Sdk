@@ -23,6 +23,10 @@ on:
 jobs:
   aot-check:
     runs-on: ubuntu-latest
+    env:
+      # The dotnet CLI's first-use telemetry can SIGTERM its own child and exit 143 (see tools/verify-aot.sh).
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
