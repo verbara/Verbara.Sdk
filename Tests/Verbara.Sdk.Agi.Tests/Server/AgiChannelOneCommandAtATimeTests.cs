@@ -34,6 +34,9 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
     private const string PlayCommand = "STREAM FILE beep \"\"";
 
+    /// <summary>A <c>GOSUB</c> sent as a raw line, whose reply is the interim line and the final one.</summary>
+    private const string GosubLine = "GOSUB sub s 1";
+
     private static readonly string[] FourNames = ["V_CLOSE", "V_PAREN", "V_ZERO", "V_UNSET"];
 
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
@@ -288,6 +291,28 @@ public sealed class AgiChannelOneCommandAtATimeTests
     /// Cancels a caller's token when the channel logs that it is sending that caller's command: the channel logs it once
     /// the turn is the caller's and before the command is written.
     /// </summary>
+    [Fact]
+    public async Task GetVariableAsync_ShouldWaitForTheGosubToFinish_WhenAsteriskSendsTheInterimLineFirst()
+    {
+        // Asterisk answers GOSUB with "100 result=0 Trying..." as the subroutine starts and "200 result=0 Gosub complete"
+        // once it returns (Recordings/agi-exec-reply/README.md). The turn is held until the 200: a command sent after the
+        // 100 would read the 200 as its own reply.
+        var ct = TestContext.Current.CancellationToken;
+        var peer = await AgiPeer.OverCapturedVariablesAsync(
+            AgiExecCapture.Versions[0], ct, holds: GosubLine, extra: (GosubLine, "100 result=0 Trying...\n200 result=0 Gosub complete"));
+        var channel = peer.Channel();
+
+        var gosub = channel.SendCommandAsync(GosubLine, ct).AsTask();
+        await peer.WhenReceivedAsync(1).WaitAsync(Limit, ct);
+        var read = channel.GetVariableAsync("V_CLOSE", ct).AsTask();
+        peer.ReleaseHeldReply();
+
+        (await gosub.WaitAsync(Limit, ct)).RawLine.Should().Be("200 result=0 Gosub complete", "the reply is the line sent once the subroutine returned");
+        (await read.WaitAsync(Limit, ct)).Should().Be("a)b", "the next command reads its own reply, not the GOSUB's 200");
+        peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0, "nothing is sent while the subroutine runs");
+        await peer.StopAsync();
+    }
+
     private sealed class CancelOnSendingLogger(string command, CancellationTokenSource caller) : ILogger
     {
         private int _cancelled;
