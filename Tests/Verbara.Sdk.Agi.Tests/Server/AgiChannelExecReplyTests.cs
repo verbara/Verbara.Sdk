@@ -130,7 +130,7 @@ public sealed class AgiChannelExecReplyTests
         var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
 
         await replay.Channel.ExecAsync("Wait", "10", ct);
-        var value = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        var value = await replay.Channel.GetVariableAsync("MARK", ct);
 
         value.Should().Be("alive", "Asterisk answers GET VARIABLE after its HANGUP notice, and the notice is not a reply");
     }
@@ -144,7 +144,7 @@ public sealed class AgiChannelExecReplyTests
 
         await replay.Channel.ExecAsync("Wait", "10", ct);
         var afterExec = replay.Channel.HangupNoticeReceived;
-        await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        await replay.Channel.GetVariableAsync("MARK", ct);
 
         afterExec.Should().BeFalse("the notice follows the -1 reply, and is read with the next reply");
         replay.Channel.HangupNoticeReceived.Should().BeTrue();
@@ -157,7 +157,7 @@ public sealed class AgiChannelExecReplyTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync(kind, version, ct);
         await replay.Channel.ExecAsync("Wait", "10", ct);
-        await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        await replay.Channel.GetVariableAsync("MARK", ct);
 
         var status = async () => await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
         var stream = async () => await replay.Channel.StreamFileAsync("beep", cancellationToken: ct);
@@ -191,7 +191,7 @@ public sealed class AgiChannelExecReplyTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenAsync("queue-member-hangs-up", version, ct);
 
-        var result = await replay.Channel.ExecAsync("Queue", "cellq", ct);
+        var result = await replay.Channel.ExecAsync("Queue", "vsdkq", ct);
         var queueStatus = await replay.Channel.SendCommandAsync("GET VARIABLE QUEUESTATUS", ct);
         var channelStatus = await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
 
@@ -204,7 +204,7 @@ public sealed class AgiChannelExecReplyTests
     /// <summary>
     /// The caller hangs up inside the application and the status is read at once after the <c>-1</c> reply; the
     /// <c>HANGUP</c> notice reaches the reader between that read and its reply (<c>R C1 H A1</c>), or before the read when
-    /// it is sent a second later (<c>R H C1 A1</c>). The capture's server read the status, then <c>CELLMARK</c>, then
+    /// it is sent a second later (<c>R H C1 A1</c>). The capture's server read the status, then <c>MARK</c>, then
     /// sent <c>CHANNEL STATUS</c>.
     /// </summary>
     public static TheoryData<string, string, string, string, string?> StatusReadAfterCallerHangupByVersion()
@@ -232,7 +232,7 @@ public sealed class AgiChannelExecReplyTests
         var noticeAfterExec = replay.Channel.HangupNoticeReceived;
         var value = await replay.Channel.GetVariableAsync(variable, ct);
         var noticeAfterRead = replay.Channel.HangupNoticeReceived;
-        var mark = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        var mark = await replay.Channel.GetVariableAsync("MARK", ct);
         var status = async () => await replay.Channel.SendCommandAsync("CHANNEL STATUS", ct);
 
         result.Should().Be(-1);
@@ -297,7 +297,7 @@ public sealed class AgiChannelExecReplyTests
         thrown.Which.Message.Should().StartWith("EXEC  failed: 520-Invalid command syntax.  Proper usage follows:\n")
             .And.Contain("Returns whatever the <replaceable>application</replaceable> returns")
             .And.EndWith("\n520 End of proper usage.");
-        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the next command reads its own reply");
+        (await replay.Channel.GetVariableAsync("MARK", ct)).Should().Be("alive", "the next command reads its own reply");
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public sealed class AgiChannelGosubReplyTests
 
     // The unquoted form the capture's session sent, as GosubCommand builds it.
     private static GosubCommand CapturedGosub() =>
-        new() { Context = "cell-sub", Extension = "s", Priority = "1", OptionalArg = @"x\y,z" };
+        new() { Context = "vsdk-sub", Extension = "s", Priority = "1", OptionalArg = @"x\y,z" };
 
     [Theory]
     [MemberData(nameof(Versions))]
@@ -60,7 +60,7 @@ public sealed class AgiChannelGosubReplyTests
         reply.IsSuccess.Should().BeTrue();
         reply.Result.Should().Be("0");
         reply.RawLine.Should().Be(FinalLine);
-        (await replay.SentCommandsAsync()).Should().Equal(@"GOSUB cell-sub s 1 x\y,z");
+        (await replay.SentCommandsAsync()).Should().Equal(@"GOSUB vsdk-sub s 1 x\y,z");
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public sealed class AgiChannelGosubReplyTests
         var replay = await AgiExecCapture.OpenGosubAsync(AgiExecCapture.GosubReturns, version, ct);
 
         await replay.Channel.SendCommandAsync(CapturedGosub(), ct);
-        var value = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        var value = await replay.Channel.GetVariableAsync("MARK", ct);
 
         value.Should().Be("alive", "the interim line is not a reply, so the next command reads the reply Asterisk sent it");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();
@@ -104,7 +104,7 @@ public sealed class AgiChannelGosubReplyTests
         // As captured: the interim line in a read of its own, then the 200 line with or without the notice behind it.
         await live.DeliverAsync(0..1, ct);
         await live.DeliverAsync(hangupInTheSameRead ? 1..3 : 1..2, ct);
-        var reply = await channel.SendCommandAsync(new GosubCommand { Context = "cell-hang", Extension = "s", Priority = "1" }, ct);
+        var reply = await channel.SendCommandAsync(new GosubCommand { Context = "vsdk-hang", Extension = "s", Priority = "1" }, ct);
 
         reply.StatusCode.Should().Be(200);
         reply.Result.Should().Be("0");
@@ -116,11 +116,11 @@ public sealed class AgiChannelGosubReplyTests
             await live.DeliverAsync(2..3, ct);
         await live.DeliverAsync(3..4, ct);
         await live.CloseAsync();
-        var value = await channel.GetVariableAsync("CELLMARK", ct);
+        var value = await channel.GetVariableAsync("MARK", ct);
 
         value.Should().Be("alive", "the notice is not a reply, so the next command still reads its own");
         channel.HangupNoticeReceived.Should().BeTrue("the notice that came with or after the reply is read by the next read, not lost");
-        (await live.Replay.SentCommandsAsync()).Should().Equal("GOSUB cell-hang s 1", "GET VARIABLE CELLMARK");
+        (await live.Replay.SentCommandsAsync()).Should().Equal("GOSUB vsdk-hang s 1", "GET VARIABLE MARK");
     }
 
     [Theory]
@@ -153,8 +153,8 @@ public sealed class AgiChannelGosubReplyTests
         var replay = await AgiExecCapture.OpenGosubAsync(AgiExecCapture.GosubLabelNotFound, version, ct);
 
         var reply = await replay.Channel.SendCommandAsync(
-            new GosubCommand { Context = "cell-sub", Extension = "s", Priority = "nolabel" }, ct);
-        var value = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+            new GosubCommand { Context = "vsdk-sub", Extension = "s", Priority = "nolabel" }, ct);
+        var value = await replay.Channel.GetVariableAsync("MARK", ct);
 
         lines.Should().Equal([LabelNotFoundLine, AliveLine], "a label that does not exist gets one 200 line and no interim line");
         reply.StatusCode.Should().Be(200);
@@ -162,7 +162,7 @@ public sealed class AgiChannelGosubReplyTests
         reply.RawLine.Should().Be(LabelNotFoundLine);
         value.Should().Be("alive");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();
-        (await replay.SentCommandsAsync()).Should().Equal("GOSUB cell-sub s nolabel", "GET VARIABLE CELLMARK");
+        (await replay.SentCommandsAsync()).Should().Equal("GOSUB vsdk-sub s nolabel", "GET VARIABLE MARK");
     }
 
     [Fact]
