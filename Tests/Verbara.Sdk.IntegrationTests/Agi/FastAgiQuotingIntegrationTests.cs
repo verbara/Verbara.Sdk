@@ -37,8 +37,12 @@ public sealed class FastAgiQuotingIntegrationTests : IAsyncLifetime
         await ExecInAsteriskAsync(
             "sh", "-c",
             "head -c 800 /dev/zero | tr '\\000' '\\377' > '/tmp/vsdk tone.ulaw' && cp '/tmp/vsdk tone.ulaw' '/tmp/vsdk\"q.ulaw' && chmod 644 /tmp/vsdk*.ulaw");
-        await ExecInAsteriskAsync("asterisk", "-rx", "core set verbose 3");
-        await ExecInAsteriskAsync("asterisk", "-rx", $"logger add channel {VerboseLog} verbose");
+        // The channel names its own level: Asterisk drops a VERBOSE line at the source unless the root console, a
+        // connected remote console or a log channel with an explicit level asks for it, and 'core set verbose' sent
+        // through -rx raises only that short-lived console. The level is recomputed when a console connects, so the
+        // next -rx call is the point from which the channel receives lines.
+        await ExecInAsteriskAsync("asterisk", "-rx", $"logger add channel {VerboseLog} verbose(3)");
+        await ExecInAsteriskAsync("asterisk", "-rx", "core show version");
 
         _amiConnection = AsteriskFixture.CreateAmiConnection(_fixture);
         await _amiConnection.ConnectAsync();
