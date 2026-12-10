@@ -20,11 +20,23 @@ internal static partial class AgiChannelLog
 /// <summary>
 /// AGI channel implementation. Sends commands via writer and reads replies via reader.
 /// </summary>
+/// <remarks>
+/// The channel runs one command at a time. A command is sent only once the reply to the command before it has been
+/// read, whole, so callers that send at the same time wait their turn and each reads the reply to its own command.
+/// Asterisk needs this: it reads the next command while one is still running, and a command that arrives while
+/// <c>STREAM FILE</c> plays cuts the playback, which then sends no result line. Callers are not served in a guaranteed
+/// order.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The turn's SemaphoreSlim never creates its wait handle (AvailableWaitHandle is not read), so it holds nothing to release; making the channel disposable would change its public API.")]
 public sealed class AgiChannel : IAgiChannel
 {
     private readonly FastAgiWriter _writer;
     private readonly FastAgiReader _reader;
     private readonly ILogger? _logger;
+
+    // Held from the write of a command until its reply has been read, so one exchange is on the connection at a time.
+    private readonly SemaphoreSlim _turn = new(1, 1);
 
     public AgiChannel(FastAgiWriter writer, FastAgiReader reader, ILogger? logger = null)
     {
@@ -41,18 +53,28 @@ public sealed class AgiChannel : IAgiChannel
     /// Also thrown, with nothing sent and no reply awaited, when the command holds a NUL character or its line
     /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
+    /// <inheritdoc cref="SendCommandAsync(string, CancellationToken)" path="/remarks"/>
     public async ValueTask<AgiReply> SendCommandAsync(AgiCommandBase command, CancellationToken cancellationToken = default)
     {
         var cmd = command.BuildCommand();
-        if (_logger is not null) AgiChannelLog.CommandSending(_logger, cmd);
 
-        await _writer.SendCommandAsync(cmd, cancellationToken);
-        var reply = await _reader.ReadReplyAsync(cancellationToken)
-            ?? throw new AgiException("Connection closed while waiting for reply");
+        await _turn.WaitAsync(cancellationToken);
+        try
+        {
+            if (_logger is not null) AgiChannelLog.CommandSending(_logger, cmd);
 
-        LogReply(cmd, reply);
-        ThrowIfHangup(reply);
-        return reply;
+            await _writer.SendCommandAsync(cmd, cancellationToken);
+            var reply = await _reader.ReadReplyAsync(cancellationToken)
+                ?? throw new AgiException("Connection closed while waiting for reply");
+
+            LogReply(cmd, reply);
+            ThrowIfHangup(reply);
+            return reply;
+        }
+        finally
+        {
+            _turn.Release();
+        }
     }
 
     /// <summary>Send a raw command string and wait for the reply.</summary>
@@ -62,17 +84,40 @@ public sealed class AgiChannel : IAgiChannel
     /// Also thrown, with nothing sent and no reply awaited, when the command holds a NUL character or its line
     /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
+    /// <remarks>
+    /// <para>
+    /// One command runs at a time: while another caller's command is still waiting for its reply, this call waits its
+    /// turn and sends nothing. A call whose <paramref name="cancellationToken"/> is cancelled before its turn comes, or
+    /// by the time it comes, throws <see cref="OperationCanceledException"/> and sends nothing: the token is checked
+    /// once more right before the command is written, and the turn passes on without a write. The channel stays in
+    /// step.
+    /// </para>
+    /// <para>
+    /// Cancelling once the command is being written stops the wait, not the command: the command still goes out (at
+    /// the latest with the next command) and runs, and Asterisk still sends its reply, which the next command reads as
+    /// its own. After such a call the channel
+    /// is out of step; close the connection rather than send another command.
+    /// </para>
+    /// </remarks>
     public async ValueTask<AgiReply> SendCommandAsync(string command, CancellationToken cancellationToken = default)
     {
-        if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
+        await _turn.WaitAsync(cancellationToken);
+        try
+        {
+            if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
 
-        await _writer.SendCommandAsync(command, cancellationToken);
-        var reply = await _reader.ReadReplyAsync(cancellationToken)
-            ?? throw new AgiException("Connection closed while waiting for reply");
+            await _writer.SendCommandAsync(command, cancellationToken);
+            var reply = await _reader.ReadReplyAsync(cancellationToken)
+                ?? throw new AgiException("Connection closed while waiting for reply");
 
-        LogReply(command, reply);
-        ThrowIfHangup(reply);
-        return reply;
+            LogReply(command, reply);
+            ThrowIfHangup(reply);
+            return reply;
+        }
+        finally
+        {
+            _turn.Release();
+        }
     }
 
     private static void ThrowIfHangup(AgiReply reply)
