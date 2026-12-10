@@ -60,6 +60,20 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
+### Changed: the Voice AI AudioSocket server's stop returns after every session's hangup (#753)
+
+In `Verbara.Sdk.VoiceAi.AudioSocket`, `AudioSocketServer.StopAsync` and its disposal returned once they had ended the
+live sessions, so a session's hangup (its `audiosocket.connections.closed` count, its duration, every `OnHangup`
+handler and its place under `MaxConcurrentSessions`) could still run after the stop returned, most visibly for a
+session that had ended on its own just before the stop (the caller hung up or closed, or its subscriber disposed it).
+The stop now waits, after ending its sessions, for the hangup of every session the server admitted, including one it
+finds part-way through its release. The wait is bounded at about five seconds and ends early when the stop's token is
+cancelled; a stop that gives up with hangups still running logs one Warning counting them. A stop called on a hangup
+handler's own thread does not wait for that handler's session; a stop started on another thread that the handler then
+blocks on waits for it up to the bound. A session-start subscriber still running is not waited for. A host whose
+hangup handlers block now stops later, up to the bound. No public API changes. See
+[the migration guide](docs/guides/migration-2.12.0.md#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup).
+
 ### Fixed: an AudioSocket session's own ending is no longer reported as a broken transport (#723)
 
 In `Verbara.Sdk.VoiceAi.AudioSocket`, a session that ended while a read was in flight could log `ReadLoopEnded` at

@@ -99,6 +99,20 @@ internal sealed class UnservedSessionRig : IAsyncDisposable
     public Task DecidedAsync(UnservedPeer peer) =>
         DecidedSignal(peer.ChannelId.ToString()).Task.WaitAsync(SignalTimeout);
 
+    /// <summary>
+    /// Completes once a timer due <paramref name="due"/> after its creation is created on the server's clock. Timers
+    /// with another due time (the identification timeout, the stop's ending bound) are skipped. One reader per test.
+    /// </summary>
+    public async Task NextTimerDueAsync(TimeSpan due)
+    {
+        while (true)
+        {
+            var timer = await Clock.TimersCreated.ReadAsync();
+            if (timer.DueTime == due)
+                return;
+        }
+    }
+
     /// <summary>The Warnings the server wrote for an unserved session.</summary>
     public IReadOnlyList<UnservedLogEntry> UnservedWarnings =>
         Logger.Entries.Where(e => e.Level == LogLevel.Warning && e.EventName == "SessionUnserved").ToList();
@@ -138,9 +152,11 @@ internal sealed class UnservedSessionRig : IAsyncDisposable
 /// measurements the test that created it caused.
 /// </summary>
 /// <remarks>
-/// A session of an earlier test can still end after that test returned: a session that ends on its own (its peer
-/// closed, or its subscriber disposed it) is not one the server's stop claims, so the stop does not wait for its
-/// hangup, which its read loop raises later. Its close then lands while the next test is listening. Everything the
+/// A session of an earlier test could end after that test returned: before the server's stop waited for the hangup of
+/// a session that ended on its own (its peer closed, or its subscriber disposed it), its read loop raised that hangup
+/// after the stop, and its close landed while the next test was listening. The stop now waits for it, within a bound,
+/// so the filter below is what still keeps a hangup that outlives that bound, or a server a test never stopped, out of
+/// the next test's total. Everything the
 /// server does for a test runs in that test's execution context (its accept loop, connection handlers and read loops
 /// are started from it, and the fake clock's callbacks run on the test's own thread), so a measurement taken in
 /// another test's context is not this test's and is left out.

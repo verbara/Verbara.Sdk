@@ -19,6 +19,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
+| `Verbara.Sdk.VoiceAi.AudioSocket` | [The Voice AI AudioSocket server's stop returns after every session's hangup](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
@@ -807,6 +808,33 @@ static void KeepUntouchedSessions(IServiceCollection services, AudioServerOption
 
 A Voice AI server with no `OnSessionStarted` subscriber has no setting that keeps its sessions: subscribe the handler
 that serves them.
+
+### The Voice AI AudioSocket server's stop returns after every session's hangup
+
+**What changed.** Up to 2.11.x `AudioSocketServer.StopAsync` (and its disposal) returned once it had ended its live
+sessions, without waiting for their hangups. A session's hangup is raised by its read loop, so its
+`audiosocket.connections.closed` count, its duration and every `OnHangup` handler could run after the stop returned.
+That held most visibly for a session that had ended on its own just before the stop (the caller hung up or closed, or
+its subscriber disposed it). In 2.12.0 the stop waits for the hangup of every session the server admitted: when it
+returns, each one's close is counted, every `OnHangup` handler has returned and its place under
+`MaxConcurrentSessions` is given back.
+
+- **The wait is bounded.** It lasts at most about five seconds and ends early when the stop's token is cancelled. A stop
+  that returns with hangups still running logs one Warning (`The stop returned with … session hangup(s) still running`)
+  and does not throw.
+- **A stop called from a hangup handler.** A stop called on an `OnHangup` handler's own thread does not wait for that
+  handler's own session, so it does not wait for itself. A stop started on another thread (for example in `Task.Run`)
+  that the handler then blocks on is waited for like any other: it waits for that handler's session up to the bound,
+  and the handler stays blocked until then.
+- **A subscriber still running is not waited for.** An `OnSessionStarted` subscriber that has not returned when the
+  stop runs keeps running; its session is ended with one hangup frame, as before, and the subscriber sees it ended.
+
+**Who is affected.** An application whose `OnHangup` handlers take long, or block: the server's stop, and so the host's
+shutdown, now waits for them, up to the bound. An application that read the closed count, or relied on its hangup
+handlers having run, right after the stop now finds them done. Nothing reports a compiler error.
+
+**What to do.** Nothing, unless a hangup handler blocks. Keep hangup handlers short, and move slow work out of them;
+the Warning names how many hangups the stop left running.
 
 ## Span tags
 
