@@ -19,9 +19,9 @@ public sealed class AgiChannelPlaybackDigitTests
         var data = new TheoryData<string, string, string>();
         foreach (var version in AgiExecCapture.Versions)
         {
-            data.Add("stream-file-no-digit", version, "STREAM FILE celltone \"\"");
-            data.Add("get-option-no-digit", version, "GET OPTION celltone \"\" 300");
-            data.Add("control-stream-file-no-digit", version, "CONTROL STREAM FILE celltone \"\"");
+            data.Add("stream-file-no-digit", version, "STREAM FILE vsdktone \"\"");
+            data.Add("get-option-no-digit", version, "GET OPTION vsdktone \"\" 300");
+            data.Add("control-stream-file-no-digit", version, "CONTROL STREAM FILE vsdktone \"\"");
         }
 
         return data;
@@ -34,7 +34,7 @@ public sealed class AgiChannelPlaybackDigitTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenNoDigitAsync("stream-file-no-digit", version, ct);
 
-        var digit = await replay.Channel.StreamFileAsync("celltone", cancellationToken: ct);
+        var digit = await replay.Channel.StreamFileAsync("vsdktone", cancellationToken: ct);
 
         digit.Should().Be('\0', "Asterisk replies 200 result=0 endpos=800 when no key stopped the file, not the digit 0");
     }
@@ -66,7 +66,7 @@ public sealed class AgiChannelPlaybackDigitTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OverRepliesAsync(line + "\n", ct);
 
-        var digit = await replay.Channel.StreamFileAsync("celltone", "0123456789#*", ct);
+        var digit = await replay.Channel.StreamFileAsync("vsdktone", "0123456789#*", ct);
 
         digit.Should().Be(expected);
     }
