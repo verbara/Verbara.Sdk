@@ -31,8 +31,19 @@ public sealed class AgiReply
     /// <summary>The result as an integer, or -1 if not numeric.</summary>
     public int ResultAsInt => int.TryParse(Result, out var v) ? v : -1;
 
-    /// <summary>The result as a char (for digit commands), or '\0'.</summary>
-    public char ResultAsChar => Result.Length == 1 ? Result[0] : (ResultAsInt > 0 ? (char)ResultAsInt : '\0');
+    /// <summary>
+    /// The result read as a character code, for the commands that report a key: <c>STREAM FILE</c>, <c>GET OPTION</c>,
+    /// <c>CONTROL STREAM FILE</c>, <c>WAIT FOR DIGIT</c>, the <c>SAY</c> commands and <c>RECEIVE CHAR</c>.
+    /// </summary>
+    /// <remarks>
+    /// Asterisk sends a key as its character code (<c>result=49</c> for <c>1</c>, <c>result=48</c> for <c>0</c>) and
+    /// <c>result=0</c> when no key was pressed. The value is the character with that code, or <c>'\0'</c> when the
+    /// result is <c>0</c> (no key), negative (<c>-1</c>: an error, or the channel went away), not an integer, or beyond
+    /// <see cref="char.MaxValue"/>. <c>'\0'</c> therefore does not tell no key from an error: <see cref="ResultAsInt"/>
+    /// does. Up to 2.11.x a one-character result was returned as that character, so <c>result=0</c> read as the digit
+    /// <c>0</c>. <c>GET DATA</c> sends the digits typed as text; read them from <see cref="Result"/>.
+    /// </remarks>
+    public char ResultAsChar => ResultAsInt is > 0 and <= char.MaxValue ? (char)ResultAsInt : '\0';
 
     /// <summary>Parse a raw AGI reply line.</summary>
     public static AgiReply Parse(string line)

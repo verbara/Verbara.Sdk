@@ -156,7 +156,7 @@ public class AgiChannelConvenienceTests
 
         var result = await channel.StreamFileAsync("welcome", cancellationToken: TestContext.Current.CancellationToken);
 
-        result.Should().Be('0'); // result=0 → Result is "0" → ResultAsChar is '0'
+        result.Should().Be('\0', "result=0 means no key was pressed, not the digit 0 (result=48)");
     }
 
     // ── GetDataAsync ────────────────────────────────────────────────

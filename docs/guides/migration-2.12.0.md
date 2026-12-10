@@ -12,6 +12,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -477,6 +478,46 @@ compiles unchanged.
 
 **What to do.** Nothing, unless your script branched on a reply whose raw line was `HANGUP`: read
 `HangupNoticeReceived`, or catch `AgiHangupException` from the next command that needs a live channel.
+
+### `StreamFileAsync` returns `'\0'` when no key stopped the file
+
+**What changed.** `IAgiChannel.StreamFileAsync` and `AgiChannel.StreamFileAsync` return `'\0'` when the file played to
+its end with no key, and the key otherwise. Asterisk sends a key as its character code and `result=0` for no key; up to
+2.11.x `AgiReply.ResultAsChar` read the one-character result `0` as the digit, so no key and the key `0` both came back
+as `'0'`. `ResultAsChar` now reads the result only as a character code, for every reply read with it. Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0:
+
+| Asterisk replies | When | 2.11.x returned | 2.12.0 returns |
+|---|---|---|---|
+| `200 result=0 endpos=…` | no key, the file played to its end | `'0'` | `'\0'` |
+| `200 result=48 endpos=…` | the caller pressed `0` | `'0'` | `'0'` |
+| `200 result=49 endpos=…` | the caller pressed `1` | `'1'` | `'1'` |
+| `200 result=-1 …` | an error, or the channel went away | `'\0'` | `'\0'` |
+
+**Who is affected.**
+
+- Code that compared the key with `'0'` to find out that nobody pressed a key: that branch no longer runs.
+- Code that read `ResultAsChar` from a `GET OPTION`, `CONTROL STREAM FILE`, `WAIT FOR DIGIT`, `SAY` or `RECEIVE CHAR`
+  reply sent through `SendCommandAsync`: the same reading applies.
+- `GetDataAsync` is unchanged: `GET DATA` sends the digits as text.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Test for `'\0'` where you tested for `'0'` as no key. `'\0'` does not tell no key from an error; when
+that matters, send the command and read `AgiReply.ResultAsInt` (`0` no key, `-1` an error). Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+var key = await channel.StreamFileAsync("menu", "123", cancellationToken);
+if (key == '0') await PlayMenuAgainAsync(); // also ran when the caller pressed 0
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+var key = await channel.StreamFileAsync("menu", "123", cancellationToken);
+if (key == '\0') await PlayMenuAgainAsync();
+```
 
 ### `GetVariableAsync` returns `null` for a variable with no value
 

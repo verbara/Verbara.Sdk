@@ -143,6 +143,19 @@ internal static class AgiExecCapture
         return new LiveReplay(replay, replies.Writer, text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>
+    /// The replies of three playback commands to a file that played to its end with no key pressed, each saved as the
+    /// session's request header and that one reply: <c>STREAM FILE</c> and <c>GET OPTION</c>
+    /// (<c>200 result=0 endpos=800</c>) and <c>CONTROL STREAM FILE</c> (<c>200 result=0 endpos=-1</c>).
+    /// Kinds: <c>stream-file-no-digit</c>, <c>get-option-no-digit</c> and <c>control-stream-file-no-digit</c>.
+    /// </summary>
+    public static string NoDigitPathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays the request header and the one reply of a no-key capture.</summary>
+    public static Task<Replay> OpenNoDigitAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(NoDigitPathOf(kind, version), cancellationToken);
+
     public static Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken) =>
         OpenPathAsync(PathOf(kind, version), cancellationToken);
 

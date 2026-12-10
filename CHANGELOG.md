@@ -116,6 +116,20 @@ blocks on waits for it up to the bound. A session-start subscriber still running
 hangup handlers block now stops later, up to the bound. No public API changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup).
 
+### Changed — BREAKING: AGI `StreamFileAsync` returns `'\0'` when no key stopped the file (#760)
+
+Asterisk reports a key as its character code (`result=49` for `1`, `result=48` for `0`) and sends `result=0` when no
+key was pressed. `AgiReply.ResultAsChar` (`Verbara.Sdk.Agi`) read a one-character result as that character, so
+`StreamFileAsync` (`IAgiChannel`, `AgiChannel`; `Verbara.Sdk`, `Verbara.Sdk.Agi`) returned `'0'` both when the caller
+pressed `0` and when the file played to its end. `ResultAsChar` now reads the result only as a character code: the
+character with that code, or `'\0'` when the result is `0`, negative (`-1`: an error, or the channel went away), not an
+integer, or beyond `char.MaxValue`. `StreamFileAsync` therefore returns `'\0'` when no key stopped the file and the key
+otherwise. `'\0'` does not tell no key from an error: `AgiReply.ResultAsInt` does. The same reading applies to every
+reply read with `ResultAsChar` (`GET OPTION`, `CONTROL STREAM FILE`, `WAIT FOR DIGIT`, the `SAY` commands,
+`RECEIVE CHAR`). `GetDataAsync` is unchanged: `GET DATA` sends the digits as text. No signature changes. Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0. See
+[the migration guide](docs/guides/migration-2.12.0.md#streamfileasync-returns-0-when-no-key-stopped-the-file).
+
 ### Fixed: an AudioSocket session's own ending is no longer reported as a broken transport (#723)
 
 In `Verbara.Sdk.VoiceAi.AudioSocket`, a session that ended while a read was in flight could log `ReadLoopEnded` at

@@ -260,3 +260,36 @@ of a reply.
 | `gosub-subroutine-hangs-up-asterisk-22.12.0.raw` | 574 | `860ebfb277c8c8fc13d90e56d3f14708662a313588184ce09089df923b50eacf` |
 | `gosub-subroutine-hangs-up-asterisk-23.6.0.raw` | 573 | `65a170e4c290908adb0814528ad032e946e6d59cbd7dd69233dce840b1a97532` |
 | `gosub-subroutine-hangs-up-asterisk-24.0.0.raw` | 573 | `22d9cc12d0965c099d818f8afb3929071b24dbcda067b2ec750bd9cb5af8340e` |
+
+## Playback with no key pressed
+
+The `*-no-digit` files are from a capture run (2026-12-10, same base digests) whose server sent each command on an
+empty connection and read all its lines, ten sessions per version, and played an 800-byte u-law file to its end with
+no key pressed. Every command got the same reply in all ten sessions on every version. Each file holds the request
+header of the session with the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte;
+the other replies of that session are left out, so files whose reply is the same line are byte-identical.
+`AgiChannelPlaybackDigitTests` replays them.
+
+| Case | Command sent | Reply |
+|---|---|---|
+| `stream-file-no-digit` | `STREAM FILE` of the file, no escape digits | `200 result=0 endpos=800` |
+| `get-option-no-digit` | `GET OPTION` of the file, no escape digits, a 300 ms timeout | `200 result=0 endpos=800` |
+| `control-stream-file-no-digit` | `CONTROL STREAM FILE` of the file, no escape digits | `200 result=0 endpos=-1` |
+
+`result=0` means no key was pressed. In the same run Asterisk's own usage text for `STREAM FILE`, sent in a usage-error
+block, reads: "Returns 0 if playback completes without a digit being pressed, or the ASCII numerical value of the
+digit if one was pressed, or -1 on error or if the channel was disconnected." What these captures do not show: a reply
+to a key pressed while the file plays (the integration test `FastAgiIntegrationTests` reads one from a real Asterisk:
+`200 result=49 endpos=…` for the key `1`), and a reply of `-1`.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `stream-file-no-digit-asterisk-22.12.0.raw` | 503 | `85cbb323b36d43daea618b630f922c38ae4731e697469cfc687bffe999b0c9f7` |
+| `get-option-no-digit-asterisk-22.12.0.raw` | 503 | `85cbb323b36d43daea618b630f922c38ae4731e697469cfc687bffe999b0c9f7` |
+| `control-stream-file-no-digit-asterisk-22.12.0.raw` | 502 | `63d89aba2c835e30499b4fec131f2152f6970909735f2993b6d76cd907e78bd2` |
+| `stream-file-no-digit-asterisk-23.6.0.raw` | 502 | `2a6f3a5ed89eb679b864fa5ed2b854cc1a128f0e0bca356e346b01140cbc2d40` |
+| `get-option-no-digit-asterisk-23.6.0.raw` | 502 | `2a6f3a5ed89eb679b864fa5ed2b854cc1a128f0e0bca356e346b01140cbc2d40` |
+| `control-stream-file-no-digit-asterisk-23.6.0.raw` | 501 | `b4d82a18977c5f6b4c3570c564831eaaba75d2c6dfe26576a049bf8f0789723e` |
+| `stream-file-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
+| `get-option-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
+| `control-stream-file-no-digit-asterisk-24.0.0.raw` | 501 | `866533ce21e18f3eb0602538a678021bb3a842b79af84bc39bbf5f1b7c98e760` |
