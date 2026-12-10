@@ -39,6 +39,12 @@ public sealed class FastAgiWriter
     /// reads as one command (a longer one is cut and its rest runs as another command). Nothing is written, and
     /// the message does not include the command text.
     /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="ct"/> is cancelled when the call is made: nothing is written, so no byte of the command is left
+    /// in the <see cref="PipeWriter"/> to go out with the next flush. A cancel that lands once the write has started
+    /// stops only the wait for the flush: the command is on its way, or, cancelled in the instant before the flush
+    /// commits it, goes out with the next flush.
+    /// </exception>
     public async ValueTask SendCommandAsync(string command, CancellationToken ct = default)
     {
         // The NUL check is a second pass over the command and is all this guard costs: the length check reuses the
@@ -48,6 +54,10 @@ public sealed class FastAgiWriter
             ThrowLineBreakInCommand(nameof(command));
         if (command.AsSpan().Contains('\0'))
             ThrowNulInCommand(nameof(command));
+
+        // Checked before any byte is advanced: a flush that sees the token cancelled commits nothing, and the bytes it
+        // leaves behind would go out with the next command.
+        ct.ThrowIfCancellationRequested();
 
         var bytes = Encoding.UTF8.GetByteCount(command) + 1; // +1 for \n
         if (bytes > MaxLineBytes)

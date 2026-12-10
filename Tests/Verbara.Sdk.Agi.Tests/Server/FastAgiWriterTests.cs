@@ -232,6 +232,18 @@ public class FastAgiWriterTests
         return command;
     }
 
+    [Fact]
+    public async Task SendCommandAsync_ShouldThrowAndLeaveNoByte_WhenTheTokenIsAlreadyCancelled()
+    {
+        var pipe = new Pipe();
+        var writer = new FastAgiWriter(pipe.Writer);
+
+        var act = async () => await writer.SendCommandAsync("GET VARIABLE " + Head, new CancellationToken(canceled: true));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        await ShouldHoldNoByteThenSendNextCommandExactlyAsync(pipe, writer);
+    }
+
     private static string Cp(int codePoint) => char.ConvertFromUtf32(codePoint);
 
     private static async Task ShouldHoldNoByteThenSendNextCommandExactlyAsync(Pipe pipe, FastAgiWriter writer)
