@@ -16,6 +16,11 @@ namespace Verbara.Sdk.Ari.Tests.Outbound;
 public sealed class AriOutboundClosingTests(ITestOutputHelper output)
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    // A completion callback that joins a stop or a disposal blocks the thread publishing that completion, and a
+    // regression whose join waits for that same publisher never returns. Completion is published only after the
+    // close ended, so a working join has nothing left to wait for on the wire; the bound is the suite's hang
+    // detector, which lets such a regression end and run its cleanup, not a deadline a loaded machine must beat.
+    private static bool JoinsWithinCallback(Task join) => join.Wait(Limit);
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -70,7 +75,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             clock.Advance(TimeSpan.FromMilliseconds(999));
             stop.IsCompleted.Should().BeFalse("mute peers keep the shared stop pending immediately before one second");
             clock.Advance(TimeSpan.FromMilliseconds(1));
-            await stop.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            await stop.WaitAsync(Limit, TestContext.Current.CancellationToken);
             rig.Listener.ActiveConnectionCount.Should().Be(0, "one shared second releases all ten mute peers");
             timer.DueTime.Should().Be(TimeSpan.FromSeconds(1), "the measured stop bound is one second, not the five-second default");
         }
@@ -92,7 +97,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         {
             await clock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Limit, TestContext.Current.CancellationToken);
             clock.Advance(TimeSpan.FromSeconds(1));
-            await stop.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            await stop.WaitAsync(Limit, TestContext.Current.CancellationToken);
             ownClose.IsCompleted.Should().BeTrue("the stop joins and ends the same close attempt at its earlier shared deadline");
             rig.Listener.ActiveConnectionCount.Should().Be(0);
         }
@@ -143,8 +148,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         {
             Interlocked.Increment(ref completions);
             reentrantDispose = connection.DisposeAsync().AsTask();
-            // Bound the actual synchronous callback cycle so the unfixed regression can finish cleanup.
-            disposedInCallback = reentrantDispose.Wait(TimeSpan.FromSeconds(1));
+            disposedInCallback = JoinsWithinCallback(reentrantDispose);
             completed.TrySetResult();
         });
         var answer = ReadAndAnswerAsync(peer);
@@ -220,7 +224,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         var stoppedInCallback = false;
         using var subscription = rig.Last!.Events.Subscribe(_ => { }, () =>
         {
-            stoppedInCallback = rig.Listener.StopAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
+            stoppedInCallback = JoinsWithinCallback(rig.Listener.StopAsync().AsTask());
             notified.TrySetResult();
         });
         var read = ReadCloseAsync(peer);
@@ -278,7 +282,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             // The join was chosen while the snapshot was absent. Release on an independent
             // worker here so the test's own continuation cannot gate the callback's return.
             releaseStop.TrySetResult();
-            stoppedInCallback = callbackStop.Wait(TimeSpan.FromSeconds(1));
+            stoppedInCallback = JoinsWithinCallback(callbackStop);
             var transport = (TaskCompletionSource)typeof(AriOutboundListener).GetField("_stopTransportEnded", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rig.Listener)!;
             output.WriteLine($"callbackStop={callbackStop.Status}; transport={transport.Task.Status}; callbackReturned={stoppedInCallback}");
             callbackEnded.TrySetResult();
@@ -576,13 +580,13 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         using var outerSubscription = outer.Events.Subscribe(_ => { }, () =>
         {
             Interlocked.Increment(ref completions);
-            outerReturned = inner.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
+            outerReturned = JoinsWithinCallback(inner.DisposeAsync().AsTask());
         });
         using var innerSubscription = inner.Events.Subscribe(_ => { }, () =>
         {
             Interlocked.Increment(ref completions);
             nestedOuter = stopOuterListener ? outerRig.Listener.StopAsync().AsTask() : outer.DisposeAsync().AsTask();
-            innerReturned = nestedOuter.Wait(TimeSpan.FromSeconds(1));
+            innerReturned = JoinsWithinCallback(nestedOuter);
         });
         var outerAnswer = ReadAndAnswerAsync(outerPeer);
         var innerAnswer = ReadAndAnswerAsync(innerPeer);
@@ -635,7 +639,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         {
             contextInCallback = ReferenceEquals(SynchronizationContext.Current, context);
             callbackStop = disposeListener ? rig.Listener.DisposeAsync().AsTask() : rig.Listener.StopAsync().AsTask();
-            stoppedInCallback = callbackStop.Wait(TimeSpan.FromSeconds(1));
+            stoppedInCallback = JoinsWithinCallback(callbackStop);
         });
         var peerClose = peer.CloseAsync(WebSocketCloseStatus.NormalClosure, "peer ends first", CancellationToken.None);
         try
@@ -694,14 +698,14 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             Interlocked.Increment(ref completions);
             firstRendezvous = callbacks.SignalAndWait(Limit);
             firstJoin = stopOtherListener ? secondRig.Listener.StopAsync().AsTask() : second.DisposeAsync().AsTask();
-            firstReturned = firstJoin.Wait(TimeSpan.FromSeconds(1));
+            firstReturned = JoinsWithinCallback(firstJoin);
         });
         using var secondSubscription = second.Events.Subscribe(_ => { }, () =>
         {
             Interlocked.Increment(ref completions);
             secondRendezvous = callbacks.SignalAndWait(Limit);
             secondJoin = stopOtherListener ? firstRig.Listener.StopAsync().AsTask() : first.DisposeAsync().AsTask();
-            secondReturned = secondJoin.Wait(TimeSpan.FromSeconds(1));
+            secondReturned = JoinsWithinCallback(secondJoin);
         });
         var firstAnswer = ReadAndAnswerAsync(firstPeer);
         var secondAnswer = ReadAndAnswerAsync(secondPeer);
@@ -765,7 +769,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
         var disposedInCallback = false;
         using var secondSubscription = second.Events.Subscribe(_ => { }, () => Interlocked.Increment(ref secondCompletions));
         using var firstSubscription = first.Events.Subscribe(_ => { }, () =>
-            disposedInCallback = second.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1)));
+            disposedInCallback = JoinsWithinCallback(second.DisposeAsync().AsTask()));
         var firstAnswer = ReadAndAnswerAsync(firstPeer);
         var secondAnswer = ReadAndAnswerAsync(secondPeer);
         var firstClose = first.CloseForStopAsync(CancellationToken.None, CancellationToken.None);
@@ -840,7 +844,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             acceptedThread = Environment.CurrentManagedThreadId;
             acceptedRole = AriOutboundConnection.IsInCompletionCallback;
             acceptedEnding = stopListener ? rig.Listener.StopAsync().AsTask() : connection.DisposeAsync().AsTask();
-            acceptedReturned = acceptedEnding.Wait(TimeSpan.FromSeconds(1));
+            acceptedReturned = JoinsWithinCallback(acceptedEnding);
         });
         using var connectionSubscription = connection.Events.Subscribe(_ => { }, () =>
         {
@@ -850,7 +854,7 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
             // Keep transport cleanup pending until DisposeAsync has selected its asynchronous join.
             // Its continuation must publish the accepted stream on another thread, outside this scope.
             releaseStop.TrySetResult();
-            connectionReturned = listenerDisposal.Wait(TimeSpan.FromSeconds(1));
+            connectionReturned = JoinsWithinCallback(listenerDisposal);
         });
         var answer = ReadAndAnswerAsync(peer);
         var transport = connection.CloseForStopAsync(CancellationToken.None, CancellationToken.None);
