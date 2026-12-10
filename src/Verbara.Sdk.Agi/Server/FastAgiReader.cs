@@ -86,6 +86,16 @@ public sealed class FastAgiReader
     /// as between replies. When the stream ends inside the block, the result is <see langword="null"/>: an incomplete
     /// block is not a reply.
     /// <para>
+    /// A line whose status is <c>100</c> is interim, not a reply: it is skipped, and the reply is the line that follows
+    /// it. Asterisk sends one for <c>GOSUB</c>, the only AGI command that does: <c>100 result=0 Trying...</c> as the
+    /// subroutine starts, then <c>200 result=0 Gosub complete</c> once it returns, so the reply to <c>GOSUB</c> arrives
+    /// when the subroutine has finished. When the stream ends after an interim line, the result is
+    /// <see langword="null"/>. Inside a usage-error block a <c>100</c> line is text. A subroutine that hangs the channel
+    /// up ends with <c>200 result=0 Gosub complete (abnormal exit)</c> and a <c>HANGUP</c> notice right behind it, often
+    /// in the same read of the connection: the call returns the <c>200</c> line and leaves the notice for the next call,
+    /// which records it.
+    /// </para>
+    /// <para>
     /// Cancelling <paramref name="ct"/> stops the wait, not the reply: whatever Asterisk sends for that command, or the
     /// rest of a block already started, is still on the connection and is read by the next call as its own reply. After
     /// a cancelled read the channel is out of step; close the connection rather than send another command.
@@ -105,12 +115,18 @@ public sealed class FastAgiReader
                 continue;
             }
 
+            if (line.StartsWith(InterimReplyStart, StringComparison.Ordinal))
+                continue;
+
             if (line.StartsWith(UsageBlockStart, StringComparison.Ordinal))
                 return await ReadUsageBlockAsync(line, ct);
 
             return AgiReply.Parse(line);
         }
     }
+
+    // GOSUB sends "100 result=0 Trying..." before its final reply (app_stack).
+    private const string InterimReplyStart = "100 ";
 
     // A usage error opens with "520-" and ends at the first line starting "520 " (res_agi).
     private const string UsageBlockStart = "520-";
