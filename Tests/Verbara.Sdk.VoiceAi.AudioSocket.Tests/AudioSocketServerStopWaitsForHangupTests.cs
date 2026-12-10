@@ -9,8 +9,10 @@ namespace Verbara.Sdk.VoiceAi.AudioSocket.Tests;
 /// the server's own close bookkeeping (<c>audiosocket.connections.closed</c>, the session's duration) and every
 /// <see cref="AudioSocketSession.OnHangup"/> handler. That holds for a session the stop ends itself and for one that
 /// ended on its own just before (its far end hung up or closed, or its subscriber disposed it), whose hangup its read
-/// loop is still raising. The wait is bounded on the server's clock and by the stop's token; a hangup handler that runs
-/// the stop itself is not waited for by that stop; a session-start subscriber that is still running is not waited for.
+/// loop is still raising, including one whose registry entry its release has already removed. The wait is bounded on the
+/// server's clock and by the stop's token; a stop called on a hangup handler's own thread does not wait for that handler's
+/// session, and one started on another thread does, up to the bound; a session-start subscriber that is still running
+/// is not waited for.
 /// </summary>
 /// <remarks>
 /// Real server, raw peer over the IPv4 loopback literal, fake clock that moves only when a test advances it. A hangup
@@ -255,6 +257,139 @@ public sealed class AudioSocketServerStopWaitsForHangupTests
             session.IsConnected.Should().BeFalse();
             read.Bytes.Should().Equal(UnservedSessionRig.HangupFrame, "the stop ended the session with one hangup frame");
         }
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldReturnOnlyAfterThePlaceIsGivenBack_WhenItWalksTheRegistryWhileASessionIsBeingReleased()
+    {
+        // Arrange — a session whose far end hung up, held inside its release: its registry entry is already gone, its
+        // place not given back yet and its hangup not finished
+        await using var rig = await UnservedSessionRig.StartAsync(Timeout.InfiniteTimeSpan);
+        var subscriber = new RecordingSubscriber();
+        rig.Server.OnSessionStarted += subscriber.Handle;
+        var release = new ThreadHold();
+        rig.Server.AfterEntryReleased = () => release.Hold(SignalTimeout + SignalTimeout);
+        try
+        {
+            var peer = await rig.ConnectAsync();
+            await using var _ = peer;
+            await rig.DecidedAsync(peer);
+            await subscriber.Session.WaitAsync(SignalTimeout, Ct);
+            await peer.SendHangupAsync();
+            await release.Held.WaitAsync(SignalTimeout, Ct);
+            var entriesInTheWindow = rig.Server.ActiveSessionCount;
+            var placesInTheWindow = rig.Server.PlacesHeld;
+
+            // Act — the stop walks the registry inside that window; the places are read the moment it returns
+            var stopTimer = rig.NextTimerDueAsync(StopHangupBound);
+            var placesWhenTheStopReturned = StopThenReadPlacesAsync(rig.Server);
+            var first = await Task.WhenAny(placesWhenTheStopReturned, stopTimer).WaitAsync(SignalTimeout, Ct);
+            var stopReturnedInTheWindow = placesWhenTheStopReturned.IsCompleted;
+            release.Release();
+            var placesAtReturn = await placesWhenTheStopReturned.WaitAsync(SignalTimeout, Ct);
+
+            // Assert
+            using (new AssertionScope())
+            {
+                entriesInTheWindow.Should().Be(0, "the release had removed the session's entry before the stop walked");
+                placesInTheWindow.Should().Be(1, "the session's place was still held when the stop walked");
+                stopReturnedInTheWindow.Should().BeFalse("the stop must not return while a hangup it walked past runs");
+                first.Should().BeSameAs(stopTimer, "the stop waits, on the server's clock, for the session it did not find in the registry");
+                placesAtReturn.Should().Be(0, "the session's place was given back before the stop returned");
+                rig.Closed.Total.Should().Be(1, "the session's close is counted once, before the stop returned");
+                subscriber.Hangups.Should().Be(1);
+                rig.Logger.Entries.Should().NotContain(e => e.EventName == "StopLeftHangupsRunning");
+            }
+        }
+        finally
+        {
+            release.Free();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldNotLogAWarning_WhenTheLastHangupFinishesAfterTheWaitEndedAndBeforeItIsCounted()
+    {
+        // Arrange — a hangup handler held until the stop's wait has run out on its bound, then let go before the count
+        await using var rig = await UnservedSessionRig.StartAsync(Timeout.InfiniteTimeSpan);
+        using var held = new HeldHangup();
+        rig.Server.OnSessionStarted += held.Subscribe;
+        var peer = await rig.ConnectAsync();
+        await using var _ = peer;
+        await rig.DecidedAsync(peer);
+        var session = await held.Session.WaitAsync(SignalTimeout, Ct);
+        await peer.SendHangupAsync();
+        await held.Entered.WaitAsync(SignalTimeout, Ct);
+        var finishedBeforeTheCount = false;
+        rig.Server.BeforeHangupsCounted = () =>
+        {
+            held.Release();
+            finishedBeforeTheCount = session.HungUp.Wait(SignalTimeout, CancellationToken.None);
+        };
+
+        // Act — the server's clock runs to the bound, so the wait ends with the hangup still running
+        var stopTimer = rig.NextTimerDueAsync(StopHangupBound);
+        var stop = rig.Server.StopAsync(Ct);
+        await stopTimer.WaitAsync(SignalTimeout, Ct);
+        rig.Clock.Advance(StopHangupBound);
+        await stop.WaitAsync(SignalTimeout, Ct);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            finishedBeforeTheCount.Should().BeTrue("the hangup finished between the wait's end and the count");
+            stop.IsCompletedSuccessfully.Should().BeTrue();
+            rig.Logger.Entries.Should().NotContain(
+                e => e.EventName == "StopLeftHangupsRunning", "no hangup was left running when the stop counted them");
+            rig.Server.PlacesHeld.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldWaitForTheHandlersOwnSessionUpToItsBound_WhenAHangupHandlerBlocksOnAStopStartedOnAnotherThread()
+    {
+        // Arrange — a hangup handler that starts the stop on another thread and blocks on it
+        await using var rig = await UnservedSessionRig.StartAsync(Timeout.InfiniteTimeSpan);
+        var subscriber = new RecordingSubscriber();
+        var started = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Server.OnSessionStarted += subscriber.Handle;
+        var peer = await rig.ConnectAsync();
+        await using var _ = peer;
+        await rig.DecidedAsync(peer);
+        var session = await subscriber.Session.WaitAsync(SignalTimeout, Ct);
+        session.OnHangup += () =>
+        {
+            var elsewhere = Task.Run(() => rig.Server.StopAsync(CancellationToken.None));
+            started.TrySetResult(elsewhere);
+            elsewhere.Wait(SignalTimeout + SignalTimeout, CancellationToken.None);
+        };
+        var stopTimer = rig.NextTimerDueAsync(StopHangupBound);
+
+        // Act — the far end hangs up; the server's clock runs to one millisecond short of the bound, then to it
+        await peer.SendHangupAsync();
+        var stop = await started.Task.WaitAsync(SignalTimeout, Ct);
+        await stopTimer.WaitAsync(SignalTimeout, Ct);
+        rig.Clock.Advance(StopHangupBound - OneMs);
+        var returnedShortOfTheBound = stop.IsCompleted;
+        rig.Clock.Advance(OneMs);
+        await stop.WaitAsync(SignalTimeout, Ct);
+        var warnings = rig.Logger.Entries.Where(e => e.EventName == "StopLeftHangupsRunning").ToList();
+
+        // Assert
+        using (new AssertionScope())
+        {
+            returnedShortOfTheBound.Should().BeFalse("a stop started on another thread is not exempt from the handler's session");
+            stop.IsCompletedSuccessfully.Should().BeTrue("the bound running out is not a failure of the stop");
+            warnings.Should().ContainSingle().Which.Message.Should().Contain("1", "the handler's own hangup was left running");
+            (await UnservedSessionRig.EventuallyAsync(() => rig.Closed.Total == 1)).Should().BeTrue("the close is still counted once");
+        }
+    }
+
+    /// <summary>Stops <paramref name="server"/> and reads its places held in the same call, right as the stop returns.</summary>
+    private static async Task<int> StopThenReadPlacesAsync(AudioSocketServer server)
+    {
+        await server.StopAsync(Ct).ConfigureAwait(false);
+        return server.PlacesHeld;
     }
 
     private static async Task EndOnItsOwnAsync(Ending ending, UnservedPeer peer, AudioSocketSession session)

@@ -822,8 +822,10 @@ returns, each one's close is counted, every `OnHangup` handler has returned and 
 - **The wait is bounded.** It lasts at most about five seconds and ends early when the stop's token is cancelled. A stop
   that returns with hangups still running logs one Warning (`The stop returned with … session hangup(s) still running`)
   and does not throw.
-- **A stop called from a hangup handler.** A stop that an `OnHangup` handler runs synchronously does not wait for that
-  handler's own session, so it does not wait for itself.
+- **A stop called from a hangup handler.** A stop called on an `OnHangup` handler's own thread does not wait for that
+  handler's own session, so it does not wait for itself. A stop started on another thread (for example in `Task.Run`)
+  that the handler then blocks on is waited for like any other: it waits for that handler's session up to the bound,
+  and the handler stays blocked until then.
 - **A subscriber still running is not waited for.** An `OnSessionStarted` subscriber that has not returned when the
   stop runs keeps running; its session is ended with one hangup frame, as before, and the subscriber sees it ended.
 
