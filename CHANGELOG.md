@@ -24,6 +24,22 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release d
 reply lines, of which the method reads the first. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
+### Changed — BREAKING: AGI `SetVariableAsync` and `SetVariableCommand` quote and escape the name and value, and a write Asterisk does not accept throws (#750)
+
+`IAgiChannel.SetVariableAsync` and `AgiChannel.SetVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) and
+`SetVariableCommand` (`Verbara.Sdk.Agi`) now send `SET VARIABLE "<name>" "<value>"`, with every `\` sent as `\\` and
+every `"` as `\"`; a `null` name or value is sent as `""`. Up to 2.11.x `SetVariableAsync` quoted the value without
+escaping it and sent the name bare, and `SetVariableCommand` sent both bare, so Asterisk dropped an unescaped `"` or `\` from the stored value (`a"b` was stored as `ab`, `a\b` as
+`ab`), and it refused an unquoted value holding a space, an empty unquoted value or a name holding a space with a usage
+error, writing nothing, while the SDK reported no error. `SetVariableAsync` now throws `AgiException`, whose message
+carries Asterisk's reply (for a usage error, the whole block), unless Asterisk answers `200 result=1`; `511` still
+throws `AgiHangupException`. `200 result=1` means Asterisk accepted the write: a write to a dialplan function (for
+example `CDR(x)` or `CHANNEL(...)`) can fail and still be answered that way. A `SetVariableCommand` sent through
+`SendCommandAsync` still returns the reply without checking it. A name or value holding a carriage return or line feed
+still throws `ArgumentException` before anything is sent. No public signature changes. Measured on Asterisk 22.12.0,
+23.6.0 and 24.0.0 with values up to 1024 bytes. See
+[the migration guide](docs/guides/migration-2.12.0.md#setvariableasync-quotes-and-escapes-the-name-and-value-for-you).
+
 ### Fixed: an AGI command Asterisk rejects as bad syntax no longer pushes the channel out of step (#749)
 
 Asterisk answers a command whose syntax it rejects (for example `EXEC` with no application, or `SET VARIABLE` with an

@@ -170,6 +170,53 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SetVariableAsync_ShouldStoreTheValueGiven_WhenTheValueHoldsAQuoteABackslashASpaceOrNothing()
+    {
+        var reads = new TaskCompletionSource<string?[]>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                await channel.SetVariableAsync("VSDK_DQUOTE", "a\"b");
+                await channel.SetVariableAsync("VSDK_BACKSLASH", "a\\b");
+                await channel.SetVariableAsync("VSDK_BOTH", "a\\\"b");
+                await channel.SetVariableAsync("VSDK_SPACE", "a b");
+                await channel.SetVariableAsync("VSDK_EMPTY_SET", "");
+                await channel.SetVariableAsync("VSDK W Q", "v");
+                reads.TrySetResult(
+                [
+                    await channel.GetVariableAsync("VSDK_DQUOTE"),
+                    await channel.GetVariableAsync("VSDK_BACKSLASH"),
+                    await channel.GetVariableAsync("VSDK_BOTH"),
+                    await channel.GetVariableAsync("VSDK_SPACE"),
+                    await channel.GetVariableAsync("VSDK_EMPTY_SET"),
+                    // GET VARIABLE sends the name as given, so a name holding a space is quoted here by hand.
+                    await channel.GetVariableAsync("\"VSDK W Q\""),
+                ]);
+            }
+            catch (AgiException ex)
+            {
+                reads.TrySetException(ex);
+            }
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var values = await reads.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        values.Should().Equal("a\"b", "a\\b", "a\\\"b", "a b", "", "v");
+    }
+
+    [Fact]
     public void AgiServer_ShouldBeRunning_AfterStart()
     {
         _agiServer!.IsRunning.Should().BeTrue();

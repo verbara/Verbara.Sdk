@@ -82,7 +82,22 @@ public interface IAgiChannel
     /// </exception>
     ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default);
 
-    /// <summary>Send SET VARIABLE.</summary>
+    /// <summary>Send SET VARIABLE and check that Asterisk accepted the write.</summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="name"/> and <paramref name="value"/> are each sent in double quotes, with every <c>\</c> written
+    /// as <c>\\</c> and every <c>"</c> as <c>\"</c>, so Asterisk reads <paramref name="value"/> as given and
+    /// <paramref name="name"/> as given, spaces and an empty value included. Pass the text itself: a quote or
+    /// backslash escaped by hand is escaped again, so the escape becomes part of the text.
+    /// </para>
+    /// <para>
+    /// Asterisk answers a write it accepted <c>200 result=1</c>. Any other reply (for example the <c>520</c>
+    /// usage-error block) is not taken as accepted: <c>AgiChannel</c> throws <c>AgiException</c>, whose
+    /// message carries the reply as Asterisk sent it. A <c>511</c> reply is thrown as <c>AgiHangupException</c>, as for
+    /// every command. Accepted is not the same as written: a write to a dialplan function (for example
+    /// <c>CDR(x)</c> or <c>CHANNEL(...)</c>) can fail and still be answered <c>200 result=1</c>.
+    /// </para>
+    /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="name"/> or <paramref name="value"/> contains a line break (CR or LF), which
     /// would split the command into several on the wire. Nothing is sent.

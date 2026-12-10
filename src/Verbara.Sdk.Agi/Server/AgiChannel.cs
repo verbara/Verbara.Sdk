@@ -149,10 +149,25 @@ public sealed class AgiChannel : IAgiChannel
     private const string ValueReplyStart = "200 result=1 (";
 
     /// <inheritdoc />
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiException">
+    /// The reply is not exactly <c>200 result=1</c>, for example a <c>520</c> usage-error block, whose lines the message
+    /// carries, or the connection closed before the reply arrived. Asterisk is not known to have accepted the write.
+    /// </exception>
     public async ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default)
     {
-        await SendCommandAsync($"SET VARIABLE {name} \"{value}\"", cancellationToken);
+        var reply = await SendCommandAsync(
+            $"SET VARIABLE {AgiArgument.Quote(name)} {AgiArgument.Quote(value)}", cancellationToken);
+
+        if (!reply.RawLine.AsSpan().TrimEnd().SequenceEqual(AcceptedReply))
+            throw new AgiException($"SET VARIABLE {name} failed: {reply.RawLine}");
     }
+
+    /// <summary>
+    /// Asterisk's reply to a <c>SET VARIABLE</c> it accepted. A write to a dialplan function (for example
+    /// <c>CDR(x)</c> or <c>CHANNEL(...)</c>) can fail and still be answered this way.
+    /// </summary>
+    private const string AcceptedReply = "200 result=1";
 
     /// <inheritdoc />
     public async ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default)

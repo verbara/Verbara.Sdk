@@ -99,7 +99,7 @@ public class AgiChannelConvenienceTests
     // ── SetVariableAsync ────────────────────────────────────────────
 
     [Fact]
-    public async Task SetVariableAsync_ShouldSendCommandWithQuotedValue()
+    public async Task SetVariableAsync_ShouldSendTheNameAndValueQuoted()
     {
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await WriteReply(replyWriter, "200 result=1");
@@ -107,7 +107,7 @@ public class AgiChannelConvenienceTests
         await channel.SetVariableAsync("MY_VAR", "hello world", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("SET VARIABLE MY_VAR \"hello world\"");
+        sent.Should().Be("SET VARIABLE \"MY_VAR\" \"hello world\"");
     }
 
     // ── StreamFileAsync ─────────────────────────────────────────────
@@ -293,7 +293,7 @@ public class AgiChannelConvenienceTests
         await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=1\n"), TestContext.Current.CancellationToken);
         await channel.SetVariableAsync("GREETING", "hello", cts.Token);
 
-        (await ReadSentCommand(cmdPipe)).Should().Be("SET VARIABLE GREETING \"hello\"");
+        (await ReadSentCommand(cmdPipe)).Should().Be("SET VARIABLE \"GREETING\" \"hello\"");
         await replyPipe.Writer.CompleteAsync();
     }
 }

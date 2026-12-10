@@ -13,6 +13,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -527,6 +528,51 @@ After:
 ```csharp
 var department = await channel.GetVariableAsync("DEPARTMENT", cancellationToken) ?? "general";
 ```
+
+### `SetVariableAsync` quotes and escapes the name and value for you
+
+**What changed.** `IAgiChannel.SetVariableAsync`, `AgiChannel.SetVariableAsync` and `SetVariableCommand` send
+`SET VARIABLE "<name>" "<value>"`, with every `\` sent as `\\` and every `"` as `\"`, and `null` sent as `""`. Up to
+2.11.x `SetVariableAsync` quoted the value without escaping it and sent the name bare, and `SetVariableCommand` sent
+both bare (so a value with a space was refused there too). Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, through
+`SetVariableAsync`:
+
+| You pass | 2.11.x sent | Asterisk stored | 2.12.0 sends | Asterisk stores |
+|---|---|---|---|---|
+| name `W`, value `a"b` | `SET VARIABLE W "a"b"` | `ab` | `SET VARIABLE "W" "a\"b"` | `a"b` |
+| name `W`, value `a\b` | `SET VARIABLE W "a\b"` | `ab` | `SET VARIABLE "W" "a\\b"` | `a\b` |
+| name `W Q`, value `v` | `SET VARIABLE W Q "v"` | nothing (usage error) | `SET VARIABLE "W Q" "v"` | `v` |
+
+`SetVariableAsync` also checks the reply: unless Asterisk answers `200 result=1` it throws `AgiException`, whose message
+carries the reply (for a usage error, the whole block), and `511` still throws `AgiHangupException`. `200 result=1`
+means Asterisk accepted the write, not that it took effect: a write to a dialplan function such as `CDR(x)` or
+`CHANNEL(...)` can fail and still be answered that way.
+
+**Who is affected.**
+
+- Code that escaped or quoted a name or value by hand now stores those characters as text: passing `a\"b` to store
+  `a"b` now stores `a\"b`, and a value wrapped in your own `"` keeps them.
+- Code that wrote a variable Asterisk refused (an unquoted name with a space, for example) and carried on now gets
+  `AgiException`.
+- A `SetVariableCommand` sent through `SendCommandAsync` is encoded the same way, and its reply is still yours to check.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Pass the text you want stored, with no escapes and no quotes of your own, for both the name and the
+value, and catch `AgiException` where a failed write used to be ignored. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+await channel.SetVariableAsync("GREETING", "say \\\"hello\\\"", cancellationToken); // hand-escaped
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+await channel.SetVariableAsync("GREETING", "say \"hello\"", cancellationToken); // stored as: say "hello"
+```
+
+`GET VARIABLE` still sends the name as given, so reading back a name that holds a space needs your own quotes for now.
 
 ## Provider replies
 
