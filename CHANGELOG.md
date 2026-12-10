@@ -102,7 +102,7 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
-### Fixed: an AGI channel runs one command at a time (#PRNUM)
+### Fixed: an AGI channel runs one command at a time (#761)
 
 `AgiChannel` (`Verbara.Sdk.Agi`) wrote a command and read the next reply with nothing ordering two callers, so two
 calls on one channel at once could each read the other's reply, or fail in the pipe with "Concurrent reads or writes
