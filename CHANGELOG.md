@@ -103,7 +103,7 @@ blocks on waits for it up to the bound. A session-start subscriber still running
 hangup handlers block now stops later, up to the bound. No public API changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup).
 
-### Changed — BREAKING: AGI `StreamFileAsync` returns `'\0'` when no key stopped the file (#PRNUM)
+### Changed — BREAKING: AGI `StreamFileAsync` returns `'\0'` when no key stopped the file (#760)
 
 Asterisk reports a key as its character code (`result=49` for `1`, `result=48` for `0`) and sends `result=0` when no
 key was pressed. `AgiReply.ResultAsChar` (`Verbara.Sdk.Agi`) read a one-character result as that character, so
