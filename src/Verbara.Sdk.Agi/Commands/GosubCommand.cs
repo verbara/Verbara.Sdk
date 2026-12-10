@@ -18,6 +18,6 @@ public sealed class GosubCommand : AgiCommandBase
 
     public override string BuildCommand() =>
         OptionalArg is not null
-            ? $"GOSUB {Context} {Extension} {Priority} {OptionalArg}"
-            : $"GOSUB {Context} {Extension} {Priority}";
+            ? $"GOSUB {AgiArgument.Quote(Context)} {AgiArgument.Quote(Extension)} {AgiArgument.Quote(Priority)} {AgiArgument.Quote(OptionalArg)}"
+            : $"GOSUB {AgiArgument.Quote(Context)} {AgiArgument.Quote(Extension)} {AgiArgument.Quote(Priority)}";
 }

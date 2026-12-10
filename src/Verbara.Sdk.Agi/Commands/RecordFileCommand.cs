@@ -15,7 +15,7 @@ public sealed class RecordFileCommand : AgiCommandBase
 
     public override string BuildCommand()
     {
-        var cmd = string.Create(CultureInfo.InvariantCulture, $"RECORD FILE {File} {Format} {EscapeDigits} {Timeout ?? -1}");
+        var cmd = string.Create(CultureInfo.InvariantCulture, $"RECORD FILE {AgiArgument.Quote(File)} {AgiArgument.Quote(Format)} {AgiArgument.Quote(EscapeDigits)} {Timeout ?? -1}");
 
         if (Offset.HasValue)
         {

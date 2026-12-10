@@ -5,5 +5,5 @@ public sealed class SetExtensionCommand : AgiCommandBase
 {
     public string? Extension { get; set; }
 
-    public override string BuildCommand() => $"SET EXTENSION {Extension}";
+    public override string BuildCommand() => $"SET EXTENSION {AgiArgument.Quote(Extension)}";
 }

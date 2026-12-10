@@ -93,7 +93,7 @@ public class AgiChannelConvenienceTests
         await channel.GetVariableAsync("CALLERID", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET VARIABLE CALLERID");
+        sent.Should().Be("GET VARIABLE \"CALLERID\"");
     }
 
     // ── SetVariableAsync ────────────────────────────────────────────
@@ -121,7 +121,7 @@ public class AgiChannelConvenienceTests
         await channel.StreamFileAsync("welcome", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("STREAM FILE welcome \"\"");
+        sent.Should().Be("STREAM FILE \"welcome\" \"\"");
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class AgiChannelConvenienceTests
         await channel.StreamFileAsync("welcome", "0123456789#*", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("STREAM FILE welcome \"0123456789#*\"");
+        sent.Should().Be("STREAM FILE \"welcome\" \"0123456789#*\"");
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class AgiChannelConvenienceTests
         var result = await channel.GetDataAsync("enter-pin", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA enter-pin");
+        sent.Should().Be("GET DATA \"enter-pin\"");
         result.Should().Be("12345");
     }
 
@@ -183,7 +183,7 @@ public class AgiChannelConvenienceTests
         await channel.GetDataAsync("enter-pin", timeout: 5000, cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA enter-pin 5000");
+        sent.Should().Be("GET DATA \"enter-pin\" 5000");
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class AgiChannelConvenienceTests
         await channel.GetDataAsync("enter-pin", timeout: 3000, maxDigits: 4, cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA enter-pin 3000 4");
+        sent.Should().Be("GET DATA \"enter-pin\" 3000 4");
     }
 
     // ── ExecAsync ───────────────────────────────────────────────────
@@ -266,7 +266,7 @@ public class AgiChannelConvenienceTests
         var reply = await channel.SendCommandAsync(new SayAlphaCommand { Text = "abc", EscapeDigits = "#" }, cts.Token);
 
         reply.IsSuccess.Should().BeTrue("the channel must stay usable after a rejected command");
-        (await ReadSentCommand(cmdPipe)).Should().Be("SAY ALPHA abc #");
+        (await ReadSentCommand(cmdPipe)).Should().Be("SAY ALPHA \"abc\" \"#\"");
         await replyPipe.Writer.CompleteAsync();
     }
 

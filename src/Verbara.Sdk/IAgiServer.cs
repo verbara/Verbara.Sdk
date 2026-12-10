@@ -56,6 +56,11 @@ public interface IAgiChannel
     /// </returns>
     /// <remarks>
     /// <para>
+    /// <paramref name="name"/> is sent in double quotes, with every <c>\</c> written as <c>\\</c> and every <c>"</c> as
+    /// <c>\"</c>, so Asterisk reads the name as given, a space included. Pass the name itself: a quote or backslash escaped
+    /// by hand is escaped again.
+    /// </para>
+    /// <para>
     /// A reply that is not a <c>200</c> success (for example <c>510</c>), or a <c>200</c> that is neither
     /// <c>result=0</c> nor <c>result=1 (…)</c>, is not returned as a value: <c>AgiChannel</c> throws
     /// <c>AgiException</c>, whose message carries the reply line as Asterisk sent it. A <c>511</c> reply is thrown
@@ -118,6 +123,11 @@ public interface IAgiChannel
     /// cannot be opened or the channel went away; to tell those apart, send the command through
     /// <c>AgiChannel.SendCommandAsync</c> and read <c>AgiReply.ResultAsInt</c>. A <c>511</c> reply throws
     /// <c>AgiHangupException</c>, as for every command. Up to 2.11.x no key returned <c>'0'</c>.
+    /// <para>
+    /// <paramref name="file"/> and <paramref name="escapeDigits"/> are each sent in double quotes, with every <c>\</c>
+    /// written as <c>\\</c> and every <c>"</c> as <c>\"</c>, so Asterisk opens the file named as given, a space or a quote
+    /// included. Pass the name itself, without quotes or escapes of your own.
+    /// </para>
     /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> or <paramref name="escapeDigits"/> contains a line break (CR or LF),
@@ -128,6 +138,11 @@ public interface IAgiChannel
     ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default);
 
     /// <summary>Send GET DATA and return the digits received.</summary>
+    /// <remarks>
+    /// <paramref name="file"/> is sent in double quotes, with every <c>\</c> written as <c>\\</c> and every <c>"</c> as
+    /// <c>\"</c>, so Asterisk plays the file named as given, a space or a quote included. Pass the name itself, without
+    /// quotes or escapes of your own.
+    /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> contains a line break (CR or LF), which would split the command into
     /// several on the wire. Nothing is sent.

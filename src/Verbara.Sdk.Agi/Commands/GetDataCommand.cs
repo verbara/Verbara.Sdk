@@ -12,11 +12,11 @@ public sealed class GetDataCommand : AgiCommandBase
     public override string BuildCommand()
     {
         if (!Timeout.HasValue)
-            return $"GET DATA {File}";
+            return $"GET DATA {AgiArgument.Quote(File)}";
 
         if (!MaxDigits.HasValue)
-            return string.Create(CultureInfo.InvariantCulture, $"GET DATA {File} {Timeout.Value}");
+            return string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(File)} {Timeout.Value}");
 
-        return string.Create(CultureInfo.InvariantCulture, $"GET DATA {File} {Timeout.Value} {MaxDigits.Value}");
+        return string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(File)} {Timeout.Value} {MaxDigits.Value}");
     }
 }

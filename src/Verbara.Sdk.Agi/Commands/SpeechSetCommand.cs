@@ -6,5 +6,5 @@ public sealed class SpeechSetCommand : AgiCommandBase
     public string? Name { get; set; }
     public string? Value { get; set; }
 
-    public override string BuildCommand() => $"SPEECH SET {Name} {Value}";
+    public override string BuildCommand() => $"SPEECH SET {AgiArgument.Quote(Name)} {AgiArgument.Quote(Value)}";
 }

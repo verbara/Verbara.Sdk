@@ -11,6 +11,6 @@ public sealed class GetOptionCommand : AgiCommandBase
 
     public override string BuildCommand() =>
         Timeout.HasValue
-            ? string.Create(CultureInfo.InvariantCulture, $"GET OPTION {File} {EscapeDigits} {Timeout.Value}")
-            : $"GET OPTION {File} {EscapeDigits}";
+            ? string.Create(CultureInfo.InvariantCulture, $"GET OPTION {AgiArgument.Quote(File)} {AgiArgument.Quote(EscapeDigits)} {Timeout.Value}")
+            : $"GET OPTION {AgiArgument.Quote(File)} {AgiArgument.Quote(EscapeDigits)}";
 }

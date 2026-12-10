@@ -5,5 +5,5 @@ public sealed class SpeechDeactivateGrammarCommand : AgiCommandBase
 {
     public string? Name { get; set; }
 
-    public override string BuildCommand() => $"SPEECH DEACTIVATE GRAMMAR {Name}";
+    public override string BuildCommand() => $"SPEECH DEACTIVATE GRAMMAR {AgiArgument.Quote(Name)}";
 }

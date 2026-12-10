@@ -172,7 +172,7 @@ public sealed class AgiChannel : IAgiChannel
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
-        var reply = await SendCommandAsync($"GET VARIABLE {name}", cancellationToken);
+        var reply = await SendCommandAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken);
         if (!reply.IsSuccess)
             throw new AgiException($"GET VARIABLE {name} failed: {reply.RawLine}");
 
@@ -221,9 +221,7 @@ public sealed class AgiChannel : IAgiChannel
     /// <inheritdoc />
     public async ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default)
     {
-        var cmd = string.IsNullOrEmpty(escapeDigits)
-            ? $"STREAM FILE {file} \"\""
-            : $"STREAM FILE {file} \"{escapeDigits}\"";
+        var cmd = $"STREAM FILE {AgiArgument.Quote(file)} {AgiArgument.Quote(escapeDigits)}";
         var reply = await SendCommandAsync(cmd, cancellationToken);
         return reply.ResultAsChar;
     }
@@ -232,8 +230,10 @@ public sealed class AgiChannel : IAgiChannel
     public async ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)
     {
         var cmd = timeout > 0
-            ? (maxDigits > 0 ? $"GET DATA {file} {timeout} {maxDigits}" : $"GET DATA {file} {timeout}")
-            : $"GET DATA {file}";
+            ? (maxDigits > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout} {maxDigits}")
+                : string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout}"))
+            : $"GET DATA {AgiArgument.Quote(file)}";
         var reply = await SendCommandAsync(cmd, cancellationToken);
         return reply.Result;
     }

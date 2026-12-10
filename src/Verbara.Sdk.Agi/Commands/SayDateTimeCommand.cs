@@ -12,14 +12,14 @@ public sealed class SayDateTimeCommand : AgiCommandBase
 
     public override string BuildCommand()
     {
-        var cmd = string.Create(CultureInfo.InvariantCulture, $"SAY DATETIME {Time ?? 0} {EscapeDigits}");
+        var cmd = string.Create(CultureInfo.InvariantCulture, $"SAY DATETIME {Time ?? 0} {AgiArgument.Quote(EscapeDigits)}");
 
         if (Format is not null)
         {
-            cmd += $" {Format}";
+            cmd += $" {AgiArgument.Quote(Format)}";
             if (Timezone is not null)
             {
-                cmd += $" {Timezone}";
+                cmd += $" {AgiArgument.Quote(Timezone)}";
             }
         }
 

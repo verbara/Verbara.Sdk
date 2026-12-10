@@ -123,7 +123,7 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task SendCommandAsync_ShouldStayInStepWithAsterisk_WhenItRepliesWithAUsageBlock()
     {
-        var outcome = new TaskCompletionSource<(AgiReply SetReply, string? GetFailure, string? After)>();
+        var outcome = new TaskCompletionSource<(AgiReply SetReply, AgiReply GetReply, string? After)>();
 
         _strategy.Add("test-script", new TestScript(async (channel, request) =>
         {
@@ -132,18 +132,11 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
                 await channel.AnswerAsync();
                 await channel.SetVariableAsync("VSDK_AFTER_USAGE", "ok");
                 var setReply = await ((AgiChannel)channel).SendCommandAsync("SET VARIABLE VSDK_UNQUOTED a b");
-                string? getFailure = null;
-                try
-                {
-                    await channel.GetVariableAsync("VSDK NAME WITH SPACE");
-                }
-                catch (AgiException ex)
-                {
-                    getFailure = ex.Message;
-                }
+                // Sent raw: GetVariableAsync quotes the name, which Asterisk reads.
+                var getReply = await ((AgiChannel)channel).SendCommandAsync("GET VARIABLE VSDK NAME WITH SPACE");
 
                 var after = await channel.GetVariableAsync("VSDK_AFTER_USAGE");
-                outcome.TrySetResult((setReply, getFailure, after));
+                outcome.TrySetResult((setReply, getReply, after));
             }
             catch (AgiException ex)
             {
@@ -162,11 +155,11 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
             Timeout = 10000
         }, TestContext.Current.CancellationToken);
 
-        var (setReply, getFailure, after) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        var (setReply, getReply, after) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         setReply.StatusCode.Should().Be(520, "Asterisk rejects an unquoted value holding a space with a usage block");
         setReply.RawLine.Should().StartWith("520-").And.EndWith("\n520 End of proper usage.");
-        getFailure.Should().NotBeNull("a name holding a space is rejected with a usage block")
-            .And.EndWith("\n520 End of proper usage.");
+        getReply.StatusCode.Should().Be(520, "an unquoted name holding a space is rejected with a usage block");
+        getReply.RawLine.Should().EndWith("\n520 End of proper usage.");
         after.Should().Be("ok", "each usage block is one reply, so the next read gets its own reply");
     }
 
@@ -193,8 +186,7 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
                     await channel.GetVariableAsync("VSDK_BOTH"),
                     await channel.GetVariableAsync("VSDK_SPACE"),
                     await channel.GetVariableAsync("VSDK_EMPTY_SET"),
-                    // GET VARIABLE sends the name as given, so a name holding a space is quoted here by hand.
-                    await channel.GetVariableAsync("\"VSDK W Q\""),
+                    await channel.GetVariableAsync("VSDK W Q"),
                 ]);
             }
             catch (AgiException ex)

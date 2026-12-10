@@ -8,11 +8,11 @@ namespace Verbara.Sdk.Agi.Tests.Commands;
 public class ControlStreamFileCommandTests
 {
     [Theory]
-    [InlineData("welcome", "#", null, null, null, null, "CONTROL STREAM FILE welcome #")]
-    [InlineData("welcome", "#", 3000, null, null, null, "CONTROL STREAM FILE welcome # 3000")]
-    [InlineData("welcome", "#", 3000, "*", null, null, "CONTROL STREAM FILE welcome # 3000 *")]
-    [InlineData("welcome", "#", 3000, "*", "#", null, "CONTROL STREAM FILE welcome # 3000 * #")]
-    [InlineData("welcome", "#", 3000, "*", "#", "0", "CONTROL STREAM FILE welcome # 3000 * # 0")]
+    [InlineData("welcome", "#", null, null, null, null, "CONTROL STREAM FILE \"welcome\" \"#\"")]
+    [InlineData("welcome", "#", 3000, null, null, null, "CONTROL STREAM FILE \"welcome\" \"#\" 3000")]
+    [InlineData("welcome", "#", 3000, "*", null, null, "CONTROL STREAM FILE \"welcome\" \"#\" 3000 \"*\"")]
+    [InlineData("welcome", "#", 3000, "*", "#", null, "CONTROL STREAM FILE \"welcome\" \"#\" 3000 \"*\" \"#\"")]
+    [InlineData("welcome", "#", 3000, "*", "#", "0", "CONTROL STREAM FILE \"welcome\" \"#\" 3000 \"*\" \"#\" \"0\"")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string file, string escapeDigits, int? offset, string? forward, string? rewind, string? pause,
         string expected)
@@ -40,7 +40,7 @@ public class ControlStreamFileCommandTests
             ForwardDigit = "*"
         };
 
-        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE test ");
+        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE \"test\" \"\"");
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class ControlStreamFileCommandTests
             RewindDigit = "#"
         };
 
-        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE test # 1000");
+        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE \"test\" \"#\" 1000");
     }
 
     [Fact]
@@ -69,20 +69,20 @@ public class ControlStreamFileCommandTests
             PauseDigit = "0"
         };
 
-        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE test # 1000 *");
+        cmd.BuildCommand().Should().Be("CONTROL STREAM FILE \"test\" \"#\" 1000 \"*\"");
     }
 }
 
 public class RecordFileCommandTests
 {
     [Theory]
-    [InlineData("rec", "wav", "#", 5000, null, null, null, "RECORD FILE rec wav # 5000")]
-    [InlineData("rec", "wav", "#", null, null, null, null, "RECORD FILE rec wav # -1")]
-    [InlineData("rec", "wav", "#", 5000, 100, null, null, "RECORD FILE rec wav # 5000 100")]
-    [InlineData("rec", "wav", "#", 5000, 100, true, null, "RECORD FILE rec wav # 5000 100 BEEP")]
-    [InlineData("rec", "wav", "#", 5000, 100, false, null, "RECORD FILE rec wav # 5000 100")]
-    [InlineData("rec", "wav", "#", 5000, 100, true, 3, "RECORD FILE rec wav # 5000 100 BEEP s=3")]
-    [InlineData("rec", "wav", "#", 5000, 100, false, 3, "RECORD FILE rec wav # 5000 100 s=3")]
+    [InlineData("rec", "wav", "#", 5000, null, null, null, "RECORD FILE \"rec\" \"wav\" \"#\" 5000")]
+    [InlineData("rec", "wav", "#", null, null, null, null, "RECORD FILE \"rec\" \"wav\" \"#\" -1")]
+    [InlineData("rec", "wav", "#", 5000, 100, null, null, "RECORD FILE \"rec\" \"wav\" \"#\" 5000 100")]
+    [InlineData("rec", "wav", "#", 5000, 100, true, null, "RECORD FILE \"rec\" \"wav\" \"#\" 5000 100 BEEP")]
+    [InlineData("rec", "wav", "#", 5000, 100, false, null, "RECORD FILE \"rec\" \"wav\" \"#\" 5000 100")]
+    [InlineData("rec", "wav", "#", 5000, 100, true, 3, "RECORD FILE \"rec\" \"wav\" \"#\" 5000 100 BEEP s=3")]
+    [InlineData("rec", "wav", "#", 5000, 100, false, 3, "RECORD FILE \"rec\" \"wav\" \"#\" 5000 100 s=3")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string file, string format, string escapeDigits, int? timeout, int? offset,
         bool? beep, int? maxSilence, string expected)
@@ -113,7 +113,7 @@ public class RecordFileCommandTests
             Beep = true
         };
 
-        cmd.BuildCommand().Should().Be("RECORD FILE rec wav # 5000");
+        cmd.BuildCommand().Should().Be("RECORD FILE \"rec\" \"wav\" \"#\" 5000");
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class RecordFileCommandTests
             MaxSilence = 5
         };
 
-        cmd.BuildCommand().Should().Be("RECORD FILE rec wav # 5000 0");
+        cmd.BuildCommand().Should().Be("RECORD FILE \"rec\" \"wav\" \"#\" 5000 0");
     }
 }
 
@@ -184,8 +184,8 @@ public class ConfbridgeCommandTests
 public class GosubCommandTests
 {
     [Theory]
-    [InlineData("default", "s", "1", null, "GOSUB default s 1")]
-    [InlineData("default", "s", "1", "arg1", "GOSUB default s 1 arg1")]
+    [InlineData("default", "s", "1", null, "GOSUB \"default\" \"s\" \"1\"")]
+    [InlineData("default", "s", "1", "arg1", "GOSUB \"default\" \"s\" \"1\" \"arg1\"")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string context, string extension, string priority, string? optionalArg,
         string expected)
@@ -205,8 +205,8 @@ public class GosubCommandTests
 public class GetOptionCommandTests
 {
     [Theory]
-    [InlineData("prompt", "#", null, "GET OPTION prompt #")]
-    [InlineData("prompt", "#", 5000L, "GET OPTION prompt # 5000")]
+    [InlineData("prompt", "#", null, "GET OPTION \"prompt\" \"#\"")]
+    [InlineData("prompt", "#", 5000L, "GET OPTION \"prompt\" \"#\" 5000")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string file, string escapeDigits, long? timeout, string expected)
     {
@@ -224,10 +224,10 @@ public class GetOptionCommandTests
 public class SpeechRecognizeCommandTests
 {
     [Theory]
-    [InlineData("hello", null, null, "SPEECH RECOGNIZE hello 0")]
-    [InlineData("hello", 5000, null, "SPEECH RECOGNIZE hello 5000")]
-    [InlineData("hello", 5000, 100, "SPEECH RECOGNIZE hello 5000 100")]
-    [InlineData("hello", null, 100, "SPEECH RECOGNIZE hello 0 100")]
+    [InlineData("hello", null, null, "SPEECH RECOGNIZE \"hello\" 0")]
+    [InlineData("hello", 5000, null, "SPEECH RECOGNIZE \"hello\" 5000")]
+    [InlineData("hello", 5000, 100, "SPEECH RECOGNIZE \"hello\" 5000 100")]
+    [InlineData("hello", null, 100, "SPEECH RECOGNIZE \"hello\" 0 100")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string prompt, int? timeout, int? offset, string expected)
     {
@@ -245,10 +245,10 @@ public class SpeechRecognizeCommandTests
 public class SayDateTimeCommandTests
 {
     [Theory]
-    [InlineData(1000000L, "#", null, null, "SAY DATETIME 1000000 #")]
-    [InlineData(1000000L, "#", "ABdY", null, "SAY DATETIME 1000000 # ABdY")]
-    [InlineData(1000000L, "#", "ABdY", "UTC", "SAY DATETIME 1000000 # ABdY UTC")]
-    [InlineData(null, "#", null, null, "SAY DATETIME 0 #")]
+    [InlineData(1000000L, "#", null, null, "SAY DATETIME 1000000 \"#\"")]
+    [InlineData(1000000L, "#", "ABdY", null, "SAY DATETIME 1000000 \"#\" \"ABdY\"")]
+    [InlineData(1000000L, "#", "ABdY", "UTC", "SAY DATETIME 1000000 \"#\" \"ABdY\" \"UTC\"")]
+    [InlineData(null, "#", null, null, "SAY DATETIME 0 \"#\"")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         long? time, string escapeDigits, string? format, string? timezone,
         string expected)
@@ -274,16 +274,16 @@ public class SayDateTimeCommandTests
             Timezone = "UTC"
         };
 
-        cmd.BuildCommand().Should().Be("SAY DATETIME 1000000 #");
+        cmd.BuildCommand().Should().Be("SAY DATETIME 1000000 \"#\"");
     }
 }
 
 public class GetDataCommandTests
 {
     [Theory]
-    [InlineData("prompt", null, null, "GET DATA prompt")]
-    [InlineData("prompt", 5000L, null, "GET DATA prompt 5000")]
-    [InlineData("prompt", 5000L, 4, "GET DATA prompt 5000 4")]
+    [InlineData("prompt", null, null, "GET DATA \"prompt\"")]
+    [InlineData("prompt", 5000L, null, "GET DATA \"prompt\" 5000")]
+    [InlineData("prompt", 5000L, 4, "GET DATA \"prompt\" 5000 4")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string file, long? timeout, int? maxDigits, string expected)
     {
@@ -301,8 +301,8 @@ public class GetDataCommandTests
 public class StreamFileCommandTests
 {
     [Theory]
-    [InlineData("hello", "#", null, "STREAM FILE hello #")]
-    [InlineData("hello", "#", 5000, "STREAM FILE hello # 5000")]
+    [InlineData("hello", "#", null, "STREAM FILE \"hello\" \"#\"")]
+    [InlineData("hello", "#", 5000, "STREAM FILE \"hello\" \"#\" 5000")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string file, string escapeDigits, int? offset, string expected)
     {
@@ -348,51 +348,51 @@ public class SimpleCommandBatchTests
         { new SpeechDestroyCommand(), "SPEECH DESTROY" },
 
         // Commands with required params only
-        { new SayDigitsCommand { Digits = "12345", EscapeDigits = "#" }, "SAY DIGITS 12345 #" },
-        { new SayAlphaCommand { Text = "hello", EscapeDigits = "#" }, "SAY ALPHA hello #" },
-        { new SayNumberCommand { Number = "42", EscapeDigits = "#" }, "SAY NUMBER 42 #" },
-        { new SayPhoneticCommand { Text = "alpha", EscapeDigits = "#" }, "SAY PHONETIC alpha #" },
-        { new SayTimeCommand { Time = 1000000L, EscapeDigits = "#" }, "SAY TIME 1000000 #" },
-        { new SayTimeCommand { EscapeDigits = "#" }, "SAY TIME 0 #" },
-        { new GetVariableCommand { Variable = "CALLERID(num)" }, "GET VARIABLE CALLERID(num)" },
+        { new SayDigitsCommand { Digits = "12345", EscapeDigits = "#" }, "SAY DIGITS \"12345\" \"#\"" },
+        { new SayAlphaCommand { Text = "hello", EscapeDigits = "#" }, "SAY ALPHA \"hello\" \"#\"" },
+        { new SayNumberCommand { Number = "42", EscapeDigits = "#" }, "SAY NUMBER \"42\" \"#\"" },
+        { new SayPhoneticCommand { Text = "alpha", EscapeDigits = "#" }, "SAY PHONETIC \"alpha\" \"#\"" },
+        { new SayTimeCommand { Time = 1000000L, EscapeDigits = "#" }, "SAY TIME 1000000 \"#\"" },
+        { new SayTimeCommand { EscapeDigits = "#" }, "SAY TIME 0 \"#\"" },
+        { new GetVariableCommand { Variable = "CALLERID(num)" }, "GET VARIABLE \"CALLERID(num)\"" },
         { new SetVariableCommand { Variable = "MYVAR", Value = "hello" }, "SET VARIABLE \"MYVAR\" \"hello\"" },
-        { new SetContextCommand { Context = "default" }, "SET CONTEXT default" },
-        { new SetExtensionCommand { Extension = "s" }, "SET EXTENSION s" },
-        { new SetPriorityCommand { Priority = "1" }, "SET PRIORITY 1" },
-        { new SetCallerIdCommand { CallerId = "1234567890" }, "SET CALLERID 1234567890" },
+        { new SetContextCommand { Context = "default" }, "SET CONTEXT \"default\"" },
+        { new SetExtensionCommand { Extension = "s" }, "SET EXTENSION \"s\"" },
+        { new SetPriorityCommand { Priority = "1" }, "SET PRIORITY \"1\"" },
+        { new SetCallerIdCommand { CallerId = "1234567890" }, "SET CALLERID \"1234567890\"" },
         { new SetAutoHangupCommand { Time = 60 }, "SET AUTOHANGUP 60" },
         { new SetAutoHangupCommand(), "SET AUTOHANGUP 0" },
-        { new SendImageCommand { Image = "logo.png" }, "SEND IMAGE logo.png" },
+        { new SendImageCommand { Image = "logo.png" }, "SEND IMAGE \"logo.png\"" },
         { new SendTextCommand { Text = "hello" }, "SEND TEXT \"hello\"" },
         { new SendTextCommand { Text = "say \"hi\"" }, "SEND TEXT \"say \\\"hi\\\"\"" },
-        { new TddModeCommand { Mode = "on" }, "TDD MODE on" },
+        { new TddModeCommand { Mode = "on" }, "TDD MODE \"on\"" },
         { new WaitForDigitCommand { Timeout = 5000L }, "WAIT FOR DIGIT 5000" },
         { new WaitForDigitCommand(), "WAIT FOR DIGIT -1" },
-        { new DatabaseGetCommand { Family = "cidname", Key = "1234" }, "DATABASE GET cidname 1234" },
-        { new DatabasePutCommand { Family = "cidname", Key = "1234", Value = "John" }, "DATABASE PUT cidname 1234 John" },
-        { new DatabaseDelCommand { Family = "cidname", KeyTree = "1234" }, "DATABASE DEL cidname 1234" },
-        { new DatabaseDelTreeCommand { Family = "cidname" }, "DATABASE DELTREE cidname" },
-        { new DatabaseDelTreeCommand { Family = "cidname", KeyTree = "sub" }, "DATABASE DELTREE cidname sub" },
-        { new SpeechCreateCommand { Engine = "lumenvox" }, "SPEECH CREATE lumenvox" },
-        { new SpeechActivateGrammarCommand { Name = "mygrammar" }, "SPEECH ACTIVATE GRAMMAR mygrammar" },
-        { new SpeechDeactivateGrammarCommand { Name = "mygrammar" }, "SPEECH DEACTIVATE GRAMMAR mygrammar" },
-        { new SpeechLoadGrammarCommand { Name = "mygrammar", Path = "/etc/grammar.xml" }, "SPEECH LOAD GRAMMAR mygrammar /etc/grammar.xml" },
-        { new SpeechUnloadGrammarCommand { Name = "mygrammar" }, "SPEECH UNLOAD GRAMMAR mygrammar" },
-        { new SpeechSetCommand { Name = "timeout", Value = "5" }, "SPEECH SET timeout 5" },
+        { new DatabaseGetCommand { Family = "cidname", Key = "1234" }, "DATABASE GET \"cidname\" \"1234\"" },
+        { new DatabasePutCommand { Family = "cidname", Key = "1234", Value = "John" }, "DATABASE PUT \"cidname\" \"1234\" \"John\"" },
+        { new DatabaseDelCommand { Family = "cidname", KeyTree = "1234" }, "DATABASE DEL \"cidname\" \"1234\"" },
+        { new DatabaseDelTreeCommand { Family = "cidname" }, "DATABASE DELTREE \"cidname\"" },
+        { new DatabaseDelTreeCommand { Family = "cidname", KeyTree = "sub" }, "DATABASE DELTREE \"cidname\" \"sub\"" },
+        { new SpeechCreateCommand { Engine = "lumenvox" }, "SPEECH CREATE \"lumenvox\"" },
+        { new SpeechActivateGrammarCommand { Name = "mygrammar" }, "SPEECH ACTIVATE GRAMMAR \"mygrammar\"" },
+        { new SpeechDeactivateGrammarCommand { Name = "mygrammar" }, "SPEECH DEACTIVATE GRAMMAR \"mygrammar\"" },
+        { new SpeechLoadGrammarCommand { Name = "mygrammar", Path = "/etc/grammar.xml" }, "SPEECH LOAD GRAMMAR \"mygrammar\" \"/etc/grammar.xml\"" },
+        { new SpeechUnloadGrammarCommand { Name = "mygrammar" }, "SPEECH UNLOAD GRAMMAR \"mygrammar\"" },
+        { new SpeechSetCommand { Name = "timeout", Value = "5" }, "SPEECH SET \"timeout\" \"5\"" },
 
         // Commands with one optional param (testing both branches)
         { new HangupCommand(), "HANGUP" },
-        { new HangupCommand { Channel = "SIP/100-0001" }, "HANGUP SIP/100-0001" },
+        { new HangupCommand { Channel = "SIP/100-0001" }, "HANGUP \"SIP/100-0001\"" },
         { new ChannelStatusCommand(), "CHANNEL STATUS" },
-        { new ChannelStatusCommand { Channel = "SIP/100-0001" }, "CHANNEL STATUS SIP/100-0001" },
+        { new ChannelStatusCommand { Channel = "SIP/100-0001" }, "CHANNEL STATUS \"SIP/100-0001\"" },
         { new SetMusicOnCommand(), "SET MUSIC ON" },
-        { new SetMusicOnCommand { MusicOnHoldClass = "jazz" }, "SET MUSIC ON jazz" },
+        { new SetMusicOnCommand { MusicOnHoldClass = "jazz" }, "SET MUSIC ON \"jazz\"" },
         { new ReceiveCharCommand(), "RECEIVE CHAR" },
         { new ReceiveCharCommand { Timeout = 5000 }, "RECEIVE CHAR 5000" },
         { new ReceiveTextCommand(), "RECEIVE TEXT" },
         { new ReceiveTextCommand { Timeout = 5000 }, "RECEIVE TEXT 5000" },
-        { new GetFullVariableCommand { Variable = "${CDR(dst)}" }, "GET FULL VARIABLE ${CDR(dst)}" },
-        { new GetFullVariableCommand { Variable = "${CDR(dst)}", Channel = "SIP/100" }, "GET FULL VARIABLE ${CDR(dst)} SIP/100" },
+        { new GetFullVariableCommand { Variable = "${CDR(dst)}" }, "GET FULL VARIABLE \"${CDR(dst)}\"" },
+        { new GetFullVariableCommand { Variable = "${CDR(dst)}", Channel = "SIP/100" }, "GET FULL VARIABLE \"${CDR(dst)}\" \"SIP/100\"" },
         { new ExecCommand { Application = "Playback" }, "EXEC Playback" },
         { new ExecCommand { Application = "Playback", Options = "hello-world" }, "EXEC Playback hello-world" },
         { new AgiCommand { Command = "googletts.agi" }, "AGI googletts.agi" },

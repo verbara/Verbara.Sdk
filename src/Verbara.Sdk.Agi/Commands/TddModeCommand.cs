@@ -5,5 +5,5 @@ public sealed class TddModeCommand : AgiCommandBase
 {
     public string? Mode { get; set; }
 
-    public override string BuildCommand() => $"TDD MODE {Mode}";
+    public override string BuildCommand() => $"TDD MODE {AgiArgument.Quote(Mode)}";
 }

@@ -5,5 +5,5 @@ public sealed class SpeechActivateGrammarCommand : AgiCommandBase
 {
     public string? Name { get; set; }
 
-    public override string BuildCommand() => $"SPEECH ACTIVATE GRAMMAR {Name}";
+    public override string BuildCommand() => $"SPEECH ACTIVATE GRAMMAR {AgiArgument.Quote(Name)}";
 }

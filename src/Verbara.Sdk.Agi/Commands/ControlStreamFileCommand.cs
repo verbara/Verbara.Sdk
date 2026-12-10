@@ -14,7 +14,7 @@ public sealed class ControlStreamFileCommand : AgiCommandBase
 
     public override string BuildCommand()
     {
-        var cmd = $"CONTROL STREAM FILE {File} {EscapeDigits}";
+        var cmd = $"CONTROL STREAM FILE {AgiArgument.Quote(File)} {AgiArgument.Quote(EscapeDigits)}";
 
         if (Offset.HasValue)
         {
@@ -22,15 +22,15 @@ public sealed class ControlStreamFileCommand : AgiCommandBase
 
             if (ForwardDigit is not null)
             {
-                cmd += $" {ForwardDigit}";
+                cmd += $" {AgiArgument.Quote(ForwardDigit)}";
 
                 if (RewindDigit is not null)
                 {
-                    cmd += $" {RewindDigit}";
+                    cmd += $" {AgiArgument.Quote(RewindDigit)}";
 
                     if (PauseDigit is not null)
                     {
-                        cmd += $" {PauseDigit}";
+                        cmd += $" {AgiArgument.Quote(PauseDigit)}";
                     }
                 }
             }

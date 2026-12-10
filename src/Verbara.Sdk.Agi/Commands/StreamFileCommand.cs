@@ -11,6 +11,6 @@ public sealed class StreamFileCommand : AgiCommandBase
 
     public override string BuildCommand() =>
         Offset.HasValue
-            ? string.Create(CultureInfo.InvariantCulture, $"STREAM FILE {File} {EscapeDigits} {Offset.Value}")
-            : $"STREAM FILE {File} {EscapeDigits}";
+            ? string.Create(CultureInfo.InvariantCulture, $"STREAM FILE {AgiArgument.Quote(File)} {AgiArgument.Quote(EscapeDigits)} {Offset.Value}")
+            : $"STREAM FILE {AgiArgument.Quote(File)} {AgiArgument.Quote(EscapeDigits)}";
 }

@@ -8,6 +8,6 @@ public sealed class GetFullVariableCommand : AgiCommandBase
 
     public override string BuildCommand() =>
         Channel is not null
-            ? $"GET FULL VARIABLE {Variable} {Channel}"
-            : $"GET FULL VARIABLE {Variable}";
+            ? $"GET FULL VARIABLE {AgiArgument.Quote(Variable)} {AgiArgument.Quote(Channel)}"
+            : $"GET FULL VARIABLE {AgiArgument.Quote(Variable)}";
 }
