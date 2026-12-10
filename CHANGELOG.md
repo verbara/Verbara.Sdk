@@ -40,6 +40,19 @@ still throws `ArgumentException` before anything is sent. No public signature ch
 23.6.0 and 24.0.0 with values up to 1024 bytes. See
 [the migration guide](docs/guides/migration-2.12.0.md#setvariableasync-quotes-and-escapes-the-name-and-value-for-you).
 
+### Fixed: AGI `GOSUB` returns once the subroutine has finished, and the next command reads its own reply (#PRNUM)
+
+Asterisk answers `GOSUB` with two lines: `100 result=0 Trying...` as the subroutine starts, and
+`200 result=0 Gosub complete` once it returns. `FastAgiReader.ReadReplyAsync` (`Verbara.Sdk.Agi`) returned the first
+line as the reply, so `SendCommandAsync` with a `GosubCommand` returned while the subroutine was still running, and
+every later command on the channel read the reply meant for the one before it. The reader now skips a `100` line and
+returns the reply that follows it: the call returns when the subroutine has finished, with `StatusCode` `200`. A
+subroutine that hangs the channel up is answered `200 result=0 Gosub complete (abnormal exit)`, followed by the
+`HANGUP` notice, which the next read records in `HangupNoticeReceived`; a context, extension or priority that does not
+exist is answered `200 result=-1 Gosub label not found`, with no `100` line. Inside a usage-error block a `100` line is
+text. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0; in Asterisk's source, `GOSUB` is the only AGI command that sends
+a `100` line. No public API changes.
+
 ### Fixed: an AGI command Asterisk rejects as bad syntax no longer pushes the channel out of step (#749)
 
 Asterisk answers a command whose syntax it rejects (for example `EXEC` with no application, or `SET VARIABLE` with an
