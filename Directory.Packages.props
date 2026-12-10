@@ -21,7 +21,7 @@
        property values, and a central pin, transitive pins included, below a dependency's minimum is
        NU1109 in this build. -->
   <PropertyGroup>
-    <MicrosoftExtensionsVersion>10.0.15</MicrosoftExtensionsVersion>
+    <MicrosoftExtensionsVersion>10.0.16</MicrosoftExtensionsVersion>
     <MicrosoftExtensionsFloorVersion>$([System.Version]::Parse('$(MicrosoftExtensionsVersion)').ToString(2)).0</MicrosoftExtensionsFloorVersion>
   </PropertyGroup>
   <ItemGroup>
@@ -47,9 +47,12 @@
   <!-- Runtime dependencies -->
   <ItemGroup>
     <!-- Test-only: in-process ASP.NET Core HTTP pipeline (no port binding) for webhook integration tests. -->
-    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <!-- Test-only: real JwtBearer authentication in the SSE push stream tests (tokens minted per test host). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Test-only, transitive through Microsoft.IdentityModel.Tokens (JwtBearer and the HTTP test
+         infrastructure): pinned to the servicing patch so restore does not fail on its advisories. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- System.IO.Pipelines is included in net10.0, no NuGet needed -->
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
   </ItemGroup>
