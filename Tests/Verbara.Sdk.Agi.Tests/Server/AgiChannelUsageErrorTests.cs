@@ -18,8 +18,8 @@ public sealed class AgiChannelUsageErrorTests
 
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
 
-    /// <summary>The two captures whose command after the block was <c>GET VARIABLE CELLMARK</c>, with the command rejected and the block's line count.</summary>
-    public static TheoryData<string, string, string, int> CellmarkFollowsByVersion()
+    /// <summary>The two captures whose command after the block was <c>GET VARIABLE MARK</c>, with the command rejected and the block's line count.</summary>
+    public static TheoryData<string, string, string, int> MarkFollowsByVersion()
     {
         var data = new TheoryData<string, string, string, int>();
         foreach (var version in AgiExecCapture.Versions)
@@ -32,7 +32,7 @@ public sealed class AgiChannelUsageErrorTests
     }
 
     [Theory]
-    [MemberData(nameof(CellmarkFollowsByVersion))]
+    [MemberData(nameof(MarkFollowsByVersion))]
     public async Task SendCommandAsync_ShouldReturnTheWholeBlockAsOne520Reply_WhenAsteriskRejectsTheSyntax(
         string kind, string version, string command, int blockLines)
     {
@@ -72,7 +72,7 @@ public sealed class AgiChannelUsageErrorTests
         var replay = await AgiExecCapture.OpenUsageErrorAsync(kind, version, ct);
 
         await replay.Channel.SendCommandAsync(command, ct);
-        var value = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+        var value = await replay.Channel.GetVariableAsync("MARK", ct);
 
         value.Should().Be("alive", "the usage block is one reply, so the next command reads the reply Asterisk sent it");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();

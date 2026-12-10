@@ -139,7 +139,7 @@ public sealed class AgiChannelSetVariableTests
         var thrown = await act.Should().ThrowExactlyAsync<AgiException>();
         thrown.Which.Message.Should().Be("SET VARIABLE W4B failed: " + string.Join('\n', lines[..^1]))
             .And.EndWith("\n" + LastBlockLine);
-        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive",
+        (await replay.Channel.GetVariableAsync("MARK", ct)).Should().Be("alive",
             "the refused write's block is one reply, so the next command reads its own");
     }
 
