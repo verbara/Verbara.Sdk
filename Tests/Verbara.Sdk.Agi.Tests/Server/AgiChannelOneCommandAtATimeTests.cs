@@ -58,7 +58,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
         (await first.WaitAsync(Limit, ct)).Should().Be("a)b", "the first caller reads the reply to its own command");
         (await second.WaitAsync(Limit, ct)).Should().Be("(x)", "the second caller reads the reply to its own command");
-        peer.Received.Should().Equal("GET VARIABLE V_CLOSE", "GET VARIABLE V_PAREN");
+        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"", "GET VARIABLE \"V_PAREN\"");
         await peer.StopAsync();
     }
 
@@ -95,7 +95,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         (await play.WaitAsync(Limit, ct)).RawLine.Should().Be(StreamFileReply, "the file played to its end");
         (await read.WaitAsync(Limit, ct)).Should().Be("a)b");
         peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0, "a command sent while the file plays would cut the playback");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE V_CLOSE");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
         await peer.StopAsync();
     }
 
@@ -156,7 +156,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         (await play.WaitAsync(Limit, ct)).RawLine.Should().Be(StreamFileReply);
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct))
             .Should().Be("a)b", "a caller cancelled before its turn sent nothing, so the channel stays in step");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE V_CLOSE");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
         await peer.StopAsync();
     }
 
@@ -171,7 +171,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct)).Should().Be("a)b");
-        peer.Received.Should().Equal("GET VARIABLE V_CLOSE");
+        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"");
         await peer.StopAsync();
     }
 
@@ -184,7 +184,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         var ct = TestContext.Current.CancellationToken;
         var peer = await AgiPeer.OverCapturedVariablesAsync(AgiExecCapture.Versions[0], ct, holds: PlayCommand);
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var hook = new CancelOnSendingLogger("GET VARIABLE V_PAREN", caller);
+        var hook = new CancelOnSendingLogger("GET VARIABLE \"V_PAREN\"", caller);
         var channel = peer.Channel(logger: hook);
 
         var play = channel.SendCommandAsync(PlayCommand, ct).AsTask();
@@ -198,7 +198,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         hook.Cancelled.Should().BeTrue("the token was cancelled after the turn came, not before");
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct))
             .Should().Be("a)b", "a caller cancelled before it wrote sent nothing, so the channel stays in step");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE V_CLOSE");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
         peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0);
         await peer.StopAsync();
     }
@@ -220,7 +220,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         var act = async () => await broken.WaitAsync(Limit, ct);
         await act.Should().ThrowAsync<ArgumentException>();
         (await read.WaitAsync(Limit, ct)).Should().Be("a)b");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE V_CLOSE");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
         await peer.StopAsync();
     }
 
@@ -270,7 +270,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         // coming, and the next caller, which gets its turn at once, reads it. The channel is out of step from there on,
         // as after any cancelled read; this pins that the turn is given back, not that the reply is right.
         var ct = TestContext.Current.CancellationToken;
-        var peer = await AgiPeer.OverCapturedVariablesAsync(AgiExecCapture.Versions[0], ct, holds: "GET VARIABLE V_PAREN");
+        var peer = await AgiPeer.OverCapturedVariablesAsync(AgiExecCapture.Versions[0], ct, holds: "GET VARIABLE \"V_PAREN\"");
         var channel = peer.Channel();
         using var first = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -406,10 +406,10 @@ public sealed class AgiChannelOneCommandAtATimeTests
         {
             var replyTo = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["GET VARIABLE V_CLOSE"] = await CapturedReplyAsync("closing-parenthesis", version, cancellationToken),
-                ["GET VARIABLE V_PAREN"] = await CapturedReplyAsync("parenthesised", version, cancellationToken),
-                ["GET VARIABLE V_ZERO"] = await CapturedReplyAsync("zero", version, cancellationToken),
-                ["GET VARIABLE V_UNSET"] = await CapturedReplyAsync("unset", version, cancellationToken),
+                ["GET VARIABLE \"V_CLOSE\""] = await CapturedReplyAsync("closing-parenthesis", version, cancellationToken),
+                ["GET VARIABLE \"V_PAREN\""] = await CapturedReplyAsync("parenthesised", version, cancellationToken),
+                ["GET VARIABLE \"V_ZERO\""] = await CapturedReplyAsync("zero", version, cancellationToken),
+                ["GET VARIABLE \"V_UNSET\""] = await CapturedReplyAsync("unset", version, cancellationToken),
                 [PlayCommand] = StreamFileReply,
             };
             if (extra is { } more)

@@ -136,7 +136,7 @@ public sealed class FastAgiQuotingIntegrationTests : IAsyncLifetime
 
         result.StreamSpace.Should().Be("200 result=0 endpos=800", "the file whose name holds a space is played whole");
         result.StreamQuote.Should().Be("200 result=0 endpos=800", "the file whose name holds a quote is played whole");
-        result.StreamSpaceDigit.Should().Be('0', "no digit stopped the playback");
+        result.StreamSpaceDigit.Should().Be('\0', "no digit stopped the playback");
         result.GetData.Should().Be("200 result= (timeout)", "the prompt played and no digit came");
         result.MarkAfter.Should().Be(result.Id, "every reply was read as its own command's");
     }
