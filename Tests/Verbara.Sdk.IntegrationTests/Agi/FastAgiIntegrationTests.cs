@@ -1,4 +1,5 @@
 using Verbara.Sdk;
+using Verbara.Sdk.Agi.Commands;
 using Verbara.Sdk.Agi.Mapping;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Ami.Actions;
@@ -214,6 +215,90 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
 
         var values = await reads.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         values.Should().Equal("a\"b", "a\\b", "a\\\"b", "a b", "", "v");
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldReadItsOwnReply_WhenTheCommandBeforeItWasAGosub()
+    {
+        var outcome = new TaskCompletionSource<(AgiReply GosubReply, string? Arg, string? Channel)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                var gosubReply = await ((AgiChannel)channel).SendCommandAsync(new GosubCommand
+                {
+                    Context = "agi-gosub-test",
+                    Extension = "s",
+                    Priority = "1",
+                    OptionalArg = "gosub-ran",
+                });
+                var arg = await channel.GetVariableAsync("VSDK_GOSUB_ARG");
+                var channelName = await channel.GetVariableAsync("CHANNEL");
+                outcome.TrySetResult((gosubReply, arg, channelName));
+            }
+            catch (AgiException ex)
+            {
+                // A reader out of step fails a later read with the line it took for that read's reply.
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var (gosubReply, arg, channelName) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        gosubReply.StatusCode.Should().Be(200, "the reply is the line Asterisk sends when the subroutine returns, not the interim 100");
+        gosubReply.RawLine.Should().Be("200 result=0 Gosub complete");
+        arg.Should().Be("gosub-ran", "the subroutine ran before the reply, and the next command reads its own reply");
+        channelName.Should().StartWith("Local/200@default", "every later command stays in step too");
+    }
+
+    [Fact]
+    public async Task SendCommandAsync_ShouldReturnTheAbnormalExitReplyAndKeepTheHangupNotice_WhenTheGosubRoutineHangsUp()
+    {
+        var outcome = new TaskCompletionSource<(AgiReply NotFound, AgiReply HungUp, string? Value, bool Notice)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                var agi = (AgiChannel)channel;
+                var notFound = await agi.SendCommandAsync(new GosubCommand { Context = "agi-gosub-test", Extension = "s", Priority = "nolabel" });
+                var hungUp = await agi.SendCommandAsync(new GosubCommand { Context = "agi-gosub-hang-test", Extension = "s", Priority = "1" });
+                var value = await channel.GetVariableAsync("VSDK_GOSUB_HANG");
+                outcome.TrySetResult((notFound, hungUp, value, agi.HangupNoticeReceived));
+            }
+            catch (AgiException ex)
+            {
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var (notFound, hungUp, value, notice) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        notFound.RawLine.Should().Be("200 result=-1 Gosub label not found", "a label that does not exist gets one line, with no interim line");
+        hungUp.RawLine.Should().Be("200 result=0 Gosub complete (abnormal exit)", "a subroutine that hangs up never returns");
+        value.Should().Be("in", "the next command reads its own reply, so the subroutine's variable reads back");
+        notice.Should().BeTrue("the HANGUP notice that followed the reply is kept for the next read, not lost");
     }
 
     [Fact]

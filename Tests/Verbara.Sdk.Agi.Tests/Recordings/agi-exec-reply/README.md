@@ -210,3 +210,53 @@ with `520 ` ends it. What these captures do not show: a `HANGUP` notice inside a
 | `usage-get-variable-name-with-space-asterisk-22.12.0.raw` | 832 | `5a9117dd16120ff60d75de3996360d90235b3207e30ee15021220151fb6e6171` |
 | `usage-get-variable-name-with-space-asterisk-23.6.0.raw` | 831 | `9d0a50aa2901860ca35cad7263edc2f0109898638bdbc5e37cded7fbbe9efd86` |
 | `usage-get-variable-name-with-space-asterisk-24.0.0.raw` | 831 | `487d37b56928638822b4fcf6ba10c0a3bc93cfa4839a5e3116433f803919f83a` |
+
+## `GOSUB` replies
+
+Asterisk answers a `GOSUB` that runs its subroutine with two lines: `100 result=0 Trying...` as the subroutine starts,
+and `200 result=0 Gosub complete` once it returns. The `gosub-subroutine-returns-*` files are from a capture run (2026-12-09, same base
+digests) whose server sent `GOSUB` to a three-line subroutine that sets three variables from its arguments and
+returns, and `GET VARIABLE MARK` at once after the first line of the reply; ten sessions per version, three
+`GOSUB` forms per session (the argument quoted two ways and unquoted). Each file holds the request header of the
+session with the lowest id and every line Asterisk sent after the unquoted `GOSUB`, up to the reply to
+`GET VARIABLE MARK`, byte for byte. All 90 `GOSUB`s (three per session, 30 sessions) got the same three lines on
+every version; the `200` line always arrived after the server's next command (0.009 to 0.278 ms after it), never
+before. In every session the subroutine ran: the variable it sets to its argument count read `2` afterwards.
+`AgiChannelGosubReplyTests` replays these and the files of the second run below.
+
+A second capture run (2026-12-10, same base digests) sent `GOSUB` to a label that does not exist (three ways: a label
+name, a priority and a context that do not exist) and to a subroutine that hangs the channel up (`Hangup()`), each on a
+connection with nothing pending, read every line up to the final one and 1 s of silence after it, then sent
+`GET VARIABLE MARK`; ten sessions per version for each. The `gosub-label-not-found-*` files hold the request header
+of the session with the lowest id, the reply to the `GOSUB` to a label name that does not exist and the reply to the
+next command; the `gosub-subroutine-hangs-up-*` files the same for the subroutine that hangs up.
+
+| Case | Command sent | Reply | Then |
+|---|---|---|---|
+| `subroutine-returns` | `GOSUB` of a context, `s`, priority `1` and an unquoted argument `x\y,z` | `100 result=0 Trying...`, then `200 result=0 Gosub complete` | `200 result=1 (alive)` (the reply to `GET VARIABLE MARK`) |
+| `label-not-found` | `GOSUB` of a context, `s` and a label that does not exist | `200 result=-1 Gosub label not found` (no `100` line) | `200 result=1 (alive)` |
+| `subroutine-hangs-up` | `GOSUB` of a context whose `s` runs `Hangup()`, priority `1` | `100 result=0 Trying...`, then `200 result=0 Gosub complete (abnormal exit)` | `HANGUP`, then `200 result=1 (alive)` |
+
+The three label cases got the same single line in 30 of 30 sessions each, and nothing in the second after it. In all 30
+`subroutine-hangs-up` sessions the `HANGUP` notice came after the `200` line (0.0 to 0.1 ms after it), never between
+the `100` and the `200`; the `100` line came in a read of its own, and the `200` line and the notice came in the same
+read of the connection in 14 of the 30 sessions (6, 5 and 3 on 22.12.0, 23.6.0 and 24.0.0) and in two reads in the
+other 16. A file holds only the bytes, so the tests replay both: the reply is the `200` line and the notice stays on the
+connection for the next read, which records it (`HangupNoticeReceived`) and returns the next command's reply.
+
+In Asterisk's source (`apps/app_stack.c`, the same at the three versions) `GOSUB` is the only AGI command that sends a
+`100` line; one that fails to start answers a single `200` line, and one whose arguments break the syntax gets a
+usage-error block (the first run: 30 of 30). What these captures do not show: a stream that ends between the two lines
+of a reply.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `gosub-subroutine-returns-asterisk-22.12.0.raw` | 552 | `5ea5f1195e1a80ad632eb2f7d97fc78bac9b152a98cfe80e8a816994a38a17a6` |
+| `gosub-subroutine-returns-asterisk-23.6.0.raw` | 551 | `1c2a627e2770ee8b80e9b2223a803b599d483f7259d16d04f60f19b417a1bf88` |
+| `gosub-subroutine-returns-asterisk-24.0.0.raw` | 551 | `0175f3518d9f252fc4f8f00fc478111feca58674cd23d98e3e09527db18c6155` |
+| `gosub-label-not-found-asterisk-22.12.0.raw` | 536 | `2d58d2df0f064c153b8bd405cb2e37cf1a80cff91b08c19f95e40b15b4cf0881` |
+| `gosub-label-not-found-asterisk-23.6.0.raw` | 535 | `8682095f7fe4730776d5bcc70b8caa51681bc87a4ed35b02c6dc778c50d8f1cd` |
+| `gosub-label-not-found-asterisk-24.0.0.raw` | 535 | `38978209e324ff127f15309bd7c38a8dfdc50ffd633a39ddf6bc91a532a0df2e` |
+| `gosub-subroutine-hangs-up-asterisk-22.12.0.raw` | 574 | `860ebfb277c8c8fc13d90e56d3f14708662a313588184ce09089df923b50eacf` |
+| `gosub-subroutine-hangs-up-asterisk-23.6.0.raw` | 573 | `65a170e4c290908adb0814528ad032e946e6d59cbd7dd69233dce840b1a97532` |
+| `gosub-subroutine-hangs-up-asterisk-24.0.0.raw` | 573 | `22d9cc12d0965c099d818f8afb3929071b24dbcda067b2ec750bd9cb5af8340e` |

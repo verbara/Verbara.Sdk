@@ -84,6 +84,65 @@ internal static class AgiExecCapture
         return text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>
+    /// The <c>GOSUB</c> captures: a subroutine that returns (<c>100 result=0 Trying...</c>, then
+    /// <c>200 result=0 Gosub complete</c>), one that hangs the channel up (<c>100 result=0 Trying...</c>,
+    /// <c>200 result=0 Gosub complete (abnormal exit)</c>, then <c>HANGUP</c>), and a label that does not exist
+    /// (<c>200 result=-1 Gosub label not found</c> alone). Each is followed by the reply to the
+    /// <c>GET VARIABLE MARK</c> the server sent next.
+    /// </summary>
+    public const string GosubReturns = "subroutine-returns";
+
+    /// <inheritdoc cref="GosubReturns"/>
+    public const string GosubHangsUp = "subroutine-hangs-up";
+
+    /// <inheritdoc cref="GosubReturns"/>
+    public const string GosubLabelNotFound = "label-not-found";
+
+    public static string GosubPathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"gosub-{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays the request header and every line Asterisk sent after a <c>GOSUB</c> capture, all at once.</summary>
+    public static Task<Replay> OpenGosubAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(GosubPathOf(kind, version), cancellationToken);
+
+    /// <summary>The lines Asterisk sent after the request header of a <c>GOSUB</c> capture, each without its line feed.</summary>
+    public static async Task<string[]> GosubLinesAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(GosubPathOf(kind, version), cancellationToken));
+        var headerEnd = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {GosubPathOf(kind, version)} carries no AGI request header.");
+
+        return text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>
+    /// A channel over the request header of a <c>GOSUB</c> capture whose replies the test delivers itself through
+    /// <see cref="LiveReplay.DeliverAsync"/>, so it decides which lines share one read of the connection and which
+    /// arrive only after the reader has returned a reply.
+    /// </summary>
+    public static async Task<LiveReplay> OpenGosubLiveAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var file = GosubPathOf(kind, version);
+        var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(file, cancellationToken));
+        var headerEnd = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        var commands = new Pipe();
+        var replies = new Pipe();
+        await replies.Writer.WriteAsync(Encoding.UTF8.GetBytes(text[..(headerEnd + 2)]), cancellationToken);
+
+        var reader = new FastAgiReader(replies.Reader);
+        var request = await reader.ReadRequestAsync(cancellationToken);
+        if (request.Script is null)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        var replay = new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+        return new LiveReplay(replay, replies.Writer, text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     public static Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken) =>
         OpenPathAsync(PathOf(kind, version), cancellationToken);
 
@@ -251,6 +310,29 @@ internal static class AgiExecCapture
 
         var reader = new FastAgiReader(pipe.Reader);
         return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+    }
+
+    internal sealed class LiveReplay(Replay replay, PipeWriter replies, string[] lines)
+    {
+        public Replay Replay { get; } = replay;
+
+        /// <summary>The lines the capture holds after its request header, each without its line feed.</summary>
+        public IReadOnlyList<string> Lines { get; } = lines;
+
+        /// <summary>
+        /// Writes the capture lines in <paramref name="lineRange"/>, each with its line feed, in one write and flushes them: the reader finds them
+        /// together, as lines Asterisk sent in one read of the connection.
+        /// </summary>
+        public async Task DeliverAsync(Range lineRange, CancellationToken cancellationToken)
+        {
+            var chunk = new StringBuilder();
+            foreach (var line in lines[lineRange])
+                chunk.Append(line).Append('\n');
+            await replies.WriteAsync(Encoding.UTF8.GetBytes(chunk.ToString()), cancellationToken);
+        }
+
+        /// <summary>Ends the connection, as Asterisk closing it.</summary>
+        public ValueTask CloseAsync() => replies.CompleteAsync();
     }
 
     internal sealed class Replay(AgiChannel channel, FastAgiReader reader, Func<Task<string[]>> sentCommands)
