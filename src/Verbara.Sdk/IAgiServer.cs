@@ -79,6 +79,8 @@ public interface IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="name"/> contains a line break (CR or LF), which would split the command into
     /// several on the wire. Nothing is sent.
+    /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
+    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default);
 
@@ -101,6 +103,10 @@ public interface IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="name"/> or <paramref name="value"/> contains a line break (CR or LF), which
     /// would split the command into several on the wire. Nothing is sent.
+    /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
+    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command. The line is measured
+    /// as sent, quoted and escaped: each <c>\</c> and <c>"</c> in <paramref name="name"/> or <paramref name="value"/>
+    /// takes two bytes.
     /// </exception>
     ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default);
 
@@ -108,6 +114,8 @@ public interface IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> or <paramref name="escapeDigits"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
+    /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
+    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default);
 
@@ -115,6 +123,8 @@ public interface IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> contains a line break (CR or LF), which would split the command into
     /// several on the wire. Nothing is sent.
+    /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
+    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
 
@@ -143,6 +153,8 @@ public interface IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="application"/> or <paramref name="args"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
+    /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
+    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
 

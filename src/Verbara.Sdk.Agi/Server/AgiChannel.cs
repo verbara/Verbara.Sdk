@@ -38,6 +38,8 @@ public sealed class AgiChannel : IAgiChannel
     /// The command text built by <paramref name="command"/> contains a line break (CR or LF), for
     /// example from one of its property values, which would split one command into several on the
     /// wire. Nothing is sent, no reply is awaited, and the channel stays usable.
+    /// Also thrown, with nothing sent and no reply awaited, when the command holds a NUL character or its line
+    /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(AgiCommandBase command, CancellationToken cancellationToken = default)
     {
@@ -57,6 +59,8 @@ public sealed class AgiChannel : IAgiChannel
     /// <exception cref="System.ArgumentException">
     /// <paramref name="command"/> contains a line break (CR or LF), which would split one command into
     /// several on the wire. Nothing is sent, no reply is awaited, and the channel stays usable.
+    /// Also thrown, with nothing sent and no reply awaited, when the command holds a NUL character or its line
+    /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(string command, CancellationToken cancellationToken = default)
     {
