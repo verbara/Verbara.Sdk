@@ -33,8 +33,8 @@ public sealed class AgiChannelQuotingTests
     [Theory]
     [InlineData("welcome", "", "STREAM FILE \"welcome\" \"\"")]
     [InlineData("welcome", "0123456789#*", "STREAM FILE \"welcome\" \"0123456789#*\"")]
-    [InlineData("/var/lib/asterisk/sounds/cell tone", "", "STREAM FILE \"/var/lib/asterisk/sounds/cell tone\" \"\"")]
-    [InlineData("/var/lib/asterisk/sounds/cell\"q", "", "STREAM FILE \"/var/lib/asterisk/sounds/cell\\\"q\" \"\"")]
+    [InlineData("/var/lib/asterisk/sounds/vsdk tone", "", "STREAM FILE \"/var/lib/asterisk/sounds/vsdk tone\" \"\"")]
+    [InlineData("/var/lib/asterisk/sounds/vsdk\"q", "", "STREAM FILE \"/var/lib/asterisk/sounds/vsdk\\\"q\" \"\"")]
     [InlineData("a\\b", "\"#", "STREAM FILE \"a\\\\b\" \"\\\"#\"")]
     public async Task StreamFileAsync_ShouldSendTheFileAndEscapeDigitsQuotedAndEscaped_WhenTheyHoldASpaceAQuoteOrABackslash(
         string file, string escapeDigits, string expected)
@@ -50,8 +50,8 @@ public sealed class AgiChannelQuotingTests
     [Theory]
     [InlineData("enter-pin", 0, 0, "GET DATA \"enter-pin\"")]
     [InlineData("enter-pin", 5000, 0, "GET DATA \"enter-pin\" 5000")]
-    [InlineData("/var/lib/asterisk/sounds/cell tone", 300, 1, "GET DATA \"/var/lib/asterisk/sounds/cell tone\" 300 1")]
-    [InlineData("/var/lib/asterisk/sounds/cell\"q", 300, 1, "GET DATA \"/var/lib/asterisk/sounds/cell\\\"q\" 300 1")]
+    [InlineData("/var/lib/asterisk/sounds/vsdk tone", 300, 1, "GET DATA \"/var/lib/asterisk/sounds/vsdk tone\" 300 1")]
+    [InlineData("/var/lib/asterisk/sounds/vsdk\"q", 300, 1, "GET DATA \"/var/lib/asterisk/sounds/vsdk\\\"q\" 300 1")]
     public async Task GetDataAsync_ShouldSendTheFileQuotedAndEscaped_WhenTheFileHoldsASpaceOrAQuote(
         string file, int timeout, int maxDigits, string expected)
     {
