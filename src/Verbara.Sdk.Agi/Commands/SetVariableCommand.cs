@@ -13,7 +13,8 @@ namespace Verbara.Sdk.Agi.Commands;
 /// function (for example <c>CDR(x)</c> or <c>CHANNEL(...)</c>) can fail and still be answered <c>200 result=1</c>.
 /// Through
 /// <see cref="Server.AgiChannel.SendCommandAsync(AgiCommandBase, CancellationToken)"/> a name or value with a line break
-/// (CR or LF) throws <see cref="ArgumentException"/> and nothing is sent.
+/// (CR or LF) or a NUL throws <see cref="ArgumentException"/> and nothing is sent, as does a command line longer than
+/// 8191 bytes with its line feed, measured as sent: each <c>\</c> and <c>"</c> counts twice once escaped.
 /// </para>
 /// </remarks>
 public sealed class SetVariableCommand : AgiCommandBase
