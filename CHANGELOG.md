@@ -54,6 +54,19 @@ before, and a connection that closes inside a block throws the usual "Connection
 The reader's documentation now also states that a cancelled read leaves the channel out of step. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No public API changes.
 
+### Fixed: an AGI command too long for Asterisk's line buffer, or holding a NUL, is refused before it is sent (#PRNUM)
+
+Asterisk reads an AGI command into a buffer of 8191 bytes, line feed included. A longer line is cut there and the rest
+of it runs as a separate command, so text an untrusted party controls (a caller ID, a value read from a database or a
+web form) could run AGI commands of its choosing on the channel, and the channel was left one reply behind. A NUL makes
+Asterisk stop reading the command at the NUL and splice the next command into it, and the command is never answered.
+`FastAgiWriter.SendCommandAsync` (`Verbara.Sdk.Agi`), which every command goes through (raw strings, command objects
+and every `IAgiChannel` helper), now throws `ArgumentException` (`ParamName` `command`) before writing anything when
+the command's UTF-8 bytes plus its line feed exceed 8191, or when it holds a NUL, as it already did for a carriage
+return or line feed. The bound counts the bytes as sent, after quoting and escaping. The message carries no command
+text, nothing is truncated, and the channel stays usable. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0. Not
+breaking: a refused command could never reach Asterisk as one command. No public API changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
