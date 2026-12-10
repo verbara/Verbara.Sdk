@@ -24,7 +24,7 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release d
 reply lines, of which the method reads the first. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
-### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#PRNUM)
+### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
 
 Asterisk splits an AGI command's arguments at spaces, and inside an unquoted argument it drops `"` and `\`. Up to
 2.11.x only `SET VARIABLE` (#750) sent its text quoted and escaped; every other command object (`Verbara.Sdk.Agi`)
