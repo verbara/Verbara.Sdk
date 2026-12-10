@@ -144,7 +144,7 @@ three different replies. A function that ran and found nothing replies `()`; one
 replies `result=0`.
 
 What these captures do not show: a value holding a line break, a long or non-ASCII value, a value with leading or
-trailing spaces, and a name holding a space.
+trailing spaces, and a name holding a space (unquoted, it gets a usage error: see the last section).
 
 | File | Bytes | sha256 |
 |---|---|---|
@@ -175,3 +175,38 @@ trailing spaces, and a name holding a space.
 | `getvar-function-shared-without-store-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
 | `getvar-function-db-missing-key-asterisk-24.0.0.raw` | 494 | `c2fd72a13c8df27bf05d70cdfb426fe916c1e3aa158dbc743d877e5a48ddb3e9` |
 | `getvar-function-unknown-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
+
+## Usage errors
+
+Asterisk answers a command whose syntax it rejects with a usage-error block rather than one line: a line starting
+`520-`, the command's usage text, and `520 End of proper usage.`. The `usage-*` files are from two capture runs
+(2026-12-09, same base digests), ten sessions per version, whose server sent its commands about 300 ms apart. Each
+file holds the request header of the session with the lowest id, the block, and the reply to the command the server
+sent next, byte for byte; the other replies of that session are left out. In all ten sessions on every version the
+block was the same bytes and no `HANGUP` notice arrived. In the run of the first two cases the server sent
+`GET VARIABLE CELLMARK` after every command, and it was answered `200 result=1 (alive)` after the block in every
+session; in the run of the third the commands came in a shuffled order, so the command after the block differs
+between sessions. The bytes after the request header are the same on the three versions.
+`AgiChannelUsageErrorTests` and `AgiChannelExecReplyTests` replay them.
+
+| Case | Command sent | Reply | Then |
+|---|---|---|---|
+| `exec-without-application` | `EXEC` with no application | a five-line block: `520-Invalid command syntax.  Proper usage follows:`, three lines of usage text, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE CELLMARK`) |
+| `set-variable-unquoted-space` | `SET VARIABLE` of a name and an unquoted value holding a space (`a b`) | a three-line block: `520-Invalid command syntax.  Proper usage follows:`, `Sets a variable to the current channel.`, `520 End of proper usage.` | `200 result=1 (alive)` (the reply to `GET VARIABLE CELLMARK`) |
+| `get-variable-name-with-space` | `GET VARIABLE` of an unquoted name holding a space (`V SPACE`) | a four-line block whose third line is `Example return code: 200 result=1 (testvariable)` | `200 result=1 (  a b  )` (the reply to `GET VARIABLE V_SP`, a variable set to `  a b  `) |
+
+A line inside the block can read like a reply (`200 result=1 (testvariable)` above); only the first line that starts
+with `520 ` ends it. What these captures do not show: a `HANGUP` notice inside a block, a usage error that is one
+`520 ` line with no block, and a reply other than `520` sent as a block.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `usage-exec-without-application-asterisk-22.12.0.raw` | 1016 | `44278f7163b0389bb9c4f428e5b5149a869930da728206ee77e750f41af3a421` |
+| `usage-exec-without-application-asterisk-23.6.0.raw` | 1015 | `13299529b9eb418eabba4d0f2d5fe37bc94ecc81348567ffcbb5f40e68a0e694` |
+| `usage-exec-without-application-asterisk-24.0.0.raw` | 1015 | `b618edc8fade851df2600e312d54b9ddc3b2b40d3a123c1ac6a43b4471288d16` |
+| `usage-set-variable-unquoted-space-asterisk-22.12.0.raw` | 617 | `cc010b9cd73b713c3af14973769db82301c3857bf4148178d6753806d4ff6b4a` |
+| `usage-set-variable-unquoted-space-asterisk-23.6.0.raw` | 616 | `bb15843fa2b4d025f49ba49d527bb40694025d0e6a5aac9f51357fb3ae49152a` |
+| `usage-set-variable-unquoted-space-asterisk-24.0.0.raw` | 616 | `71e0c43996ca7d56d0d0f492f7318d9f611a7c77822687963157a6dc236b3fa4` |
+| `usage-get-variable-name-with-space-asterisk-22.12.0.raw` | 832 | `5a9117dd16120ff60d75de3996360d90235b3207e30ee15021220151fb6e6171` |
+| `usage-get-variable-name-with-space-asterisk-23.6.0.raw` | 831 | `9d0a50aa2901860ca35cad7263edc2f0109898638bdbc5e37cded7fbbe9efd86` |
+| `usage-get-variable-name-with-space-asterisk-24.0.0.raw` | 831 | `487d37b56928638822b4fcf6ba10c0a3bc93cfa4839a5e3116433f803919f83a` |

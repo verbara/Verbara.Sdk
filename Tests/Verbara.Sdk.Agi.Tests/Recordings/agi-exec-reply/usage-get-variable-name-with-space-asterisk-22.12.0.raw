@@ -1,0 +1,28 @@
+agi_network: yes
+agi_network_script: 96001
+agi_request: agi://172.17.0.1:43855/96001
+agi_channel: PJSIP/loop-00000001
+agi_language: en
+agi_type: PJSIP
+agi_uniqueid: 1796776739.1
+agi_version: 22.12.0
+agi_callerid: 96001
+agi_calleridname: Agi
+agi_callingpres: 0
+agi_callingani2: 0
+agi_callington: 0
+agi_callingtns: 0
+agi_dnid: 96001
+agi_rdnis: unknown
+agi_context: capture-sip
+agi_extension: 96001
+agi_priority: 19
+agi_enhanced: 0.0
+agi_accountcode: 
+agi_threadid: 140550429636288
+
+520-Invalid command syntax.  Proper usage follows:
+Returns <literal>0</literal> if <replaceable>variablename</replaceable> is not set. Returns <literal>1</literal> if <replaceable>variablename</replaceable> is set and returns the variable in parentheses.
+Example return code: 200 result=1 (testvariable)
+520 End of proper usage.
+200 result=1 (  a b  )

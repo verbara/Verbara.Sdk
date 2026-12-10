@@ -54,6 +54,36 @@ internal static class AgiExecCapture
     public static string GetVariablePathOf(string kind, string version) =>
         Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"getvar-{kind}-asterisk-{version}.raw");
 
+    /// <summary>
+    /// The commands Asterisk rejected with a usage-error block (<c>520-</c> lines up to <c>520 End of proper usage.</c>),
+    /// each saved as the session's request header, the block, and the reply to the command the server sent next:
+    /// <c>EXEC</c> with no application, <c>SET VARIABLE</c> of an unquoted value holding a space (both followed by
+    /// <c>GET VARIABLE CELLMARK</c>), and <c>GET VARIABLE</c> of an unquoted name holding a space, whose block carries an
+    /// example success reply (followed by <c>GET VARIABLE V_SP</c>).
+    /// </summary>
+    public static readonly string[] UsageErrorKinds = ["exec-without-application", "set-variable-unquoted-space", "get-variable-name-with-space"];
+
+    public static string UsageErrorPathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"usage-{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays the request header, the usage-error block and the next reply of a <see cref="UsageErrorKinds"/> capture.</summary>
+    public static Task<Replay> OpenUsageErrorAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(UsageErrorPathOf(kind, version), cancellationToken);
+
+    /// <summary>
+    /// The lines Asterisk sent after the request header of a <see cref="UsageErrorKinds"/> capture, each without its
+    /// line feed: the usage-error block, then the next command's reply.
+    /// </summary>
+    public static async Task<string[]> UsageErrorLinesAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(UsageErrorPathOf(kind, version), cancellationToken));
+        var headerEnd = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {UsageErrorPathOf(kind, version)} carries no AGI request header.");
+
+        return text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     public static Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken) =>
         OpenPathAsync(PathOf(kind, version), cancellationToken);
 

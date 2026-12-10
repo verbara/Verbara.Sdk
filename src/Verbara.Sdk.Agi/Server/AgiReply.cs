@@ -7,7 +7,10 @@ namespace Verbara.Sdk.Agi.Server;
 /// </summary>
 public sealed class AgiReply
 {
-    /// <summary>AGI status code (200=success, 510=invalid, 520=usage).</summary>
+    /// <summary>
+    /// AGI status code (200=success, 510=invalid, 520=usage). A usage error is <c>520</c> whether Asterisk sent it as
+    /// one line or as a block of lines (see <see cref="RawLine"/>).
+    /// </summary>
     public int StatusCode { get; init; }
 
     /// <summary>The result value after "result=".</summary>
@@ -16,7 +19,10 @@ public sealed class AgiReply
     /// <summary>Extra data in parentheses, if any.</summary>
     public string? Extra { get; init; }
 
-    /// <summary>The full raw reply line.</summary>
+    /// <summary>
+    /// The full raw reply line. For a usage error (status <c>520</c>) that Asterisk sends as a block of lines, from a
+    /// line starting <c>520-</c> to one starting <c>520 </c>, it holds every line of the block joined by a line feed.
+    /// </summary>
     public string RawLine { get; init; } = string.Empty;
 
     /// <summary>Whether this is a success reply (code 200).</summary>
