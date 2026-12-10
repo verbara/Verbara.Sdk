@@ -15,6 +15,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -613,7 +614,51 @@ After:
 await channel.SetVariableAsync("GREETING", "say \"hello\"", cancellationToken); // stored as: say "hello"
 ```
 
-`GET VARIABLE` still sends the name as given, so reading back a name that holds a space needs your own quotes for now.
+Reading a variable back by name is covered in
+[Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped).
+
+### Every AGI command sends your text quoted and escaped
+
+**What changed.** Every AGI command object (`Verbara.Sdk.Agi.Commands`) sends each string argument as `"<text>"`, with
+every `\` sent as `\\` and every `"` as `\"`, as `SetVariableAsync` does. Up to 2.11.x they sent your text as it was,
+and Asterisk split it at spaces and dropped `"` and `\`. `GetVariableAsync`, `StreamFileAsync` and `GetDataAsync` send
+their name or file the same way. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
+
+| You send | 2.11.x sent | Asterisk did | 2.12.0 sends | Asterisk does |
+|---|---|---|---|---|
+| `DatabasePutCommand`, family `F`, key `k`, value `a b` | `DATABASE PUT F k a b` | usage error, nothing stored | `DATABASE PUT "F" "k" "a b"` | stores `a b` |
+| `GetVariableAsync("W Q")` | `GET VARIABLE W Q` | usage error | `GET VARIABLE "W Q"` | reads `W Q` |
+| `StreamFileCommand`, file `/sounds/my tone` | `STREAM FILE /sounds/my tone ""` | usage error | `STREAM FILE "/sounds/my tone" ""` | plays the file |
+| `VerboseCommand`, message `a"b\` | `VERBOSE "a\"b\" 1` | logs `a"b"` | `VERBOSE "a\"b\\" 1` | logs `a"b\` |
+| `GosubCommand`, argument `x\y,z` | `GOSUB ctx s 1 x\y,z` | the subroutine gets `xy`, `z` | `GOSUB "ctx" "s" "1" "x\\y,z"` | the subroutine gets `x\y`, `z` |
+
+**Who is affected.**
+
+- Code that quoted or escaped an argument by hand now sends those characters as text. The common case is a variable
+  name with a space: `GetVariableAsync("\"W Q\"")` now looks up a name that starts and ends with `"`, and returns
+  `null` when only `W Q` exists.
+- Code that put several arguments in one property, relying on Asterisk to split them at the spaces, now sends them as
+  one argument.
+- `SET CALLERID` keeps a limit of Asterisk's: a backslash in the caller-ID name is dropped, quoted or not.
+- Not changed: `EXEC` and the commands built on it (`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`,
+  `ConfbridgeCommand`, `ExecAsync`), whose arguments are one string Asterisk passes to the application, and
+  `AgiCommand.Args`, a free-form argument string.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Pass each argument as the text you mean, with no quotes or escapes of your own, and set each command
+property to one argument. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+var department = await channel.GetVariableAsync("\"CALLER DEPARTMENT\"", cancellationToken); // hand-quoted
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+var department = await channel.GetVariableAsync("CALLER DEPARTMENT", cancellationToken);
+```
 
 ## Provider replies
 
