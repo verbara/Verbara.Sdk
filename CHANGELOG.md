@@ -40,7 +40,7 @@ still throws `ArgumentException` before anything is sent. No public signature ch
 23.6.0 and 24.0.0 with values up to 1024 bytes. See
 [the migration guide](docs/guides/migration-2.12.0.md#setvariableasync-quotes-and-escapes-the-name-and-value-for-you).
 
-### Fixed: AGI `GOSUB` returns once the subroutine has finished, and the next command reads its own reply (#PRNUM)
+### Fixed: AGI `GOSUB` returns once the subroutine has finished, and the next command reads its own reply (#758)
 
 Asterisk answers `GOSUB` with two lines: `100 result=0 Trying...` as the subroutine starts, and
 `200 result=0 Gosub complete` once it returns. `FastAgiReader.ReadReplyAsync` (`Verbara.Sdk.Agi`) returned the first
