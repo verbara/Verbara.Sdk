@@ -20,7 +20,12 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
     // regression whose join waits for that same publisher never returns. Completion is published only after the
     // close ended, so a working join has nothing left to wait for on the wire; the bound is the suite's hang
     // detector, which lets such a regression end and run its cleanup, not a deadline a loaded machine must beat.
-    private static bool JoinsWithinCallback(Task join) => join.Wait(Limit);
+    // It has its own bound, strictly below half of Limit, for two reasons: the test's outer WaitAsync(Limit) on the
+    // same close must still be pending when a regressed join gives up, so the test fails on its named assertion
+    // instead of a bare TimeoutException; and a nested callback joins twice on one stack (2 x JoinLimit), which
+    // must also end inside that outer Limit.
+    private static readonly TimeSpan JoinLimit = TimeSpan.FromSeconds(3);
+    private static bool JoinsWithinCallback(Task join) => join.Wait(JoinLimit);
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

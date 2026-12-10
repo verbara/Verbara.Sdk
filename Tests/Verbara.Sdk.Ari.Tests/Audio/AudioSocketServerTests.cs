@@ -148,7 +148,7 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await stream.FlushAsync();
 
         // Wait for server to register the stream
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var cts = new CancellationTokenSource(SignalTimeout);
         while (server.GetStream(uuid.ToString()) is null && !cts.Token.IsCancellationRequested)
             await Task.Delay(20, cts.Token);
 
@@ -275,7 +275,7 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         var uuid = Guid.NewGuid();
         using var client = await ConnectAndSendUuidAsync(port, uuid, server);
 
-        await streamReceived.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await streamReceived.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         emittedStream.Should().NotBeNull();
         emittedStream!.ChannelId.Should().Be(uuid.ToString());
@@ -298,7 +298,7 @@ public sealed class AudioSocketServerTests : IAsyncLifetime
         await stream.FlushAsync(TestContext.Current.CancellationToken);
 
         // Wait for server to remove the stream
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var cts = new CancellationTokenSource(SignalTimeout);
         while (server.GetStream(uuid.ToString()) is not null && !cts.Token.IsCancellationRequested)
             await Task.Delay(20, cts.Token);
 

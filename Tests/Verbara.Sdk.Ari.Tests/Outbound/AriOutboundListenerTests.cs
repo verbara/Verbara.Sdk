@@ -80,7 +80,7 @@ public sealed class AriOutboundListenerTests
             using var client = await ConnectClientAsync(listener.BoundPort);
             client.State.Should().Be(WebSocketState.Open);
 
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
                 .Should().BeTrue();
         }
         finally
@@ -167,7 +167,7 @@ public sealed class AriOutboundListenerTests
         {
             using var client = await ConnectClientAsync(listener.BoundPort, app: "anything");
             client.State.Should().Be(WebSocketState.Open);
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
                 .Should().BeTrue();
         }
         finally
@@ -187,7 +187,7 @@ public sealed class AriOutboundListenerTests
             using var sub = listener.OnConnectionAccepted.Subscribe(c => accepted = c);
 
             using var client = await ConnectClientAsync(listener.BoundPort);
-            (await WaitForAsync(() => accepted is not null, TimeSpan.FromSeconds(2))).Should().BeTrue();
+            (await WaitForAsync(() => accepted is not null, SignalTimeout)).Should().BeTrue();
 
             AriEvent? received = null;
             using var evtSub = accepted!.Events.Subscribe(e => received = e);
@@ -199,7 +199,7 @@ public sealed class AriOutboundListenerTests
                 endOfMessage: true,
                 CancellationToken.None);
 
-            (await WaitForAsync(() => received is not null, TimeSpan.FromSeconds(2))).Should().BeTrue();
+            (await WaitForAsync(() => received is not null, SignalTimeout)).Should().BeTrue();
             received.Should().BeOfType<Verbara.Sdk.Ari.Events.StasisStartEvent>();
             received!.Type.Should().Be("StasisStart");
             received.Application.Should().Be("myapp");
@@ -221,7 +221,7 @@ public sealed class AriOutboundListenerTests
             using var b = await ConnectClientAsync(listener.BoundPort, app: "app1");
             using var c = await ConnectClientAsync(listener.BoundPort, app: "app1");
 
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 3, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 3, SignalTimeout))
                 .Should().BeTrue();
             listener.GetByApplication("app1").Should().HaveCount(3);
         }
@@ -242,7 +242,7 @@ public sealed class AriOutboundListenerTests
             using var b = await ConnectClientAsync(listener.BoundPort, app: "app2");
             using var c = await ConnectClientAsync(listener.BoundPort, app: "app2");
 
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 3, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 3, SignalTimeout))
                 .Should().BeTrue();
             listener.GetByApplication("app1").Should().HaveCount(1);
             listener.GetByApplication("app2").Should().HaveCount(2);
@@ -318,21 +318,21 @@ public sealed class AriOutboundListenerTests
 
             using (var a = await ConnectClientAsync(listener.BoundPort))
             {
-                (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+                (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
                     .Should().BeTrue();
 
                 using (var b = await ConnectClientAsync(listener.BoundPort))
                 {
-                    (await WaitForAsync(() => listener.ActiveConnectionCount == 2, TimeSpan.FromSeconds(2)))
+                    (await WaitForAsync(() => listener.ActiveConnectionCount == 2, SignalTimeout))
                         .Should().BeTrue();
 
                     await b.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-                    (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+                    (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
                         .Should().BeTrue();
                 }
 
                 await a.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-                (await WaitForAsync(() => listener.ActiveConnectionCount == 0, TimeSpan.FromSeconds(2)))
+                (await WaitForAsync(() => listener.ActiveConnectionCount == 0, SignalTimeout))
                     .Should().BeTrue();
             }
         }
@@ -353,11 +353,11 @@ public sealed class AriOutboundListenerTests
             using var sub = listener.OnConnectionAccepted.Subscribe(c => accepted = c);
 
             using var client = await ConnectClientAsync(listener.BoundPort);
-            (await WaitForAsync(() => accepted is not null, TimeSpan.FromSeconds(2))).Should().BeTrue();
+            (await WaitForAsync(() => accepted is not null, SignalTimeout)).Should().BeTrue();
 
             await accepted!.DisconnectAsync(TestContext.Current.CancellationToken);
 
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 0, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 0, SignalTimeout))
                 .Should().BeTrue();
             accepted.IsConnected.Should().BeFalse();
         }
@@ -375,7 +375,7 @@ public sealed class AriOutboundListenerTests
 
         using var a = await ConnectClientAsync(listener.BoundPort, app: "app1");
         using var b = await ConnectClientAsync(listener.BoundPort, app: "app2");
-        (await WaitForAsync(() => listener.ActiveConnectionCount == 2, TimeSpan.FromSeconds(2)))
+        (await WaitForAsync(() => listener.ActiveConnectionCount == 2, SignalTimeout))
             .Should().BeTrue();
 
         await listener.DisposeAsync();
@@ -415,7 +415,7 @@ public sealed class AriOutboundListenerTests
             var auth = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("alice:secret"));
             using var client = await ConnectClientAsync(listener.BoundPort, basicAuthHeader: auth);
             client.State.Should().Be(WebSocketState.Open);
-            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+            (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
                 .Should().BeTrue();
         }
         finally
@@ -630,7 +630,7 @@ public sealed class AriOutboundListenerTests
         await listener.StartAsync(TestContext.Current.CancellationToken);
 
         using var client = await ConnectClientAsync(listener.BoundPort);
-        (await WaitForAsync(() => listener.ActiveConnectionCount == 1, TimeSpan.FromSeconds(2)))
+        (await WaitForAsync(() => listener.ActiveConnectionCount == 1, SignalTimeout))
             .Should().BeTrue("the loop has accepted once and is parked on the next accept");
 
         // Answer the connection close: the fake clock below belongs to accept-loop assertions,
