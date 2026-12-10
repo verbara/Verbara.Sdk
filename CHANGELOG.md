@@ -102,6 +102,19 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
+### Fixed: an AGI channel runs one command at a time (#PRNUM)
+
+`AgiChannel` (`Verbara.Sdk.Agi`) wrote a command and read the next reply with nothing ordering two callers, so two
+calls on one channel at once could each read the other's reply, or fail in the pipe with "Concurrent reads or writes
+are not supported". Asterisk runs one command at a time: a command that arrives while `STREAM FILE` plays cuts the
+playback, and the file gets no result line. Both `SendCommandAsync` overloads, and every helper that goes through them,
+now hold the channel from the write until the whole reply is read; a second caller waits its turn and reads its own
+reply. A call cancelled while it waits for its turn, or whose token is already cancelled, throws
+`OperationCanceledException` with nothing sent, and the channel stays in step; up to 2.11.x such a call left its
+command buffered, to be sent with the next one. Cancelling once a command is sent keeps its documented effect: the
+reply still comes, and the channel is out of step. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0; an uncontended
+command takes 8 to 38 ns longer and allocates nothing more. No public API changes.
+
 ### Changed: the Voice AI AudioSocket server's stop returns after every session's hangup (#753)
 
 In `Verbara.Sdk.VoiceAi.AudioSocket`, `AudioSocketServer.StopAsync` and its disposal returned once they had ended the
