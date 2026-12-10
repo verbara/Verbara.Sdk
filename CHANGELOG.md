@@ -54,7 +54,7 @@ before, and a connection that closes inside a block throws the usual "Connection
 The reader's documentation now also states that a cancelled read leaves the channel out of step. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No public API changes.
 
-### Fixed: an AGI command too long for Asterisk's line buffer, or holding a NUL, is refused before it is sent (#PRNUM)
+### Fixed: an AGI command too long for Asterisk's line buffer, or holding a NUL, is refused before it is sent (#759)
 
 Asterisk reads an AGI command into a buffer of 8191 bytes, line feed included. A longer line is cut there and the rest
 of it runs as a separate command, so text an untrusted party controls (a caller ID, a value read from a database or a
