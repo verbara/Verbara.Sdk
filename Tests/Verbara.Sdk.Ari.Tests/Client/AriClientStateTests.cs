@@ -89,6 +89,10 @@ public sealed class AriClientStateTests
             Application = "test-app",
             ReconnectInitialDelay = TimeSpan.FromMilliseconds(500)
         }), NullLogger<AriClient>.Instance);
+        // The backoff waits on a manual clock that only this test moves, so it cannot end before the disposal
+        // however long the steps up to it take on a loaded machine.
+        var backoffClock = new FakeTimeProvider();
+        sut.ReconnectDelayTimeProvider = backoffClock;
 
         // Accept the events socket, complete the upgrade, then drop it: the client falls into its backoff.
         var firstConnection = Task.Run(async () =>
@@ -101,12 +105,15 @@ public sealed class AriClientStateTests
         await sut.ConnectAsync(TestContext.Current.CancellationToken);
         await firstConnection;
 
-        (await WaitForAsync(() => sut.State == AriConnectionState.Reconnecting, TimeSpan.FromSeconds(5)))
-            .Should().BeTrue("dropping the events socket starts the reconnect backoff");
+        var backoff = await backoffClock.TimersCreated.ReadAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        backoff.DueTime.Should().Be(TimeSpan.FromMilliseconds(500), "dropping the events socket starts the reconnect backoff");
+        sut.State.Should().Be(AriConnectionState.Reconnecting);
 
-        await sut.DisposeAsync();
+        await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
         // Several backoff periods later, a disposed client must not have dialled back in.
+        backoffClock.Advance(TimeSpan.FromSeconds(5));
         using var window = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var redial = async () =>
         {

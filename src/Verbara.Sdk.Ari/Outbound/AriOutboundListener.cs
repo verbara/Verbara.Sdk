@@ -87,6 +87,11 @@ public sealed class AriOutboundListener : IAriOutboundListener
     private int _running;
     private int _disposed;
 
+    // The clock each connection's idle deadline runs on. Settable by tests (via InternalsVisibleTo) to hold
+    // or expire an armed deadline on a manual clock; the listener's own clock (accept backoff, stop
+    // deadline) is not used for it, so a test of one never sees the other's timers.
+    internal TimeProvider IdleTimeProvider { get; set; } = TimeProvider.System;
+
     // Test-only scheduling seam between the reader ending and the connection being untracked.
     internal Func<Task>? ReadEndedBeforeUntracking { get; set; }
 
@@ -495,9 +500,12 @@ public sealed class AriOutboundListener : IAriOutboundListener
                 bufferWriter.Clear();
                 ValueWebSocketReceiveResult result;
 
-                using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                if (idleTimeout > TimeSpan.Zero)
-                    idleCts.CancelAfter(idleTimeout);
+                // The idle source owns the deadline's timer, on IdleTimeProvider, and the stop token
+                // cancels it too: a linked source would arm its deadline on the system clock only.
+                using var idleCts = idleTimeout > TimeSpan.Zero
+                    ? new CancellationTokenSource(idleTimeout, IdleTimeProvider)
+                    : new CancellationTokenSource();
+                using var stopCancelsIdle = ct.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), idleCts);
 
                 tracked.Connection.SetIdleDeadline(idleCts);
                 try

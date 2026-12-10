@@ -131,6 +131,10 @@ public sealed class AriClient : IAriClient
     // Settable by tests (via InternalsVisibleTo) to drive them on a manual clock.
     internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
+    // The clock the reconnect loop's backoff waits on. Settable by tests (via InternalsVisibleTo) to hold or end a
+    // backoff on a manual clock; the bounds above stay on TimeProvider, so a test of one never sees the other's timers.
+    internal TimeProvider ReconnectDelayTimeProvider { get; set; } = TimeProvider.System;
+
     // How long a dial of the events socket may take before it counts as failed: the caller's own dial in
     // ConnectAsync, which then faults, and each dial of the reconnect loop, which then counts as a failed
     // attempt. Not an option: one fixed bound governs both dials. Settable by tests (via InternalsVisibleTo);
@@ -482,7 +486,7 @@ public sealed class AriClient : IAriClient
 
                 AriMetrics.Reconnections.Add(1);
                 AriClientLog.Reconnecting(_logger, (long)delay.TotalMilliseconds, attempt);
-                await Task.Delay(delay, ct);
+                await Task.Delay(delay, ReconnectDelayTimeProvider, ct);
             }
             catch (OperationCanceledException)
             {

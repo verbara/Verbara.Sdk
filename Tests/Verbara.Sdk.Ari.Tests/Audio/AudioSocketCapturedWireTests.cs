@@ -21,6 +21,9 @@ namespace Verbara.Sdk.Ari.Tests.Audio;
 /// </remarks>
 public sealed class AudioSocketCapturedWireTests
 {
+    // The suite's hang detector: a wait that uses it ends on the event it waits for, never on this bound.
+    private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
+
     [Fact]
     public void TryParseFrame_ShouldReportUuidFrameOfSixteenBytes_WhenReadingCapturedIdentificationFrame()
     {
@@ -112,7 +115,7 @@ public sealed class AudioSocketCapturedWireTests
         // exhausted, and it does so after it has handled every frame it could parse. So this
         // resolves once there is nothing left to parse, whatever the pump made of the bytes.
         // The bound is a hang guard and is never reached.
-        var trailing = await session.ReadFrameAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var trailing = await session.ReadFrameAsync().AsTask().WaitAsync(SignalTimeout);
         trailing.IsEmpty.Should().BeTrue("an identification frame carries no audio");
 
         var channelId = session.ChannelId;

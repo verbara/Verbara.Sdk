@@ -7,6 +7,9 @@ namespace Verbara.Sdk.Ari.Tests.Audio;
 
 public class AudioSocketSessionTests
 {
+    // The suite's hang detector: a wait that uses it ends on the event it waits for, never on this bound.
+    private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Build a complete AudioSocket frame in memory: one byte of type, two of big-endian length.
     /// Hand-built rather than written with the codec, but still this file's own idea of the format —
@@ -46,7 +49,7 @@ public class AudioSocketSessionTests
         session.Start();
 
         // Wait for UUID to be parsed
-        var timeout = Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        var timeout = Task.Delay(SignalTimeout, TestContext.Current.CancellationToken);
         while (string.IsNullOrEmpty(session.ChannelId) && !timeout.IsCompleted)
             await Task.Delay(10, TestContext.Current.CancellationToken);
 
@@ -74,7 +77,7 @@ public class AudioSocketSessionTests
 
         // Causal, not timed: channel completion is exactly what resolves this await, so no settling
         // delay is needed. The bound is a hang guard and is never reached on the happy path.
-        var frame = await session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var frame = await session.ReadFrameAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         frame.IsEmpty.Should().BeTrue();
         await session.DisposeAsync();
@@ -107,9 +110,9 @@ public class AudioSocketSessionTests
 
         // The hangup frame ends the session; the disposal that follows, as every owner does, must not
         // publish the ending again. The recording is read once the sequence has completed.
-        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await disconnected.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await session.DisposeAsync();
-        await completed.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await completed.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         states.Should().Equal(
             [AudioStreamState.Connecting, AudioStreamState.Connected, AudioStreamState.Disconnected],
@@ -139,7 +142,7 @@ public class AudioSocketSessionTests
         });
         session.Start();
 
-        await errored.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await errored.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         states.Should().Contain(AudioStreamState.Error);
     }
@@ -158,7 +161,7 @@ public class AudioSocketSessionTests
         });
         session.Start();
 
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await connected.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
         await session.DisposeAsync();
 
         session.IsConnected.Should().BeFalse();
