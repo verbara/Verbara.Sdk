@@ -202,7 +202,7 @@ property holds a space, `"` or `\`. Quoting adds at least 4 bytes, so a command 
 now be refused. Measured on Asterisk 22.12.0 with `Set`, `MSet`, `Dial` and `NoOp`. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped).
 
-### Fixed: every package carries its licence and third-party notices (#NNN)
+### Fixed: every package carries its licence and third-party notices (#765)
 
 Up to 2.11.x a package held only its `README.md`, so the notices that Verbara.Sdk owes to the work it is built on did
 not travel with it. Every package now also carries `LICENSE` (MIT), `NOTICE` and a new `THIRD-PARTY-NOTICES.md`, which
