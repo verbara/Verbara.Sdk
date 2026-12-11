@@ -177,6 +177,42 @@ public sealed class RawActionTests
             act.Should().NotThrow().Which.Name.Should().Be(name);
     }
 
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(8192)]
+    public void Constructor_ShouldThrowNamingTheBoundButNotTheName_WhenTheActionLineIsFarLongerThan1022Bytes(int lineBytes)
+    {
+        var name = Head + new string('n', lineBytes - "Action: ".Length - Head.Length - Tail.Length) + Tail;
+
+        var act = () => new RawAction(name);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("name");
+        thrown.Message.Should().Contain(lineBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .And.Contain("1022").And.NotContain(Head).And.NotContain(Tail);
+    }
+
+    [Theory]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    public void Add_ShouldNameALongKeyByItsIndex_WhenItsLineIsLongerThan1022Bytes(int keyChars, bool byIndex)
+    {
+        var action = new RawAction("UserEvent").Add("UserEvent", "Probe");
+        var key = "K" + new string('k', keyChars - 1);
+        var value = Head + new string('x', 1023 - keyChars - 2 - Head.Length - Tail.Length) + Tail;
+
+        var act = () => action.Add(key, value);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("value");
+        thrown.Message.Should().Contain("1022").And.NotContain(Head).And.NotContain(Tail);
+        if (byIndex)
+            thrown.Message.Should().Contain("index 1").And.NotContain(key);
+        else
+            thrown.Message.Should().Contain("'" + key + "'");
+        action.Fields.Should().ContainSingle();
+    }
+
     [Fact]
     public void Add_ShouldThrowArgumentExceptionAndLeaveFieldsUnchanged_WhenValueIsNull()
     {

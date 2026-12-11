@@ -282,4 +282,73 @@ public partial class AmiProtocolWriterTests
         ShouldCarryNoFragmentOf(thrown.Message, Head, Tail);
         await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
     }
+
+    [Theory]
+    [InlineData(0xE9)]    // é, 2 UTF-8 bytes
+    [InlineData(0x20AC)]  // €, 3 UTF-8 bytes
+    [InlineData(0x1F389)] // 4 UTF-8 bytes, a surrogate pair
+    public async Task WriteActionAsync_ShouldRefuseTheActionLineByUtf8Bytes_WhenAMultiByteCharacterStraddlesTheBound(int codePoint)
+    {
+        var wide = Cp(codePoint);
+        var wideBytes = Encoding.UTF8.GetByteCount(wide);
+
+        // 1023 bytes in UTF-8 but at most 1022 characters: the Action line is bounded in bytes, not characters.
+        var tooLong = MarkedAscii(MaxLine + 1 - "Action: ".Length - wideBytes) + wide;
+        ("Action: " + tooLong).Length.Should().BeLessThanOrEqualTo(MaxLine);
+        var pipe = new Pipe();
+        var writer = new AmiProtocolWriter(pipe.Writer);
+
+        var act = async () => await writer.WriteActionAsync(tooLong, "1", ThreeFields());
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        thrown.ParamName.Should().Be("actionName");
+        thrown.Message.Should().Contain("1023").And.Contain("1022");
+        ShouldCarryNoFragmentOf(thrown.Message, Head, Tail);
+        await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
+    }
+
+    [Theory]
+    [InlineData("\r", "\0")]
+    [InlineData("\0", "\n")]
+    [InlineData("\0", "\0")]
+    public async Task WriteActionAsync_ShouldReportTheKeyBeforeTheValue_WhenBothHoldACharacterAsteriskCannotRead(
+        string inKey, string inValue)
+    {
+        var pipe = new Pipe();
+        var writer = new AmiProtocolWriter(pipe.Writer);
+        var fields = ThreeFields();
+        fields[1] = new("Con" + inKey + "text", Head + inValue + Tail);
+
+        var act = async () => await writer.WriteActionAsync("Originate", "1", fields);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        thrown.ParamName.Should().Be("fields");
+        thrown.Message.Should().StartWith("The key of the AMI field at index 1")
+            .And.Contain(inKey == "\0" ? "NUL" : "line break");
+        ShouldCarryNoFragmentOf(thrown.Message, Head, Tail);
+        await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
+    }
+
+    [Theory]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    public async Task WriteActionAsync_ShouldNameALongKeyByItsIndex_WhenItsLineIsLongerThan1022Bytes(int keyChars, bool byIndex)
+    {
+        var pipe = new Pipe();
+        var writer = new AmiProtocolWriter(pipe.Writer);
+        var key = "K" + new string('k', keyChars - 1);
+        var fields = ThreeFields();
+        fields[2] = new(key, MarkedAscii(MaxLine + 1 - keyChars - 2));
+
+        var act = async () => await writer.WriteActionAsync("Originate", "1", fields);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        thrown.ParamName.Should().Be("fields");
+        if (byIndex)
+            thrown.Message.Should().Contain("index 2").And.NotContain(key);
+        else
+            thrown.Message.Should().Contain("'" + key + "'");
+        ShouldCarryNoFragmentOf(thrown.Message, Head, Tail);
+        await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
+    }
 }
