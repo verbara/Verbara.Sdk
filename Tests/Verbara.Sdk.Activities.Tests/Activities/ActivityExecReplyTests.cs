@@ -59,7 +59,7 @@ public sealed class ActivityExecReplyTests
         await act.Should().ThrowAsync<AgiException>().WithMessage($"*'{application}'*result=-2*");
         activity.Status.Should().Be(ActivityStatus.Failed);
         (await replay.SentCommandsAsync()).Should().ContainSingle()
-            .Which.Should().StartWith($"EXEC {application}", "nothing more is sent once the application is known not to exist");
+            .Which.Should().StartWith($"EXEC \"{application}\"", "nothing more is sent once the application is known not to exist");
     }
 
     [Theory]
@@ -75,7 +75,7 @@ public sealed class ActivityExecReplyTests
 
         activity.Status.Should().Be(ActivityStatus.Completed);
         (await replay.SentCommandsAsync()).Should().ContainSingle("the activity's work ends with its application")
-            .Which.Should().StartWith($"EXEC {application}");
+            .Which.Should().StartWith($"EXEC \"{application}\"");
     }
 
     [Theory]
@@ -91,7 +91,7 @@ public sealed class ActivityExecReplyTests
 
         dial.Status.Should().Be(ActivityStatus.Completed);
         dial.DialStatus.Should().Be("ANSWER");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE \"DIALSTATUS\"");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC \"Dial\" \"PJSIP/100,30\"", "GET VARIABLE \"DIALSTATUS\"");
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public sealed class ActivityExecReplyTests
         queue.Status.Should().Be(ActivityStatus.Completed);
         queue.QueueStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
         replay.Channel.HangupNoticeReceived.Should().BeFalse("the read was not skipped: no HANGUP notice was sent");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Queue sales", "GET VARIABLE \"QUEUESTATUS\"");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC \"Queue\" \"sales\"", "GET VARIABLE \"QUEUESTATUS\"");
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public sealed class ActivityExecReplyTests
 
         dial.Status.Should().Be(ActivityStatus.Completed);
         dial.DialStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE \"DIALSTATUS\"");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC \"Dial\" \"PJSIP/100,30\"", "GET VARIABLE \"DIALSTATUS\"");
     }
 
     public static TheoryData<string, string, string> StatusActivitiesByCommandsAfterHangupAndVersion()
@@ -154,7 +154,7 @@ public sealed class ActivityExecReplyTests
         activity.Status.Should().Be(ActivityStatus.Completed);
         StatusOf(activity).Should().Be("alive", "the HANGUP notice is not read as the variable's reply");
         (await replay.SentCommandsAsync()).Should().HaveCount(2)
-            .And.Subject.First().Should().StartWith($"EXEC {application}");
+            .And.Subject.First().Should().StartWith($"EXEC \"{application}\"");
     }
 
     /// <summary>
@@ -196,11 +196,12 @@ public sealed class ActivityExecReplyTests
         activity.Status.Should().Be(ActivityStatus.Completed);
         StatusOf(activity).Should().Be(expectedStatus);
         replay.Channel.HangupNoticeReceived.Should().Be(hangupNotice);
-        // The captures read the status by its bare name; Asterisk answers the quoted name with the same reply.
+        // The captures ran the application and read the status with unquoted arguments; Asterisk answers the quoted forms
+        // with the same replies.
         var variable = name == "Dial" ? "DIALSTATUS" : "QUEUESTATUS";
         (await replay.SentCommandsAsync()).Should().HaveCount(2)
             .And.Subject.Should().SatisfyRespectively(
-                exec => exec.Should().StartWith($"EXEC {application} "),
+                exec => exec.Should().StartWith($"EXEC \"{application}\" "),
                 read => read.Should().Be($"GET VARIABLE \"{variable}\""));
     }
 
@@ -361,7 +362,7 @@ public sealed class ActivityExecReplyTests
 
         activity.Status.Should().Be(ActivityStatus.Completed);
         StatusOf(activity).Should().BeNull();
-        (await replay.SentCommandsAsync()).Should().ContainSingle().Which.Should().StartWith($"EXEC {application}");
+        (await replay.SentCommandsAsync()).Should().ContainSingle().Which.Should().StartWith($"EXEC \"{application}\"");
     }
 
     [Theory]

@@ -286,15 +286,17 @@ public sealed class AgiChannelExecReplyTests
 
     [Theory]
     [MemberData(nameof(Versions))]
-    public async Task ExecAsync_ShouldThrowCarryingTheWholeUsageBlock_WhenAsteriskRejectsTheSyntax(string version)
+    public async Task ExecAsync_ShouldThrowCarryingTheWholeUsageBlock_WhenTheReplyIsAUsageBlock(string version)
     {
         var ct = TestContext.Current.CancellationToken;
+        // The block was Asterisk's reply to a bare EXEC with no application; ExecAsync never sends that line (an empty
+        // name is sent as ""), so the capture is replayed here only to test how a usage-block reply is read and thrown.
         var replay = await AgiExecCapture.OpenUsageErrorAsync("exec-without-application", version, ct);
 
-        var act = async () => await replay.Channel.ExecAsync("", cancellationToken: ct);
+        var act = async () => await replay.Channel.ExecAsync("Playback", cancellationToken: ct);
 
         var thrown = await act.Should().ThrowExactlyAsync<AgiException>();
-        thrown.Which.Message.Should().StartWith("EXEC  failed: 520-Invalid command syntax.  Proper usage follows:\n")
+        thrown.Which.Message.Should().StartWith("EXEC Playback failed: 520-Invalid command syntax.  Proper usage follows:\n")
             .And.Contain("Returns whatever the <replaceable>application</replaceable> returns")
             .And.EndWith("\n520 End of proper usage.");
         (await replay.Channel.GetVariableAsync("MARK", ct)).Should().Be("alive", "the next command reads its own reply");

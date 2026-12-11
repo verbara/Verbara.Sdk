@@ -8,8 +8,9 @@ namespace Verbara.Sdk.Agi.Tests.Commands;
 /// <summary>
 /// Every AGI command that carries text a caller gives sends each such argument in double quotes, with every <c>\</c>
 /// written as <c>\\</c> and every <c>"</c> as <c>\"</c>, so Asterisk's argument parser reads the text as given. Numbers
-/// and fixed keywords are sent as they are. The <c>EXEC</c> commands and <see cref="AgiCommand"/> are not covered here:
-/// they still send their argument strings as given.
+/// and fixed keywords are sent as they are. The <c>EXEC</c> commands send the application and
+/// their whole argument string, each as one quoted argument; <see cref="AgiCommand"/> still sends its argument string
+/// as given.
 /// </summary>
 public sealed class AgiCommandQuotingTests
 {
@@ -150,14 +151,41 @@ public sealed class AgiCommandQuotingTests
         { new ReceiveTextCommand { Timeout = 5000 }, "RECEIVE TEXT 5000" },
     };
 
-    /// <summary>Commands that still send their argument strings as given.</summary>
+    /// <summary>
+    /// Commands that run a dialplan application: the application and the argument string (the properties joined with
+    /// commas, as before) are each sent as one argument, quoted and escaped, so the application receives the string as
+    /// given. Hand quotes and a name holding a space are sent as text.
+    /// </summary>
+    public static TheoryData<AgiCommandBase, string> ExecForms() => new()
+    {
+        { new ExecCommand { Application = "Set", Options = "X=a b" }, "EXEC \"Set\" \"X=a b\"" },
+        { new ExecCommand { Application = "Set", Options = "XD=a\"b" }, "EXEC \"Set\" \"XD=a\\\"b\"" },
+        { new ExecCommand { Application = "Set", Options = @"XE=a\b" }, "EXEC \"Set\" \"XE=a\\\\b\"" },
+        { new ExecCommand { Application = "Set", Options = @"X=a\" }, "EXEC \"Set\" \"X=a\\\\\"" },
+        { new ExecCommand { Application = "Set", Options = "\"XB=a b,c\"" }, "EXEC \"Set\" \"\\\"XB=a b,c\\\"\"" },
+        { new ExecCommand { Application = "Set X=1", Options = "Y=2" }, "EXEC \"Set X=1\" \"Y=2\"" },
+        { new ExecCommand { Application = "Playback" }, "EXEC \"Playback\"" },
+        { new ExecCommand { Application = "Playback", Options = "" }, "EXEC \"Playback\" \"\"" },
+        { new ExecCommand(), "EXEC \"\"" },
+        { new DialCommand { Target = "PJSIP/100", Timeout = 30, Options = "tT" }, "EXEC \"Dial\" \"PJSIP/100,30,tT\"" },
+        { new DialCommand { Target = "PJSIP/100", Timeout = 30, Options = "A(my file)" }, "EXEC \"Dial\" \"PJSIP/100,30,A(my file)\"" },
+        { new DialCommand { Target = Text }, "EXEC \"Dial\" \"a \\\"b\\\\c\"" },
+        { new DialCommand(), "EXEC \"Dial\" \"\"" },
+        { new QueueCommand { QueueName = "support", Options = "tT" }, "EXEC \"Queue\" \"support,tT\"" },
+        { new QueueCommand { QueueName = Text }, "EXEC \"Queue\" \"a \\\"b\\\\c\"" },
+        { new QueueCommand { QueueName = "support", Options = Text }, "EXEC \"Queue\" \"support,a \\\"b\\\\c\"" },
+        { new QueueCommand(), "EXEC \"Queue\" \"\"" },
+        { new BridgeCommand { Channel = "PJSIP/100", Options = "p" }, "EXEC \"Bridge\" \"PJSIP/100,p\"" },
+        { new BridgeCommand { Channel = Text, Options = "p" }, "EXEC \"Bridge\" \"a \\\"b\\\\c,p\"" },
+        { new BridgeCommand(), "EXEC \"Bridge\" \"\"" },
+        { new ConfbridgeCommand { Conference = "100", BridgeProfile = "bp" }, "EXEC \"ConfBridge\" \"100,bp\"" },
+        { new ConfbridgeCommand { Conference = Text, UserProfile = "up", Menu = "menu" }, "EXEC \"ConfBridge\" \"a \\\"b\\\\c,,up,menu\"" },
+        { new ConfbridgeCommand(), "EXEC \"ConfBridge\" \"\"" },
+    };
+
+    /// <summary><see cref="AgiCommand"/> still sends its argument string as given.</summary>
     public static TheoryData<AgiCommandBase, string> SentAsGiven() => new()
     {
-        { new ExecCommand { Application = "Set", Options = "X=a b" }, "EXEC Set X=a b" },
-        { new DialCommand { Target = "PJSIP/100", Timeout = 30, Options = "tT" }, "EXEC Dial PJSIP/100,30,tT" },
-        { new QueueCommand { QueueName = "support", Options = "tT" }, "EXEC Queue support,tT" },
-        { new BridgeCommand { Channel = "PJSIP/100", Options = "p" }, "EXEC Bridge PJSIP/100,p" },
-        { new ConfbridgeCommand { Conference = "100", BridgeProfile = "bp" }, "EXEC ConfBridge 100,bp" },
         { new AgiCommand { Command = "googletts.agi", Args = "\"Hello World\"" }, "AGI googletts.agi \"Hello World\"" },
     };
 
@@ -192,8 +220,16 @@ public sealed class AgiCommandQuotingTests
     }
 
     [Theory]
+    [MemberData(nameof(ExecForms))]
+    public void BuildCommand_ShouldSendTheApplicationAndArgumentStringQuotedAndEscaped_WhenTheCommandRunsAnApplication(
+        AgiCommandBase command, string expected)
+    {
+        command.BuildCommand().Should().Be(expected);
+    }
+
+    [Theory]
     [MemberData(nameof(SentAsGiven))]
-    public void BuildCommand_ShouldSendTheArgumentStringAsGiven_WhenTheCommandRunsAnApplication(AgiCommandBase command, string expected)
+    public void BuildCommand_ShouldSendTheArgumentStringAsGiven_WhenTheCommandRunsASubScript(AgiCommandBase command, string expected)
     {
         command.BuildCommand().Should().Be(expected);
     }
