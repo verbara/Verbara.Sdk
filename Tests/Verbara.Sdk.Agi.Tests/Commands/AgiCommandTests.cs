@@ -136,10 +136,10 @@ public class RecordFileCommandTests
 public class DialCommandTests
 {
     [Theory]
-    [InlineData("SIP/100", null, null, "EXEC Dial SIP/100")]
-    [InlineData("SIP/100", 30, null, "EXEC Dial SIP/100,30")]
-    [InlineData("SIP/100", null, "tT", "EXEC Dial SIP/100,0,tT")]
-    [InlineData("SIP/100", 30, "tTm", "EXEC Dial SIP/100,30,tTm")]
+    [InlineData("SIP/100", null, null, "EXEC \"Dial\" \"SIP/100\"")]
+    [InlineData("SIP/100", 30, null, "EXEC \"Dial\" \"SIP/100,30\"")]
+    [InlineData("SIP/100", null, "tT", "EXEC \"Dial\" \"SIP/100,0,tT\"")]
+    [InlineData("SIP/100", 30, "tTm", "EXEC \"Dial\" \"SIP/100,30,tTm\"")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string target, int? timeout, string? options, string expected)
     {
@@ -157,14 +157,14 @@ public class DialCommandTests
 public class ConfbridgeCommandTests
 {
     [Theory]
-    [InlineData("100", null, null, null, "EXEC ConfBridge 100")]
-    [InlineData("100", "mybridge", null, null, "EXEC ConfBridge 100,mybridge")]
-    [InlineData("100", null, "myuser", null, "EXEC ConfBridge 100,,myuser")]
-    [InlineData("100", null, null, "mymenu", "EXEC ConfBridge 100,,,mymenu")]
-    [InlineData("100", "bp", "up", null, "EXEC ConfBridge 100,bp,up")]
-    [InlineData("100", "bp", "up", "menu", "EXEC ConfBridge 100,bp,up,menu")]
-    [InlineData("100", null, "up", "menu", "EXEC ConfBridge 100,,up,menu")]
-    [InlineData("100", "bp", null, "menu", "EXEC ConfBridge 100,bp,,menu")]
+    [InlineData("100", null, null, null, "EXEC \"ConfBridge\" \"100\"")]
+    [InlineData("100", "mybridge", null, null, "EXEC \"ConfBridge\" \"100,mybridge\"")]
+    [InlineData("100", null, "myuser", null, "EXEC \"ConfBridge\" \"100,,myuser\"")]
+    [InlineData("100", null, null, "mymenu", "EXEC \"ConfBridge\" \"100,,,mymenu\"")]
+    [InlineData("100", "bp", "up", null, "EXEC \"ConfBridge\" \"100,bp,up\"")]
+    [InlineData("100", "bp", "up", "menu", "EXEC \"ConfBridge\" \"100,bp,up,menu\"")]
+    [InlineData("100", null, "up", "menu", "EXEC \"ConfBridge\" \"100,,up,menu\"")]
+    [InlineData("100", "bp", null, "menu", "EXEC \"ConfBridge\" \"100,bp,,menu\"")]
     public void BuildCommand_ShouldBuildCorrectly_WhenOptionalParamsVary(
         string conference, string? bridgeProfile, string? userProfile, string? menu,
         string expected)
@@ -393,14 +393,14 @@ public class SimpleCommandBatchTests
         { new ReceiveTextCommand { Timeout = 5000 }, "RECEIVE TEXT 5000" },
         { new GetFullVariableCommand { Variable = "${CDR(dst)}" }, "GET FULL VARIABLE \"${CDR(dst)}\"" },
         { new GetFullVariableCommand { Variable = "${CDR(dst)}", Channel = "SIP/100" }, "GET FULL VARIABLE \"${CDR(dst)}\" \"SIP/100\"" },
-        { new ExecCommand { Application = "Playback" }, "EXEC Playback" },
-        { new ExecCommand { Application = "Playback", Options = "hello-world" }, "EXEC Playback hello-world" },
+        { new ExecCommand { Application = "Playback" }, "EXEC \"Playback\"" },
+        { new ExecCommand { Application = "Playback", Options = "hello-world" }, "EXEC \"Playback\" \"hello-world\"" },
         { new AgiCommand { Command = "googletts.agi" }, "AGI googletts.agi" },
         { new AgiCommand { Command = "googletts.agi", Args = "\"Hello World\"" }, "AGI googletts.agi \"Hello World\"" },
-        { new BridgeCommand { Channel = "SIP/100" }, "EXEC Bridge SIP/100" },
-        { new BridgeCommand { Channel = "SIP/100", Options = "phF" }, "EXEC Bridge SIP/100,phF" },
-        { new QueueCommand { QueueName = "support" }, "EXEC Queue support" },
-        { new QueueCommand { QueueName = "support", Options = "tT" }, "EXEC Queue support,tT" },
+        { new BridgeCommand { Channel = "SIP/100" }, "EXEC \"Bridge\" \"SIP/100\"" },
+        { new BridgeCommand { Channel = "SIP/100", Options = "phF" }, "EXEC \"Bridge\" \"SIP/100,phF\"" },
+        { new QueueCommand { QueueName = "support" }, "EXEC \"Queue\" \"support\"" },
+        { new QueueCommand { QueueName = "support", Options = "tT" }, "EXEC \"Queue\" \"support,tT\"" },
     };
 
     [Theory]

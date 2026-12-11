@@ -10,7 +10,9 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// The <see cref="AgiChannel"/> methods that send a caller's text send it in double quotes, with every <c>\</c>
 /// written as <c>\\</c> and every <c>"</c> as <c>\"</c>. Asterisk 22.12.0, 23.6.0 and 24.0.0 read the variable named
 /// <c>G V"x\y</c>, and played the file whose name holds a space or a quote, when sent in this form; unquoted, each got a
-/// usage-error block (<c>GET DATA</c>: a file that does not exist).
+/// usage-error block (<c>GET DATA</c>: a file that does not exist). <c>EXEC</c> sends the application and the whole
+/// argument string the same way, each as one argument: unquoted, a space cut the argument string and <c>"</c> and
+/// <c>\</c> were dropped.
 /// </summary>
 public sealed class AgiChannelQuotingTests
 {
@@ -63,15 +65,27 @@ public sealed class AgiChannelQuotingTests
         (await ReadSentBytes(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes(expected + "\n"));
     }
 
-    [Fact]
-    public async Task ExecAsync_ShouldSendTheArgumentStringAsGiven_WhenItHoldsASpace()
+    [Theory]
+    [InlineData("Set", "X=a b", "EXEC \"Set\" \"X=a b\"")]
+    [InlineData("Set", "XB=a b,c", "EXEC \"Set\" \"XB=a b,c\"")]
+    [InlineData("Set", "XD=a\"b", "EXEC \"Set\" \"XD=a\\\"b\"")]
+    [InlineData("Set", @"XE=a\b", "EXEC \"Set\" \"XE=a\\\\b\"")]
+    [InlineData("Set", @"X=a\", "EXEC \"Set\" \"X=a\\\\\"")]
+    [InlineData("Set", "\"XB=a b,c\"", "EXEC \"Set\" \"\\\"XB=a b,c\\\"\"")]
+    [InlineData("MSet", "A=a b,B=\"c,d\",C=e\\,f", "EXEC \"MSet\" \"A=a b,B=\\\"c,d\\\",C=e\\\\,f\"")]
+    [InlineData("Set X=1", "Y=2", "EXEC \"Set X=1\" \"Y=2\"")]
+    [InlineData("Playback", "", "EXEC \"Playback\"")]
+    [InlineData("Playback", null, "EXEC \"Playback\"")]
+    [InlineData("", "", "EXEC \"\"")]
+    public async Task ExecAsync_ShouldSendTheApplicationAndArgumentStringQuotedAndEscaped_WhenTheyHoldASpaceAQuoteOrABackslash(
+        string application, string? args, string expected)
     {
         var (channel, cmdPipe, replyWriter) = CreateChannel();
         await replyWriter.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), TestContext.Current.CancellationToken);
 
-        await channel.ExecAsync("Set", "X=a b", TestContext.Current.CancellationToken);
+        await channel.ExecAsync(application, args!, TestContext.Current.CancellationToken);
 
-        (await ReadSentBytes(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes("EXEC Set X=a b\n"));
+        (await ReadSentBytes(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes(expected + "\n"));
     }
 
     private static (AgiChannel Channel, Pipe CmdPipe, PipeWriter ReplyWriter) CreateChannel()

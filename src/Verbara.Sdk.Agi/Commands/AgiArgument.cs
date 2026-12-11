@@ -26,4 +26,13 @@ internal static class AgiArgument
 
         return quoted.Append('"').ToString();
     }
+
+    /// <summary>
+    /// Writes an <c>EXEC</c> line: the application and, when <paramref name="data"/> is not <see langword="null"/>, the
+    /// whole argument string, each as one argument through <see cref="Quote"/>. The application receives
+    /// <paramref name="data"/> as given and reads its commas, quotes and backslashes by its own rule, as it would read
+    /// <c>Application(data)</c> in the dialplan. An empty or <see langword="null"/> application is sent as <c>""</c>.
+    /// </summary>
+    public static string Exec(string? application, string? data) =>
+        data is null ? $"EXEC {Quote(application)}" : $"EXEC {Quote(application)} {Quote(data)}";
 }

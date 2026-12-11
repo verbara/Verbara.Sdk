@@ -161,6 +161,33 @@ public class AgiChannelCommandLineTests
         await ShouldNameNoTextSendNothingAndStayUsableAsync(thrown, channel, cmdPipe, replyPipe, cts.Token);
     }
 
+    [Theory]
+    [InlineData(8191, true)]
+    [InlineData(8192, false)]
+    public async Task ExecAsync_ShouldMeasureTheQuotedEscapedLine_WhenArgumentsHoldAQuoteAndABackslash(int escapedLineBytes, bool sent)
+    {
+        var (channel, cmdPipe, replyPipe) = CreateChannel();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        // EXEC "Set" "<escaped>"\n is 14 bytes plus the escaped arguments; the quote and the backslash add 2 bytes. The
+        // same arguments sent unquoted would make a line 6 bytes shorter than the bound in both rows.
+        var args = "V=" + Head + "\"\\" + new string('x', escapedLineBytes - 32) + Tail;
+        var line = "EXEC \"Set\" \"" + args.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"\n";
+        Encoding.UTF8.GetByteCount(line).Should().Be(escapedLineBytes);
+
+        if (sent)
+        {
+            await replyPipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n"), cts.Token);
+            await channel.ExecAsync("Set", args, cts.Token);
+            (await ReadSentBytesAsync(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes(line));
+            return;
+        }
+
+        var act = async () => await channel.ExecAsync("Set", args, cts.Token);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        await ShouldNameNoTextSendNothingAndStayUsableAsync(thrown, channel, cmdPipe, replyPipe, cts.Token);
+    }
+
     // Were a refused command sent, the channel would wait for a reply that never comes: each test's token turns that
     // wait into a failure instead of a hang.
     private static async Task ShouldNameNoTextSendNothingAndStayUsableAsync(

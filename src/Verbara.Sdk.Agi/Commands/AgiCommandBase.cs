@@ -14,8 +14,13 @@ namespace Verbara.Sdk.Agi.Commands;
 /// </para>
 /// <para>
 /// The commands that run a dialplan application (<see cref="ExecCommand"/>, <see cref="DialCommand"/>,
-/// <see cref="QueueCommand"/>, <see cref="BridgeCommand"/>, <see cref="ConfbridgeCommand"/>) and
-/// <see cref="AgiCommand"/> send their argument strings as given.
+/// <see cref="QueueCommand"/>, <see cref="BridgeCommand"/>, <see cref="ConfbridgeCommand"/>) send the application and
+/// their whole argument string (their properties joined with commas) the same way, each as one argument, so the
+/// application receives the argument string as given. The application reads the commas, quotes and backslashes in it
+/// by its own rule, as it would read <c>Application(arguments)</c> in the dialplan; the commands do not escape them for
+/// it. Each property is put into that string as given, so a comma, quote or backslash in a property is read by the
+/// application as its own syntax. Unlike the dialplan, <c>EXEC</c> does not substitute <c>${...}</c>: the application
+/// receives it as text. <see cref="AgiCommand"/> sends its argument string as given.
 /// </para>
 /// </remarks>
 public abstract class AgiCommandBase

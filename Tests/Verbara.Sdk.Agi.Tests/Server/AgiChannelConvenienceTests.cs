@@ -209,7 +209,7 @@ public class AgiChannelConvenienceTests
         await channel.ExecAsync("Playback", cancellationToken: TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("EXEC Playback");
+        sent.Should().Be("EXEC \"Playback\"");
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class AgiChannelConvenienceTests
         await channel.ExecAsync("Dial", "SIP/100,30,tT", TestContext.Current.CancellationToken);
 
         var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("EXEC Dial SIP/100,30,tT");
+        sent.Should().Be("EXEC \"Dial\" \"SIP/100,30,tT\"");
     }
 
     // ── SendCommandAsync (null reply) ───────────────────────────────

@@ -34,10 +34,9 @@ got a usage-error block or acted on other text, and a `"` or `\` was lost. Every
 object is now sent as `"<text>"`, with every `\` sent as `\\` and every `"` as `\"`; a required argument left `null` is
 sent as `""`, and an optional one left `null` is left out as before. Numbers and keywords (`BEEP`, `s=<n>`) are sent as
 before. `IAgiChannel.GetVariableAsync` sends the name quoted and escaped, `StreamFileAsync` the file and the escape
-digits (the digits were quoted but not escaped), and `GetDataAsync` the file. Not changed: `EXEC` and the commands
-built on it (`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`, `ConfbridgeCommand`, `ExecAsync`), and
-`AgiCommand.Args`, a free-form argument string. `SET CALLERID` keeps one limit of Asterisk's: a backslash in the
-caller-ID name is dropped, quoted or not. No signature changes. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 for the
+digits (the digits were quoted but not escaped), and `GetDataAsync` the file. `EXEC` and the commands built on it
+have their own entry below. Not changed: `AgiCommand`, a free-form command and argument string. `SET CALLERID` keeps
+one limit of Asterisk's: a backslash in the caller-ID name is dropped, quoted or not. No signature changes. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 for the
 database, `SAY`, `SEND TEXT`, `VERBOSE`, `GOSUB`, variable, file, caller-ID and speech commands. See
 [the migration guide](docs/guides/migration-2.12.0.md#every-agi-command-sends-your-text-quoted-and-escaped).
 
@@ -183,6 +182,25 @@ so the line after it is still read as the next reply; the `IAgiChannel` document
 1023-byte cut that can fall inside a UTF-8 character, and that a trailing carriage return is not kept. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
+
+### Changed — BREAKING: AGI `EXEC` sends the application and its argument string quoted and escaped (#764)
+
+`IAgiChannel.ExecAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) and the command objects that run a dialplan application
+(`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`, `ConfbridgeCommand`) sent `EXEC <application>
+<arguments>` as given. Asterisk splits an AGI command at spaces and drops `"` and `\` outside quotes, so a space cut
+the argument string and the rest was lost (`ExecAsync("Set", "X=a b,c")` stored `a`), and a `"` or `\` never reached
+the application. They now send `EXEC "<application>" "<arguments>"`, each part in double quotes with every `\` sent as
+`\\` and every `"` as `\"`, so the application receives the argument string as given (`X=a b,c` stores `a b,c`) and
+reads its commas, quotes and backslashes by its own rule, as `Application(arguments)` in the dialplan. Quotes or
+backslashes added by hand for AGI now reach the application as text: `ExecAsync("Set", "\"X=a b\"")` sets a variable
+named `"X`, and `Set` stores `X="a b"` with its quotes. An application name that is empty or holds a space now names no
+application: Asterisk runs nothing and `ExecAsync` throws `AgiApplicationNotFoundException` (an empty name used to get
+the `520` usage block, and `"Set X=1"` used to run `Set`). `ExecAsync` still leaves out empty arguments; `ExecCommand`
+leaves out `null` options and sends empty options as `""`. `EXEC` does not substitute `${...}`, quoted or not. The
+twelve activities that run an application send the same argument string as before; what they do changes only when a
+property holds a space, `"` or `\`. Quoting adds at least 4 bytes, so a command near the 8191-byte bound (#759) can
+now be refused. Measured on Asterisk 22.12.0 with `Set`, `MSet`, `Dial` and `NoOp`. No signature changes. See
+[the migration guide](docs/guides/migration-2.12.0.md#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped).
 
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
