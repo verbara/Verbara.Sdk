@@ -43,14 +43,19 @@ public interface IAmiConnection : IAsyncDisposable
     /// </exception>
     /// <exception cref="System.ArgumentException">
     /// The configured username contains a line break (CR or LF), which would split the login action
-    /// into several on the wire. The login action is not sent.
+    /// into several on the wire, or a NUL, at which Asterisk would cut it; or the line <c>Username: </c> and the
+    /// username is longer than 1022 UTF-8 bytes, the most Asterisk reads in one header line. The login action is not
+    /// sent.
     /// </exception>
     ValueTask ConnectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Send an action and wait for the response.</summary>
     /// <exception cref="System.ArgumentException">
     /// The action's ActionID, or a key or value among the fields it serializes to, contains a line
-    /// break (CR or LF), which would split one action into several on the wire. Nothing of the action
+    /// break (CR or LF), which would split one action into several on the wire, or a NUL, at which Asterisk would
+    /// silently cut the value and still run the action; or one of the action's header lines (key, <c>": "</c> and
+    /// value, CRLF not counted) is longer than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in
+    /// one line. Nothing of the action
     /// is sent, no response is awaited, and the connection stays usable. The message names the field
     /// but never includes its value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a
@@ -71,7 +76,10 @@ public interface IAmiConnection : IAsyncDisposable
     /// <summary>Send an action and wait for a typed response.</summary>
     /// <exception cref="System.ArgumentException">
     /// The action's ActionID, or a key or value among the fields it serializes to, contains a line
-    /// break (CR or LF), which would split one action into several on the wire. Nothing of the action
+    /// break (CR or LF), which would split one action into several on the wire, or a NUL, at which Asterisk would
+    /// silently cut the value and still run the action; or one of the action's header lines (key, <c>": "</c> and
+    /// value, CRLF not counted) is longer than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in
+    /// one line. Nothing of the action
     /// is sent, no response is awaited, and the connection stays usable. The message names the field
     /// but never includes its value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a
@@ -109,7 +117,10 @@ public interface IAmiConnection : IAsyncDisposable
     /// <exception cref="System.ArgumentException">
     /// Surfaced by the first <c>MoveNextAsync</c> of the returned sequence: the action's ActionID, or
     /// a key or value among the fields it serializes to, contains a line break (CR or LF), which would
-    /// split one action into several on the wire. Nothing of the action is sent, no events are
+    /// split one action into several on the wire, or a NUL, at which Asterisk would silently cut the value and still
+    /// run the action; or one of the action's header lines (key, <c>": "</c> and value, CRLF not counted) is longer
+    /// than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one line. Nothing of the action is
+    /// sent, no events are
     /// awaited, and the connection stays usable. The message names the field but never includes its
     /// value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a

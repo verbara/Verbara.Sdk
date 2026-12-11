@@ -97,6 +97,28 @@ return or line feed. The bound counts the bytes as sent, after quoting and escap
 text, nothing is truncated, and the channel stays usable. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0. Not
 breaking: a refused command could never reach Asterisk as one command. No public API changes.
 
+### Changed — BREAKING: an AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent (#768)
+
+Asterisk reads each AMI header line, `Key: value`, into a buffer that holds at most 1022 bytes before the CRLF. Up to
+2.11.x the AMI writer (`Verbara.Sdk.Ami`) sent a line of any length, and any text except CR and LF:
+
+- **A NUL** made Asterisk cut the value at the NUL without warning and still run the action. An `AGI` action's
+  `Command`, for example, ran with its tail missing.
+- **A longer line** was refused with `Response: Error` ("line too long"), and nothing ran. At exactly 1023 bytes, and
+  at 2046, Asterisk also read the headers after that line as a separate message, and answered it with an
+  extra error that has no ActionID. The SDK drops that reply. A 1023-byte `ActionID` line got no reply carrying its
+  ActionID, so the call waited until its timeout.
+
+`IAmiConnection.SendActionAsync`, `SendEventGeneratingActionAsync` and `ConnectAsync` now throw `ArgumentException`
+before writing any byte when the action name, the ActionID, a key or a value holds U+0000, or when a line (the key,
+`": "` and the value, counted in UTF-8 bytes, `Action` and `ActionID` lines included) is longer than 1022 bytes. The
+message names the field and never carries its value, and the connection stays usable. `RawAction`'s constructor and
+`Add` run the same checks when the action is built. Code that sent such an action got `Response: Error`, or an action
+cut at the NUL; it now gets the exception. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, with ASCII and multi-byte
+values: a 1022-byte line is read whole, a 1023-byte line is refused, and the limit counts bytes, not characters. Every
+action with nine short lines takes about 5% longer to write (11 to 14 ns); no extra bytes are allocated. No signature
+changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no

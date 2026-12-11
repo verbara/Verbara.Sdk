@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Verbara.Sdk;
+using Verbara.Sdk.Ami.Internal;
 
 namespace Verbara.Sdk.Ami.Actions;
 
@@ -21,8 +24,10 @@ namespace Verbara.Sdk.Ami.Actions;
 /// The name and every field are checked where the action is built, so a refused one throws
 /// <see cref="ArgumentException"/> from the constructor or from <see cref="Add"/>, before any connection is touched:
 /// the name is ASCII letters and digits; a key is ASCII letters, digits, <c>-</c>, <c>_</c>, <c>(</c> or <c>)</c>,
-/// and is not <c>Action</c> or <c>ActionID</c> in any letter case; a value holds no CR or LF. These are the SDK's
-/// rules, chosen so every written line is one key and one value; they are not a list of what Asterisk registers.
+/// and is not <c>Action</c> or <c>ActionID</c> in any letter case; a value holds no CR, LF or NUL; and no line,
+/// <c>Action: </c> and the name or a key, <c>": "</c> and its value, is longer than 1022 UTF-8 bytes (CRLF not counted),
+/// the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one header line. These are the SDK's rules, chosen so every
+/// written line is one key and one value that Asterisk reads as written; they are not a list of what Asterisk registers.
 /// An exception never includes a value, which may be a secret. The connection's <c>Trace</c> log still writes every
 /// sent field with its value, as it does for every action.
 /// </para>
@@ -42,7 +47,7 @@ public sealed class RawAction : ManagerAction
     /// <param name="name">The AMI action name, written exactly as given (letter case included).</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="name"/> is <see langword="null"/>, empty, or holds a character other than the ASCII letters and
-    /// digits.
+    /// digits; or the line <c>Action: </c> and the name is longer than 1022 bytes.
     /// </exception>
     public RawAction(string name)
     {
@@ -51,6 +56,12 @@ public sealed class RawAction : ManagerAction
         if (name.Length == 0 || !IsAsciiLettersAndDigits(name))
             throw new ArgumentException(
                 "A raw action name is ASCII letters and digits only, as every action Asterisk registers is.", nameof(name));
+        var line = AmiHeaderLine.ByteCount("Action", name);
+        if (AmiHeaderLine.IsTooLong(line))
+            throw new ArgumentException(
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The line 'Action: ' and the raw action name is {line} bytes; Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line."),
+                nameof(name));
 
         Name = name;
         Fields = new ReadOnlyCollection<KeyValuePair<string, string>>(_fields);
@@ -69,8 +80,9 @@ public sealed class RawAction : ManagerAction
     /// <exception cref="ArgumentException">
     /// <paramref name="key"/> is <see langword="null"/>, empty, holds a character other than ASCII letters, digits,
     /// <c>-</c>, <c>_</c>, <c>(</c> or <c>)</c>, or is <c>Action</c> or <c>ActionID</c> in any letter case; or
-    /// <paramref name="value"/> is <see langword="null"/> or holds CR or LF. The fields are unchanged, and the message
-    /// never includes the value.
+    /// <paramref name="value"/> is <see langword="null"/> or holds CR, LF or NUL; or the line <paramref name="key"/>,
+    /// <c>": "</c> and <paramref name="value"/> is longer than 1022 UTF-8 bytes (CRLF not counted), the most Asterisk
+    /// reads in one header line. The fields are unchanged, and the message never includes the value.
     /// </exception>
     public RawAction Add(string key, string value)
     {
@@ -86,13 +98,38 @@ public sealed class RawAction : ManagerAction
                 nameof(key));
         if (value is null)
             throw new ArgumentNullException(nameof(value), $"The value of the raw action field '{key}' is null.");
-        if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException(
-                $"The value of the raw action field '{key}' holds a line break (CR or LF).", nameof(value));
+        // One scan for CR, LF and NUL; which one it found is decided only on the throwing path.
+        if (AmiHeaderLine.ContainsLineBreakOrNul(value))
+            ThrowInvalidValue(key, value);
+        var line = AmiHeaderLine.ByteCount(key, value);
+        if (AmiHeaderLine.IsTooLong(line))
+            ThrowLineTooLong(key, _fields.Count, line, nameof(value));
 
         _fields.Add(new KeyValuePair<string, string>(key, value));
         return this;
     }
+
+    [DoesNotReturn]
+    private static void ThrowInvalidValue(string key, string value)
+    {
+        if (AmiHeaderLine.ContainsLineBreak(value))
+            throw new ArgumentException(
+                $"The value of the raw action field '{key}' holds a line break (CR or LF).", nameof(value));
+        throw new ArgumentException(
+            $"The value of the raw action field '{key}' holds a NUL character, at which Asterisk would silently cut it and still run the action.",
+            nameof(value));
+    }
+
+    // A key longer than AmiHeaderLine.MaxNamedKeyChars is named by its position, so the message stays short.
+    [DoesNotReturn]
+    private static void ThrowLineTooLong(string key, int index, int line, string paramName) =>
+        throw new ArgumentException(
+            key.Length > AmiHeaderLine.MaxNamedKeyChars
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"The line of the raw action field at index {index} is {line} bytes in UTF-8 (key, ': ' and value); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line. The value is not shown.")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"The line of the raw action field '{key}' is {line} bytes in UTF-8 (key, ': ' and value); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line. The value is not shown."),
+            paramName);
 
     private static bool IsAsciiLettersAndDigits(string s)
     {

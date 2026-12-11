@@ -108,6 +108,111 @@ public sealed class RawActionTests
         action.Fields.Should().Equal(new[] { new KeyValuePair<string, string>("DAHDIChannel", "1") });
     }
 
+    [Theory]
+    [InlineData("start")]
+    [InlineData("middle")]
+    [InlineData("end")]
+    public void Add_ShouldThrowArgumentExceptionNamingTheKeyWithoutTheValue_WhenValueHoldsANul(string position)
+    {
+        var action = new RawAction("DAHDIDNDon").Add("DAHDIChannel", "1");
+        var value = position switch
+        {
+            "start" => "\0" + Head + Tail,
+            "middle" => Head + "\0" + Tail,
+            _ => Head + Tail + "\0",
+        };
+
+        var act = () => action.Add("Secret", value);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("value");
+        thrown.Message.Should().Contain("Secret").And.Contain("NUL").And.NotContain(Head).And.NotContain(Tail);
+        action.Fields.Should().Equal(new[] { new KeyValuePair<string, string>("DAHDIChannel", "1") });
+    }
+
+    // Asterisk 22.12.0, 23.6.0 and 24.0.0 read a header line of up to 1022 UTF-8 bytes (key, ": " and value).
+    [Fact]
+    public void Add_ShouldAcceptTheField_WhenItsLineIs1022Bytes()
+    {
+        var action = new RawAction("UserEvent");
+        var value = Head + new string('x', 1022 - "Data: ".Length - Head.Length - Tail.Length) + Tail;
+
+        action.Add("Data", value);
+
+        action.Fields.Should().Equal(new[] { new KeyValuePair<string, string>("Data", value) });
+    }
+
+    [Theory]
+    [InlineData("", 1023)]
+    [InlineData("", 4096)]
+    [InlineData("é", 1023)]
+    [InlineData("€", 1023)]
+    public void Add_ShouldThrowArgumentExceptionNamingTheKeyWithoutTheValue_WhenItsLineIsLongerThan1022Bytes(
+        string lastCharacter, int lineBytes)
+    {
+        var action = new RawAction("UserEvent").Add("UserEvent", "Probe");
+        var asciiBytes = lineBytes - "Data: ".Length - System.Text.Encoding.UTF8.GetByteCount(lastCharacter);
+        var value = Head + new string('x', asciiBytes - Head.Length - Tail.Length) + Tail + lastCharacter;
+
+        var act = () => action.Add("Data", value);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("value");
+        thrown.Message.Should().Contain("Data").And.Contain("1022").And.NotContain(Head).And.NotContain(Tail);
+        action.Fields.Should().Equal(new[] { new KeyValuePair<string, string>("UserEvent", "Probe") });
+    }
+
+    [Theory]
+    [InlineData(1022, false)]
+    [InlineData(1023, true)]
+    public void Constructor_ShouldRefuseOnlyPast1022Bytes_WhenTheActionLineIsLong(int lineBytes, bool refused)
+    {
+        var name = "U" + new string('n', lineBytes - "Action: ".Length - 1);
+
+        var act = () => new RawAction(name);
+
+        if (refused)
+            act.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("name");
+        else
+            act.Should().NotThrow().Which.Name.Should().Be(name);
+    }
+
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(8192)]
+    public void Constructor_ShouldThrowNamingTheBoundButNotTheName_WhenTheActionLineIsFarLongerThan1022Bytes(int lineBytes)
+    {
+        var name = Head + new string('n', lineBytes - "Action: ".Length - Head.Length - Tail.Length) + Tail;
+
+        var act = () => new RawAction(name);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("name");
+        thrown.Message.Should().Contain(lineBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .And.Contain("1022").And.NotContain(Head).And.NotContain(Tail);
+    }
+
+    [Theory]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    public void Add_ShouldNameALongKeyByItsIndex_WhenItsLineIsLongerThan1022Bytes(int keyChars, bool byIndex)
+    {
+        var action = new RawAction("UserEvent").Add("UserEvent", "Probe");
+        var key = "K" + new string('k', keyChars - 1);
+        var value = Head + new string('x', 1023 - keyChars - 2 - Head.Length - Tail.Length) + Tail;
+
+        var act = () => action.Add(key, value);
+
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("value");
+        thrown.Message.Should().Contain("1022").And.NotContain(Head).And.NotContain(Tail);
+        if (byIndex)
+            thrown.Message.Should().Contain("index 1").And.NotContain(key);
+        else
+            thrown.Message.Should().Contain("'" + key + "'");
+        action.Fields.Should().ContainSingle();
+    }
+
     [Fact]
     public void Add_ShouldThrowArgumentExceptionAndLeaveFieldsUnchanged_WhenValueIsNull()
     {

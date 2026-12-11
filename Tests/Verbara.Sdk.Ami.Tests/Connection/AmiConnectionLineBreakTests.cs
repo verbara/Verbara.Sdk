@@ -177,6 +177,107 @@ public sealed class AmiConnectionLineBreakTests : IAsyncLifetime
         await ShouldLeaveNothingBehindAndStayUsableAsync(thrown, cts.Token);
     }
 
+    // Asterisk 22.12.0, 23.6.0 and 24.0.0 cut a value at a NUL and still run the action, and refuse a header line of
+    // more than 1022 UTF-8 bytes; the writer refuses both before any byte is sent, like a line break.
+    private static readonly string TooLongForOneLine = new('x', 1100);
+
+    public static TheoryData<string, string> UnreadableLinePlacements()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var placement in new[] { "ActionID", "field value", "extra field value", "numbered extra field value", "AsyncAGI command" })
+        {
+            data.Add(placement, "\0");
+            data.Add(placement, TooLongForOneLine);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableLinePlacements))]
+    public async Task SendActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
+        string placement, string inner)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await ConnectWithSuccessfulLoginAsync(cts.Token);
+        var action = CreateActionWithLineBreak(placement, inner);
+
+        var act = async () => await _sut.SendActionAsync(action, cts.Token);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        await ShouldLeaveNothingBehindAndStayUsableAsync(thrown, cts.Token);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableLinePlacements))]
+    public async Task SendActionAsyncOfTResponse_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
+        string placement, string inner)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await ConnectWithSuccessfulLoginAsync(cts.Token);
+        var action = CreateActionWithLineBreak(placement, inner);
+
+        var act = async () => await _sut.SendActionAsync<ManagerResponse>(action, cts.Token);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        await ShouldLeaveNothingBehindAndStayUsableAsync(thrown, cts.Token);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableLinePlacements))]
+    public async Task SendEventGeneratingActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
+        string placement, string inner)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await ConnectWithSuccessfulLoginAsync(cts.Token);
+        var action = CreateActionWithLineBreak(placement, inner);
+
+        var act = async () =>
+        {
+            await foreach (var evt in _sut.SendEventGeneratingActionAsync(action, cts.Token))
+                Assert.Fail($"A rejected action is never sent, so no {evt.EventType} event can answer it.");
+        };
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        await ShouldLeaveNothingBehindAndStayUsableAsync(thrown, cts.Token);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConnectAsync_ShouldThrowArgumentExceptionWithoutSendingLogin_WhenUsernameHoldsNulOrALineLongerThan1022Bytes(bool nul)
+    {
+        var serverToClient = new Pipe();
+        var clientToServer = new Pipe();
+        var connection = CreateConnection(serverToClient, clientToServer,
+            username: Head + (nul ? "\0" : TooLongForOneLine) + Tail);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            var server = Task.Run(async () =>
+            {
+                await WriteBytesAsync(serverToClient.Writer, "Asterisk Call Manager/6.0.0\r\n");
+                var challenge = await ReadActionAsync(clientToServer.Reader, cts.Token);
+                await WriteResponseAsync(serverToClient.Writer, "Success", ExtractActionId(challenge), [new("Challenge", "abc123")]);
+                return challenge;
+            }, cts.Token);
+
+            var act = async () => await connection.ConnectAsync(cts.Token);
+
+            var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+            thrown.Message.Should().NotContain(Head).And.NotContain(Tail);
+            (await server).Should().StartWith("Action: Challenge\r\n", "the challenge is sent before the login");
+            clientToServer.Writer.UnflushedBytes.Should().Be(0, "no byte of the Login action may reach the transport");
+            clientToServer.Reader.TryRead(out _).Should().BeFalse("no byte of the Login action may reach the transport");
+        }
+        finally
+        {
+            await serverToClient.Writer.CompleteAsync();
+            await clientToServer.Reader.CompleteAsync();
+            await connection.DisposeAsync();
+        }
+    }
+
     private async Task ConnectWithSuccessfulLoginAsync(CancellationToken ct)
     {
         var login = SimulateSuccessfulLoginAsync(ct);

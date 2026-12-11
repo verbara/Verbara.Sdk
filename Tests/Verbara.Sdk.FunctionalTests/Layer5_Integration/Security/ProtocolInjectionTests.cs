@@ -79,10 +79,10 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
     }
 
     // -----------------------------------------------------------------------
-    // Test 3: A 64 KB command value must not crash the connection
+    // Test 3: A 64 KB command value is refused before it is sent, and the connection stays usable
     // -----------------------------------------------------------------------
     [Fact]
-    public async Task LargeActionPayload_ShouldNotCrash()
+    public async Task SendActionAsync_ShouldRefuseBeforeSendingAndKeepTheConnection_WhenACommandLineIsLongerThanAsteriskReads()
     {
         await using var connection = AmiConnectionFactory.Create(LoggerFactory, opts =>
         {
@@ -92,18 +92,16 @@ public sealed class ProtocolInjectionTests : FunctionalTestBase
 
         await connection.ConnectAsync(TestContext.Current.CancellationToken);
 
-        // Build a 64 KB value string
-        var largeValue = new string('A', 64 * 1024);
-        var largeCommand = new CommandAction { Command = largeValue };
+        // A 64 KB value makes a header line far past the 1022 bytes Asterisk reads in one line.
+        var largeCommand = new CommandAction { Command = new string('A', 64 * 1024) };
 
-        // Asterisk may answer the oversized action with an error response, or not at all before the
-        // response timeout, and either is acceptable. Any other exception fails the test, as does a
-        // connection left unusable.
-        await BestEffort.SendAsync(connection, largeCommand, TestContext.Current.CancellationToken);
+        var send = async () => await connection.SendActionAsync(largeCommand, TestContext.Current.CancellationToken);
+
+        await send.Should().ThrowAsync<ArgumentException>("a line Asterisk cannot read is refused before any byte is written");
 
         // Connection must still respond to a follow-up Ping
         var probe = await connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken);
         probe.Response.Should().Be("Success",
-            "connection must remain usable after sending a 64 KB payload");
+            "connection must remain usable after a refused 64 KB payload");
     }
 }
