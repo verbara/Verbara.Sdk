@@ -19,9 +19,10 @@ an unset status from a read that was skipped. `AgiReply.Parse` is unchanged, so 
 `SendCommandAsync` still reads `Extra` up to the first `)`. The change is in the nullable annotation only: a binary built
 against 2.11.x keeps running and gets `null`; with nullable reference types enabled, code that returns the value as a
 `string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
-Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release does not change: a value longer than
-1023 bytes comes back cut to 1023 bytes with nothing marking the cut, and a value holding a line feed arrives over two
-reply lines, of which the method reads the first. See
+Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
+back cut to 1023 bytes with nothing marking the cut, which this release does not change; and a value holding a line
+feed arrives over two reply lines, which the method now refuses with `AgiException` when the first line does not close
+the value (#763). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
