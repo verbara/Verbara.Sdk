@@ -20,7 +20,7 @@ namespace Verbara.Sdk.Agi.Commands;
 /// by its own rule, as it would read <c>Application(arguments)</c> in the dialplan; the commands do not escape them for
 /// it. Each property is put into that string as given, so a comma, quote or backslash in a property is read by the
 /// application as its own syntax. Unlike the dialplan, <c>EXEC</c> does not substitute <c>${...}</c>: the application
-/// receives it as text. <see cref="AgiCommand"/> sends its argument string as given.
+/// receives it as text. <see cref="AgiCommand"/> sends its command and argument string as given.
 /// </para>
 /// </remarks>
 public abstract class AgiCommandBase
