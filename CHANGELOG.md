@@ -35,7 +35,8 @@ object is now sent as `"<text>"`, with every `\` sent as `\\` and every `"` as `
 sent as `""`, and an optional one left `null` is left out as before. Numbers and keywords (`BEEP`, `s=<n>`) are sent as
 before. `IAgiChannel.GetVariableAsync` sends the name quoted and escaped, `StreamFileAsync` the file and the escape
 digits (the digits were quoted but not escaped), and `GetDataAsync` the file. `EXEC` and the commands built on it
-have their own entry below. Not changed: `AgiCommand`, a free-form command and argument string. `SET CALLERID` keeps
+have their own entry below. Not changed: `AgiCommand`, whose `Command` and `Args` are sent as given; it sends
+`AGI <command>`, which Asterisk 22, 23 and 24 refuse with `510 Invalid or unknown command`. `SET CALLERID` keeps
 one limit of Asterisk's: a backslash in the caller-ID name is dropped, quoted or not. No signature changes. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 for the
 database, `SAY`, `SEND TEXT`, `VERBOSE`, `GOSUB`, variable, file, caller-ID and speech commands. See
 [the migration guide](docs/guides/migration-2.12.0.md#every-agi-command-sends-your-text-quoted-and-escaped).
@@ -76,8 +77,8 @@ unquoted value holding a space) with a usage-error block: a `520-Invalid command
 text, and `520 End of proper usage.`. `FastAgiReader.ReadReplyAsync` (`Verbara.Sdk.Agi`) read only the first line, with
 `StatusCode` `-1`, and left the rest for the next commands, so each later command read part of the block or the reply
 meant for the one before it. The reader now reads the whole block as one reply: `StatusCode` is `520` and `RawLine`
-holds every line of the block joined by a line feed. `AnswerAsync`, `GetVariableAsync` and `ExecAsync` throw
-`AgiException` carrying the whole usage text; the other helpers return as before, and the next command reads its own
+holds every line of the block joined by a line feed. `AnswerAsync`, `GetVariableAsync`, `SetVariableAsync` and
+`ExecAsync` throw `AgiException` carrying the whole usage text; the other helpers return as before, and the next command reads its own
 reply. A consumer that checked `StatusCode == -1` for this reply now sees `520`. A one-line `520` reply is read as
 before, and a connection that closes inside a block throws the usual "Connection closed while waiting for reply".
 The reader's documentation now also states that a cancelled read leaves the channel out of step. Measured on
@@ -465,11 +466,12 @@ is renamed in one step, with no release that emits both names, so a sum over eve
 counts each fault once. An alert or dashboard on the old name reads 0 until it moves to the new one; nothing fails to
 compile. The number of instruments is unchanged.
 
-### Changed: Dependabot proposes Microsoft.Extensions updates one package at a time (#686)
+### Changed: Dependabot no longer proposes Microsoft.Extensions version updates (#686, #739)
 
 The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
 it can never write, because shipped packages declare that band through a floor property, and spent 25 to 38 minutes on
-it. The group is removed: those packages are proposed one at a time, and the remaining `System.*` and
+it. #686 removed the group, and #739 stops version updates for those packages: the band is raised by hand in
+`Directory.Packages.props`. Security updates still come through. The remaining `System.*` and
 `Microsoft.CodeAnalysis.*` group is renamed `runtime-band`. No package changes.
 
 ### Fixed: disposing the session reconciliation service cancels the sweep in flight (#681)
@@ -477,6 +479,13 @@ it. The group is removed: those packages are proposed one at a time, and the rem
 `SessionReconciliationService.Dispose()` released its cancellation source without cancelling it, so a sweep that was
 still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
 that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
+
+### Changed: the AOT check no longer fails with exit 143 from .NET CLI telemetry (#756)
+
+On a fresh runner the first `dotnet` command with telemetry on started a background probe that the CLI ended on exit,
+and the AOT check reported the probe's exit code 143 as its own. The CI and AOT workflows now opt out of .NET CLI
+telemetry, and `tools/verify-aot.sh` checks each stage's exit code separately and names the stage of any failure,
+including one ended by a signal. Every existing check is unchanged. No package changes.
 
 ### Changed: the release provenance gate sets aside performance runs (#680)
 

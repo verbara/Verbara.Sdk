@@ -502,7 +502,9 @@ returns the command's own reply, and the notice is reported by the new `HangupNo
 
 **Who is affected.** A script that sent commands after its channel hung up now gets each command's own reply and,
 for a command that needs a live channel, `AgiHangupException`, where it used to read a shifted reply. Code that read
-`ReadReplyAsync` directly no longer sees a `HANGUP` reply; `ReadLineAsync` still returns every line as it comes.
+`ReadReplyAsync` directly no longer sees a `HANGUP` reply, nor `GOSUB`'s interim `100` line, and gets a usage-error
+block as one reply with `StatusCode` `520` (2.11.x returned its first line with `-1`); `ReadLineAsync` still returns
+every line as it comes.
 `IAgiChannel.HangupNoticeReceived` has a default implementation that returns `false`, so an `IAgiChannel` of your own
 compiles unchanged.
 
@@ -657,7 +659,7 @@ their name or file the same way. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0
 |---|---|---|---|---|
 | `DatabasePutCommand`, family `F`, key `k`, value `a b` | `DATABASE PUT F k a b` | usage error, nothing stored | `DATABASE PUT "F" "k" "a b"` | stores `a b` |
 | `GetVariableAsync("W Q")` | `GET VARIABLE W Q` | usage error | `GET VARIABLE "W Q"` | reads `W Q` |
-| `StreamFileCommand`, file `/sounds/my tone` | `STREAM FILE /sounds/my tone ""` | usage error | `STREAM FILE "/sounds/my tone" ""` | plays the file |
+| `StreamFileAsync("/sounds/my tone")` | `STREAM FILE /sounds/my tone ""` | usage error | `STREAM FILE "/sounds/my tone" ""` | plays the file |
 | `VerboseCommand`, message `a"b\` | `VERBOSE "a\"b\" 1` | logs `a"b"` | `VERBOSE "a\"b\\" 1` | logs `a"b\` |
 | `GosubCommand`, argument `x\y,z` | `GOSUB ctx s 1 x\y,z` | the subroutine gets `xy`, `z` | `GOSUB "ctx" "s" "1" "x\\y,z"` | the subroutine gets `x\y`, `z` |
 
@@ -671,7 +673,8 @@ their name or file the same way. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0
 - `SET CALLERID` keeps a limit of Asterisk's: a backslash in the caller-ID name is dropped, quoted or not.
 - `EXEC` and the commands built on it: see
   [the next section](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped). Not changed:
-  `AgiCommand`, a free-form command and argument string.
+  `AgiCommand`, whose `Command` and `Args` are sent as given. It sends `AGI <command>`, which Asterisk 22, 23 and 24
+  refuse with `510 Invalid or unknown command`.
 - No signature changes, so nothing reports at compile time.
 
 **What to do.** Pass each argument as the text you mean, with no quotes or escapes of your own, and set each command
