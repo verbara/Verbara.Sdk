@@ -170,7 +170,7 @@ nothing, and the server ends a started session through its own ending (a hangup 
 is reported once and `AudioSocket()` returns to the dialplan. A read that fails while the session is live is still
 reported once. No public API changes.
 
-### Changed — BREAKING: an AGI value reply that does not close on its line throws, and stops the channel (#PRNUM)
+### Changed — BREAKING: an AGI value reply that does not close on its line throws, and stops the channel (#763)
 
 Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b` is answered
 `200 result=1 (a` on one line and `b)` on the next, and the second line is still on the connection ahead of the reply
