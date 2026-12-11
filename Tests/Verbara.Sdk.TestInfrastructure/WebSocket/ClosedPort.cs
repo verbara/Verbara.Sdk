@@ -17,13 +17,20 @@ namespace Verbara.Sdk.TestInfrastructure.WebSocket;
 /// </para>
 /// <para>
 /// Owned has to hold against a competitor that asks for address reuse, and every TCP socket .NET
-/// binds on Linux asks for it: the runtime sets <c>SO_REUSEADDR</c> inside <see cref="Socket.Bind"/>,
-/// whatever was set before, and two non-listening sockets that both carry it may share a port. So the
-/// option is cleared on the owner after the bind; a later bind to the port, with or without reuse,
-/// then fails with <see cref="SocketError.AddressAlreadyInUse"/>. <see cref="Socket.ExclusiveAddressUse"/>
-/// is set before the bind as the Windows counterpart, where reuse lets a second socket take a port
-/// outright; only the Linux behaviour is exercised, because CI runs on Linux. <c>ClosedPortTests</c>
-/// pins both bind refusals and the connect refusal.
+/// binds on Linux asks for it: the runtime sets <c>SO_REUSEADDR</c> inside <see cref="Socket.Bind"/>
+/// when the socket was created with <see cref="ProtocolType.Tcp"/>, whatever was set before, and two
+/// non-listening sockets that both carry it may share a port. Linux decides that sharing from the
+/// reuse flags the owner carried <em>when it bound</em>: clearing the option after the bind held on
+/// kernel 6.12.118 and no longer holds on 6.12.121. So the
+/// owner is created with <see cref="ProtocolType.Unspecified"/> — the kernel still makes it a TCP
+/// socket (protocol <c>0</c> on <c>SOCK_STREAM</c>), but the runtime only forces the option for an
+/// explicit TCP socket — and it binds without reuse. A later bind to the port, with or without reuse,
+/// then fails with <see cref="SocketError.AddressAlreadyInUse"/> on every kernel, and
+/// <see cref="Bind"/> throws if the option is ever found set after its bind, so a runtime that
+/// starts forcing it again fails here instead of handing out a port it cannot keep.
+/// <see cref="Socket.ExclusiveAddressUse"/> is set before the bind as the Windows counterpart, where
+/// reuse lets a second socket take a port outright; only the Linux behaviour is exercised, because CI
+/// runs on Linux. <c>ClosedPortTests</c> pins both bind refusals and the connect refusal.
 /// </para>
 /// <para>
 /// An earlier version bound <c>:0</c>, read the port and released it before returning. Another process
@@ -56,14 +63,19 @@ public sealed class ClosedPort : IDisposable
     /// </summary>
     public static ClosedPort Bind()
     {
-        var owner = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        var owner = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Unspecified)
         {
             ExclusiveAddressUse = true,
         };
         try
         {
             owner.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            owner.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, false);
+            if (owner.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress) is int reuse && reuse != 0)
+            {
+                throw new InvalidOperationException(
+                    "The closed port was bound with SO_REUSEADDR set, so another socket could share it.");
+            }
+
             return new ClosedPort(owner, ((IPEndPoint)owner.LocalEndPoint!).Port);
         }
         catch
