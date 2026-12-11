@@ -124,10 +124,10 @@ public sealed class AmiProtocolWriter
 
             if (actionName is not null)
             {
-                if (ContainsLineBreak(actionName))
-                    ThrowInvalid(LineBreakInActionName, nameof(actionName));
-                if (AmiHeaderLine.ContainsNul(actionName))
-                    ThrowInvalid(NulInActionName, nameof(actionName));
+                // One scan for CR, LF and NUL; which one it found is decided only on the throwing path.
+                if (AmiHeaderLine.ContainsLineBreakOrNul(actionName))
+                    ThrowInvalid(AmiHeaderLine.ContainsLineBreak(actionName) ? LineBreakInActionName : NulInActionName,
+                        nameof(actionName));
                 var line = AmiHeaderLine.ByteCount(ActionKey, actionName);
                 if (AmiHeaderLine.IsTooLong(line))
                     ThrowLineTooLong("The AMI action line", line, nameof(actionName));
@@ -136,10 +136,9 @@ public sealed class AmiProtocolWriter
 
             if (actionId is not null)
             {
-                if (ContainsLineBreak(actionId))
-                    ThrowInvalid(LineBreakInActionId, nameof(actionId));
-                if (AmiHeaderLine.ContainsNul(actionId))
-                    ThrowInvalid(NulInActionId, nameof(actionId));
+                if (AmiHeaderLine.ContainsLineBreakOrNul(actionId))
+                    ThrowInvalid(AmiHeaderLine.ContainsLineBreak(actionId) ? LineBreakInActionId : NulInActionId,
+                        nameof(actionId));
                 var line = AmiHeaderLine.ByteCount(ActionIdKey, actionId);
                 if (AmiHeaderLine.IsTooLong(line))
                     ThrowLineTooLong("The AMI ActionID line", line, nameof(actionId));
@@ -151,14 +150,11 @@ public sealed class AmiProtocolWriter
             {
                 foreach (var field in fields)
                 {
-                    if (ContainsLineBreak(field.Key))
-                        ThrowLineBreakInFieldKey(count, nameof(fields));
-                    if (ContainsLineBreak(field.Value))
-                        ThrowLineBreakInFieldValue(field.Key, nameof(fields));
-                    if (AmiHeaderLine.ContainsNul(field.Key))
-                        ThrowNulInFieldKey(count, nameof(fields));
-                    if (AmiHeaderLine.ContainsNul(field.Value))
-                        ThrowNulInFieldValue(field.Key, nameof(fields));
+                    // The key's own problems are reported before the value's.
+                    if (AmiHeaderLine.ContainsLineBreakOrNul(field.Key))
+                        ThrowInvalidFieldKey(field.Key, count, nameof(fields));
+                    if (AmiHeaderLine.ContainsLineBreakOrNul(field.Value))
+                        ThrowInvalidFieldValue(field.Key, field.Value, nameof(fields));
 
                     var line = AmiHeaderLine.ByteCount(field.Key, field.Value);
                     if (AmiHeaderLine.IsTooLong(line))
@@ -194,8 +190,6 @@ public sealed class AmiProtocolWriter
                 ArrayPool<KeyValuePair<string, string>>.Shared.Return(rented, clearArray: true);
         }
     }
-
-    private static bool ContainsLineBreak(string value) => value.AsSpan().ContainsAny('\r', '\n');
 
     private static int EncodeField(Span<byte> destination, string key, string value)
     {
@@ -248,6 +242,24 @@ public sealed class AmiProtocolWriter
                 $"{line} is {bytes} bytes in UTF-8 (key, ': ' and value, without the CRLF); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line and refuses the action past that. The value is not shown."),
             paramName);
 
+    // Cold path: the one-pass scan found CR, LF or NUL in the key; a line break is reported first.
+    [DoesNotReturn]
+    private static void ThrowInvalidFieldKey(string key, int index, string paramName)
+    {
+        if (AmiHeaderLine.ContainsLineBreak(key))
+            ThrowLineBreakInFieldKey(index, paramName);
+        ThrowNulInFieldKey(index, paramName);
+    }
+
+    // Cold path: the one-pass scan found CR, LF or NUL in the value; a line break is reported first.
+    [DoesNotReturn]
+    private static void ThrowInvalidFieldValue(string key, string value, string paramName)
+    {
+        if (AmiHeaderLine.ContainsLineBreak(value))
+            ThrowLineBreakInFieldValue(key, paramName);
+        ThrowNulInFieldValue(key, paramName);
+    }
+
     [DoesNotReturn]
     private static void ThrowNulInFieldKey(int index, string paramName) =>
         throw new ArgumentException(
@@ -262,11 +274,11 @@ public sealed class AmiProtocolWriter
             $"The value of AMI field '{key}' contains a NUL character, at which Asterisk would silently cut the value and still run the action. The value is not shown.",
             paramName);
 
-    // A key too long to fit the line by itself is named by its position, so the message stays short.
+    // A key longer than AmiHeaderLine.MaxNamedKeyChars is named by its position, so the message stays short.
     [DoesNotReturn]
     private static void ThrowFieldLineTooLong(string key, int index, int bytes, string paramName) =>
         throw new ArgumentException(
-            Encoding.UTF8.GetByteCount(key) + AmiHeaderLine.SeparatorBytes > AmiHeaderLine.MaxHeaderLineBytes
+            key.Length > AmiHeaderLine.MaxNamedKeyChars
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"The line of the AMI field at index {index} is {bytes} bytes in UTF-8 (key, ': ' and value, without the CRLF); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line and refuses the action past that. The value is not shown.")
                 : string.Create(CultureInfo.InvariantCulture,

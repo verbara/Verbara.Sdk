@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Verbara.Sdk;
 using Verbara.Sdk.Ami.Internal;
@@ -97,23 +98,38 @@ public sealed class RawAction : ManagerAction
                 nameof(key));
         if (value is null)
             throw new ArgumentNullException(nameof(value), $"The value of the raw action field '{key}' is null.");
-        if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException(
-                $"The value of the raw action field '{key}' holds a line break (CR or LF).", nameof(value));
-        if (AmiHeaderLine.ContainsNul(value))
-            throw new ArgumentException(
-                $"The value of the raw action field '{key}' holds a NUL character, at which Asterisk would silently cut it and still run the action.",
-                nameof(value));
+        // One scan for CR, LF and NUL; which one it found is decided only on the throwing path.
+        if (AmiHeaderLine.ContainsLineBreakOrNul(value))
+            ThrowInvalidValue(key, value);
         var line = AmiHeaderLine.ByteCount(key, value);
         if (AmiHeaderLine.IsTooLong(line))
-            throw new ArgumentException(
-                string.Create(CultureInfo.InvariantCulture,
-                    $"The line of the raw action field '{key}' is {line} bytes in UTF-8 (key, ': ' and value); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line. The value is not shown."),
-                nameof(value));
+            ThrowLineTooLong(key, _fields.Count, line, nameof(value));
 
         _fields.Add(new KeyValuePair<string, string>(key, value));
         return this;
     }
+
+    [DoesNotReturn]
+    private static void ThrowInvalidValue(string key, string value)
+    {
+        if (AmiHeaderLine.ContainsLineBreak(value))
+            throw new ArgumentException(
+                $"The value of the raw action field '{key}' holds a line break (CR or LF).", nameof(value));
+        throw new ArgumentException(
+            $"The value of the raw action field '{key}' holds a NUL character, at which Asterisk would silently cut it and still run the action.",
+            nameof(value));
+    }
+
+    // A key longer than AmiHeaderLine.MaxNamedKeyChars is named by its position, so the message stays short.
+    [DoesNotReturn]
+    private static void ThrowLineTooLong(string key, int index, int line, string paramName) =>
+        throw new ArgumentException(
+            key.Length > AmiHeaderLine.MaxNamedKeyChars
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"The line of the raw action field at index {index} is {line} bytes in UTF-8 (key, ': ' and value); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line. The value is not shown.")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"The line of the raw action field '{key}' is {line} bytes in UTF-8 (key, ': ' and value); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line. The value is not shown."),
+            paramName);
 
     private static bool IsAsciiLettersAndDigits(string s)
     {

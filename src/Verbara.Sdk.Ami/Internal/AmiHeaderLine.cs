@@ -25,6 +25,21 @@ internal static class AmiHeaderLine
     /// </summary>
     internal static bool ContainsNul(string value) => value.AsSpan().Contains('\0');
 
+    /// <summary>
+    /// Whether <paramref name="value"/> holds CR, LF or U+0000, in one vectorized pass. Valid strings take only this
+    /// check; a hit is told apart with <see cref="ContainsLineBreak"/> on the cold path that throws.
+    /// </summary>
+    internal static bool ContainsLineBreakOrNul(string value) => value.AsSpan().ContainsAny('\r', '\n', '\0');
+
+    /// <summary>Whether <paramref name="value"/> holds CR or LF.</summary>
+    internal static bool ContainsLineBreak(string value) => value.AsSpan().ContainsAny('\r', '\n');
+
+    /// <summary>
+    /// The longest key, in characters, that a message refusing a too-long line names by its text; a longer one is
+    /// named by its position, so the message stays short.
+    /// </summary>
+    internal const int MaxNamedKeyChars = 64;
+
     /// <summary>The UTF-8 bytes of the line <c>key: value</c>, the CRLF not counted.</summary>
     internal static int ByteCount(string key, string value) =>
         checked(Encoding.UTF8.GetByteCount(key) + SeparatorBytes + Encoding.UTF8.GetByteCount(value));
