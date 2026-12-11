@@ -183,7 +183,7 @@ so the line after it is still read as the next reply; the `IAgiChannel` document
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
 
-### Changed — BREAKING: AGI `EXEC` sends the application and its argument string quoted and escaped (#PRNUM)
+### Changed — BREAKING: AGI `EXEC` sends the application and its argument string quoted and escaped (#764)
 
 `IAgiChannel.ExecAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) and the command objects that run a dialplan application
 (`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`, `ConfbridgeCommand`) sent `EXEC <application>
