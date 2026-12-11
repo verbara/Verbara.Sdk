@@ -6,5 +6,5 @@ public sealed class HangupCommand : AgiCommandBase
     public string? Channel { get; set; }
 
     public override string BuildCommand() =>
-        Channel is not null ? $"HANGUP {Channel}" : "HANGUP";
+        Channel is not null ? $"HANGUP {AgiArgument.Quote(Channel)}" : "HANGUP";
 }

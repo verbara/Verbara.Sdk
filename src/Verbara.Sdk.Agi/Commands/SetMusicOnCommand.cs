@@ -6,5 +6,5 @@ public sealed class SetMusicOnCommand : AgiCommandBase
     public string? MusicOnHoldClass { get; set; }
 
     public override string BuildCommand() =>
-        MusicOnHoldClass is not null ? $"SET MUSIC ON {MusicOnHoldClass}" : "SET MUSIC ON";
+        MusicOnHoldClass is not null ? $"SET MUSIC ON {AgiArgument.Quote(MusicOnHoldClass)}" : "SET MUSIC ON";
 }

@@ -7,5 +7,5 @@ public sealed class DatabasePutCommand : AgiCommandBase
     public string? Key { get; set; }
     public string? Value { get; set; }
 
-    public override string BuildCommand() => $"DATABASE PUT {Family} {Key} {Value}";
+    public override string BuildCommand() => $"DATABASE PUT {AgiArgument.Quote(Family)} {AgiArgument.Quote(Key)} {AgiArgument.Quote(Value)}";
 }

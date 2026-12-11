@@ -7,5 +7,5 @@ public sealed class DatabaseDelTreeCommand : AgiCommandBase
     public string? KeyTree { get; set; }
 
     public override string BuildCommand() =>
-        KeyTree is not null ? $"DATABASE DELTREE {Family} {KeyTree}" : $"DATABASE DELTREE {Family}";
+        KeyTree is not null ? $"DATABASE DELTREE {AgiArgument.Quote(Family)} {AgiArgument.Quote(KeyTree)}" : $"DATABASE DELTREE {AgiArgument.Quote(Family)}";
 }

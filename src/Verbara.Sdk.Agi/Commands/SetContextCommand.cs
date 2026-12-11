@@ -5,5 +5,5 @@ public sealed class SetContextCommand : AgiCommandBase
 {
     public string? Context { get; set; }
 
-    public override string BuildCommand() => $"SET CONTEXT {Context}";
+    public override string BuildCommand() => $"SET CONTEXT {AgiArgument.Quote(Context)}";
 }

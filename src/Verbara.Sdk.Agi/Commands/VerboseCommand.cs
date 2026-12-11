@@ -8,15 +8,8 @@ public sealed class VerboseCommand : AgiCommandBase
     public string? Message { get; set; }
     public int? Level { get; set; }
 
-    public override string BuildCommand()
-    {
-        var escaped = EscapeQuotes(Message);
-
-        return Level.HasValue
-            ? string.Create(CultureInfo.InvariantCulture, $"VERBOSE \"{escaped}\" {Level.Value}")
-            : $"VERBOSE \"{escaped}\"";
-    }
-
-    private static string EscapeQuotes(string? value) =>
-        value?.Replace("\"", "\\\"") ?? string.Empty;
+    public override string BuildCommand() =>
+        Level.HasValue
+            ? string.Create(CultureInfo.InvariantCulture, $"VERBOSE {AgiArgument.Quote(Message)} {Level.Value}")
+            : $"VERBOSE {AgiArgument.Quote(Message)}";
 }

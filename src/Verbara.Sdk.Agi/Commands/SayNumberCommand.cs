@@ -6,5 +6,5 @@ public sealed class SayNumberCommand : AgiCommandBase
     public string? Number { get; set; }
     public string? EscapeDigits { get; set; }
 
-    public override string BuildCommand() => $"SAY NUMBER {Number} {EscapeDigits}";
+    public override string BuildCommand() => $"SAY NUMBER {AgiArgument.Quote(Number)} {AgiArgument.Quote(EscapeDigits)}";
 }

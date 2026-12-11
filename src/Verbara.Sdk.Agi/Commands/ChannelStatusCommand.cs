@@ -6,5 +6,5 @@ public sealed class ChannelStatusCommand : AgiCommandBase
     public string? Channel { get; set; }
 
     public override string BuildCommand() =>
-        Channel is not null ? $"CHANNEL STATUS {Channel}" : "CHANNEL STATUS";
+        Channel is not null ? $"CHANNEL STATUS {AgiArgument.Quote(Channel)}" : "CHANNEL STATUS";
 }

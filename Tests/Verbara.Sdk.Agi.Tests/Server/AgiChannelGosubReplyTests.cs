@@ -60,7 +60,7 @@ public sealed class AgiChannelGosubReplyTests
         reply.IsSuccess.Should().BeTrue();
         reply.Result.Should().Be("0");
         reply.RawLine.Should().Be(FinalLine);
-        (await replay.SentCommandsAsync()).Should().Equal(@"GOSUB vsdk-sub s 1 x\y,z");
+        (await replay.SentCommandsAsync()).Should().Equal(@"GOSUB ""vsdk-sub"" ""s"" ""1"" ""x\\y,z""");
     }
 
     [Theory]
@@ -120,7 +120,7 @@ public sealed class AgiChannelGosubReplyTests
 
         value.Should().Be("alive", "the notice is not a reply, so the next command still reads its own");
         channel.HangupNoticeReceived.Should().BeTrue("the notice that came with or after the reply is read by the next read, not lost");
-        (await live.Replay.SentCommandsAsync()).Should().Equal("GOSUB vsdk-hang s 1", "GET VARIABLE MARK");
+        (await live.Replay.SentCommandsAsync()).Should().Equal("GOSUB \"vsdk-hang\" \"s\" \"1\"", "GET VARIABLE \"MARK\"");
     }
 
     [Theory]
@@ -162,7 +162,7 @@ public sealed class AgiChannelGosubReplyTests
         reply.RawLine.Should().Be(LabelNotFoundLine);
         value.Should().Be("alive");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();
-        (await replay.SentCommandsAsync()).Should().Equal("GOSUB vsdk-sub s nolabel", "GET VARIABLE MARK");
+        (await replay.SentCommandsAsync()).Should().Equal("GOSUB \"vsdk-sub\" \"s\" \"nolabel\"", "GET VARIABLE \"MARK\"");
     }
 
     [Fact]

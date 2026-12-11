@@ -6,5 +6,5 @@ public sealed class DatabaseGetCommand : AgiCommandBase
     public string? Family { get; set; }
     public string? Key { get; set; }
 
-    public override string BuildCommand() => $"DATABASE GET {Family} {Key}";
+    public override string BuildCommand() => $"DATABASE GET {AgiArgument.Quote(Family)} {AgiArgument.Quote(Key)}";
 }

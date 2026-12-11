@@ -9,5 +9,5 @@ public sealed class SayTimeCommand : AgiCommandBase
     public string? EscapeDigits { get; set; }
 
     public override string BuildCommand() =>
-        string.Create(CultureInfo.InvariantCulture, $"SAY TIME {Time ?? 0} {EscapeDigits}");
+        string.Create(CultureInfo.InvariantCulture, $"SAY TIME {Time ?? 0} {AgiArgument.Quote(EscapeDigits)}");
 }

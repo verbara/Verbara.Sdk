@@ -5,8 +5,5 @@ public sealed class SendTextCommand : AgiCommandBase
 {
     public string? Text { get; set; }
 
-    public override string BuildCommand() => $"SEND TEXT \"{EscapeQuotes(Text)}\"";
-
-    private static string EscapeQuotes(string? value) =>
-        value?.Replace("\"", "\\\"") ?? string.Empty;
+    public override string BuildCommand() => $"SEND TEXT {AgiArgument.Quote(Text)}";
 }

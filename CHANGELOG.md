@@ -24,6 +24,23 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release d
 reply lines, of which the method reads the first. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
+### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
+
+Asterisk splits an AGI command's arguments at spaces, and inside an unquoted argument it drops `"` and `\`. Up to
+2.11.x only `SET VARIABLE` (#750) sent its text quoted and escaped; every other command object (`Verbara.Sdk.Agi`)
+sent the caller's text as it was, and `SendTextCommand` and `VerboseCommand` escaped only `"`. A database family, key
+or value, a file name, a variable name, a `GOSUB` argument, a `SAY ALPHA` text or a `SPEECH SET` value holding a space
+got a usage-error block or acted on other text, and a `"` or `\` was lost. Every string argument of every command
+object is now sent as `"<text>"`, with every `\` sent as `\\` and every `"` as `\"`; a required argument left `null` is
+sent as `""`, and an optional one left `null` is left out as before. Numbers and keywords (`BEEP`, `s=<n>`) are sent as
+before. `IAgiChannel.GetVariableAsync` sends the name quoted and escaped, `StreamFileAsync` the file and the escape
+digits (the digits were quoted but not escaped), and `GetDataAsync` the file. Not changed: `EXEC` and the commands
+built on it (`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`, `ConfbridgeCommand`, `ExecAsync`), and
+`AgiCommand.Args`, a free-form argument string. `SET CALLERID` keeps one limit of Asterisk's: a backslash in the
+caller-ID name is dropped, quoted or not. No signature changes. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 for the
+database, `SAY`, `SEND TEXT`, `VERBOSE`, `GOSUB`, variable, file, caller-ID and speech commands. See
+[the migration guide](docs/guides/migration-2.12.0.md#every-agi-command-sends-your-text-quoted-and-escaped).
+
 ### Changed — BREAKING: AGI `SetVariableAsync` and `SetVariableCommand` quote and escape the name and value, and a write Asterisk does not accept throws (#750)
 
 `IAgiChannel.SetVariableAsync` and `AgiChannel.SetVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) and

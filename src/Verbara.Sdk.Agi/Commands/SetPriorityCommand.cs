@@ -5,5 +5,5 @@ public sealed class SetPriorityCommand : AgiCommandBase
 {
     public string? Priority { get; set; }
 
-    public override string BuildCommand() => $"SET PRIORITY {Priority}";
+    public override string BuildCommand() => $"SET PRIORITY {AgiArgument.Quote(Priority)}";
 }

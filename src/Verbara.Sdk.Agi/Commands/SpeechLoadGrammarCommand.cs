@@ -6,5 +6,5 @@ public sealed class SpeechLoadGrammarCommand : AgiCommandBase
     public string? Name { get; set; }
     public string? Path { get; set; }
 
-    public override string BuildCommand() => $"SPEECH LOAD GRAMMAR {Name} {Path}";
+    public override string BuildCommand() => $"SPEECH LOAD GRAMMAR {AgiArgument.Quote(Name)} {AgiArgument.Quote(Path)}";
 }

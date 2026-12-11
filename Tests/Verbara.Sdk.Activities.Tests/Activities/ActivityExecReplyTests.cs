@@ -91,7 +91,7 @@ public sealed class ActivityExecReplyTests
 
         dial.Status.Should().Be(ActivityStatus.Completed);
         dial.DialStatus.Should().Be("ANSWER");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE DIALSTATUS");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE \"DIALSTATUS\"");
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public sealed class ActivityExecReplyTests
         queue.Status.Should().Be(ActivityStatus.Completed);
         queue.QueueStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
         replay.Channel.HangupNoticeReceived.Should().BeFalse("the read was not skipped: no HANGUP notice was sent");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Queue sales", "GET VARIABLE QUEUESTATUS");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Queue sales", "GET VARIABLE \"QUEUESTATUS\"");
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public sealed class ActivityExecReplyTests
 
         dial.Status.Should().Be(ActivityStatus.Completed);
         dial.DialStatus.Should().BeNull("Asterisk reported no value, which is not the text \"0\"");
-        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE DIALSTATUS");
+        (await replay.SentCommandsAsync()).Should().Equal("EXEC Dial PJSIP/100,30", "GET VARIABLE \"DIALSTATUS\"");
     }
 
     public static TheoryData<string, string, string> StatusActivitiesByCommandsAfterHangupAndVersion()
@@ -196,11 +196,12 @@ public sealed class ActivityExecReplyTests
         activity.Status.Should().Be(ActivityStatus.Completed);
         StatusOf(activity).Should().Be(expectedStatus);
         replay.Channel.HangupNoticeReceived.Should().Be(hangupNotice);
+        // The captures read the status by its bare name; Asterisk answers the quoted name with the same reply.
         var variable = name == "Dial" ? "DIALSTATUS" : "QUEUESTATUS";
         (await replay.SentCommandsAsync()).Should().HaveCount(2)
             .And.Subject.Should().SatisfyRespectively(
                 exec => exec.Should().StartWith($"EXEC {application} "),
-                read => read.Should().Be($"GET VARIABLE {variable}"));
+                read => read.Should().Be($"GET VARIABLE \"{variable}\""));
     }
 
     [Theory]
@@ -222,7 +223,7 @@ public sealed class ActivityExecReplyTests
         await skippedQueue.StartAsync(ct);
 
         (await completed.SentCommandsAsync()).Should().HaveCount(2)
-            .And.Subject.Last().Should().Be("GET VARIABLE QUEUESTATUS", "this activity read the status");
+            .And.Subject.Last().Should().Be("GET VARIABLE \"QUEUESTATUS\"", "this activity read the status");
         (await skipped.SentCommandsAsync()).Should().ContainSingle("this activity skipped the read");
         completedQueue.Status.Should().Be(ActivityStatus.Completed);
         completedQueue.QueueStatus.Should().BeNull("Asterisk answered 200 result=0 for the unset variable");

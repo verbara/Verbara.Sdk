@@ -5,5 +5,5 @@ public sealed class GetVariableCommand : AgiCommandBase
 {
     public string? Variable { get; set; }
 
-    public override string BuildCommand() => $"GET VARIABLE {Variable}";
+    public override string BuildCommand() => $"GET VARIABLE {AgiArgument.Quote(Variable)}";
 }

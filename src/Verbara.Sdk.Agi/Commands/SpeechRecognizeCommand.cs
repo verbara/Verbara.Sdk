@@ -11,7 +11,7 @@ public sealed class SpeechRecognizeCommand : AgiCommandBase
 
     public override string BuildCommand()
     {
-        var cmd = string.Create(CultureInfo.InvariantCulture, $"SPEECH RECOGNIZE {Prompt} {Timeout ?? 0}");
+        var cmd = string.Create(CultureInfo.InvariantCulture, $"SPEECH RECOGNIZE {AgiArgument.Quote(Prompt)} {Timeout ?? 0}");
 
         if (Offset.HasValue)
         {

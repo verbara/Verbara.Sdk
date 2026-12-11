@@ -5,5 +5,5 @@ public sealed class SpeechUnloadGrammarCommand : AgiCommandBase
 {
     public string? Name { get; set; }
 
-    public override string BuildCommand() => $"SPEECH UNLOAD GRAMMAR {Name}";
+    public override string BuildCommand() => $"SPEECH UNLOAD GRAMMAR {AgiArgument.Quote(Name)}";
 }

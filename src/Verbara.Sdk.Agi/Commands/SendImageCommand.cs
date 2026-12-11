@@ -5,5 +5,5 @@ public sealed class SendImageCommand : AgiCommandBase
 {
     public string? Image { get; set; }
 
-    public override string BuildCommand() => $"SEND IMAGE {Image}";
+    public override string BuildCommand() => $"SEND IMAGE {AgiArgument.Quote(Image)}";
 }
