@@ -18,7 +18,11 @@ namespace Verbara.Sdk.Ami.Internal;
 /// <remarks>
 /// A line break (CR or LF) inside the action name, the ActionID, a field key or a field value is
 /// rejected with <see cref="ArgumentException"/>: on the wire it would end the header early, and a
-/// blank line would end the action, so one action would be split into several. Every string of an
+/// blank line would end the action, so one action would be split into several. A NUL anywhere is
+/// rejected too: Asterisk reads each header as a C string, cuts it at the NUL and still runs the
+/// action. So is a header line (key, <c>": "</c> and value) longer than
+/// <see cref="AmiHeaderLine.MaxHeaderLineBytes"/> UTF-8 bytes, the Action and ActionID lines
+/// included, which Asterisk refuses. Every string of an
 /// action is checked before the first byte of that action is requested from the
 /// <see cref="PipeWriter"/>, so a rejected action leaves nothing behind in it. Like the
 /// <see cref="PipeWriter"/> it wraps, an instance is not safe for concurrent use.
@@ -43,8 +47,9 @@ public sealed class AmiProtocolWriter
     /// </summary>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="actionName"/>, <paramref name="actionId"/>, or a key or value in
-    /// <paramref name="fields"/> contains a line break (CR or LF). Nothing of the action is written.
-    /// The message names the field but never includes its value.
+    /// <paramref name="fields"/> contains a line break (CR or LF) or a NUL, or one of the action's
+    /// header lines (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes.
+    /// Nothing of the action is written. The message names the field but never includes its value.
     /// </exception>
     /// <exception cref="System.ArgumentNullException">
     /// <paramref name="actionName"/> or <paramref name="actionId"/> is <see langword="null"/>, or a key
@@ -81,8 +86,9 @@ public sealed class AmiProtocolWriter
     /// The caller is responsible for including Action and ActionID fields.
     /// </summary>
     /// <exception cref="System.ArgumentException">
-    /// A key or value in <paramref name="fields"/> contains a line break (CR or LF). Nothing of the
-    /// action is written. The message names the field but never includes its value.
+    /// A key or value in <paramref name="fields"/> contains a line break (CR or LF) or a NUL, or a
+    /// field's line (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes.
+    /// Nothing of the action is written. The message names the field but never includes its value.
     /// </exception>
     /// <exception cref="System.ArgumentNullException">
     /// <paramref name="fields"/> is <see langword="null"/>, or a key or value in it is. Nothing of the
@@ -119,15 +125,25 @@ public sealed class AmiProtocolWriter
             if (actionName is not null)
             {
                 if (ContainsLineBreak(actionName))
-                    ThrowLineBreak(LineBreakInActionName, nameof(actionName));
-                total = checked(total + MeasureField(ActionKey, actionName));
+                    ThrowInvalid(LineBreakInActionName, nameof(actionName));
+                if (AmiHeaderLine.ContainsNul(actionName))
+                    ThrowInvalid(NulInActionName, nameof(actionName));
+                var line = AmiHeaderLine.ByteCount(ActionKey, actionName);
+                if (AmiHeaderLine.IsTooLong(line))
+                    ThrowLineTooLong("The AMI action line", line, nameof(actionName));
+                total = checked(total + line + CrLf.Length);
             }
 
             if (actionId is not null)
             {
                 if (ContainsLineBreak(actionId))
-                    ThrowLineBreak(LineBreakInActionId, nameof(actionId));
-                total = checked(total + MeasureField(ActionIdKey, actionId));
+                    ThrowInvalid(LineBreakInActionId, nameof(actionId));
+                if (AmiHeaderLine.ContainsNul(actionId))
+                    ThrowInvalid(NulInActionId, nameof(actionId));
+                var line = AmiHeaderLine.ByteCount(ActionIdKey, actionId);
+                if (AmiHeaderLine.IsTooLong(line))
+                    ThrowLineTooLong("The AMI ActionID line", line, nameof(actionId));
+                total = checked(total + line + CrLf.Length);
             }
 
             var count = 0;
@@ -139,8 +155,15 @@ public sealed class AmiProtocolWriter
                         ThrowLineBreakInFieldKey(count, nameof(fields));
                     if (ContainsLineBreak(field.Value))
                         ThrowLineBreakInFieldValue(field.Key, nameof(fields));
+                    if (AmiHeaderLine.ContainsNul(field.Key))
+                        ThrowNulInFieldKey(count, nameof(fields));
+                    if (AmiHeaderLine.ContainsNul(field.Value))
+                        ThrowNulInFieldValue(field.Key, nameof(fields));
 
-                    total = checked(total + MeasureField(field.Key, field.Value));
+                    var line = AmiHeaderLine.ByteCount(field.Key, field.Value);
+                    if (AmiHeaderLine.IsTooLong(line))
+                        ThrowFieldLineTooLong(field.Key, count, line, nameof(fields));
+                    total = checked(total + line + CrLf.Length);
 
                     if (count == buffer.Length)
                         buffer = Grow(buffer, ref rented);
@@ -173,10 +196,6 @@ public sealed class AmiProtocolWriter
     }
 
     private static bool ContainsLineBreak(string value) => value.AsSpan().ContainsAny('\r', '\n');
-
-    private static int MeasureField(string key, string value) =>
-        checked(Encoding.UTF8.GetByteCount(key) + ColonSpace.Length
-            + Encoding.UTF8.GetByteCount(value) + CrLf.Length);
 
     private static int EncodeField(Span<byte> destination, string key, string value)
     {
@@ -211,9 +230,48 @@ public sealed class AmiProtocolWriter
     private const string LineBreakInActionId =
         "The AMI ActionID contains a line break (CR or LF), which would split one action into several on the wire.";
 
+    private const string NulInActionName =
+        "The AMI action name contains a NUL character, at which Asterisk would silently cut it and still read the action.";
+
+    private const string NulInActionId =
+        "The AMI ActionID contains a NUL character, at which Asterisk would silently cut it and still read the action.";
+
     [DoesNotReturn]
-    private static void ThrowLineBreak(string message, string paramName) =>
+    private static void ThrowInvalid(string message, string paramName) =>
         throw new ArgumentException(message, paramName);
+
+    // The line is named by what it is, and measured; the string itself is never shown.
+    [DoesNotReturn]
+    private static void ThrowLineTooLong(string line, int bytes, string paramName) =>
+        throw new ArgumentException(
+            string.Create(CultureInfo.InvariantCulture,
+                $"{line} is {bytes} bytes in UTF-8 (key, ': ' and value, without the CRLF); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line and refuses the action past that. The value is not shown."),
+            paramName);
+
+    [DoesNotReturn]
+    private static void ThrowNulInFieldKey(int index, string paramName) =>
+        throw new ArgumentException(
+            string.Create(CultureInfo.InvariantCulture,
+                $"The key of the AMI field at index {index} contains a NUL character, at which Asterisk would silently cut it and still read the action."),
+            paramName);
+
+    // Only the key is named: field values can be secrets.
+    [DoesNotReturn]
+    private static void ThrowNulInFieldValue(string key, string paramName) =>
+        throw new ArgumentException(
+            $"The value of AMI field '{key}' contains a NUL character, at which Asterisk would silently cut the value and still run the action. The value is not shown.",
+            paramName);
+
+    // A key too long to fit the line by itself is named by its position, so the message stays short.
+    [DoesNotReturn]
+    private static void ThrowFieldLineTooLong(string key, int index, int bytes, string paramName) =>
+        throw new ArgumentException(
+            Encoding.UTF8.GetByteCount(key) + AmiHeaderLine.SeparatorBytes > AmiHeaderLine.MaxHeaderLineBytes
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"The line of the AMI field at index {index} is {bytes} bytes in UTF-8 (key, ': ' and value, without the CRLF); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line and refuses the action past that. The value is not shown.")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"The line of AMI field '{key}' is {bytes} bytes in UTF-8 (key, ': ' and value, without the CRLF); Asterisk reads at most {AmiHeaderLine.MaxHeaderLineBytes} bytes in one header line and refuses the action past that. The value is not shown."),
+            paramName);
 
     // The key itself is the offending string here, so the field is identified by its position.
     [DoesNotReturn]
