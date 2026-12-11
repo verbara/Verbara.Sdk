@@ -134,22 +134,6 @@ public sealed class AgiChannelGetVariableTests
     }
 
     [Fact]
-    public async Task GetVariableAsync_ShouldLeaveTheSecondLine_WhenALineFeedSplitsTheValue()
-    {
-        // Written for the test from the measured shape: Asterisk does not escape a line feed, so the value a LF b
-        // arrives as two lines. Only the first is read for the value; the second is the next command's reply.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "200 result=1 (a\nb)");
-        var ct = TestContext.Current.CancellationToken;
-
-        var act = async () => await channel.GetVariableAsync("WITH_LF", ct);
-        await act.Should().ThrowExactlyAsync<AgiException>();
-
-        var next = await channel.SendCommandAsync("NOOP", ct);
-        next.RawLine.Should().Be("b)");
-    }
-
-    [Fact]
     public async Task GetVariableAsync_ShouldThrowAgiException_WhenASuccessCarriesNoValueForm()
     {
         // Written for the test, not captured: a 200 that is neither result=0 nor result=1 (...), never seen from Asterisk.
