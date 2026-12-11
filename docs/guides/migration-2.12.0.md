@@ -17,6 +17,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -449,7 +450,10 @@ the activities fail either way):
 ```csharp
 public async ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
 {
-    var reply = await SendCommandAsync($"EXEC {application} {args}", cancellationToken);
+    // Each part in double quotes, with \ and " escaped, as AgiChannel sends them since 2.12.0.
+    static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    var line = string.IsNullOrEmpty(args) ? $"EXEC {Quote(application)}" : $"EXEC {Quote(application)} {Quote(args)}";
+    var reply = await SendCommandAsync(line, cancellationToken);
     var result = int.Parse(reply.Result, CultureInfo.InvariantCulture);
     return result == -2 ? throw new AgiApplicationNotFoundException(application) : result;
 }
@@ -665,9 +669,9 @@ their name or file the same way. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0
 - Code that put several arguments in one property, relying on Asterisk to split them at the spaces, now sends them as
   one argument.
 - `SET CALLERID` keeps a limit of Asterisk's: a backslash in the caller-ID name is dropped, quoted or not.
-- Not changed: `EXEC` and the commands built on it (`ExecCommand`, `DialCommand`, `QueueCommand`, `BridgeCommand`,
-  `ConfbridgeCommand`, `ExecAsync`), whose arguments are one string Asterisk passes to the application, and
-  `AgiCommand.Args`, a free-form argument string.
+- `EXEC` and the commands built on it: see
+  [the next section](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped). Not changed:
+  `AgiCommand`, a free-form command and argument string.
 - No signature changes, so nothing reports at compile time.
 
 **What to do.** Pass each argument as the text you mean, with no quotes or escapes of your own, and set each command
@@ -683,6 +687,52 @@ After:
 <!-- skip-doc-snippet -->
 ```csharp
 var department = await channel.GetVariableAsync("CALLER DEPARTMENT", cancellationToken);
+```
+
+### AGI `EXEC` sends the application and its argument string quoted and escaped
+
+**What changed.** `ExecAsync` and the command objects that run a dialplan application (`ExecCommand`, `DialCommand`,
+`QueueCommand`, `BridgeCommand`, `ConfbridgeCommand`) send `EXEC "<application>" "<arguments>"`: each part in double
+quotes, with every `\` sent as `\\` and every `"` as `\"`. Up to 2.11.x they sent both as given, and Asterisk cut the
+argument string at the first space and dropped `"` and `\`. The application now receives the argument string as given,
+and reads its commas, quotes and backslashes by its own rule, as `Application(arguments)` in `extensions.conf`.
+Measured on Asterisk 22.12.0:
+
+| You call | 2.11.x sent | Asterisk did | 2.12.0 sends | Asterisk does |
+|---|---|---|---|---|
+| `ExecAsync("Set", "X=a b,c")` | `EXEC Set X=a b,c` | stores `a` | `EXEC "Set" "X=a b,c"` | stores `a b,c` |
+| `ExecAsync("Set", "X=a\"b")` | `EXEC Set X=a"b` | stores `ab` | `EXEC "Set" "X=a\"b"` | stores `a"b` |
+| `ExecAsync("Set", "\"X=a b\"")` (quoted by hand) | `EXEC Set "X=a b"` | stores `a b` in `X` | `EXEC "Set" "\"X=a b\""` | sets a variable named `"X`; `X` stays unset |
+| `ExecAsync("Set X=1")` (arguments in the name) | `EXEC Set X=1` | runs `Set` | `EXEC "Set X=1"` | runs nothing: `AgiApplicationNotFoundException` |
+| `new DialCommand { Target = "PJSIP/100", Timeout = 30 }` | `EXEC Dial PJSIP/100,30` | dials | `EXEC "Dial" "PJSIP/100,30"` | dials, as before |
+
+**Who is affected.**
+
+- Code that quoted or escaped an argument string by hand for AGI: those characters now reach the application as text.
+  A `Queue` option string quoted by hand to keep its commas together now reaches `Queue` with the quotes.
+- Code that put arguments in the application name: nothing runs, and `ExecAsync` throws
+  `AgiApplicationNotFoundException`. An empty application name throws the same exception instead of an `AgiException`
+  carrying the `520` usage block.
+- Code that passed `${...}` expecting the value: `EXEC` passes it as text, as it did before.
+- The twelve activities that run an application (`DialActivity`, `QueueActivity`, `HoldActivity` and the others) send
+  the same argument string as before. What they do changes only when a property holds a space, `"` or `\`.
+- An `IAgiChannel` of your own: build the `EXEC` line the same way (see the sample under
+  [`ExecAsync` returns the application's value](#execasync-returns-the-applications-value-and-a-missing-application-throws)).
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Pass the application name and the argument string separately, as you would write
+`Application(arguments)` in the dialplan, with no quotes or escapes added for AGI. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+await channel.ExecAsync("Set", "\"GREETING=hello world\"", cancellationToken); // hand-quoted for AGI
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+await channel.ExecAsync("Set", "GREETING=hello world", cancellationToken);
 ```
 
 ## Provider replies

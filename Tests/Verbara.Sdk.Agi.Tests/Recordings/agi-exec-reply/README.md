@@ -13,6 +13,12 @@ against what Asterisk actually sends.
 The captures hold only what Asterisk sent, so the command column describes what the server sent rather than
 quoting it; the names the tests pass for the missing application and the missing endpoint are their own.
 
+The `exec-*` captures were taken with `EXEC` sent unquoted (`EXEC Dial PJSIP/...`). Since 2.12.0 the SDK sends the
+application and its argument string each in double quotes (`EXEC "Dial" "PJSIP/..."`), and the replay tests send that
+form against these replies. A real-Asterisk integration test (`FastAgiExecQuotingIntegrationTests`) checks that
+Asterisk answers both forms with the same reply: a quoted and an unquoted `Dial` to a missing endpoint both get
+`200 result=0` and `DIALSTATUS` `CHANUNAVAIL`, and a quoted `NoOp` gets `200 result=0`.
+
 | Case | Command sent | Reply | Then |
 |---|---|---|---|
 | `missing-app` | `EXEC` of an application name Asterisk does not have, with one argument `x` | `200 result=-2` | nothing |
