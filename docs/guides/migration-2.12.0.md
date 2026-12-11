@@ -11,6 +11,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
@@ -453,6 +454,30 @@ public async ValueTask<int> ExecAsync(string application, string args = "", Canc
     return result == -2 ? throw new AgiApplicationNotFoundException(application) : result;
 }
 ```
+
+### A value reply that does not close on its line throws, and stops the channel
+
+**What changed.** Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b`
+is answered over two lines, `200 result=1 (a` and `b)`. Up to 2.11.x `SendCommandAsync` returned the first line with a
+cut value, and the next command read `b)` as its own reply, so every later reply on the channel was one behind. Both
+`SendCommandAsync` overloads, and every `IAgiChannel` helper, now throw `AgiException`, with the command and the reply
+line, when a `200` reply's value in parentheses does not end on its line. After that the channel is out of step: every
+later call throws `AgiException` with nothing sent. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
+
+One case cannot be detected: when the text before the line feed itself ends in `)`, the first line looks like a whole
+reply, and the line after it is still read as the next reply. A value can therefore forge the reply to the next
+command. Values that can hold a line feed are best not read over AGI.
+
+**Who is affected.**
+
+- Scripts that read a variable, database entry or other value that can hold a line feed (text from a caller, a web form
+  or another system): the read now throws instead of returning part of the value.
+- Code that kept using the channel after such a read: every later call throws.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Catch `AgiException` where such a value is read, and end the script there; the server then closes the
+connection. Do not send more commands on that channel. Where you control the value, keep line feeds out of it before it
+reaches the dialplan.
 
 ### Asterisk's `HANGUP` notice is no longer read as a reply
 

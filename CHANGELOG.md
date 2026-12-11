@@ -170,6 +170,20 @@ nothing, and the server ends a started session through its own ending (a hangup 
 is reported once and `AudioSocket()` returns to the dialplan. A read that fails while the session is live is still
 reported once. No public API changes.
 
+### Changed — BREAKING: an AGI value reply that does not close on its line throws, and stops the channel (#PRNUM)
+
+Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b` is answered
+`200 result=1 (a` on one line and `b)` on the next, and the second line is still on the connection ahead of the reply
+to the next command. Up to 2.11.x `AgiChannel.SendCommandAsync` (`Verbara.Sdk.Agi`) returned the first line with a cut
+`Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, now throw `AgiException`, with the
+command and the reply line, when a `200` reply's value in parentheses has no `)` after it on the line. From then on the
+channel is out of step: every later call throws `AgiException` with nothing sent, and the script should end so the
+server closes the connection. A value whose text before the line feed ends in `)` cannot be told from a whole reply,
+so the line after it is still read as the next reply; the `IAgiChannel` documentation states that limit, the
+1023-byte cut that can fall inside a UTF-8 character, and that a trailing carriage return is not kept. Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0. No signature changes. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
+
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
 Stopping `AudioSocketServer` (`Verbara.Sdk.VoiceAi.AudioSocket`) could log `AcceptError` at Error for a normal
