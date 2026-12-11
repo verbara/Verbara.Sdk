@@ -181,6 +181,14 @@ public interface IAgiChannel
     ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
 
     /// <summary>Send EXEC to run a dialplan application, and return the value the application returned.</summary>
+    /// <remarks>
+    /// The application receives <paramref name="args"/> as given, as one argument string, and reads the commas, quotes
+    /// and backslashes in it by its own rule, as it would read <c>Application(args)</c> in the dialplan: pass the
+    /// argument string as written there, without quoting or escaping it by hand. <c>AgiChannel</c> sends
+    /// <c>EXEC "application" "args"</c>, each part in double quotes with every <c>\</c> written as <c>\\</c> and every
+    /// <c>"</c> as <c>\"</c>, and leaves out an empty <paramref name="args"/>. An application name that is empty or
+    /// holds a space names no application: nothing runs.
+    /// </remarks>
     /// <returns>
     /// The integer of Asterisk's <c>200 result=</c> reply, which is the application's own return value:
     /// <list type="bullet">
@@ -206,7 +214,8 @@ public interface IAgiChannel
     /// <paramref name="application"/> or <paramref name="args"/> contains a line break (CR or LF),
     /// which would split the command into several on the wire. Nothing is sent.
     /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
-    /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
+    /// line feed, measured after quoting and escaping) is longer than 8191 bytes, the longest line Asterisk reads as
+    /// one command.
     /// </exception>
     ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default);
 

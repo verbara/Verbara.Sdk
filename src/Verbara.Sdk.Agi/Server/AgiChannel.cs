@@ -310,9 +310,14 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Sends <c>EXEC "application" "args"</c>: the application and the whole argument string, each as one argument in
+    /// double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as <c>\"</c>. <paramref name="args"/>
+    /// left empty is left out.
+    /// </remarks>
     /// <exception cref="AgiApplicationNotFoundException">
     /// Asterisk replied <c>200 result=-2</c>: it has no application named <paramref name="application"/>, and ran
-    /// nothing.
+    /// nothing. An empty name, or one holding a space or other text after the name, names no application.
     /// </exception>
     /// <exception cref="AgiHangupException">
     /// Asterisk replied with status <c>511</c>, which it sends to a command that needs a live channel once the channel
@@ -325,7 +330,7 @@ public sealed class AgiChannel : IAgiChannel
     /// </exception>
     public async ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
     {
-        var cmd = string.IsNullOrEmpty(args) ? $"EXEC {application}" : $"EXEC {application} {args}";
+        var cmd = AgiArgument.Exec(application, string.IsNullOrEmpty(args) ? null : args);
         var reply = await SendCommandAsync(cmd, cancellationToken);
 
         if (!reply.IsSuccess)
