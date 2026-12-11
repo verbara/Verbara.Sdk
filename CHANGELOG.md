@@ -97,7 +97,7 @@ return or line feed. The bound counts the bytes as sent, after quoting and escap
 text, nothing is truncated, and the channel stays usable. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0. Not
 breaking: a refused command could never reach Asterisk as one command. No public API changes.
 
-### Changed — BREAKING: an AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent (#PRNUM)
+### Changed — BREAKING: an AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent (#768)
 
 Asterisk reads each AMI header line, `Key: value`, into a buffer that holds at most 1022 bytes before the CRLF. Up to
 2.11.x the AMI writer (`Verbara.Sdk.Ami`) sent a line of any length, and any text except CR and LF:
