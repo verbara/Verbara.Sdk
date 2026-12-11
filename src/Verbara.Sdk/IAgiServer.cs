@@ -41,8 +41,9 @@ public interface IAgiScript
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each reply is matched with the command sent before it: send one command at a time on a channel and await it before
-/// sending the next, or two commands can each read the other's reply.
+/// Each reply is matched with the command sent before it. <c>AgiChannel</c> runs one command at a time: a caller that sends
+/// while another command waits for its reply waits its turn, then reads its own reply. An <see cref="IAgiChannel"/> of your
+/// own must do the same.
 /// </para>
 /// <para>
 /// A reply can leave the channel out of step with Asterisk: a <c>200</c> reply whose value in parentheses does not end

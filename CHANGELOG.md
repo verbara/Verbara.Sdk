@@ -194,13 +194,13 @@ the application. They now send `EXEC "<application>" "<arguments>"`, each part i
 `\\` and every `"` as `\"`, so the application receives the argument string as given (`X=a b,c` stores `a b,c`) and
 reads its commas, quotes and backslashes by its own rule, as `Application(arguments)` in the dialplan. Quotes or
 backslashes added by hand for AGI now reach the application as text: `ExecAsync("Set", "\"X=a b\"")` sets a variable
-named `"X`, and `Set` stores `X="a b"` with its quotes. An application name that is empty or holds a space now names no
+named `"X` to `a b"` and leaves `X` unset, and `ExecAsync("Set", "X=\"a b\"")` stores `"a b"` in `X`, quotes included. An application name that is empty or holds a space now names no
 application: Asterisk runs nothing and `ExecAsync` throws `AgiApplicationNotFoundException` (an empty name used to get
 the `520` usage block, and `"Set X=1"` used to run `Set`). `ExecAsync` still leaves out empty arguments; `ExecCommand`
 leaves out `null` options and sends empty options as `""`. `EXEC` does not substitute `${...}`, quoted or not. The
 twelve activities that run an application send the same argument string as before; what they do changes only when a
-property holds a space, `"` or `\`. Quoting adds at least 4 bytes, so a command near the 8191-byte bound (#759) can
-now be refused. Measured on Asterisk 22.12.0 with `Set`, `MSet`, `Dial` and `NoOp`. No signature changes. See
+property holds a space, `"` or `\`. Quoting adds 2 bytes for the application name, 2 more when there is an argument
+string, and 1 for each `\` or `"`, so a command near the 8191-byte bound (#759) can now be refused. Measured on Asterisk 22.12.0 with `Set`, `MSet`, `Dial` and `NoOp`. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped).
 
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
@@ -483,8 +483,8 @@ that races `StopAsync`, or comes twice, still throws nothing to either caller. N
 ### Changed: the AOT check no longer fails with exit 143 from .NET CLI telemetry (#756)
 
 On a fresh runner the first `dotnet` command with telemetry on started a background probe that the CLI ended on exit,
-and the AOT check reported the probe's exit code 143 as its own. The CI and AOT workflows now opt out of .NET CLI
-telemetry, and `tools/verify-aot.sh` checks each stage's exit code separately and names the stage of any failure,
+and the AOT check reported the probe's exit code 143 as its own. The AOT check job of the CI workflow, the AOT validation
+workflow and `tools/verify-aot.sh` itself now opt out of .NET CLI telemetry, and the script checks each stage's exit code separately and names the stage of any failure,
 including one ended by a signal. Every existing check is unchanged. No package changes.
 
 ### Changed: the release provenance gate sets aside performance runs (#680)
