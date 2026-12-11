@@ -8,7 +8,7 @@ using FluentAssertions;
 
 namespace Verbara.Sdk.Ami.Tests.Internal;
 
-public class AmiProtocolWriterTests
+public partial class AmiProtocolWriterTests
 {
     [Fact]
     public async Task WriteActionAsync_ShouldWriteBasicAction()
@@ -341,7 +341,7 @@ public class AmiProtocolWriterTests
         string[] values =
         [
             "tab\there",
-            "nul\0byte",
+            "soh" + Cp(0x01) + "byte",
             "vt" + Cp(0x0B) + "ff" + Cp(0x0C),
             "esc" + Cp(0x1B) + "[0m",
             "del" + Cp(0x7F),

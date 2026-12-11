@@ -128,7 +128,12 @@ public sealed class AmiConnectionSendRacingEndingTests
             await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            var sending = connection.SendActionAsync(new CommandAction { Command = new string('x', 16 * 1024 * 1024) }, TestContext.Current.CancellationToken).AsTask();
+            // About 16 MiB, in lines Asterisk could read (a single 16 MiB line is refused before it is written).
+            var blocking = new RawAction("UserEvent");
+            var chunk = new string('x', 1000);
+            for (var i = 0; i < 16 * 1024; i++)
+                blocking.Add("Data", chunk);
+            var sending = connection.SendActionAsync(blocking, TestContext.Current.CancellationToken).AsTask();
             disposing = connection.DisposeAsync().AsTask();
             var disposeThrown = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound, TestContext.Current.CancellationToken));
             var sendThrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
