@@ -14,7 +14,8 @@ namespace Verbara.Sdk.Activities.Tests.Activities;
 /// The line each activity that runs a dialplan application sends through a real <see cref="AgiChannel"/>: the
 /// application and the argument string the activity builds, each as one argument in double quotes, with every
 /// <c>\</c> written as <c>\\</c> and every <c>"</c> as <c>\"</c>. The activities build the same argument string as
-/// before; a property holding a space, a quote or a backslash now reaches the application whole.
+/// before; a property holding a space, a quote or a backslash now reaches the application's argument string whole,
+/// and the application reads it by its own rule.
 /// </summary>
 public sealed class ActivityExecLineTests
 {

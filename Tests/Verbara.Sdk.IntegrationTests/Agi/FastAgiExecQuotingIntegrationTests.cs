@@ -67,6 +67,7 @@ public sealed class FastAgiExecQuotingIntegrationTests : IAsyncLifetime
                 o.Value4 = await channel.GetVariableAsync("VSDKE4");
                 o.Set5 = await channel.ExecAsync("Set", "\"VSDKE5=a b\"");
                 o.Value5 = await channel.GetVariableAsync("VSDKE5");
+                o.Value5Quoted = await channel.GetVariableAsync("\"VSDKE5");
                 o.Set6 = await channel.ExecAsync("Set", "VSDKE6=\"a b\"");
                 o.Value6 = await channel.GetVariableAsync("VSDKE6");
 
@@ -135,6 +136,7 @@ public sealed class FastAgiExecQuotingIntegrationTests : IAsyncLifetime
         r.Value4.Should().Be(@"a\", "a trailing backslash does not escape the closing quote");
         r.Set5.Should().Be(0);
         r.Value5.Should().BeNull("hand quotes are text: Set names the variable '\"VSDKE5'");
+        r.Value5Quoted.Should().Be("a b\"", "Set stored the hand-quoted text under the name that starts with the quote");
         r.Set6.Should().Be(0);
         r.Value6.Should().Be("\"a b\"", "Set takes its value raw, inner quotes included");
 
@@ -157,6 +159,8 @@ public sealed class FastAgiExecQuotingIntegrationTests : IAsyncLifetime
         r.Spaced11.Should().Be(nameof(AgiApplicationNotFoundException), "a name holding a space names no application");
         r.Value11A.Should().BeNull("nothing ran");
         r.Value11B.Should().BeNull("nothing ran");
+
+        r.ValueO2.Should().Be("${CHANNEL}", "EXEC does not substitute a variable: the application receives the text");
 
         r.Mark12.Should().Be("alive", "every reply was read as its own command's");
     }
@@ -186,6 +190,7 @@ public sealed class FastAgiExecQuotingIntegrationTests : IAsyncLifetime
         public string? Value4 { get; set; }
         public int Set5 { get; set; }
         public string? Value5 { get; set; }
+        public string? Value5Quoted { get; set; }
         public int Set6 { get; set; }
         public string? Value6 { get; set; }
         public int MSet7 { get; set; }

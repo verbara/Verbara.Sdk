@@ -187,7 +187,9 @@ public interface IAgiChannel
     /// argument string as written there, without quoting or escaping it by hand. <c>AgiChannel</c> sends
     /// <c>EXEC "application" "args"</c>, each part in double quotes with every <c>\</c> written as <c>\\</c> and every
     /// <c>"</c> as <c>\"</c>, and leaves out an empty <paramref name="args"/>. An application name that is empty or
-    /// holds a space names no application: nothing runs.
+    /// holds a space names no application: nothing runs. Unlike the dialplan, <c>EXEC</c> does not substitute
+    /// <c>${...}</c>: the application receives it as text. Read the value first, for example with
+    /// <see cref="GetVariableAsync"/>, and pass the value.
     /// </remarks>
     /// <returns>
     /// The integer of Asterisk's <c>200 result=</c> reply, which is the application's own return value:
