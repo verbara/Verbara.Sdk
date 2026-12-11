@@ -37,6 +37,9 @@ public sealed class AgiChannelOneCommandAtATimeTests
     /// <summary>A <c>GOSUB</c> sent as a raw line, whose reply is the interim line and the final one.</summary>
     private const string GosubLine = "GOSUB sub s 1";
 
+    /// <summary>A read sent as a raw line, whose reply's value holds a line feed.</summary>
+    private const string LineFeedRead = "GET VARIABLE V_NL";
+
     private static readonly string[] FourNames = ["V_CLOSE", "V_PAREN", "V_ZERO", "V_UNSET"];
 
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
@@ -310,6 +313,29 @@ public sealed class AgiChannelOneCommandAtATimeTests
         (await gosub.WaitAsync(Limit, ct)).RawLine.Should().Be("200 result=0 Gosub complete", "the reply is the line sent once the subroutine returned");
         (await read.WaitAsync(Limit, ct)).Should().Be("a)b", "the next command reads its own reply, not the GOSUB's 200");
         peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0, "nothing is sent while the subroutine runs");
+        await peer.StopAsync();
+    }
+
+    [Fact]
+    public async Task SendCommandAsync_ShouldRefuseTheWaitingCallersWithoutSendingThem_WhenTheReplyTheyWaitedBehindDoesNotClose()
+    {
+        // The reply's value holds a line feed, so it does not end on its line (Recordings/agi-exec-reply/README.md):
+        // the callers that were already waiting their turn find the channel out of step and send nothing.
+        var ct = TestContext.Current.CancellationToken;
+        var peer = await AgiPeer.OverCapturedVariablesAsync(
+            AgiExecCapture.Versions[0], ct, holds: LineFeedRead, extra: (LineFeedRead, "200 result=1 (a\nb)"));
+        var channel = peer.Channel();
+
+        var first = channel.SendCommandAsync(LineFeedRead, ct).AsTask();
+        await peer.WhenReceivedAsync(1).WaitAsync(Limit, ct);
+        var raw = channel.GetVariableAsync("V_CLOSE", ct).AsTask();
+        var typed = channel.SendCommandAsync(new NoopCommand(), ct).AsTask();
+        peer.ReleaseHeldReply();
+
+        await first.Awaiting(t => t.WaitAsync(Limit, ct)).Should().ThrowExactlyAsync<AgiException>();
+        (await raw.Awaiting(t => t.WaitAsync(Limit, ct)).Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("out of step");
+        (await typed.Awaiting(t => t.WaitAsync(Limit, ct)).Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("out of step");
+        peer.Received.Should().Equal(LineFeedRead);
         await peer.StopAsync();
     }
 

@@ -390,6 +390,60 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetVariableAsync_ShouldThrowAndRefuseLaterCommands_WhenTheDialplanSetTheValueWithALineFeed()
+    {
+        var outcome = new TaskCompletionSource<(string? Before, AgiException? Read, AgiException? Next)>();
+
+        _strategy.Add("test-script", new TestScript(async (channel, request) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                var before = await channel.GetVariableAsync("CHANNEL");
+                var read = await FailureOfAsync(() => channel.GetVariableAsync("VSDK_LINE_FEED"));
+                var next = await FailureOfAsync(() => channel.GetVariableAsync("CHANNEL"));
+                outcome.TrySetResult((before, read, next));
+            }
+            catch (Exception ex) when (ex is AgiException or IOException or OperationCanceledException)
+            {
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await _amiConnection!.SendActionAsync(new OriginateAction
+        {
+            Channel = "Local/200@default",
+            Context = "default",
+            Exten = "200",
+            Priority = 1,
+            IsAsync = true,
+            Timeout = 10000
+        }, TestContext.Current.CancellationToken);
+
+        var (before, read, next) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        before.Should().NotBeNullOrEmpty("the channel is in step before the value with a line feed is read");
+        read.Should().NotBeNull().And.BeOfType<AgiException>();
+        next.Should().NotBeNull().And.BeOfType<AgiException>();
+        read!.Message.Should().Contain("200 result=1 (a").And.Contain("does not end on its line",
+            "Asterisk sends the value a LF b as 200 result=1 (a, then b)");
+        next!.Message.Should().Contain("out of step", "the rest of the value is still on the connection");
+    }
+
+    /// <summary>The <see cref="AgiException"/> <paramref name="read"/> throws, or <see langword="null"/> when it returns.</summary>
+    private static async Task<AgiException?> FailureOfAsync(Func<ValueTask<string?>> read)
+    {
+        try
+        {
+            await read();
+            return null;
+        }
+        catch (AgiException ex)
+        {
+            return ex;
+        }
+    }
+
+    [Fact]
     public void AgiServer_ShouldBeRunning_AfterStart()
     {
         _agiServer!.IsRunning.Should().BeTrue();

@@ -143,8 +143,9 @@ Asterisk neither escapes nor balances the parentheses of a value: the value is e
 three different replies. A function that ran and found nothing replies `()`; one that does not exist or failed
 replies `result=0`.
 
-What these captures do not show: a value holding a line break, a long or non-ASCII value, a value with leading or
-trailing spaces, and a name holding a space (unquoted, it gets a usage error: see the last section).
+What these captures do not show: a value holding a line break (see the next section), a long or non-ASCII value, a
+value with leading or trailing spaces, and a name holding a space (unquoted, it gets a usage error: see the last
+section).
 
 | File | Bytes | sha256 |
 |---|---|---|
@@ -175,6 +176,43 @@ trailing spaces, and a name holding a space (unquoted, it gets a usage error: se
 | `getvar-function-shared-without-store-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
 | `getvar-function-db-missing-key-asterisk-24.0.0.raw` | 494 | `c2fd72a13c8df27bf05d70cdfb426fe916c1e3aa158dbc743d877e5a48ddb3e9` |
 | `getvar-function-unknown-asterisk-24.0.0.raw` | 491 | `55ce8ac6d7c04f41802d7db69e9fc2ea242fe116ce26cd6bdd5367ec538cc245` |
+
+## Values holding a line break
+
+Asterisk does not escape a line feed in a value: a value holding one arrives over two reply lines. The four cases below
+are from two capture runs (2026-12-09, same base digests), ten sessions per version, whose server read the variables a
+dialplan had set before the AGI call. Every session on every version got the same bytes for each case. Each file holds
+the request header of the session with the lowest id and, after it, the reply lines Asterisk sent to that
+`GET VARIABLE`, byte for byte; in the last three cases the server sent `GET VARIABLE MARK` next, and its reply,
+`200 result=1 (alive)`, follows. `GET FULL VARIABLE` of the same value got the same reply lines in every session.
+`AgiChannelUnclosedValueTests` replays them.
+
+| Case | `GET VARIABLE` of a variable set to | Reply | Then |
+|---|---|---|---|
+| `line-feed` | `a` LF `b` | `200 result=1 (a`, then `b)` | nothing (the server's next command differs between sessions) |
+| `carriage-return-line-feed` | `a` CR LF `b` | `200 result=1 (a` CR, then `b)` | `200 result=1 (alive)` |
+| `line-feed-then-reply-line` | `a` LF `200 result=1 (x)` | `200 result=1 (a`, then `200 result=1 (x))` | `200 result=1 (alive)` |
+| `parenthesis-line-feed-then-reply-line` | `a)` LF `200 result=1 (x` | `200 result=1 (a)`, then `200 result=1 (x)` | `200 result=1 (alive)` |
+
+The first line of the first three cases opens the value and never closes it. In the last, each line is by itself a
+well-formed reply: nothing in the bytes tells the second line from the reply to a next command. A CR is sent as it is,
+inside the value or at the end of its first line. In every session a dialplan event reported the length of each
+variable as set (3, 4, 18 and 18 bytes).
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-line-feed-asterisk-22.12.0.raw` | 499 | `72b1d7d3440c7032263dc807fbd0e7104106ebc1d7e71fdd7d1a68ba1f7e9274` |
+| `getvar-line-feed-asterisk-23.6.0.raw` | 498 | `33cffc22427225dbaac2acba0424dc2e32ac83b4523649739df696fe5d9413fb` |
+| `getvar-line-feed-asterisk-24.0.0.raw` | 498 | `f0c908dc9ceedd8f578de5ae9bb72bacff6032aaca859b0126d1fa601516f6ef` |
+| `getvar-carriage-return-line-feed-asterisk-22.12.0.raw` | 521 | `7a58288c64c32ce504ada470681a7c93b94e658a4781ca63c118296a15ae6e20` |
+| `getvar-carriage-return-line-feed-asterisk-23.6.0.raw` | 520 | `881e962fca1bee5608a4bbe716a744619df363a8b3d37ccf044d9358247aaa05` |
+| `getvar-carriage-return-line-feed-asterisk-24.0.0.raw` | 520 | `e0b31df45da619b4644e536e700bba88d83c34a7c33ff615e1f50e19ca10bae6` |
+| `getvar-line-feed-then-reply-line-asterisk-22.12.0.raw` | 535 | `bbcffd713ccef3e95f952dd4734c18f7e00f2ebc7a3081270451b4622b47e4f1` |
+| `getvar-line-feed-then-reply-line-asterisk-23.6.0.raw` | 534 | `e9c27271608b6afeae19af37b7e5f9c441b9fd4696f1eec6f36ca91fc019e8a6` |
+| `getvar-line-feed-then-reply-line-asterisk-24.0.0.raw` | 534 | `f405e99a8c19e1e234dc60df54eee8dcc895883ae8a09be2c154916af42d620e` |
+| `getvar-parenthesis-line-feed-then-reply-line-asterisk-22.12.0.raw` | 535 | `15d1465c5cd4cdfa80a5df0b547443490ee05852e16081ee1aa31deb09fc380a` |
+| `getvar-parenthesis-line-feed-then-reply-line-asterisk-23.6.0.raw` | 534 | `c0daa4990400a6b42eb199d102bb5790e44d540b02ee757e131c0768e6863c9f` |
+| `getvar-parenthesis-line-feed-then-reply-line-asterisk-24.0.0.raw` | 534 | `bc23e7597c811c8cfadd4c6eb8d547ea75fd4fc62ec4c2acdc584fb98427d08d` |
 
 ## Usage errors
 

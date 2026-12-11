@@ -39,6 +39,19 @@ public interface IAgiScript
 /// <summary>
 /// Represents an AGI channel for sending AGI commands.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Each reply is matched with the command sent before it: send one command at a time on a channel and await it before
+/// sending the next, or two commands can each read the other's reply.
+/// </para>
+/// <para>
+/// A reply can leave the channel out of step with Asterisk: a <c>200</c> reply whose value in parentheses does not end
+/// on its line (Asterisk does not escape a line feed in a value, so <c>a</c> LF <c>b</c> arrives as
+/// <c>200 result=1 (a</c> and then <c>b)</c>). The rest of that value is still on the connection, ahead of every later
+/// reply. <c>AgiChannel</c> then throws <c>AgiException</c> instead of returning the cut value, and throws it again,
+/// with nothing sent, for every later command on that channel. End the script so the server closes the connection.
+/// </para>
+/// </remarks>
 public interface IAgiChannel
 {
     /// <summary>Send ANSWER.</summary>
@@ -72,12 +85,28 @@ public interface IAgiChannel
     /// <list type="bullet">
     /// <item><description>
     /// A value longer than 1023 bytes comes back cut to its first 1023 bytes, and nothing in the reply marks the cut:
-    /// the line looks complete. Asterisk's <c>GET FULL VARIABLE</c> command returned values of 4096 and 8192 bytes
-    /// whole.
+    /// the line looks complete. The cut counts bytes, so it can fall inside a multi-byte UTF-8 character: the part of
+    /// that character that arrives reads as U+FFFD, the replacement character. Asterisk's <c>GET FULL VARIABLE</c> command returned values of 4096 and
+    /// 8192 bytes whole.
     /// </description></item>
     /// <item><description>
-    /// A value that contains a line feed arrives split across two reply lines, which this method does not reassemble:
-    /// it reads only the first line, and the second is left to be read as the reply to the next command.
+    /// A value that contains a line feed arrives split across reply lines, which this method does not reassemble. When
+    /// the first line does not close the value (<c>a</c> LF <c>b</c> arrives as <c>200 result=1 (a</c> and <c>b)</c>),
+    /// <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command: it is out of step, and
+    /// the script must end so the connection closes.
+    /// </description></item>
+    /// <item><description>
+    /// When the text before the line feed ends in <c>)</c>, the first line looks complete and cannot be told from a
+    /// whole reply: <c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c> is read as the next command's reply. A value can
+    /// even hold a line that is itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as
+    /// <c>200 result=1 (a)</c> and <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the
+    /// next command. Do not read over AGI a value that may hold a line feed; remove or encode line breaks where the
+    /// value is set (for example with the dialplan function <c>URIENCODE</c>).
+    /// </description></item>
+    /// <item><description>
+    /// Each reply line is read without the CR characters that end it, so a CR right before a line feed in the value
+    /// (CR LF arrives as <c>200 result=1 (a</c> CR, then <c>b)</c>) is not in the reply line the exception carries. A CR
+    /// elsewhere in the value is returned.
     /// </description></item>
     /// </list>
     /// </remarks>

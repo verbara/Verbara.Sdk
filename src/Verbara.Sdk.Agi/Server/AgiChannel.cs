@@ -54,13 +54,20 @@ public sealed class AgiChannel : IAgiChannel
     /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     /// <inheritdoc cref="SendCommandAsync(string, CancellationToken)" path="/remarks"/>
+    /// <exception cref="AgiException">
+    /// The reply carries a value in parentheses that does not end on its line, or an earlier reply did, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(AgiCommandBase command, CancellationToken cancellationToken = default)
     {
+        ThrowIfOutOfStep();
         var cmd = command.BuildCommand();
 
         await _turn.WaitAsync(cancellationToken);
         try
         {
+            // Checked again under the turn: the command this call waited behind may have left the channel out of step.
+            ThrowIfOutOfStep();
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, cmd);
 
             await _writer.SendCommandAsync(cmd, cancellationToken);
@@ -68,6 +75,7 @@ public sealed class AgiChannel : IAgiChannel
                 ?? throw new AgiException("Connection closed while waiting for reply");
 
             LogReply(cmd, reply);
+            ThrowIfValueDoesNotEnd(cmd, reply);
             ThrowIfHangup(reply);
             return reply;
         }
@@ -99,11 +107,25 @@ public sealed class AgiChannel : IAgiChannel
     /// is out of step; close the connection rather than send another command.
     /// </para>
     /// </remarks>
+    /// <exception cref="AgiException">
+    /// <para>
+    /// The reply is a <c>200</c> whose value in parentheses does not end on its line, for example
+    /// <c>200 result=1 (a</c>: Asterisk does not escape a line feed in a value, so the value went on over the next line,
+    /// which is still on the connection ahead of every later reply. The cut value is not returned. From then on the
+    /// channel is out of step: every later call throws this exception with nothing sent. End the script so the server
+    /// closes the connection.
+    /// </para>
+    /// <para>
+    /// Also thrown, with nothing sent, by every call after a reply left the channel out of step that way.
+    /// </para>
+    /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(string command, CancellationToken cancellationToken = default)
     {
         await _turn.WaitAsync(cancellationToken);
         try
         {
+            // Checked under the turn: the command this call waited behind may have left the channel out of step.
+            ThrowIfOutOfStep();
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
 
             await _writer.SendCommandAsync(command, cancellationToken);
@@ -111,6 +133,7 @@ public sealed class AgiChannel : IAgiChannel
                 ?? throw new AgiException("Connection closed while waiting for reply");
 
             LogReply(command, reply);
+            ThrowIfValueDoesNotEnd(command, reply);
             ThrowIfHangup(reply);
             return reply;
         }
@@ -119,6 +142,51 @@ public sealed class AgiChannel : IAgiChannel
             _turn.Release();
         }
     }
+
+    // The reply line whose value did not end on it, once one has been read: the rest of that value is still on the
+    // connection, ahead of every later reply, so no later command could be matched with its own reply.
+    private volatile string? _outOfStepReply;
+
+    private void ThrowIfOutOfStep()
+    {
+        if (_outOfStepReply is { } reply)
+            throw new AgiException(
+                $"The AGI channel is out of step with Asterisk and sends no more commands: an earlier reply's value did not end on its line ({reply}), so the rest of that value is still on the connection and would be read as the next reply. End the script so the connection closes.");
+    }
+
+    private void ThrowIfValueDoesNotEnd(string command, AgiReply reply)
+    {
+        if (!HasValueThatDoesNotEnd(reply))
+            return;
+
+        _outOfStepReply = reply.RawLine;
+        throw new AgiException(
+            $"{command}: the reply's value does not end on its line ({reply.RawLine}): it holds a line feed, and the rest of it is still on the connection. The channel is out of step and refuses every later command; end the script so the connection closes.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="reply"/> is a <c>200</c> whose value form, the <c>(</c> right after the
+    /// <c>result=</c> field, has no <c>)</c> after it on the line.
+    /// </summary>
+    private static bool HasValueThatDoesNotEnd(AgiReply reply)
+    {
+        if (!reply.IsSuccess)
+            return false;
+
+        var line = reply.RawLine.AsSpan();
+        var result = line.IndexOf(ResultField, StringComparison.Ordinal);
+        if (result < 0)
+            return false;
+
+        var fieldEnd = line[result..].IndexOf(' ');
+        if (fieldEnd < 0)
+            return false;
+
+        var form = line[(result + fieldEnd + 1)..];
+        return form.Length > 0 && form[0] == '(' && form.IndexOf(')') < 0;
+    }
+
+    private const string ResultField = "result=";
 
     private static void ThrowIfHangup(AgiReply reply)
     {
@@ -162,13 +230,16 @@ public sealed class AgiChannel : IAgiChannel
     /// </para>
     /// <para>
     /// The known limits of <see cref="IAgiChannel.GetVariableAsync"/> apply: a value longer than 1023 bytes comes back
-    /// cut, unmarked, to its first 1023 bytes, and a value that contains a line feed is not reassembled.
+    /// cut, unmarked, to its first 1023 bytes, and a value that contains a line feed is not reassembled: when the reply
+    /// line does not close the value, this method throws and the channel refuses every later command, and when it does
+    /// (the text before the line feed ends in <c>)</c>), the rest of the value is read as the next command's reply.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or
-    /// the connection closed before it arrived.
+    /// the connection closed before it arrived; or the value does not end on the reply line (it holds a line feed), which
+    /// leaves the channel out of step, as for <see cref="SendCommandAsync(string, CancellationToken)"/>.
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
