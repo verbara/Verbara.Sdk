@@ -5,22 +5,31 @@ using Verbara.Sdk.TestInfrastructure.Containers;
 
 public static class DockerControl
 {
-    // Set by FunctionalTestFixture.InitializeAsync() to enable Testcontainers-native
-    // lifecycle management. Null = fall back to docker CLI (docker-compose mode).
+    /// <summary>
+    /// The Asterisk container of the run's functional fixture, set by <c>FunctionalTestFixture.InitializeAsync</c> and
+    /// cleared at its disposal. Kill, start and restart with no name act on it through Testcontainers.
+    /// </summary>
     public static AsteriskContainer? Container { get; set; }
 
-    // Set by FunctionalTestFixture.InitializeAsync() to the Testcontainers container name.
-    // Falls back to "asterisk-sdk-test" for backwards-compat with docker-compose mode.
-    public static string DefaultContainerName { get; set; } = "asterisk-sdk-test";
+    /// <summary>
+    /// The name of that container, set and cleared with <see cref="Container"/>; the <c>docker</c> CLI verbs act on it
+    /// when no name is given. There is no fixed fallback: with neither set, a verb with no name throws instead of
+    /// acting on a container another session may own.
+    /// </summary>
+    public static string? DefaultContainerName { get; set; }
 
-    public static Task KillContainerAsync(string? name = null)
+    public static async Task KillContainerAsync(string? name = null)
     {
         // Prefer Testcontainers StopAsync: sends SIGTERM + SIGKILL, container remains
         // restartable. docker kill via CLI sometimes leaves containers non-restartable
         // in CI because the daemon-managed lifecycle differs from the SDK's state machine.
         if (Container is not null && name is null)
-            return Container.StopAsync();
-        return RunDockerAsync($"kill {name ?? DefaultContainerName}");
+        {
+            await Container.StopAsync().ConfigureAwait(false);
+            return;
+        }
+
+        await RunDockerAsync($"kill {Target(name)}").ConfigureAwait(false);
     }
 
     public static async Task StartContainerAsync(string? name = null)
@@ -39,7 +48,7 @@ public static class DockerControl
                 Container.AriPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return;
         }
-        await RunDockerAsync($"start {name ?? DefaultContainerName}").ConfigureAwait(false);
+        await RunDockerAsync($"start {Target(name)}").ConfigureAwait(false);
     }
 
     public static async Task RestartContainerAsync(string? name = null)
@@ -50,14 +59,14 @@ public static class DockerControl
             await StartContainerAsync().ConfigureAwait(false); // reuse env-var refresh logic
             return;
         }
-        await RunDockerAsync($"restart {name ?? DefaultContainerName}").ConfigureAwait(false);
+        await RunDockerAsync($"restart {Target(name)}").ConfigureAwait(false);
     }
 
-    public static Task PauseContainerAsync(string? name = null)
-        => RunDockerAsync($"pause {name ?? DefaultContainerName}");
+    public static async Task PauseContainerAsync(string? name = null)
+        => await RunDockerAsync($"pause {Target(name)}").ConfigureAwait(false);
 
-    public static Task UnpauseContainerAsync(string? name = null)
-        => RunDockerAsync($"unpause {name ?? DefaultContainerName}");
+    public static async Task UnpauseContainerAsync(string? name = null)
+        => await RunDockerAsync($"unpause {Target(name)}").ConfigureAwait(false);
 
     public static async Task WaitForHealthyAsync(string? name = null, TimeSpan? timeout = null)
     {
@@ -68,7 +77,7 @@ public static class DockerControl
             return;
 
         // Docker-compose / CLI mode: poll manually.
-        var containerName = name ?? DefaultContainerName;
+        var containerName = Target(name);
         // 60s — Asterisk may take time to fully start, especially after a restart in CI.
         timeout ??= TimeSpan.FromSeconds(60);
         var deadline = DateTime.UtcNow + timeout.Value;
@@ -115,6 +124,12 @@ public static class DockerControl
 
         throw new TimeoutException($"Container {containerName} did not become ready within {timeout}");
     }
+
+    private static string Target(string? name) =>
+        name ?? DefaultContainerName ?? throw new InvalidOperationException(
+            "DockerControl has no Asterisk container to act on: DockerControl.Container and " +
+            "DockerControl.DefaultContainerName are both unset (no functional fixture of this run is initialized) and " +
+            "no container name was given. It never falls back to a fixed name, which could be another session's container.");
 
     private static async Task<string> ExecInContainerAsync(string containerName, params string[] args)
     {
