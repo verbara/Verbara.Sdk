@@ -152,6 +152,32 @@ public partial class AmiProtocolWriterTests
         await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
     }
 
+    // The field that makes the 129th line is refused for the bound before its own fault is looked at: with the
+    // Action and ActionID lines, that is the 127th field (index 126).
+    [Theory]
+    [InlineData("line break in the value")]
+    [InlineData("NUL in the key")]
+    [InlineData("value too long")]
+    public async Task WriteActionAsync_ShouldReportTheLineBound_WhenTheFieldThatMakesThe129thLineIsAlsoFaulty(string fault)
+    {
+        var pipe = new Pipe();
+        var writer = new AmiProtocolWriter(pipe.Writer);
+        var fields = TokenFields(MaxLines - 1);
+        fields[MaxLines - 2] = fault switch
+        {
+            "line break in the value" => new("Var-cr", WithLineBreak("\r")),
+            "NUL in the key" => new("Var-" + Head + "\0" + Tail, ValueToken),
+            _ => new("Var-long", MarkedAscii(2000)),
+        };
+
+        var act = async () => await writer.WriteActionAsync("UserEvent", "1", fields);
+
+        var thrown = (await act.Should().ThrowAsync<ArgumentException>()).Which;
+        ShouldNameTheLineBoundOnly(thrown);
+        ShouldCarryNoFragmentOf(thrown.Message, Head, Tail);
+        await ShouldHoldNoByteThenWriteNextActionExactlyAsync(pipe, writer);
+    }
+
     /// <summary>
     /// Fields that never end, counting each one pulled. A writer that reads far past the bound fails the test with
     /// <see cref="InvalidOperationException"/> instead of buffering without limit.
