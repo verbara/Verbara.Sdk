@@ -91,15 +91,8 @@ public sealed class AmiHeaderCountIntegrationTests : IAsyncLifetime
         // Building and sending are one recorded call: with the bound in place the action is refused where it is
         // built, and without it Asterisk's answer is what this records.
         ManagerResponse? answered = null;
-        ArgumentException? refused = null;
-        try
-        {
-            answered = await _connection.SendActionAsync(UserEvent(marker, MaxLines + 1), ct);
-        }
-        catch (ArgumentException ex)
-        {
-            refused = ex;
-        }
+        var refused = await Record.ExceptionAsync(async () =>
+            answered = await _connection.SendActionAsync(UserEvent(marker, MaxLines + 1), ct));
 
         refused.Should().BeAssignableTo<ArgumentException>(
             "an action of 129 lines is refused before it is sent, but Asterisk {0} answered Response '{1}', Message '{2}'",
