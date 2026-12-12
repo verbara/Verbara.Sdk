@@ -136,11 +136,12 @@ internal static class DockerIsolationScanner
         }
 
         var callSites = 0;
-        foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        var memberCalls = root.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(invocation => invocation.Expression is MemberAccessExpressionSyntax)
+            .Select(invocation => (Invocation: invocation, Access: (MemberAccessExpressionSyntax)invocation.Expression));
+        foreach (var (invocation, access) in memberCalls)
         {
-            if (invocation.Expression is not MemberAccessExpressionSyntax access)
-                continue;
-
             var method = access.Name.Identifier.ValueText;
             if (method == "WithPortBinding" && !EndsInTrue(invocation.ArgumentList))
             {
