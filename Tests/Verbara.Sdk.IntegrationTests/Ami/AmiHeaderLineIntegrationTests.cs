@@ -559,20 +559,19 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
 
         public async ValueTask DisposeAsync()
         {
-            await _cts.CancelAsync();
-            _listener.Stop();
-            try
+            using (_listener)
+            using (_cts)
             {
-                await _relay;
-            }
-            catch (Exception e) when (e is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
-            {
-                // The relay ends when either side closes or the tap is disposed; how it ended is not what is tested.
-            }
-            finally
-            {
-                _listener.Dispose();
-                _cts.Dispose();
+                await _cts.CancelAsync();
+                _listener.Stop();
+                try
+                {
+                    await _relay;
+                }
+                catch (Exception e) when (e is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
+                {
+                    // The relay ends when either side closes or the tap is disposed; how it ended is not what is tested.
+                }
             }
         }
     }
