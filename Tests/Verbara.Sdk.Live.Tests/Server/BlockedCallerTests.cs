@@ -1,6 +1,7 @@
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Tests.Connection;
 using Verbara.Sdk.Live.Server;
@@ -57,6 +58,34 @@ public sealed class BlockedCallerTests
             blocking.PostedWhileBlocked.Should().BeFalse("nothing the start needed was posted to the blocked thread's context");
             blocking.Outcome.Should().Be(Returned, "the start loads the state");
             run.Server.Queues.GetByName(BootingAsterisk.QueueName).Should().NotBeNull("the load took the peer's queue");
+        }
+    }
+
+    /// <summary>
+    /// The blocking queue reconciliation of a server over a connection that is not an <see cref="AmiConnection"/>, as a
+    /// host's adapter or decorator is: the reconciliation asks <c>QueueStatus</c> once, through the interface alone, and
+    /// that path completes too.
+    /// </summary>
+    [Fact]
+    public async Task ReconcileQueuesAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItOverAForeignConnection()
+    {
+        await using var run = await Run.ConnectAsync(Peer());
+        await using var server = new VerbaraServer(new PlainAmiConnectionWrapper(run.Connection), NullLogger<VerbaraServer>.Instance)
+        {
+            TimeProvider = run.Clock,
+        };
+        await server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var askedBefore = run.FirstPeer.Asked("QueueStatus");
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockOnAsync(context, () => server.ReconcileQueuesAsync().AsTask());
+
+        using (new AssertionScope())
+        {
+            blocking.Done.Should().BeTrue("the blocking Queues reconciliation completes without the thread that is blocked on it");
+            blocking.PostedWhileBlocked.Should().BeFalse("nothing the Queues reconciliation needed was posted to the blocked thread's context");
+            blocking.Outcome.Should().Be(Returned, "the peer answers QueueStatus through the wrapper");
+            run.FirstPeer.Asked("QueueStatus").Should().Be(askedBefore + 1, "the reconciliation listed QueueStatus once");
         }
     }
 
@@ -141,6 +170,29 @@ public sealed class BlockedCallerTests
         }
     }
 
+    /// <summary>
+    /// The blocking disposal of a server whose ARI client closes only after the disposal has asked it to: the wait for it
+    /// goes asynchronous, and the disposal still completes.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWhileItsAriClientCloses()
+    {
+        await using var run = await Run.ConnectAsync(Peer());
+        await run.Server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var ari = LateClosingAri.SetOn(run.Server);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockOnAsync(context, () => run.Server.DisposeAsync().AsTask(), ari.CloseWhenAskedAsync);
+
+        using (new AssertionScope())
+        {
+            blocking.Done.Should().BeTrue("the blocking disposal completes without the thread that is blocked on it");
+            blocking.PostedWhileBlocked.Should().BeFalse("nothing the disposal needed was posted to the blocked thread's context");
+            blocking.Outcome.Should().Be(Returned, "the disposal waits for the ARI client to close");
+            ari.Asked.Should().BeTrue("premise: the disposal asked the ARI client to close");
+        }
+    }
+
     // ── A pool ──────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -186,6 +238,31 @@ public sealed class BlockedCallerTests
             blocking.Outcome.Should().Be(Returned, "the removal releases the server and its connection");
             rig.Pool.GetServer(ServerId).Should().BeNull("the pool no longer holds the server");
             Volatile.Read(ref removed).Should().Be(1, "the removal is announced once");
+        }
+    }
+
+    /// <summary>
+    /// The blocking removal of a server whose ARI client closes only after the server's disposal has asked it to: the
+    /// pool's wait for that disposal goes asynchronous, and the removal still completes.
+    /// </summary>
+    [Fact]
+    public async Task RemoveServerAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWhileItsServerClosesItsAriClient()
+    {
+        await using var rig = PoolRig.Create(Peer());
+        var server = await rig.Pool.AddServerAsync(ServerId, Options(), TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var ari = LateClosingAri.SetOn(server);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockOnAsync(context, () => rig.Pool.RemoveServerAsync(ServerId).AsTask(), ari.CloseWhenAskedAsync);
+
+        using (new AssertionScope())
+        {
+            blocking.Done.Should().BeTrue("the blocking removal completes without the thread that is blocked on it");
+            blocking.PostedWhileBlocked.Should().BeFalse("nothing the removal needed was posted to the blocked thread's context");
+            blocking.Outcome.Should().Be(Returned, "the removal waits for the server's ARI client to close");
+            ari.Asked.Should().BeTrue("premise: the server's disposal asked the ARI client to close");
+            rig.Pool.GetServer(ServerId).Should().BeNull("the pool no longer holds the server");
         }
     }
 
@@ -291,9 +368,11 @@ public sealed class BlockedCallerTests
 
     /// <summary>
     /// Blocks the context's thread on <paramref name="call"/> and waits, bounded by <see cref="Bound"/>, for it to
-    /// complete. The valve stays shut: the context's disposal opens it.
+    /// complete. The valve stays shut: the context's disposal opens it. <paramref name="whileBlocked"/>, if given, runs on
+    /// the test's own thread once the call has been posted, so that what the call waits for completes off that context.
     /// </summary>
-    private static async Task<Blocking> BlockOnAsync(ValvedSingleThreadContext context, Func<Task> call)
+    private static async Task<Blocking> BlockOnAsync(ValvedSingleThreadContext context, Func<Task> call,
+        Func<Task>? whileBlocked = null)
     {
         var blocked = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
         context.Post(_ =>
@@ -308,6 +387,9 @@ public sealed class BlockedCallerTests
                 blocked.TrySetResult(ex);
             }
         }, null);
+
+        if (whileBlocked is not null)
+            await whileBlocked();
 
         var done = await CompletesWithinBoundAsync(blocked.Task);
         var posted = context.PostedWhileBusy.IsCompleted;
@@ -353,6 +435,40 @@ public sealed class BlockedCallerTests
         catch (TimeoutException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// An ARI client that closes only once the test has seen the server ask it to: its disposal's task is still running
+    /// when the server awaits it, so that await goes asynchronous.
+    /// </summary>
+    private sealed class LateClosingAri
+    {
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Asked => _asked.Task.IsCompleted;
+
+        public static LateClosingAri SetOn(VerbaraServer server)
+        {
+            var late = new LateClosingAri();
+            var ari = Substitute.For<IAriClient>();
+#pragma warning disable CA2012 // NSubstitute setup requires evaluating the ValueTask
+            ari.DisposeAsync().Returns(_ =>
+            {
+                late._asked.TrySetResult();
+                return new ValueTask(late._closed.Task);
+            });
+#pragma warning restore CA2012
+            server.SetAriClient(ari);
+            return late;
+        }
+
+        /// <summary>Waits, bounded, for the server to ask the client to close, then closes it.</summary>
+        public async Task CloseWhenAskedAsync()
+        {
+            await CompletesWithinBoundAsync(_asked.Task);
+            _closed.TrySetResult();
         }
     }
 
