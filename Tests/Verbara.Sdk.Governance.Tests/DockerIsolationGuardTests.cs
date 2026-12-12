@@ -15,7 +15,7 @@ public sealed class DockerIsolationGuardTests(ITestOutputHelper output)
     private static readonly string PrefixVariable = TestDockerResources.PrefixVariable;
     private static readonly string SubnetVariable = TestDockerResources.SubnetVariable;
 
-    [Fact(Skip = "a-test-run-keeps-its-docker-resources-apart")]
+    [Fact]
     public void Tree_ShouldCreateEveryDockerResourceThroughTheSharedHelper_WhenScanned()
     {
         var report = DockerIsolationScanner.ScanTree(TestTreeSource.TestsRoot());

@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using NATS.Client.Core;
 using Xunit;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Push.Nats.IntegrationTests;
 
@@ -23,7 +24,7 @@ public sealed class NatsContainerFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // The image's default config (/etc/nats/nats-server.conf) serves monitoring on 8222.
-        _container = new ContainerBuilder("nats:2.10-alpine")
+        _container = TestDockerResources.Container("nats:2.10-alpine", TestDockerResources.NewRunName("nats"))
             .WithPortBinding(4222, true)
             .WithPortBinding(8222, true)
             .WithWaitStrategy(

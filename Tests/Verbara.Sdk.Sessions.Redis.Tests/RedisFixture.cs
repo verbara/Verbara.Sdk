@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using StackExchange.Redis;
 using Xunit;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Sessions.Redis.Tests;
 
@@ -23,7 +24,7 @@ public sealed class RedisFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _container = new ContainerBuilder("redis:7-alpine")
+        _container = TestDockerResources.Container("redis:7-alpine", TestDockerResources.NewRunName("sessions-redis"))
             .WithPortBinding(6379, true)
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
