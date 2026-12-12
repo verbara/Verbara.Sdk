@@ -53,9 +53,9 @@ public sealed class AmiReconnectLoopTests
     private static readonly TimeSpan DialWindow = Backoff * 5;
 
     /// <summary>
-    /// The <c>ConnectionTimeout</c> of the tests whose caller ends the connection while an attempt is in flight: six times
-    /// <see cref="Bound"/>. An attempt the ending does not stop waits for this limit, so it fails the test's bound instead
-    /// of ending inside it on its own timeout.
+    /// The <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c> of the tests whose caller ends the connection while an
+    /// attempt is in flight: six times <see cref="Bound"/>. An attempt the ending does not stop waits for these limits, so
+    /// it fails the test's bound instead of ending inside it on its own timeout.
     /// </summary>
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromMinutes(1);
 
@@ -954,9 +954,11 @@ public sealed class AmiReconnectLoopTests
     /// A connection that reconnects forever (<c>MaxReconnectAttempts = 0</c>, the default) after
     /// <see cref="Backoff"/>, and that only the peer's close or the test ends.
     /// </summary>
-    /// <param name="connectionTimeout">The connection's <c>ConnectionTimeout</c>; <see langword="null"/> keeps the SDK's.</param>
+    /// <param name="attemptTimeout">
+    /// The connection's <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c>; <see langword="null"/> keeps the SDK's.
+    /// </param>
     private static AmiConnection CreateReconnecting(PipedSocketFactory factory, ILogger<AmiConnection> logger,
-        TimeSpan? connectionTimeout = null)
+        TimeSpan? attemptTimeout = null)
     {
         var options = new AmiConnectionOptions
         {
@@ -969,8 +971,11 @@ public sealed class AmiReconnectLoopTests
             ReconnectInitialDelay = Backoff,
             ReconnectMaxDelay = Backoff,
         };
-        if (connectionTimeout is { } timeout)
+        if (attemptTimeout is { } timeout)
+        {
             options.ConnectionTimeout = timeout;
+            options.DefaultResponseTimeout = timeout;
+        }
 
         return new(Options.Create(options), factory, logger);
     }
