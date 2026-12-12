@@ -230,14 +230,16 @@ internal sealed class UnservedPeer : IAsyncDisposable
     /// <summary>Everything the server wrote, once the connection ended.</summary>
     public Task<UnservedPeerRead> Read { get; }
 
-    public static async Task<UnservedPeer> ConnectAsync(int port)
+    public static Task<UnservedPeer> ConnectAsync(int port) => ConnectAsync(port, Guid.NewGuid());
+
+    /// <summary>Connects to <paramref name="port"/> and identifies itself as <paramref name="channelId"/>.</summary>
+    public static async Task<UnservedPeer> ConnectAsync(int port, Guid channelId)
     {
         var client = new TcpClient();
         try
         {
             // 127.0.0.1, never "localhost": the name resolves ::1 first on this host.
             await client.ConnectAsync(IPAddress.Loopback, port).WaitAsync(UnservedSessionRig.SignalTimeout);
-            var channelId = Guid.NewGuid();
             await SendFrameAsync(client, AudioSocketFrameType.Uuid, channelId.ToByteArray(bigEndian: true));
             return new UnservedPeer(client, channelId);
         }

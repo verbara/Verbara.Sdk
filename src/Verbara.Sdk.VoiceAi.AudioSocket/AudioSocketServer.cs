@@ -267,6 +267,13 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     internal Action? BeforeHangupsCounted { get; set; }
 
+    /// <summary>
+    /// Runs for an admitted session right before its read loop starts, after every step that runs between its
+    /// admission and that start. Settable by tests (via InternalsVisibleTo), so a test can make a step there fail on
+    /// demand instead of relying on a listener of the host's.
+    /// </summary>
+    internal Action<AudioSocketSession>? BeforeReadLoopStarts { get; set; }
+
     /// <summary>The accept loop the start handed off; null until a start binds.</summary>
     internal Task? AcceptLoop { get; private set; }
 
@@ -688,6 +695,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                     Stopwatch.GetElapsedTime(sessionStart).TotalMilliseconds);
             };
 
+            BeforeReadLoopStarts?.Invoke(session);
             session.StartReadLoop();
 
             AudioSocketLog.SessionStarted(_logger, channelId);
