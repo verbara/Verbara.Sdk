@@ -133,6 +133,12 @@ class CheckCoverageAssembliesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("4 expected, 4 measured", result.stdout)
 
+    def test_ShouldCountEachCoverableLineOnce_WhenItIsAlsoListedUnderMethods(self):
+        # The fixture repeats every class line under <methods>; 4 packages x 3 lines = 12.
+        result = self._run(self._report({name: 3 for name in _SHIPPED}))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("12 coverable lines", result.stdout)
+
     def test_ShouldPass_WhenAShippedAssemblyIsMeasuredAtZeroHits(self):
         # Coverable lines that no test runs are still measured; the band decides on them.
         packages = {name: 3 for name in _SHIPPED}
@@ -181,6 +187,24 @@ class CheckCoverageAssembliesTests(unittest.TestCase):
         packages["Verbara.Sdk.Data.Npgsql"] = 3
         result = self._run(self._report(packages))
         self._assert_fails_naming(result, "Verbara.Sdk.Data.Npgsql")
+        self.assertIn("did not apply", result.stdout)
+        self.assertNotIn("not a shipped", result.stdout)
+
+    def test_ShouldStillExpectTheAssembly_WhenAnExcludeEntryNamesOnlySomeOfItsTypes(self):
+        # Coverlet drops a whole module only for a `[module]*` entry; any other type part
+        # excludes those types and leaves the assembly instrumented.
+        settings = self._write(
+            "types.runsettings",
+            _runsettings(_EXCLUDE + ",[Verbara.Sdk.Push]Verbara.Sdk.Push.Internal.*"))
+        packages = {name: 3 for name in _SHIPPED}
+        result = self._run(self._report(packages), runsettings=settings)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("4 expected, 4 measured", result.stdout)
+
+        packages.pop("Verbara.Sdk.Push")
+        result = self._run(self._report(packages), runsettings=settings)
+        self._assert_fails_naming(result, "Verbara.Sdk.Push")
+        self.assertIn("does not measure it", result.stdout)
 
     def test_ShouldHonourAWildcardPattern_WhenAnAssemblyMatchesIt(self):
         # [Verbara.Sdk.Push.*]* excludes Push.AspNetCore but not Push itself.
@@ -228,14 +252,31 @@ class CheckCoverageAssembliesTests(unittest.TestCase):
         # file is not the one coverage ran with.
         report = self._report({name: 3 for name in _SHIPPED})
         settings = self._write("bare.runsettings", _runsettings(exclude=None))
-        self._assert_fails_naming(self._run(report, runsettings=settings))
+        result = self._run(report, runsettings=settings)
+        self._assert_fails_naming(result)
+        self.assertIn("no <Exclude>", result.stdout)
 
     def test_ShouldFail_WhenSrcHasNoProject(self):
         # Liveness: an empty expected set must not read as a pass.
         empty = os.path.join(self._tmp, "empty-src")
         os.mkdir(empty)
-        result = self._run(self._report({name: 3 for name in _SHIPPED}), src=empty)
+        # An empty report too, so only the liveness check can fail the run.
+        result = self._run(self._report({}), src=empty)
         self._assert_fails_naming(result)
+        self.assertIn("an empty set cannot pass", result.stdout)
+
+    def test_ShouldFail_WhenTheReportIsNotCobertura(self):
+        report = self._write("Cobertura.xml", _runsettings())
+        result = self._run(report)
+        self._assert_fails_naming(result)
+        self.assertIn("not a Cobertura report", result.stdout)
+
+    def test_ShouldFail_WhenAPackageHasNoName(self):
+        text = _cobertura({name: 3 for name in _SHIPPED}).replace(
+            '<package name="Verbara.Sdk.Push" ', "<package ", 1)
+        result = self._run(self._write("Cobertura.xml", text))
+        self._assert_fails_naming(result)
+        self.assertIn("without a name", result.stdout)
 
     def test_ShouldFail_WhenSrcIsMissing(self):
         result = self._run(

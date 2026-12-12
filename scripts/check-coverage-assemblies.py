@@ -9,8 +9,9 @@ of the measurement with the check still green, and a test helper measured as shi
 inflates the figure it gates. This guard closes both sides:
 
   expected = the basename of every <src dir>/*/*.csproj, minus every assembly matched by
-             an `[assembly]type` pattern of the runsettings' <Exclude> (shell-style
-             wildcards on the assembly part, as coverlet reads them)
+             an `[assembly]*` entry of the runsettings' <Exclude> (shell-style wildcards
+             on the assembly part). As in coverlet, only an entry whose type part is `*`
+             drops the whole assembly; one naming some types leaves it instrumented
   measured = every <package name> of the merged report
 
 and fails, naming the assembly, when:
@@ -49,7 +50,10 @@ def parse(path, what):
 
 
 def exclude_patterns(runsettings_path):
-    """Assembly globs of every `[assembly]type` entry of every <Exclude> element."""
+    """Assembly globs of every whole-assembly `[assembly]*` entry of every <Exclude> element.
+
+    An entry with any other type part excludes only those types: coverlet still
+    instruments the assembly, so it stays expected."""
     root = parse(runsettings_path, "coverage settings")
     texts = [element.text or "" for element in root.iter("Exclude")]
     if not texts:
@@ -62,7 +66,9 @@ def exclude_patterns(runsettings_path):
                 continue
             if not entry.startswith("[") or "]" not in entry:
                 fail(f"unreadable <Exclude> entry '{entry}' in {runsettings_path}")
-            patterns.append(entry[1:entry.index("]")])
+            close = entry.index("]")
+            if entry[close + 1:] == "*":
+                patterns.append(entry[1:close])
     return patterns
 
 
@@ -144,7 +150,8 @@ def main(argv):
               f"{len(expected)} expected, {len(measured)} measured.")
         return 1
 
-    print(f"Coverage assemblies OK: {len(expected)} expected, {len(measured)} measured.")
+    print(f"Coverage assemblies OK: {len(expected)} expected, {len(measured)} measured, "
+          f"{sum(measured.values())} coverable lines.")
     return 0
 
 
