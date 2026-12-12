@@ -577,6 +577,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     internal async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
         AudioSocketSession? session = null;
+        Activity? activity = null;
         var registered = false;
         try
         {
@@ -695,7 +696,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             };
 
             AudioSocketMetrics.ConnectionsAccepted.Add(1);
-            using var activity = AudioSocketActivitySource.StartSession(channelId);
+            activity = AudioSocketActivitySource.StartSession(channelId);
 
             BeforeReadLoopStarts?.Invoke(session);
             session.StartReadLoop();
@@ -726,7 +727,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            AudioSocketLog.HandleConnectionError(_logger, ex);
+            ReportConnectionError(ex);
 
             // Once a session owns the client, it ends through the session's own ending, which raises the stop signal
             // before it closes the transport: closing the client under a running read loop would report this failure
@@ -744,6 +745,45 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                     session.StartReadLoop();
                 await EndBoundedAsync(session).ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            StopSessionActivity(activity);
+        }
+    }
+
+    /// <summary>
+    /// The connection's failure, logged at Error in its own guard: a host logger that throws on the report loses the
+    /// line, never the ending that follows it.
+    /// </summary>
+    private void ReportConnectionError(Exception failure)
+    {
+        try
+        {
+            AudioSocketLog.HandleConnectionError(_logger, failure);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The host's logger failed on the report: the line is lost, the session still ends.
+        }
+    }
+
+    /// <summary>
+    /// Stops the session's span on every path. A trace listener that throws when the span stops fails on its own: the
+    /// span is lost, and the call the server kept or is ending goes on as it was.
+    /// </summary>
+    private static void StopSessionActivity(Activity? activity)
+    {
+        if (activity is null)
+            return;
+
+        try
+        {
+            activity.Dispose();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
         }
     }
 
