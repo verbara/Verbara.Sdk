@@ -151,6 +151,20 @@ context that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectAsync`, `Di
 wrong endpoint now gets `AmiProtocolException` instead. No signature changes. See [the migration
 guide](docs/guides/migration-2.12.0.md#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line).
 
+### Fixed: a caller that blocks on a live server or a server pool from a single-threaded context no longer hangs (#PRNUM)
+
+Up to 2.11.x the awaits inside `Verbara.Sdk.Live` resumed on the caller's `SynchronizationContext`. A thread running
+a single-threaded context (desktop UI, legacy ASP.NET, a test harness) that blocked on one of the package's awaitables
+with `.GetAwaiter().GetResult()`, `.Result` or `.Wait()` therefore hung for good: `VerbaraServer.StartAsync`,
+`RequestInitialStateAsync`, `ReconcileChannelsAsync`, `ReconcileQueuesAsync` and `OriginateAsync`, and
+`VerbaraServerPool.AddServerAsync`, `RemoveServerAsync` and `DisposeAsync`, never completed. They now complete, and
+CA2007 is an error for the package so no new await can bring the hang back. Disposing a server also releases an
+attached ARI client off the caller's context. What a caller's own `await` resumes on is unchanged. One visible side
+effect: what an entry point raises after its first asynchronous step (the pool's `ServerAdded` and `ServerRemoved`, the
+live tables' notifications applied by a load) now runs on a pool thread when an async caller awaits from such a
+context, as every notification Live raises from AMI events already did; no API documented a thread for these. No
+public API changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
