@@ -555,6 +555,27 @@ it. #686 removed the group, and #739 stops version updates for those packages: t
 still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
 that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
 
+### Changed: test runs that share one Docker daemon keep their networks and containers apart (#773)
+
+Every Docker network and container a functional, integration or realtime test run creates is now named
+`{prefix}{purpose}-{8 hex}` and labelled `org.verbara.test.prefix={prefix}`, so a run can list and remove only what it
+created. Two optional environment variables keep concurrent runs apart: `VERBARA_FUNCTIONAL_DOCKER_PREFIX` (default
+`verbara-`) and `VERBARA_FUNCTIONAL_DOCKER_SUBNET`, an IPv4 range from which each network takes a free `/24` instead of
+drawing on the daemon's default address pool. A malformed value of either fails the run before anything is created.
+The test helper that stops, starts, pauses or kills the Asterisk container no longer falls back to a fixed container
+name, which could reach a container of a manual compose stack. `CONTRIBUTING.md` documents both variables. No package
+changes.
+
+### Changed: the coverage lane fails when a shipped assembly is not measured (#774)
+
+The coverage lane read only the aggregate rates, so any shipped assembly smaller than the margin over the
+`lines_valid_min` floor could drop out of the measurement with the check still green. A new check,
+`scripts/check-coverage-assemblies.py`, fails the lane unless every assembly under `src/` is in the merged report and
+nothing that is not shipped is measured; a missing or unreadable input fails it too. The coverage settings now exclude
+every `*.TestInfrastructure.*` helper, which was counted as shipped code: the measured line rate moves from 94.34% to
+about 94.2% because the denominator is smaller, not because coverage was lost, and the floor stays at 94%. No package
+changes.
+
 ### Changed: the AOT check no longer fails with exit 143 from .NET CLI telemetry (#756)
 
 On a fresh runner the first `dotnet` command with telemetry on started a background probe that the CLI ended on exit,
