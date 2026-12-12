@@ -42,6 +42,11 @@ connection.Subscribe(Observer.Create<ManagerEvent>(evt =>
 never their text. A peer that accepts the connection and sends nothing still fails at `ConnectionTimeout` with
 `OperationCanceledException`, because nothing on the wire tells it apart from a slow Asterisk.
 
+That is the plain-TCP behaviour. With `UseSsl` the TLS handshake runs first, so the client's handshake has already
+reached the peer, and a peer that is not a TLS server usually fails the handshake itself with `AuthenticationException`
+or `IOException`. Only a peer that completes the handshake and then sends a line that is not the identifier fails
+with `AmiProtocolException`.
+
 None of the connection's own awaits resumes on the caller's `SynchronizationContext`. A thread that blocks on
 `ConnectAsync`, `SendActionAsync`, `DisconnectAsync` or `DisposeAsync` from a single-threaded context, such as a UI
 thread, is not needed for the call to finish. Your own `await` still resumes on your context.

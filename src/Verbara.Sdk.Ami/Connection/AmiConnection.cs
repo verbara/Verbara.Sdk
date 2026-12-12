@@ -753,6 +753,13 @@ public sealed class AmiConnection : IAmiConnection
     /// earlier a peer that was not AMI also ended there.
     /// </para>
     /// <para>
+    /// That holds over plain TCP. With <see cref="AmiConnectionOptions.UseSsl"/> the TLS handshake comes first: the client
+    /// has already sent its handshake to the peer, and a peer that is not a TLS server usually fails the handshake
+    /// itself, with <see cref="System.Security.Authentication.AuthenticationException"/> or <see cref="IOException"/>
+    /// rather than <see cref="AmiProtocolException"/>. Only a peer that completes the handshake and then sends a line
+    /// that is not the identifier fails with <see cref="AmiProtocolException"/>.
+    /// </para>
+    /// <para>
     /// No await of the connection's own resumes on the caller's <see cref="SynchronizationContext"/>. A thread that blocks
     /// on this call — or on <see cref="SendActionAsync(ManagerAction, CancellationToken)"/>, <see cref="DisconnectAsync"/>
     /// or <see cref="DisposeAsync"/> — from a context that runs everything on that one thread, such as a UI thread, is not
