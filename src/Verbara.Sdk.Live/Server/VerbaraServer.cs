@@ -829,6 +829,11 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <see cref="IAmiConnection.Reconnected"/> does. Neither takes a second start, and a session the connection logged
     /// in before this start is the start's to load.
     /// </para>
+    /// <para>
+    /// None of the start's own awaits resumes on the caller's <see cref="SynchronizationContext"/>: a thread that blocks
+    /// on it from a single-threaded context completes, and what the load raises after its first asynchronous step runs
+    /// off that context.
+    /// </para>
     /// </remarks>
     /// <exception cref="AmiNotConnectedException">
     /// The connection was not established when the start began; or its AMI session ended before the load completed

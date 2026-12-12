@@ -132,6 +132,11 @@ public sealed class VerbaraServerPool : IAsyncDisposable
     /// server that a <see cref="RemoveServerAsync"/> or <see cref="DisposeAsync"/> took out while it was starting is
     /// released by that call, not again by the add.
     /// </para>
+    /// <para>
+    /// None of the add's own awaits resumes on the caller's <see cref="SynchronizationContext"/>: a thread that blocks
+    /// on it from a single-threaded context completes, and <see cref="ServerAdded"/> is raised on the thread that finished
+    /// the start, not posted back to that context.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The id is empty, white space or the reserved name <c>status-refused</c>.</exception>
     /// <exception cref="InvalidOperationException">The id is already held, or a membership handler requested this change
