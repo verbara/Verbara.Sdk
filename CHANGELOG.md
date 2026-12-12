@@ -120,7 +120,7 @@ values: a 1022-byte line is read whole, a 1023-byte line is refused, and the lim
 action with nine short lines takes about 5% longer to write (11 to 14 ns); no extra bytes are allocated. No signature
 changes.
 
-### Changed — BREAKING: an AMI action with more header lines than Asterisk reads in one message is refused before it is sent (#PRNUM)
+### Changed — BREAKING: an AMI action with more header lines than Asterisk reads in one message is refused before it is sent (#771)
 
 Asterisk reads at most 128 header lines in one AMI message, counting the `Action` and `ActionID` lines but not the
 blank line that ends it; Asterisk 22.12.0, 23.6.0 and 24.0.0 answer a longer message with `Response: Error` ("Too many
