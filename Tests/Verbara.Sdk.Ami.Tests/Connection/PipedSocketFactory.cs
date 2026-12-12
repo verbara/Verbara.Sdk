@@ -21,6 +21,7 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     private readonly List<PipedSocket> _all = [];
     private TaskCompletionSource<PipedSocket> _nextCreated = NewCreatedSignal();
     private bool _refuseConnects;
+    private bool _holdConnects;
 
     /// <summary>
     /// How many sockets accept their connect. Every socket created after them refuses it, as a peer that
@@ -37,6 +38,17 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     {
         get => Volatile.Read(ref _refuseConnects);
         set => Volatile.Write(ref _refuseConnects, value);
+    }
+
+    /// <summary>
+    /// While <see langword="true"/>, every socket created holds its connect: the connect completes only when its token is
+    /// cancelled or the socket is closed, as a dial to a host that never answers does. A test switches it on once the
+    /// sockets it needs connected have been created.
+    /// </summary>
+    public bool HoldConnects
+    {
+        get => Volatile.Read(ref _holdConnects);
+        set => Volatile.Write(ref _holdConnects, value);
     }
 
     /// <summary>
@@ -63,7 +75,10 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
         TaskCompletionSource<PipedSocket> created;
         lock (_gate)
         {
-            socket = new PipedSocket(refusesConnect: _all.Count >= ConnectsAccepted || RefuseConnects);
+            socket = new PipedSocket(refusesConnect: _all.Count >= ConnectsAccepted || RefuseConnects)
+            {
+                HoldsConnect = HoldConnects,
+            };
             _all.Add(socket);
             created = _nextCreated;
             _nextCreated = NewCreatedSignal();
@@ -140,17 +155,27 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _closed = new();
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _connectHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _disposeCount;
     private TaskCompletionSource? _peerReading;
     private bool _outputClosed;
     private IReadOnlyList<string> _unreadAtClose = [];
+    private readonly Lock _advanceGate = new();
+    private int _advances;
+    private TaskCompletionSource _advanced = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private PipeReader? _input;
 
     public bool IsConnected => !_closed.IsCancellationRequested;
 
     /// <summary>Whether this socket refuses its connect, as a peer that is down does.</summary>
     public bool RefusesConnect => refusesConnect;
 
-    public PipeReader Input => _toConnection.Reader;
+    /// <summary>
+    /// The connection's side of the stream. Every <see cref="PipeReader.AdvanceTo(SequencePosition, SequencePosition)"/>
+    /// the connection makes on it is counted, so <see cref="WriteAndAwaitReadAsync"/> can tell when the connection has
+    /// examined what the peer wrote.
+    /// </summary>
+    public PipeReader Input => _input ??= new AdvanceSignalingReader(_toConnection.Reader, this);
 
     public PipeWriter Output => _toPeer.Writer;
 
@@ -166,11 +191,35 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     /// </summary>
     public Action? DuringFirstDispose { get; set; }
 
+    /// <summary>
+    /// Whether this socket holds its connect until the connect's token is cancelled or the socket is closed, as a dial
+    /// to a host that never answers does. Set by <see cref="PipedSocketFactory.HoldConnects"/>.
+    /// </summary>
+    public bool HoldsConnect { get; init; }
+
+    /// <summary>Completes once the connection is waiting in this socket's held connect.</summary>
+    public Task ConnectHeld => _connectHeld.Task;
+
     public ValueTask ConnectAsync(string hostname, int port, bool useSsl = false,
         CancellationToken cancellationToken = default) =>
         refusesConnect
             ? ValueTask.FromException(new SocketException((int)SocketError.ConnectionRefused))
-            : ValueTask.CompletedTask;
+            : HoldsConnect ? HoldConnectAsync(cancellationToken) : ValueTask.CompletedTask;
+
+    private async ValueTask HoldConnectAsync(CancellationToken cancellationToken)
+    {
+        using var held = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
+        _connectHeld.TrySetResult();
+        try
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, held.Token); // fence-allow: SIMULATED-WORK — a dial that never answers; only its token or the socket's close ends it
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Closed under the dial, as a socket disposed mid-connect is.
+            throw new SocketException((int)SocketError.OperationAborted);
+        }
+    }
 
     public async ValueTask CloseAsync(CancellationToken cancellationToken = default)
     {
@@ -392,11 +441,103 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
         return true;
     }
 
-    /// <summary>Plays the peer through the banner, the MD5 challenge, the login and the version probe.</summary>
-    public async Task CompleteLoginAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes raw text to the connection, then waits until the connection has read and examined it: its next
+    /// <c>AdvanceTo</c> after the write. The next piece the peer writes therefore reaches a later read, which is how a
+    /// line split by TCP arrives. Call it only while no read of earlier bytes is still being examined (the first write,
+    /// or after another call of this method). Returns <see langword="false"/> when the socket was already closed.
+    /// </summary>
+    public async Task<bool> WriteAndAwaitReadAsync(string text, CancellationToken cancellationToken)
     {
-        await WriteAsync("Asterisk Call Manager/6.0.0\r\n");
+        int before;
+        lock (_advanceGate)
+        {
+            before = _advances;
+        }
 
+        if (!await WriteAsync(text))
+            return false;
+
+        while (true)
+        {
+            Task advanced;
+            lock (_advanceGate)
+            {
+                if (_advances > before)
+                    return true;
+
+                advanced = _advanced.Task;
+            }
+
+            await advanced.WaitAsync(cancellationToken);
+        }
+    }
+
+    private void OnAdvanced()
+    {
+        TaskCompletionSource advanced;
+        lock (_advanceGate)
+        {
+            _advances++;
+            advanced = _advanced;
+            _advanced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        advanced.TrySetResult();
+    }
+
+    /// <summary>Passes every call to the pipe's reader and reports each <c>AdvanceTo</c> to the socket.</summary>
+    private sealed class AdvanceSignalingReader(PipeReader inner, PipedSocket socket) : PipeReader
+    {
+        public override void AdvanceTo(SequencePosition consumed)
+        {
+            inner.AdvanceTo(consumed);
+            socket.OnAdvanced();
+        }
+
+        public override void AdvanceTo(SequencePosition consumed, SequencePosition examined)
+        {
+            inner.AdvanceTo(consumed, examined);
+            socket.OnAdvanced();
+        }
+
+        public override void CancelPendingRead() => inner.CancelPendingRead();
+
+        public override void Complete(Exception? exception = null) => inner.Complete(exception);
+
+        public override ValueTask CompleteAsync(Exception? exception = null) => inner.CompleteAsync(exception);
+
+        public override ValueTask<ReadResult> ReadAsync(CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(cancellationToken);
+
+        public override bool TryRead(out ReadResult result) => inner.TryRead(out result);
+    }
+
+    /// <summary>
+    /// Writes raw bytes to the connection, as they were captured. Returns <see langword="false"/> when the socket was
+    /// already closed.
+    /// </summary>
+    public async Task<bool> WriteBytesAsync(ReadOnlyMemory<byte> bytes)
+    {
+        ValueTask<FlushResult> flush;
+        lock (_gate)
+        {
+            if (_closed.IsCancellationRequested)
+                return false;
+
+            _toConnection.Writer.Write(bytes.Span);
+            flush = _toConnection.Writer.FlushAsync();
+        }
+
+        await flush;
+        return true;
+    }
+
+    /// <summary>
+    /// Plays the peer through the MD5 challenge, the login and the version probe, after a banner the test wrote itself.
+    /// </summary>
+    public async Task CompleteLoginAfterBannerAsync(CancellationToken cancellationToken)
+    {
         var challenge = await ReadActionAsync(cancellationToken) ?? throw ClosedDuringLogin();
         await RespondAsync("Success", ActionIdOf(challenge), [new("Challenge", "abc123")]);
 
@@ -405,6 +546,13 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
 
         var coreSettings = await ReadActionAsync(cancellationToken) ?? throw ClosedDuringLogin();
         await RespondAsync("Success", ActionIdOf(coreSettings), [new("AsteriskVersion", "20.0.0")]);
+    }
+
+    /// <summary>Plays the peer through the banner, the MD5 challenge, the login and the version probe.</summary>
+    public async Task CompleteLoginAsync(CancellationToken cancellationToken)
+    {
+        await WriteAsync("Asterisk Call Manager/6.0.0\r\n");
+        await CompleteLoginAfterBannerAsync(cancellationToken);
     }
 
     /// <summary>Answers every Ping until the socket closes.</summary>
@@ -438,6 +586,7 @@ internal sealed class SignalingLogger<T> : ILogger<T>
 {
     private readonly Lock _gate = new();
     private readonly List<(LogLevel Level, string Line)> _entries = [];
+    private readonly List<(string Line, Exception Exception)> _exceptions = [];
     private readonly List<(string Fragment, int Times, TaskCompletionSource Signal)> _waiters = [];
 
     /// <summary>Every line logged so far, with its level, in order.</summary>
@@ -448,6 +597,18 @@ internal sealed class SignalingLogger<T> : ILogger<T>
             lock (_gate)
             {
                 return [.. _entries];
+            }
+        }
+    }
+
+    /// <summary>Every line logged with an exception so far, with that exception, in order.</summary>
+    public IReadOnlyList<(string Line, Exception Exception)> Exceptions
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _exceptions];
             }
         }
     }
@@ -490,6 +651,8 @@ internal sealed class SignalingLogger<T> : ILogger<T>
         lock (_gate)
         {
             _entries.Add((logLevel, line));
+            if (exception is not null)
+                _exceptions.Add((line, exception));
             for (var i = _waiters.Count - 1; i >= 0; i--)
             {
                 var (fragment, times, signal) = _waiters[i];

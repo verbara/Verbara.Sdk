@@ -64,7 +64,7 @@ public sealed class AmiProtocolWriter
         IEnumerable<KeyValuePair<string, string>>? fields = null,
         CancellationToken cancellationToken = default)
     {
-        await WriteActionFlushAsync(actionName, actionId, fields, cancellationToken);
+        await WriteActionFlushAsync(actionName, actionId, fields, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed class AmiProtocolWriter
         ArgumentNullException.ThrowIfNull(actionId);
 
         WriteMessage(actionName, actionId, fields);
-        var flushed = await _writer.FlushAsync(cancellationToken);
+        var flushed = await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         return flushed.IsCompleted;
     }
 
@@ -108,7 +108,7 @@ public sealed class AmiProtocolWriter
         ArgumentNullException.ThrowIfNull(fields);
 
         WriteMessage(null, null, fields);
-        await _writer.FlushAsync(cancellationToken);
+        await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

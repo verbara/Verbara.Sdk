@@ -34,6 +34,23 @@ connection.Subscribe(Observer.Create<ManagerEvent>(evt =>
 }));
 ```
 
+## Connecting
+
+`ConnectAsync` identifies the peer by the first line it sends. When that line is not the AMI protocol identifier
+(for example, an SSH or HTTP server answers on the port), the connect fails as soon as the line arrives with
+`AmiProtocolException`, and nothing is written to the peer. The exception message gives the number of bytes read,
+never their text. A peer that accepts the connection and sends nothing still fails at `ConnectionTimeout` with
+`OperationCanceledException`, because nothing on the wire tells it apart from a slow Asterisk.
+
+That is the plain-TCP behaviour. With `UseSsl` the TLS handshake runs first, so the client's handshake has already
+reached the peer, and a peer that is not a TLS server usually fails the handshake itself with `AuthenticationException`
+or `IOException`. Only a peer that completes the handshake and then sends a line that is not the identifier fails
+with `AmiProtocolException`.
+
+None of the connection's own awaits resumes on the caller's `SynchronizationContext`. A thread that blocks on
+`ConnectAsync`, `SendActionAsync`, `DisconnectAsync` or `DisposeAsync` from a single-threaded context, such as a UI
+thread, is not needed for the call to finish. Your own `await` still resumes on your context.
+
 ## Sending an action the SDK does not type
 
 `RawAction` sends any AMI action by its name and fields through the same connection, for example a `DAHDI*` action

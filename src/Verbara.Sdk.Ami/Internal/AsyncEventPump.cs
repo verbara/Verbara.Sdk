@@ -614,7 +614,7 @@ public sealed class AsyncEventPump : IAsyncDisposable
     {
         _channel.Writer.TryComplete();
         EndDropEpisode();
-        await _cts.CancelAsync();
+        await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_consumerTask is not null)
         {

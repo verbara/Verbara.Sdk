@@ -33,6 +33,11 @@
     <Using Include="Verbara.Sdk.Tests.Shared.Logging" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The first write of an Asterisk capture, read byte for byte by AmiConnectionNonAmiPeerTests (Recordings/asterisk-ami/README.md). -->
+    <None Include="..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\call-shapes-asterisk-20.20.1.raw"
+          Link="Recordings\asterisk-ami\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\Shared\Timing\FakeTimeProvider.cs" Link="Shared\Timing\FakeTimeProvider.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Timing.OneShotTimeProvider" Alias="FakeTimeProvider" />
   </ItemGroup>

@@ -107,3 +107,9 @@ dotnet_naming_rule.interfaces_should_begin_with_i.style = begins_with_i
 dotnet_naming_symbols.interfaces.applicable_kinds = interface
 dotnet_naming_style.begins_with_i.required_prefix = I
 dotnet_naming_style.begins_with_i.capitalization = pascal_case
+
+# AMI package — no await may need the caller's thread: a caller blocked on a connect, send or
+# ending from a single-threaded context would otherwise wait for itself. ForceYielding awaits and
+# `await Task.Yield()` are not flagged and keep their own reasons.
+[src/Verbara.Sdk.Ami/**.cs]
+dotnet_diagnostic.CA2007.severity = error

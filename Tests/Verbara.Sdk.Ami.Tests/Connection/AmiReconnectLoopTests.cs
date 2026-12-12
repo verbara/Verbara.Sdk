@@ -52,6 +52,16 @@ public sealed class AmiReconnectLoopTests
     /// </summary>
     private static readonly TimeSpan DialWindow = Backoff * 5;
 
+    /// <summary>
+    /// The <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c> of the tests whose caller ends the connection while an
+    /// attempt is in flight: six times <see cref="Bound"/>. An attempt the ending does not stop waits for these limits, so
+    /// it fails the test's bound instead of ending inside it on its own timeout.
+    /// </summary>
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromMinutes(1);
+
+    /// <summary>The first line an OpenSSH server writes once a client has connected.</summary>
+    private const string SshBanner = "SSH-2.0-OpenSSH_9.6p1 Debian-5\r\n";
+
     [Theory]
     // Gives up after its one refused connect: what is left is the socket that connect created.
     [InlineData(1)]
@@ -221,7 +231,7 @@ public sealed class AmiReconnectLoopTests
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var factory = new PipedSocketFactory();
         var logger = new SignalingLogger<AmiConnection>();
-        var connection = CreateReconnecting(factory, logger);
+        var connection = CreateReconnecting(factory, logger, AttemptTimeout);
         var reconnects = new Counter();
         connection.Reconnected += reconnects.Increment;
         var first = await ConnectAsync(connection, factory, peerCts);
@@ -273,7 +283,7 @@ public sealed class AmiReconnectLoopTests
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var factory = new PipedSocketFactory();
         var logger = new SignalingLogger<AmiConnection>();
-        var connection = CreateReconnecting(factory, logger);
+        var connection = CreateReconnecting(factory, logger, AttemptTimeout);
         var reconnects = new Counter();
         connection.Reconnected += reconnects.Increment;
         var first = await ConnectAsync(connection, factory, peerCts);
@@ -308,6 +318,108 @@ public sealed class AmiReconnectLoopTests
 
         await peerCts.CancelAsync();
         (await CompletesWithinBoundAsync(peers)).Should().BeTrue("the peers stop with the test");
+    }
+
+    /// <summary>
+    /// The ending lands while the loop's connect attempt waits in its socket's own connect, before anything is read: a dial
+    /// to a host that never answers. The caller's ending must stop the attempt there too, as it does at the banner and
+    /// after it, well inside the attempt's one-minute <c>ConnectionTimeout</c>.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldStopTheReconnectLoop_WhenTheAttemptWaitsInTheSocketsConnect()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var factory = new PipedSocketFactory();
+        var logger = new SignalingLogger<AmiConnection>();
+        var connection = CreateReconnecting(factory, logger, AttemptTimeout);
+        var reconnects = new Counter();
+        connection.Reconnected += reconnects.Increment;
+        var first = await ConnectAsync(connection, factory, peerCts);
+
+        factory.HoldConnects = true;
+        first.CloseFromPeer();
+        var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var held = await CompletesWithinBoundAsync(attempt.ConnectHeld);
+        AmiConnectionState? stateAtRelease = null;
+        attempt.DuringFirstDispose = () => stateAtRelease = connection.State;
+
+        var returned = await CompletesWithinBoundAsync(connection.DisposeAsync().AsTask());
+        var socketsAtReturn = factory.Created.Count;
+        factory.HoldConnects = false;
+        var logins = new Counter();
+        var peers = LogInEveryNewSocketAsync(factory, logins, peerCts.Token);
+        var dialled = await factory.NextWithinAsync(DialWindow);
+
+        using (new AssertionScope())
+        {
+            held.Should().BeTrue("the attempt waits in its socket's connect, which never answers");
+            returned.Should().BeTrue(
+                $"DisposeAsync returns while the loop's attempt waits in its connect, long before its ConnectionTimeout of {AttemptTimeout.TotalSeconds} s");
+            attempt.DisposeCount.Should().Be(1, "the in-flight attempt's socket is released exactly once");
+            stateAtRelease.Should().Be(AmiConnectionState.Disconnecting,
+                "the caller's ending owns the state while it releases the attempt's socket: the attempt it cut short must not write Reconnecting over it");
+            dialled.Should().BeNull(
+                $"DisposeAsync stops the reconnect loop, so it dials no more in {DialWindow.TotalMilliseconds} ms, although Asterisk is back");
+            factory.Created.Should().HaveCount(socketsAtReturn, "the connection creates no socket after DisposeAsync returns");
+            logins.Count.Should().Be(0, "a disposed connection sends no login");
+            reconnects.Count.Should().Be(0, "a disposed connection never raises Reconnected");
+            connection.State.Should().Be(AmiConnectionState.Disconnected, "a disposed connection stays Disconnected");
+        }
+
+        await peerCts.CancelAsync();
+        (await CompletesWithinBoundAsync(peers)).Should().BeTrue("the peers stop with the test");
+    }
+
+    /// <summary>
+    /// The loop's attempt reaches a peer that is not AMI: an SSH server answers where Asterisk was. The attempt fails on
+    /// that first line, well inside its one-minute <c>ConnectionTimeout</c>, sends the peer nothing, releases its socket,
+    /// and the loop backs off and dials again.
+    /// </summary>
+    [Fact]
+    public async Task ReconnectLoop_ShouldFailTheAttemptAtOnceAndBackOff_WhenThePeerIsNotAmi()
+    {
+        // Three bounds: the attempt's failure and the next dial are each waited for up to one.
+        using var peerCts = new CancellationTokenSource(Bound * 3);
+        var factory = new PipedSocketFactory();
+        var logger = new SignalingLogger<AmiConnection>();
+        await using var connection = CreateReconnecting(factory, logger, AttemptTimeout);
+        var reconnects = new Counter();
+        connection.Reconnected += reconnects.Increment;
+        var first = await ConnectAsync(connection, factory, peerCts);
+        var failed = logger.Logged("[AMI] Reconnect attempt failed");
+
+        first.CloseFromPeer();
+        var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var wrote = await attempt.WriteAsync(SshBanner);
+        var attemptFailed = await CompletesWithinBoundAsync(failed);
+        var redialed = false;
+        try
+        {
+            await factory.NextAsync(TestContext.Current.CancellationToken).AsTask()
+                .WaitAsync(Bound, TestContext.Current.CancellationToken);
+            redialed = true;
+        }
+        catch (TimeoutException)
+        {
+            // No further dial within the bound: asserted below.
+        }
+
+        using (new AssertionScope())
+        {
+            wrote.Should().BeTrue("the attempt's peer wrote its SSH banner");
+            attemptFailed.Should().BeTrue(
+                $"the attempt fails on the peer's first line, not at its ConnectionTimeout of {AttemptTimeout.TotalSeconds} s");
+            redialed.Should().BeTrue("the loop backs off and dials again after the failed attempt");
+            logger.Exceptions.Where(e => e.Line.Contains("[AMI] Reconnect attempt failed", StringComparison.Ordinal))
+                .Select(e => e.Exception).Should().ContainSingle("one attempt met the peer")
+                .Which.Should().BeOfType<AmiProtocolException>("the attempt failed on the peer's first line, not at its timeout")
+                .Which.Message.Should().NotContain("SSH", "the message never carries the untrusted peer's bytes");
+            attempt.DisposeCount.Should().Be(1, "the failed attempt releases its socket exactly once");
+            attempt.TakeUnreadActions().Should().BeEmpty("the attempt sends nothing, no login, to a peer that is not AMI");
+            reconnects.Count.Should().Be(0, "no attempt has logged in");
+        }
+
+        await peerCts.CancelAsync();
     }
 
     /// <summary>
@@ -847,8 +959,13 @@ public sealed class AmiReconnectLoopTests
     /// A connection that reconnects forever (<c>MaxReconnectAttempts = 0</c>, the default) after
     /// <see cref="Backoff"/>, and that only the peer's close or the test ends.
     /// </summary>
-    private static AmiConnection CreateReconnecting(PipedSocketFactory factory, ILogger<AmiConnection> logger) =>
-        new(Options.Create(new AmiConnectionOptions
+    /// <param name="attemptTimeout">
+    /// The connection's <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c>; <see langword="null"/> keeps the SDK's.
+    /// </param>
+    private static AmiConnection CreateReconnecting(PipedSocketFactory factory, ILogger<AmiConnection> logger,
+        TimeSpan? attemptTimeout = null)
+    {
+        var options = new AmiConnectionOptions
         {
             Hostname = "localhost",
             Username = "admin",
@@ -858,7 +975,15 @@ public sealed class AmiReconnectLoopTests
             MaxReconnectAttempts = 0,
             ReconnectInitialDelay = Backoff,
             ReconnectMaxDelay = Backoff,
-        }), factory, logger);
+        };
+        if (attemptTimeout is { } timeout)
+        {
+            options.ConnectionTimeout = timeout;
+            options.DefaultResponseTimeout = timeout;
+        }
+
+        return new(Options.Create(options), factory, logger);
+    }
 
     /// <summary>
     /// Connects, with the next socket's peer completing the login; returns that socket. The peer's reads end
