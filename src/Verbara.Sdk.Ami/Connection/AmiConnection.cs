@@ -739,8 +739,24 @@ public sealed class AmiConnection : IAmiConnection
     /// session: its socket, its reader and heartbeat, and the delivery of every event it had buffered. It then connects
     /// as it does from <see cref="AmiConnectionState.Disconnected"/>, whether the caller acts on
     /// <see cref="AmiConnectionState.Disconnecting"/>, on <see cref="AmiConnectionState.Disconnected"/>, on
-    /// <see cref="Lost"/> or by polling <see cref="State"/>. The wait writes no state and acquires nothing, and it never
-    /// resumes on the caller's <see cref="SynchronizationContext"/>.
+    /// <see cref="Lost"/> or by polling <see cref="State"/>. The wait writes no state and acquires nothing; like every
+    /// other await of the connection, it never resumes on the caller's <see cref="SynchronizationContext"/>.
+    /// </para>
+    /// <para>
+    /// The connect identifies its peer by the first line the peer sends. A first line that is not the AMI protocol
+    /// identifier — an SSH or HTTP server listening on the port, say — or more than 1022 bytes with no line ending fails
+    /// the connect as soon as it arrives, with <see cref="AmiProtocolException"/>; its message gives the number of bytes
+    /// read, never their text, and the connection is left <see cref="AmiConnectionState.Disconnected"/>, nothing having
+    /// been written to the peer. A reconnect attempt that meets such a peer fails the same way and backs off. A peer that
+    /// accepts the dial and sends nothing cannot be told from a slow Asterisk: that connect still ends at
+    /// <see cref="AmiConnectionOptions.ConnectionTimeout"/> with <see cref="OperationCanceledException"/>. In 2.11.0 and
+    /// earlier a peer that was not AMI also ended there.
+    /// </para>
+    /// <para>
+    /// No await of the connection's own resumes on the caller's <see cref="SynchronizationContext"/>. A thread that blocks
+    /// on this call — or on <see cref="SendActionAsync(ManagerAction, CancellationToken)"/>, <see cref="DisconnectAsync"/>
+    /// or <see cref="DisposeAsync"/> — from a context that runs everything on that one thread, such as a UI thread, is not
+    /// needed to finish it. A caller's own <c>await</c> still resumes on its context.
     /// </para>
     /// <para>
     /// The wait is bounded by the first of <see cref="AmiConnectionOptions.ConnectionTimeout"/>, the caller's
