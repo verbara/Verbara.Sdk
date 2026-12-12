@@ -132,7 +132,7 @@ where it is built. The message never includes a value. Before, the action was wr
 error response; code that handled that response now gets the exception. To recover, send fewer header lines per action,
 for example fewer variables per `Originate`. No signature changes.
 
-### Changed — BREAKING: an AMI connect to a peer that is not AMI fails at its first line, and a blocked caller no longer hangs (#PRNUM)
+### Changed — BREAKING: an AMI connect to a peer that is not AMI fails at its first line, and a blocked caller no longer hangs (#775)
 
 `ConnectAsync` now identifies the peer by the first non-blank line it sends (`Asterisk Call Manager/<version>`, alone
 on the first line of every recorded Asterisk 20.20.1 to 24.0.0 session; the rule for what counts as the identifier is
