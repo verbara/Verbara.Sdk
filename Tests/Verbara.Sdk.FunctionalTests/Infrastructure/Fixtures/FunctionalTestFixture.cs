@@ -12,6 +12,9 @@ public sealed class FunctionalTestFixture : Xunit.IAsyncLifetime
 {
     private readonly FunctionalFixture _inner = new();
 
+    /// <summary>The run's name: the network's, and the prefix of every container's.</summary>
+    public string RunName => _inner.RunName;
+
     public AsteriskContainer Asterisk => _inner.Asterisk;
     public PostgresContainer Postgres => _inner.Postgres;
     public ToxiproxyContainer Toxiproxy => _inner.Toxiproxy;

@@ -29,10 +29,25 @@ public static partial class TestDockerResources
     /// With <see cref="SubnetVariable"/> set, the network takes the first free <c>/24</c> of the range, starting at a
     /// random slot; otherwise the daemon picks its subnet. A malformed variable throws before anything is created.
     /// </summary>
-    public static async Task<INetwork> CreateNetworkAsync(string runName, CancellationToken cancellationToken = default)
+    public static Task<INetwork> CreateNetworkAsync(string runName, CancellationToken cancellationToken = default)
     {
         RequireOwnName(runName);
-        var range = Range;
+        return CreateNetworkAsync(runName, Range, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates the network <paramref name="runName"/> as <see cref="CreateNetworkAsync(string, CancellationToken)"/>
+    /// does, but in <paramref name="range"/> instead of the configured one (<see langword="null"/>: the daemon picks the
+    /// subnet). For tests of the slot walk itself, which need a range of their own whatever the run configured.
+    /// </summary>
+    /// <param name="runName">The network's name; it must start with <see cref="Prefix"/>.</param>
+    /// <param name="range">The range to take a <c>/24</c> from, or <see langword="null"/>.</param>
+    /// <param name="startSlot">The slot the walk starts at; a random one when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the walk between slots and the create in flight.</param>
+    public static async Task<INetwork> CreateNetworkAsync(string runName, AddressRange? range, int? startSlot = null,
+        CancellationToken cancellationToken = default)
+    {
+        RequireOwnName(runName);
         if (range is not { } configured)
         {
             var network = BuildNetwork(runName, subnet: null);
@@ -40,7 +55,7 @@ public static partial class TestDockerResources
             return network;
         }
 
-        return await CreateInRangeAsync(configured, RandomNumberGenerator.GetInt32(configured.SlotCount),
+        return await CreateInRangeAsync(configured, startSlot ?? RandomNumberGenerator.GetInt32(configured.SlotCount),
             async (subnet, token) =>
             {
                 var network = BuildNetwork(runName, subnet);
