@@ -164,8 +164,9 @@ public sealed class AudioSocketSession : IAsyncDisposable
 
     /// <summary>
     /// Starts the background read loop, once: the first call claims it and later calls do nothing. The server starts
-    /// it once the session is admitted, and again from its failure path for a session whose serving failed before the
-    /// loop started, so that session's hangup is still raised (the loop is its one raiser).
+    /// it once the session is admitted, and again from its failure path, once that path has ended a session whose
+    /// serving failed before the loop started: on a session already torn down the loop reads nothing and raises the
+    /// hangup at once (the loop is its one raiser).
     /// </summary>
     internal void StartReadLoop()
     {

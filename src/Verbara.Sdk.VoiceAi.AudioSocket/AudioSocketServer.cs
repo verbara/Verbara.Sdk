@@ -575,9 +575,9 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// moment it controls: by cancelling that token, or by moving a fake clock past the timeout.
     /// <para>
     /// Every session it admits raises its hangup exactly once, whatever fails while it is served: a failure before the
-    /// session's read loop started (a metric or trace listener that throws, among others) starts the read loop and
-    /// then ends the session with one hangup frame, so its registry entry and its place are released, its close is
-    /// counted and <see cref="AudioSocketSession.HungUp"/> completes. Only <see cref="OutOfMemoryException"/> is left
+    /// session's read loop started (a metric or trace listener that throws, among others) ends the session with one
+    /// hangup frame and then starts the read loop, which raises the hangup, so its registry entry and its place are
+    /// released, its close is counted and <see cref="AudioSocketSession.HungUp"/> completes. Only <see cref="OutOfMemoryException"/> is left
     /// to escape. A host logger that throws on the failure's report loses the line, never the ending, and a trace
     /// listener that throws when the session's span stops is the listener's own failure: a kept call goes on.
     /// </para>
@@ -740,18 +740,27 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             // Once a session owns the client, it ends through the session's own ending, which raises the stop signal
             // before it closes the transport: closing the client under a running read loop would report this failure
             // a second time, as a broken transport.
-            // A registered session that failed before its read loop started gets it now: the read loop is the one raiser
-            // of the hangup, so its entry, its place and HungUp are released, and its close counted, by the ending's
-            // teardown or by the far end's own frame, whichever comes first. A second start is a no-op.
+            // A registered session that failed before its read loop started gets it once the ending is over: the read
+            // loop is the one raiser of the hangup, and on a session already torn down it reads nothing and raises it at
+            // once, so its entry, its place and HungUp are released and its close counted. Started after the ending,
+            // never before it: a loop that ran first could fail on the far end's waiting audio (a metric listener that
+            // throws on every instrument) and close the transport before the ending wrote its frame. A second start is
+            // a no-op.
             if (session is null)
             {
                 client.Dispose();
             }
             else
             {
-                if (registered)
-                    session.StartReadLoop();
-                await EndBoundedAsync(session).ConfigureAwait(false);
+                try
+                {
+                    await EndBoundedAsync(session).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (registered)
+                        session.StartReadLoop();
+                }
             }
         }
         finally
