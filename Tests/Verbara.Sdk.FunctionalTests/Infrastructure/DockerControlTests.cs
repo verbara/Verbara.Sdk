@@ -15,14 +15,30 @@ namespace Verbara.Sdk.FunctionalTests.Infrastructure;
 [Trait("Category", "Functional")]
 public sealed class DockerControlTests
 {
-    [Fact]
-    public async Task KillContainerAsync_ShouldThrowNamingTheMissingContainer_WhenNoContainerAndNoNameAreSet()
+    [Theory]
+    [InlineData("kill")]
+    [InlineData("start")]
+    [InlineData("restart")]
+    [InlineData("pause")]
+    [InlineData("unpause")]
+    [InlineData("wait-for-healthy")]
+    public async Task Verb_ShouldThrowNamingTheMissingContainer_WhenNoContainerAndNoNameAreSet(string verb)
     {
         DockerControl.Container.Should().BeNull("no functional fixture is alive while this class runs");
+        DockerControl.DefaultContainerName.Should().BeNull("no functional fixture is alive while this class runs");
 
-        var kill = () => DockerControl.KillContainerAsync();
+        Func<Task> act = verb switch
+        {
+            "kill" => () => DockerControl.KillContainerAsync(),
+            "start" => () => DockerControl.StartContainerAsync(),
+            "restart" => () => DockerControl.RestartContainerAsync(),
+            "pause" => () => DockerControl.PauseContainerAsync(),
+            "unpause" => () => DockerControl.UnpauseContainerAsync(),
+            "wait-for-healthy" => () => DockerControl.WaitForHealthyAsync(timeout: TimeSpan.FromSeconds(1)),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, "not a DockerControl verb"),
+        };
 
-        await kill.Should().ThrowAsync<InvalidOperationException>()
+        await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*no Asterisk container*DockerControl.Container*DockerControl.DefaultContainerName*");
     }
 }
