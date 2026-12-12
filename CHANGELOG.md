@@ -171,15 +171,14 @@ hangup handlers block now stops later, up to the bound. No public API changes. S
 
 ### Fixed: an AudioSocket session whose serving fails before it starts reading is released (#PRNUM)
 
-When serving an admitted Voice AI AudioSocket session failed before the session started reading — for example because
-a metric or trace listener threw while the connection was counted or its span started — the server closed the
-connection but never raised the session's hangup. Its channel id and its place under `MaxConcurrentSessions` stayed
-held for the life of the server: a call coming back with the same channel id was refused after the same-id grace, and
-every stop of the server waited its full hangup bound for that session and logged a warning. Such a session is now
-ended with one hangup frame and its hangup is raised once: the close is counted once, the channel id and the place are
-released, its span is stopped, and the stop does not wait for it. A host logger that throws while the failure is
-reported no longer keeps the session from ending, and a trace listener that throws when a kept session's span stops no
-longer hangs up the call. No API changes.
+When serving an admitted Voice AI AudioSocket session failed before the session started reading — for example because a
+metric or trace listener threw while the connection was counted or its span started — the server closed the connection
+but never raised the session's hangup. Its channel id and its place under `MaxConcurrentSessions` stayed held for the
+life of the server, and a call coming back with the same channel id was refused after the same-id grace. Such a session
+is now ended with one hangup frame and its hangup is raised once: the close is counted once, the channel id and the
+place are released, its span is stopped, and the server's stop (which waits for every hangup since #753) does not wait
+for it. A host logger that throws while the failure is reported no longer keeps the session from ending, and a trace
+listener that throws when a kept session's span stops no longer hangs up the call. No API changes.
 
 ### Changed — BREAKING: AGI `StreamFileAsync` returns `'\0'` when no key stopped the file (#760)
 
