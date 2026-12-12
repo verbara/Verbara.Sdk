@@ -39,7 +39,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
         }
 
         _client = new TcpClient { NoDelay = true };
-        await _client.ConnectAsync(hostname, port, cancellationToken);
+        await _client.ConnectAsync(hostname, port, cancellationToken).ConfigureAwait(false);
 
         Stream stream = _client.GetStream();
 
@@ -48,7 +48,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
             var sslStream = new SslStream(stream, leaveInnerStreamOpen: false);
             await sslStream.AuthenticateAsClientAsync(
                 new SslClientAuthenticationOptions { TargetHost = hostname },
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
             stream = sslStream;
         }
 
@@ -87,7 +87,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
             while (!ct.IsCancellationRequested)
             {
                 var memory = writer.GetMemory(MinimumBufferSize);
-                var bytesRead = await stream.ReadAsync(memory, ct);
+                var bytesRead = await stream.ReadAsync(memory, ct).ConfigureAwait(false);
 
                 if (bytesRead == 0)
                 {
@@ -97,7 +97,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
 
                 writer.Advance(bytesRead);
 
-                var result = await writer.FlushAsync(ct);
+                var result = await writer.FlushAsync(ct).ConfigureAwait(false);
                 if (result.IsCompleted || result.IsCanceled)
                 {
                     break;
@@ -118,7 +118,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
         }
         finally
         {
-            await writer.CompleteAsync();
+            await writer.CompleteAsync().ConfigureAwait(false);
         }
     }
 
@@ -132,7 +132,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
         {
             while (!ct.IsCancellationRequested)
             {
-                var result = await reader.ReadAsync(ct);
+                var result = await reader.ReadAsync(ct).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
                 if (buffer.IsEmpty && result.IsCompleted)
@@ -142,10 +142,10 @@ public sealed class PipelineSocketConnection : ISocketConnection
 
                 foreach (var segment in buffer)
                 {
-                    await stream.WriteAsync(segment, ct);
+                    await stream.WriteAsync(segment, ct).ConfigureAwait(false);
                 }
 
-                await stream.FlushAsync(ct);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
                 reader.AdvanceTo(buffer.End);
 
                 if (result.IsCompleted || result.IsCanceled)
@@ -168,7 +168,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
         }
         finally
         {
-            await reader.CompleteAsync();
+            await reader.CompleteAsync().ConfigureAwait(false);
         }
     }
 
@@ -176,7 +176,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
     {
         if (_pumpCts is not null)
         {
-            await _pumpCts.CancelAsync();
+            await _pumpCts.CancelAsync().ConfigureAwait(false);
         }
 
         // Complete pipes to unblock any pending reads/writes. Best effort: the pumps own the other
@@ -199,7 +199,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
 
         if (_stream is not null)
         {
-            await _stream.DisposeAsync();
+            await _stream.DisposeAsync().ConfigureAwait(false);
             _stream = null;
         }
 
@@ -247,7 +247,7 @@ public sealed class PipelineSocketConnection : ISocketConnection
     {
         if (_disposed) return;
         _disposed = true;
-        await CloseAsync();
+        await CloseAsync().ConfigureAwait(false);
     }
 }
 

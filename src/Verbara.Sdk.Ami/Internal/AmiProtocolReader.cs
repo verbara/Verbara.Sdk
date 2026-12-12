@@ -59,7 +59,7 @@ public sealed class AmiProtocolReader
 
         while (true)
         {
-            var result = await _reader.ReadAsync(cancellationToken);
+            var result = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             var buffer = result.Buffer;
 
             while (TryReadLine(ref buffer, out var line))

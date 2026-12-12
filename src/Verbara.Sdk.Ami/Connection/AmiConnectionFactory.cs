@@ -36,14 +36,14 @@ public sealed class AmiConnectionFactory : IAmiConnectionFactory
         var connection = Create(options);
         try
         {
-            await connection.ConnectAsync(cancellationToken);
+            await connection.ConnectAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             // The caller never receives a connection whose connect failed, so it could never dispose it: release
             // the socket, and whatever else the failed connect left open, here. The error, a cancellation
             // included, then reaches the caller unchanged.
-            await connection.DisposeAsync();
+            await connection.DisposeAsync().ConfigureAwait(false);
             throw;
         }
 

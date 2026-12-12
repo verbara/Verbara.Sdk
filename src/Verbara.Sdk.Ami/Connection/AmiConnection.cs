@@ -789,7 +789,7 @@ public sealed class AmiConnection : IAmiConnection
 
         ForgetLostConnectionEnding();
 
-        _ = await ConnectCoreAsync(byLoop: false, cancellationToken);
+        _ = await ConnectCoreAsync(byLoop: false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -910,7 +910,7 @@ public sealed class AmiConnection : IAmiConnection
                     socketPublished = true;
                 }
 
-                await socket.ConnectAsync(_options.Hostname, _options.Port, _options.UseSsl, connectToken);
+                await socket.ConnectAsync(_options.Hostname, _options.Port, _options.UseSsl, connectToken).ConfigureAwait(false);
 
                 // The transport's pipes exist only once it is connected (PipelineSocketConnection throws before), so the
                 // reader and writer are made here. Under the lock, once no ending is recorded: an ending's release, which
@@ -927,17 +927,17 @@ public sealed class AmiConnection : IAmiConnection
                 }
 
                 // Read protocol identifier
-                var identMsg = await reader.ReadMessageAsync(connectToken);
+                var identMsg = await reader.ReadMessageAsync(connectToken).ConfigureAwait(false);
                 if (identMsg is null || !identMsg.IsProtocolIdentifier)
                 {
                     throw new AmiProtocolException("Expected Asterisk protocol identifier");
                 }
 
                 // MD5 challenge-response login
-                await LoginAsync(reader, writer, connectToken);
+                await LoginAsync(reader, writer, connectToken).ConfigureAwait(false);
 
                 // Detect Asterisk version, and read the instance's name from the same response
-                systemName = await DetectVersionAsync(reader, writer, connectToken, cancellationToken);
+                systemName = await DetectVersionAsync(reader, writer, connectToken, cancellationToken).ConfigureAwait(false);
             }
 
             session = StartSession(byLoop, fullyBooted, socket, systemName, sessionToken);
@@ -949,7 +949,7 @@ public sealed class AmiConnection : IAmiConnection
             fullyBooted.TrySetCanceled(CancellationToken.None);
 
             var cause = !byLoop && cancellationToken.IsCancellationRequested ? null : ex;
-            var yielded = await ReleaseFailedAttemptAsync(byLoop, cts, ctsPublished, socket, socketPublished, cause);
+            var yielded = await ReleaseFailedAttemptAsync(byLoop, cts, ctsPublished, socket, socketPublished, cause).ConfigureAwait(false);
             if (!yielded || ex is OperationCanceledException)
                 throw;
 
@@ -1087,7 +1087,7 @@ public sealed class AmiConnection : IAmiConnection
         }
 
         if (releaseSocket)
-            await socket!.DisposeAsync();
+            await socket!.DisposeAsync().ConfigureAwait(false);
 
         if (releaseCts)
             cts.Dispose();
@@ -1262,9 +1262,9 @@ public sealed class AmiConnection : IAmiConnection
         // Step 1: Send Challenge action
         var challengeId = NextActionId();
         await writer.WriteActionAsync("Challenge", challengeId,
-            [new("AuthType", "MD5")], ct);
+            [new("AuthType", "MD5")], ct).ConfigureAwait(false);
 
-        var challengeResponse = await ReadResponseAsync(reader, challengeId, ct);
+        var challengeResponse = await ReadResponseAsync(reader, challengeId, ct).ConfigureAwait(false);
         var challenge = challengeResponse["Challenge"]
             ?? throw new AmiAuthenticationException("No challenge received from Asterisk");
 
@@ -1282,9 +1282,9 @@ public sealed class AmiConnection : IAmiConnection
             new("AuthType", "MD5"),
             new("Username", _options.Username),
             new("Key", key)
-        ], ct);
+        ], ct).ConfigureAwait(false);
 
-        var loginResponse = await ReadResponseAsync(reader, loginId, ct);
+        var loginResponse = await ReadResponseAsync(reader, loginId, ct).ConfigureAwait(false);
         if (!string.Equals(loginResponse.ResponseStatus, "Success", StringComparison.OrdinalIgnoreCase))
         {
             var msg = loginResponse["Message"] ?? "Unknown error";
@@ -1305,8 +1305,8 @@ public sealed class AmiConnection : IAmiConnection
         try
         {
             var actionId = NextActionId();
-            await writer.WriteActionAsync("CoreSettings", actionId, cancellationToken: ct);
-            var response = await ReadResponseAsync(reader, actionId, ct);
+            await writer.WriteActionAsync("CoreSettings", actionId, cancellationToken: ct).ConfigureAwait(false);
+            var response = await ReadResponseAsync(reader, actionId, ct).ConfigureAwait(false);
             AsteriskVersion = response["AsteriskVersion"];
             return string.Equals(response.ResponseStatus, "Success", StringComparison.OrdinalIgnoreCase)
                 && response["SystemName"] is { } name && !string.IsNullOrWhiteSpace(name)
@@ -1320,8 +1320,8 @@ public sealed class AmiConnection : IAmiConnection
             {
                 var actionId = NextActionId();
                 await writer.WriteActionAsync("Command", actionId,
-                    [new("Command", "core show version")], ct);
-                var response = await ReadResponseAsync(reader, actionId, ct);
+                    [new("Command", "core show version")], ct).ConfigureAwait(false);
+                var response = await ReadResponseAsync(reader, actionId, ct).ConfigureAwait(false);
                 AsteriskVersion = response.CommandOutput?.Trim();
             }
             catch (Exception) when (!callerToken.IsCancellationRequested)
@@ -1382,7 +1382,7 @@ public sealed class AmiConnection : IAmiConnection
 
         while (true)
         {
-            var msg = await reader.ReadMessageAsync(linked.Token)
+            var msg = await reader.ReadMessageAsync(linked.Token).ConfigureAwait(false)
                 ?? throw new AmiConnectionException("Connection closed while waiting for response");
 
             if (msg.IsResponse && string.Equals(msg.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
@@ -1436,14 +1436,14 @@ public sealed class AmiConnection : IAmiConnection
 
             _actionNames[actionId] = actionName;
             AmiConnectionLog.ActionSending(_logger, actionId, actionName);
-            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, cancellationToken);
+            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, cancellationToken).ConfigureAwait(false);
             AmiMetrics.ActionsSent.Add(1);
 
             using var timeout = new CancellationTokenSource(_options.DefaultResponseTimeout);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
             var sw = Stopwatch.GetTimestamp();
-            var responseMsg = await AwaitResponseAsync(tcs, linked.Token, cancellationToken);
+            var responseMsg = await AwaitResponseAsync(tcs, linked.Token, cancellationToken).ConfigureAwait(false);
             AmiMetrics.ActionRoundtripMs.Record(Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
             // Use source-generated deserializer for typed response mapping
@@ -1479,14 +1479,14 @@ public sealed class AmiConnection : IAmiConnection
 
             _actionNames[actionId] = actionName;
             AmiConnectionLog.ActionSending(_logger, actionId, actionName);
-            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, cancellationToken);
+            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, cancellationToken).ConfigureAwait(false);
             AmiMetrics.ActionsSent.Add(1);
 
             using var timeout = new CancellationTokenSource(_options.DefaultResponseTimeout);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
             var sw = Stopwatch.GetTimestamp();
-            var responseMsg = await AwaitResponseAsync(tcs, linked.Token, cancellationToken);
+            var responseMsg = await AwaitResponseAsync(tcs, linked.Token, cancellationToken).ConfigureAwait(false);
             AmiMetrics.ActionRoundtripMs.Record(Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
             // Use source-generated deserializer for full typed response
@@ -1626,10 +1626,10 @@ public sealed class AmiConnection : IAmiConnection
 
             _actionNames[actionId] = actionName;
             AmiConnectionLog.ActionSending(_logger, actionId, actionName);
-            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, ct);
+            await WriteActionLockedAsync(actionName, actionId, fields, sending: true, ct).ConfigureAwait(false);
 
             var eventCount = 0;
-            await foreach (var evt in collector.ReadAllAsync(ct))
+            await foreach (var evt in collector.ReadAllAsync(ct).ConfigureAwait(false))
             {
                 eventCount++;
                 yield return evt;
@@ -1708,14 +1708,14 @@ public sealed class AmiConnection : IAmiConnection
     private async ValueTask WriteActionLockedAsync(string actionName, string actionId,
         IEnumerable<KeyValuePair<string, string>> fields, bool sending, CancellationToken cancellationToken)
     {
-        await _writeLock.WaitAsync(cancellationToken);
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (sending)
                 EnsureConnected();
 
             var writer = _writer ?? throw NotConnected();
-            if (await writer.WriteActionFlushAsync(actionName, actionId, fields, cancellationToken))
+            if (await writer.WriteActionFlushAsync(actionName, actionId, fields, cancellationToken).ConfigureAwait(false))
                 throw NotConnected();
         }
         finally
@@ -1734,7 +1734,7 @@ public sealed class AmiConnection : IAmiConnection
     {
         try
         {
-            return await response.Task.WaitAsync(bound);
+            return await response.Task.WaitAsync(bound).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (response.Task.IsCanceled
                                                  && !callerToken.IsCancellationRequested
@@ -1771,13 +1771,13 @@ public sealed class AmiConnection : IAmiConnection
         using var timer = new PeriodicTimer(_options.HeartbeatInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(ct))
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 try
                 {
                     using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     timeoutCts.CancelAfter(_options.HeartbeatTimeout);
-                    await SendActionAsync(new Actions.PingAction(), timeoutCts.Token);
+                    await SendActionAsync(new Actions.PingAction(), timeoutCts.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
@@ -1787,7 +1787,7 @@ public sealed class AmiConnection : IAmiConnection
                     // Recorded before the transport closes, so the reader loop's ending finds it and announces the
                     // loss with this cause instead of as an end of stream.
                     _heartbeatFailure = new TimeoutException("The AMI heartbeat Ping was not answered in time.");
-                    await socket.CloseAsync(CancellationToken.None);
+                    await socket.CloseAsync(CancellationToken.None).ConfigureAwait(false);
                     return;
                 }
             }
@@ -1813,7 +1813,7 @@ public sealed class AmiConnection : IAmiConnection
             while (!ct.IsCancellationRequested)
             {
                 var reader = _reader!;
-                var msg = await reader.ReadMessageAsync(ct);
+                var msg = await reader.ReadMessageAsync(ct).ConfigureAwait(false);
                 if (msg is null)
                 {
                     if (reader.DiscardedFragments > 0)
@@ -1997,7 +1997,7 @@ public sealed class AmiConnection : IAmiConnection
     {
         try
         {
-            await CleanupAsync(byEnding: true);
+            await CleanupAsync(byEnding: true).ConfigureAwait(false);
         }
         finally
         {
@@ -2042,7 +2042,7 @@ public sealed class AmiConnection : IAmiConnection
                 if (!EndingRecorded())
                     AmiConnectionLog.ReconnectGaveUp(_logger, _options.MaxReconnectAttempts, lastError);
 
-                await EndLostConnectionAsync(lastError);
+                await EndLostConnectionAsync(lastError).ConfigureAwait(false);
                 return;
             }
 
@@ -2062,7 +2062,7 @@ public sealed class AmiConnection : IAmiConnection
 
                 AmiMetrics.ReconnectionAttempts.Add(1);
                 AmiConnectionLog.Reconnecting(_logger, delayMs: (int)delay.TotalMilliseconds, attempt);
-                await Task.Delay(delay, lifetime);
+                await Task.Delay(delay, lifetime).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -2074,7 +2074,7 @@ public sealed class AmiConnection : IAmiConnection
                 // The backoff cannot be computed or waited. It would fail the same way on every iteration, with no
                 // delay, so it is not a failed attempt to retry: the loop ends as a give-up does, once, loudly.
                 AmiConnectionLog.ReconnectBackoffFailed(_logger, ex);
-                await EndLostConnectionAsync(ex);
+                await EndLostConnectionAsync(ex).ConfigureAwait(false);
                 return;
             }
 
@@ -2082,9 +2082,9 @@ public sealed class AmiConnection : IAmiConnection
             {
                 // The lost session's pump is released here but not awaited: the connect below logs in while its buffer is
                 // still being delivered, and the new session's pump starts behind that release.
-                await CleanupAsync(awaitPump: false);
+                await CleanupAsync(awaitPump: false).ConfigureAwait(false);
                 var lostDelivery = _pumpReleased;
-                var session = await ConnectCoreAsync(byLoop: true, lifetime);
+                var session = await ConnectCoreAsync(byLoop: true, lifetime).ConfigureAwait(false);
                 if (EndingRecorded())
                 {
                     // The caller ended the connection as the attempt logged in. That ending releases what the
@@ -2103,7 +2103,7 @@ public sealed class AmiConnection : IAmiConnection
                     }
 
                     var started = _timeProvider.GetTimestamp();
-                    await Task.WhenAny(lostDelivery, _endedFromDispatch.Task);
+                    await Task.WhenAny(lostDelivery, _endedFromDispatch.Task).ConfigureAwait(false);
                     var elapsedMs = _timeProvider.GetElapsedTime(started).TotalMilliseconds;
                     AmiConnectionLog.LostDeliveryEnded(_logger, elapsedMs);
                 }
@@ -2504,7 +2504,7 @@ public sealed class AmiConnection : IAmiConnection
     /// <inheritdoc />
     public async ValueTask DisconnectAsync(CancellationToken cancellationToken = default)
     {
-        await EndAsync(byCaller: true, cancellationToken);
+        await EndAsync(byCaller: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2576,13 +2576,13 @@ public sealed class AmiConnection : IAmiConnection
         {
             // Stops the reconnect loop wherever it is: at the top of an iteration, in its backoff delay, or in
             // a connect attempt.
-            await _lifetime.CancelAsync();
+            await _lifetime.CancelAsync().ConfigureAwait(false);
         }
 
         if (mine is null)
         {
             if (byCaller)
-                await ending;
+                await ending.ConfigureAwait(false);
 
             return;
         }
@@ -2595,7 +2595,7 @@ public sealed class AmiConnection : IAmiConnection
             // may be waiting for that dispatch. The loop then acquires nothing more, because its next state write
             // yields to the ending recorded above.
             if (byCaller && reconnectLoop is not null)
-                await Task.WhenAny(reconnectLoop, _endedFromDispatch.Task);
+                await Task.WhenAny(reconnectLoop, _endedFromDispatch.Task).ConfigureAwait(false);
 
             // Try to send Logoff
             if (byCaller && _writer is not null && _socket?.IsConnected == true)
@@ -2606,7 +2606,7 @@ public sealed class AmiConnection : IAmiConnection
                     // the release below disposes the socket, so an unbounded wait here would never reach that release.
                     using var bounded = CancellationTokenSource.CreateLinkedTokenSource(logoffToken);
                     bounded.CancelAfter(LogoffBound);
-                    await WriteActionLockedAsync("Logoff", NextActionId(), [], sending: false, bounded.Token);
+                    await WriteActionLockedAsync("Logoff", NextActionId(), [], sending: false, bounded.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -2614,7 +2614,7 @@ public sealed class AmiConnection : IAmiConnection
                 }
             }
 
-            await CleanupAsync(byEnding: true);
+            await CleanupAsync(byEnding: true).ConfigureAwait(false);
         }
         finally
         {
@@ -2664,12 +2664,12 @@ public sealed class AmiConnection : IAmiConnection
     private async ValueTask CleanupAsync(bool byEnding = false, bool awaitPump = true)
     {
         Task pumpReleased;
-        await _cleanupLock.WaitAsync();
+        await _cleanupLock.WaitAsync().ConfigureAwait(false);
         try
         {
             if (_cts is not null)
             {
-                await _cts.CancelAsync();
+                await _cts.CancelAsync().ConfigureAwait(false);
             }
 
             if (_heartbeatTask is not null)
@@ -2686,14 +2686,14 @@ public sealed class AmiConnection : IAmiConnection
 
             if (_socket is not null)
             {
-                await _socket.DisposeAsync();
+                await _socket.DisposeAsync().ConfigureAwait(false);
                 _socket = null;
             }
 
             // Under the write lock, after the socket's disposal: a send that holds the lock re-checks the state and the
             // writer there, and a write still in flight is ended by that disposal, so this wait never stands behind a
             // blocked write.
-            await _writeLock.WaitAsync();
+            await _writeLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 _reader = null;
@@ -2741,9 +2741,9 @@ public sealed class AmiConnection : IAmiConnection
         }
 
         if (byEnding)
-            await Task.WhenAny(pumpReleased, _endedFromDispatch.Task);
+            await Task.WhenAny(pumpReleased, _endedFromDispatch.Task).ConfigureAwait(false);
         else if (awaitPump)
-            await pumpReleased;
+            await pumpReleased.ConfigureAwait(false);
     }
 
     /// <summary>The events still buffered in the pumps being released.</summary>
@@ -2772,7 +2772,7 @@ public sealed class AmiConnection : IAmiConnection
     {
         try
         {
-            await pump.DrainAndDisposeAsync();
+            await pump.DrainAndDisposeAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -2833,7 +2833,7 @@ public sealed class AmiConnection : IAmiConnection
     {
         // Joins the ending in flight, or the one already finished, instead of reading State: an ending
         // under way still has to finish its release, and this call returns only after it has.
-        await EndAsync(byCaller: true, CancellationToken.None);
+        await EndAsync(byCaller: true, CancellationToken.None).ConfigureAwait(false);
     }
 
     private string NextActionId()

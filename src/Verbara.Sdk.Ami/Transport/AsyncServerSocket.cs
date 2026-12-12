@@ -58,7 +58,16 @@ public sealed class AsyncServerSocket : IAsyncDisposable
             throw new InvalidOperationException("Server not started. Call Start() first.");
         }
 
-        var client = await (AcceptOverride?.Invoke(cancellationToken) ?? _listener.AcceptTcpClientAsync(cancellationToken));
+        TcpClient client;
+        if (AcceptOverride is { } acceptOverride)
+        {
+            client = await acceptOverride(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            client = await _listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // Nothing else owns the accepted connection until it is returned: if configuring it fails, it is closed here and
         // the original exception goes on to the caller unchanged.
         try
