@@ -39,6 +39,7 @@ public sealed class AudioSocketSession : IAsyncDisposable
     private int _disposed; // 0 = live, 1 = torn down — by any cause
     private int _consumerDisposed; // 1 once the owner called DisposeAsync(), not when the session ended on its own
     private int _hangupFired; // 0 = not fired, 1 = fired
+    private int _readLoopStarted; // 1 once StartReadLoop claimed the read loop
 
     /// <summary>
     /// 1 once an ending has claimed the right to write the hangup frame. Taken under <c>_writeLock</c>, so of
@@ -161,9 +162,16 @@ public sealed class AudioSocketSession : IAsyncDisposable
         _writer = PipeWriter.Create(client.GetStream());
     }
 
-    /// <summary>Start the background read loop (called by the server after session creation).</summary>
-    internal void StartReadLoop() =>
-        _ = Task.Run(() => ReadLoopAsync(_lifetime));
+    /// <summary>
+    /// Starts the background read loop, once: the first call claims it and later calls do nothing. The server starts
+    /// it once the session is admitted, and again from its failure path for a session whose serving failed before the
+    /// loop started, so that session's hangup is still raised (the loop is its one raiser).
+    /// </summary>
+    internal void StartReadLoop()
+    {
+        if (Interlocked.CompareExchange(ref _readLoopStarted, 1, 0) == 0)
+            _ = Task.Run(() => ReadLoopAsync(_lifetime));
+    }
 
     /// <summary>Read incoming audio frames from Asterisk.</summary>
     /// <remarks>

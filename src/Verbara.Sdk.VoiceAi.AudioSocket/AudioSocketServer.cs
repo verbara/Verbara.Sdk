@@ -577,6 +577,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     internal async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
         AudioSocketSession? session = null;
+        var registered = false;
         try
         {
             using var timeout = new CancellationTokenSource(_options.ConnectionTimeout, _timeProvider);
@@ -644,7 +645,6 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                 return;
             }
 
-            var registered = false;
             try
             {
                 var waitStart = _timeProvider.GetTimestamp();
@@ -684,16 +684,18 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                     place.GiveBack();
             }
 
+            // The close-count handler is subscribed before the accepted count moves: a metric listener that throws on
+            // the accepted count may already have recorded it, and that session's hangup must still count its close.
             var sessionStart = Stopwatch.GetTimestamp();
-            AudioSocketMetrics.ConnectionsAccepted.Add(1);
-            using var activity = AudioSocketActivitySource.StartSession(channelId);
-
             session.OnHangup += () =>
             {
                 AudioSocketMetrics.ConnectionsClosed.Add(1);
                 AudioSocketMetrics.SessionDurationMs.Record(
                     Stopwatch.GetElapsedTime(sessionStart).TotalMilliseconds);
             };
+
+            AudioSocketMetrics.ConnectionsAccepted.Add(1);
+            using var activity = AudioSocketActivitySource.StartSession(channelId);
 
             BeforeReadLoopStarts?.Invoke(session);
             session.StartReadLoop();
@@ -729,10 +731,19 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             // Once a session owns the client, it ends through the session's own ending, which raises the stop signal
             // before it closes the transport: closing the client under a running read loop would report this failure
             // a second time, as a broken transport.
+            // A registered session that failed before its read loop started gets it now: the read loop is the one raiser
+            // of the hangup, so its entry, its place and HungUp are released, and its close counted, by the ending's
+            // teardown or by the far end's own frame, whichever comes first. A second start is a no-op.
             if (session is null)
+            {
                 client.Dispose();
+            }
             else
+            {
+                if (registered)
+                    session.StartReadLoop();
                 await EndBoundedAsync(session).ConfigureAwait(false);
+            }
         }
     }
 
