@@ -63,7 +63,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
             read.ClosedByServer.Should().BeTrue("then the server closes the connection");
             activeAfterTheFailure.Should().Be(0, "the failed session's registry entry is removed");
             placesAfterTheFailure.Should().Be(0, "the failed session's place is given back");
-            admitted.Should().NotBeNull("a connection with another id takes the place the failed session gave back");
+            (admitted is not null).Should().BeTrue("a connection with another id takes the place the failed session gave back");
             (admitted?.ChannelId).Should().Be(secondId);
         }
     }
@@ -171,7 +171,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
         using (new AssertionScope())
         {
             thrown.Should().BeNull("a logger that fails on the connection-error line loses the line, never the ending");
-            read.Should().NotBeNull("the far end's connection is ended");
+            (read is not null).Should().BeTrue("the far end's connection is ended");
             (read?.Bytes).Should().Equal(UnservedSessionRig.HangupFrame, "the far end is told with one hangup frame");
             rig.Server.ActiveSessionCount.Should().Be(0, "the session's registry entry is removed");
             rig.Server.PlacesHeld.Should().Be(0, "the session's place is given back");
