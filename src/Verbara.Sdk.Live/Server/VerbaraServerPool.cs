@@ -150,7 +150,8 @@ public sealed class VerbaraServerPool : IAsyncDisposable
                 throw new InvalidOperationException($"Server '{serverId}' already exists in pool");
         }
 
-        var connection = await _connectionFactory.CreateAndConnectAsync(options, cancellationToken);
+        var connection = await _connectionFactory.CreateAndConnectAsync(options, cancellationToken)
+            .ConfigureAwait(false);
         var logger = _loggerFactory.CreateLogger<VerbaraServer>();
         var server = new VerbaraServer(connection, logger) { PoolId = serverId };
 
@@ -163,14 +164,14 @@ public sealed class VerbaraServerPool : IAsyncDisposable
         }
         if (!takenIn)
         {
-            await server.DisposeAsync();
-            await connection.DisposeAsync();
+            await server.DisposeAsync().ConfigureAwait(false);
+            await connection.DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException($"Server '{serverId}' already exists in pool");
         }
 
         try
         {
-            await server.StartAsync(cancellationToken);
+            await server.StartAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -187,7 +188,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
             }
             if (removed)
             {
-                await ReleaseAsync(serverId, server);
+                await ReleaseAsync(serverId, server).ConfigureAwait(false);
                 DropRoutesTo(serverId);
             }
             throw;
@@ -257,7 +258,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
         var server = TakeOut(serverId);
         if (server is not null)
         {
-            await ReleaseAsync(serverId, server);
+            await ReleaseAsync(serverId, server).ConfigureAwait(false);
             DropRoutesTo(serverId);
         }
     }
@@ -298,7 +299,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
         // Taken out one by one before each is disposed: a second or concurrent disposal finds nothing to dispose again.
         foreach (var serverId in _servers.Keys)
         {
-            await TakeOutAndReleaseAsync(serverId);
+            await TakeOutAndReleaseAsync(serverId).ConfigureAwait(false);
         }
         _agentRouting.Clear();
     }
@@ -311,7 +312,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
     {
         var server = TakeOut(serverId);
         if (server is not null)
-            await ReleaseAsync(serverId, server);
+            await ReleaseAsync(serverId, server).ConfigureAwait(false);
     }
 
     private VerbaraServer? TakeOut(string serverId)
@@ -401,7 +402,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
         var connection = server.Connection;
         try
         {
-            await server.DisposeAsync();
+            await server.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -412,7 +413,7 @@ public sealed class VerbaraServerPool : IAsyncDisposable
 
         try
         {
-            await connection.DisposeAsync();
+            await connection.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

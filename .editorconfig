@@ -113,3 +113,9 @@ dotnet_naming_style.begins_with_i.capitalization = pascal_case
 # `await Task.Yield()` are not flagged and keep their own reasons.
 [src/Verbara.Sdk.Ami/**.cs]
 dotnet_diagnostic.CA2007.severity = error
+
+# Live package — the same rule for every server and pool awaitable: a caller that blocks on a
+# start, load, reconcile, originate, add, removal or disposal from a single-threaded context
+# would otherwise wait for itself.
+[src/Verbara.Sdk.Live/**.cs]
+dotnet_diagnostic.CA2007.severity = error
