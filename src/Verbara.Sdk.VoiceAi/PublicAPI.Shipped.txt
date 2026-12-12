@@ -305,3 +305,4 @@ static readonly Verbara.Sdk.VoiceAi.Diagnostics.SpeechSynthesisMetrics.Syntheses
 static readonly Verbara.Sdk.VoiceAi.Diagnostics.SpeechSynthesisMetrics.SynthesesSilent -> System.Diagnostics.Metrics.Counter<long>!
 static readonly Verbara.Sdk.VoiceAi.Diagnostics.SpeechSynthesisMetrics.SynthesisTtfaMs -> System.Diagnostics.Metrics.Histogram<double>!
 static readonly Verbara.Sdk.VoiceAi.Diagnostics.VoiceAiMetrics.SessionsCancelled -> System.Diagnostics.Metrics.Counter<long>!
+Verbara.Sdk.VoiceAi.SpeechProviderFailureSignal.HttpStatus = 4 -> Verbara.Sdk.VoiceAi.SpeechProviderFailureSignal

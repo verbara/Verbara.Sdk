@@ -22,10 +22,6 @@ Verbara.Sdk.Sessions.CallEndedEvent.Duration.get -> System.TimeSpan
 Verbara.Sdk.Sessions.CallEndedEvent.Duration.init -> void
 Verbara.Sdk.Sessions.CallEndedEvent.TalkTime.get -> System.TimeSpan?
 Verbara.Sdk.Sessions.CallEndedEvent.TalkTime.init -> void
-Verbara.Sdk.Sessions.CallFailedEvent
-Verbara.Sdk.Sessions.CallFailedEvent.CallFailedEvent(string! SessionId, string! ServerId, System.DateTimeOffset Timestamp, string! Reason) -> void
-Verbara.Sdk.Sessions.CallFailedEvent.Reason.get -> string!
-Verbara.Sdk.Sessions.CallFailedEvent.Reason.init -> void
 Verbara.Sdk.Sessions.CallHeldEvent
 Verbara.Sdk.Sessions.CallHeldEvent.CallHeldEvent(string! SessionId, string! ServerId, System.DateTimeOffset Timestamp) -> void
 Verbara.Sdk.Sessions.CallQueuedEvent
@@ -298,8 +294,6 @@ Verbara.Sdk.Sessions.CallConnectedEvent.Deconstruct(out string! SessionId, out s
 Verbara.Sdk.Sessions.CallConnectedEvent.Equals(Verbara.Sdk.Sessions.CallConnectedEvent? other) -> bool
 Verbara.Sdk.Sessions.CallEndedEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp, out Verbara.Sdk.Enums.HangupCause? Cause, out System.TimeSpan Duration, out System.TimeSpan? TalkTime) -> void
 Verbara.Sdk.Sessions.CallEndedEvent.Equals(Verbara.Sdk.Sessions.CallEndedEvent? other) -> bool
-Verbara.Sdk.Sessions.CallFailedEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp, out string! Reason) -> void
-Verbara.Sdk.Sessions.CallFailedEvent.Equals(Verbara.Sdk.Sessions.CallFailedEvent? other) -> bool
 Verbara.Sdk.Sessions.CallHeldEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp) -> void
 Verbara.Sdk.Sessions.CallHeldEvent.Equals(Verbara.Sdk.Sessions.CallHeldEvent? other) -> bool
 Verbara.Sdk.Sessions.CallQueuedEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp, out string! QueueName, out int? Position) -> void
@@ -361,10 +355,6 @@ override Verbara.Sdk.Sessions.CallEndedEvent.<Clone>$() -> Verbara.Sdk.Sessions.
 override Verbara.Sdk.Sessions.CallEndedEvent.Equals(object? obj) -> bool
 override Verbara.Sdk.Sessions.CallEndedEvent.GetHashCode() -> int
 override Verbara.Sdk.Sessions.CallEndedEvent.ToString() -> string!
-override Verbara.Sdk.Sessions.CallFailedEvent.<Clone>$() -> Verbara.Sdk.Sessions.CallFailedEvent!
-override Verbara.Sdk.Sessions.CallFailedEvent.Equals(object? obj) -> bool
-override Verbara.Sdk.Sessions.CallFailedEvent.GetHashCode() -> int
-override Verbara.Sdk.Sessions.CallFailedEvent.ToString() -> string!
 override Verbara.Sdk.Sessions.CallHeldEvent.<Clone>$() -> Verbara.Sdk.Sessions.CallHeldEvent!
 override Verbara.Sdk.Sessions.CallHeldEvent.Equals(object? obj) -> bool
 override Verbara.Sdk.Sessions.CallHeldEvent.GetHashCode() -> int
@@ -406,7 +396,6 @@ override Verbara.Sdk.Sessions.SessionMergedEvent.ToString() -> string!
 override sealed Verbara.Sdk.Sessions.AgentSessionStateChanged.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 override sealed Verbara.Sdk.Sessions.CallConnectedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 override sealed Verbara.Sdk.Sessions.CallEndedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
-override sealed Verbara.Sdk.Sessions.CallFailedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 override sealed Verbara.Sdk.Sessions.CallHeldEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 override sealed Verbara.Sdk.Sessions.CallQueuedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 override sealed Verbara.Sdk.Sessions.CallResumedEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
@@ -421,8 +410,6 @@ static Verbara.Sdk.Sessions.CallConnectedEvent.operator !=(Verbara.Sdk.Sessions.
 static Verbara.Sdk.Sessions.CallConnectedEvent.operator ==(Verbara.Sdk.Sessions.CallConnectedEvent? left, Verbara.Sdk.Sessions.CallConnectedEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallEndedEvent.operator !=(Verbara.Sdk.Sessions.CallEndedEvent? left, Verbara.Sdk.Sessions.CallEndedEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallEndedEvent.operator ==(Verbara.Sdk.Sessions.CallEndedEvent? left, Verbara.Sdk.Sessions.CallEndedEvent? right) -> bool
-static Verbara.Sdk.Sessions.CallFailedEvent.operator !=(Verbara.Sdk.Sessions.CallFailedEvent? left, Verbara.Sdk.Sessions.CallFailedEvent? right) -> bool
-static Verbara.Sdk.Sessions.CallFailedEvent.operator ==(Verbara.Sdk.Sessions.CallFailedEvent? left, Verbara.Sdk.Sessions.CallFailedEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallHeldEvent.operator !=(Verbara.Sdk.Sessions.CallHeldEvent? left, Verbara.Sdk.Sessions.CallHeldEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallHeldEvent.operator ==(Verbara.Sdk.Sessions.CallHeldEvent? left, Verbara.Sdk.Sessions.CallHeldEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallQueuedEvent.operator !=(Verbara.Sdk.Sessions.CallQueuedEvent? left, Verbara.Sdk.Sessions.CallQueuedEvent? right) -> bool
