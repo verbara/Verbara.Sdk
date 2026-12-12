@@ -10,6 +10,9 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
+| `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
@@ -25,6 +28,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [The Voice AI AudioSocket server's stop returns after every session's hangup](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup) | behaviour, timing (no compiler error) |
+| `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
@@ -364,6 +368,144 @@ the same images, 60 of them under a load that saturated Asterisk's CPU; a `Cause
 successor appears at the next reload; no relief is announced that did not happen, though a successor can then be
 misnamed in the narrow case described above. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
 lists the exits that were measured and what Live still does not see.
+
+## AMI
+
+### An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent
+
+**What changed.** Asterisk reads each AMI header line, `Key: value`, into a buffer that holds at most 1022 bytes before
+the CRLF. Up to 2.11.x the AMI writer sent a line of any length, and any text except CR and LF. Measured on Asterisk
+22.12.0, 23.6.0 and 24.0.0, with ASCII and multi-byte values:
+
+| The action held | Asterisk did | 2.12.0 |
+|---|---|---|
+| A line of 1022 bytes or fewer | read it whole | sends it, as before |
+| A line of 1023 bytes or more | answered `Response: Error` ("line too long") and ran nothing; at exactly 1023 and 2046 bytes it also read the headers after that line as a separate message and answered an extra error with no ActionID, which the SDK drops. A 1023-byte `ActionID` line got no reply carrying its ActionID, so the call waited until its timeout | throws `ArgumentException`, nothing sent |
+| A NUL (U+0000) in the action name, the ActionID, a key or a value | cut the value at the NUL without warning and still ran the action (an `AGI` action's `Command` ran with its tail missing) | throws `ArgumentException`, nothing sent |
+
+`IAmiConnection.SendActionAsync`, `SendEventGeneratingActionAsync` and `ConnectAsync` run the checks before writing any
+byte of the action. A line is the key, `": "` and the value, counted in UTF-8 bytes (the limit counts bytes, not
+characters), and the `Action` and `ActionID` lines count too. The message names the field and never carries its value,
+which may be a secret, and the connection stays usable. `RawAction`'s constructor and `Add` run the same checks when the
+action is built, so a raw action fails where it is built.
+
+**Who is affected.** Code that sends a value that can be long or come from outside: an `Originate` variable, a
+`Command` line, a `UserEvent` body, a database value, a long ActionID of your own. Where it got `Response: Error`, or an
+action cut at the NUL, it now gets `ArgumentException` from the send. No signature changes, so nothing reports at
+compile time.
+
+**What to do.** Keep each line within 1022 UTF-8 bytes and free of NUL: split the data over several actions, or keep
+it where the dialplan can read it by a short key. Where a value comes from outside, catch `ArgumentException` around
+building and sending the action:
+
+```csharp
+using Verbara.Sdk;
+using Verbara.Sdk.Ami.Actions;
+
+static async Task<ManagerResponse?> SendNoteAsync(IAmiConnection connection, string note, CancellationToken ct)
+{
+    try
+    {
+        var action = new RawAction("UserEvent").Add("UserEvent", "Note").Add("Body", note);
+        return await connection.SendActionAsync(action, ct);
+    }
+    catch (ArgumentException)
+    {
+        // The note does not fit one AMI header line, or holds a NUL: nothing was sent, and the connection is usable.
+        return null;
+    }
+}
+```
+
+### An AMI action with more than 128 header lines is refused before it is sent
+
+**What changed.** Asterisk reads at most 128 header lines in one AMI message, counting the `Action` and `ActionID`
+lines but not the blank line that ends it. Asterisk 22.12.0, 23.6.0 and 24.0.0 answer a longer message with
+`Response: Error` ("Too many lines in message or allocation failure") and run nothing of it; up to 2.11.x the SDK wrote
+such an action and returned that response. In 2.12.0 every send method throws `ArgumentException` for it before writing
+any byte: no response is awaited, and the connection stays usable. The message names no field and never includes a
+value.
+
+`RawAction.Add` refuses the field that would take the action past 128 lines, its 127th field, so a raw action fails
+where it is built. `OriginateAction` and `UpdateConfigAction` do not count when they are built, because the count
+depends on what is set when the action is sent: an `Originate` writes one line per variable next to its other
+properties, and each `UpdateConfig` operation writes up to four lines. They are refused when sent.
+
+**Who is affected.** Code that sends a `RawAction` with many fields, an `OriginateAction` with many variables, or an
+`UpdateConfigAction` with many operations, and handled the error response. A `RawAction` now gets `ArgumentException`
+from the `Add` of its 127th field, where it is built; an `OriginateAction` or `UpdateConfigAction` gets it from the
+send. No signature changes, so nothing reports at compile time.
+
+**What to do.** Send fewer header lines per action: split the operations of an `UpdateConfig` over several actions,
+and set fewer variables per `Originate` (set the rest from the dialplan).
+
+### A connect to a peer that is not AMI fails at its first line
+
+**What changed.** `ConnectAsync` now identifies the peer by the first non-blank line it sends. Asterisk sends
+`Asterisk Call Manager/<version>` alone on its first line (every recorded session of Asterisk 20.20.1 to 24.0.0
+begins with it); the rule for what counts as the identifier is unchanged (a line holding `Asterisk Call Manager` or
+`OpenPBX Call Manager`). Up to 2.11.x a peer that kept the connection open and sent lines that are not AMI headers (an
+SSH server's banner on the port, for example) made the connect wait the whole `ConnectionTimeout` and then throw
+`OperationCanceledException`, which read as a timeout. A peer whose first message was AMI-shaped (`Key: value` lines
+and a blank line), or that closed the connection, already threw `AmiProtocolException` at once. In 2.12.0:
+
+| The peer | 2.11.x | 2.12.0 |
+|---|---|---|
+| Sends a first line that is not the identifier | `AmiProtocolException` once its lines made a complete `Key: value` message or it closed the connection; otherwise (lines that are not AMI headers, connection kept open) `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as the first line arrives; no login is written |
+| Sends more than 1022 bytes with no line ending, and keeps the connection open | `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as those bytes arrive |
+| Closes the connection before any line ends, having sent nothing or part of a line | `AmiProtocolException` when it closes | the same; the message says the peer closed the connection |
+| Accepts the connection and sends nothing | `OperationCanceledException` after `ConnectionTimeout` | the same: nothing on the wire tells it apart from a slow Asterisk |
+
+The exception message gives the number of bytes read, never their text: the peer is not trusted, and the message
+reaches logs. With `AutoReconnect`, a reconnect attempt that meets such a peer fails the same way at once, and the next
+attempt follows after its backoff instead of after its backoff and `ConnectionTimeout`.
+
+That is the plain-TCP behaviour. With `UseSsl` the TLS handshake runs first, so a peer that is not a TLS server usually
+fails the handshake itself, with `AuthenticationException` or `IOException`. Only a peer that completes the handshake
+and then sends a line that is not the identifier fails with `AmiProtocolException`.
+
+**A caller that blocks no longer hangs.** Up to 2.11.x the AMI connection's own awaits resumed on the caller's
+`SynchronizationContext`, so a thread with a single-threaded context (a UI thread, classic ASP.NET, some test harnesses)
+that blocked on `ConnectAsync` hung for good. In 2.12.0 none of the connection's own awaits resumes on the caller's
+context: a thread that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectAsync` or `DisposeAsync` is not needed
+for the call to finish. Your own `await` still resumes on your context.
+
+**Who is affected.** Code that calls `ConnectAsync`, directly or through `AmiConnectionFactory.CreateAndConnectAsync`,
+and catches `OperationCanceledException` to handle an endpoint that is not Asterisk: against a peer that sends something
+other than the identifier that `catch` no longer runs, and `AmiProtocolException` escapes it. A connect to a wrong
+endpoint now fails in the time its first line takes to arrive, not after `ConnectionTimeout`. Nothing reports a
+compiler error. The blocked-caller fix changes nothing for code that awaits.
+
+**What to do.** Catch `AmiProtocolException` next to the timeout where a connect can reach the wrong endpoint. When the
+peer sent something that is not the identifier, treat it as a configuration fault (check the host and port), not as an
+Asterisk that is slow to answer. A peer that accepts the connection and closes it before ending any line (a proxy with
+no backend, a server that is restarting) throws `AmiProtocolException` too, as it did in 2.11.x, and that can pass:
+keep retrying with a backoff rather than giving up at the first one:
+
+```csharp
+using Verbara.Sdk;
+using Verbara.Sdk.Ami;
+
+static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationToken ct)
+{
+    try
+    {
+        await connection.ConnectAsync(ct);
+        return null;
+    }
+    catch (AmiProtocolException)
+    {
+        // The endpoint answered, but not as AMI (check the host and port), or it closed the connection before its
+        // first line ended, which can pass: report it, and let the caller retry with a backoff.
+        return "not an AMI endpoint, or closed at once";
+    }
+    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+    {
+        // Nothing answered within ConnectionTimeout: Asterisk may be down or slow.
+        return "no answer";
+    }
+}
+```
 
 ## AGI
 
@@ -1047,6 +1189,23 @@ handlers having run, right after the stop now finds them done. Nothing reports a
 
 **What to do.** Nothing, unless a hangup handler blocks. Keep hangup handlers short, and move slow work out of them;
 the Warning names how many hangups the stop left running.
+
+### A Voice AI AudioSocket session whose serving fails before it starts reading is released
+
+**What changed.** When serving an admitted session failed before the session started reading (for example, a metric or
+trace listener of the host's threw while the connection was counted or its span started), `AudioSocketServer` closed
+the connection but never raised the session's hangup. Its channel id and its place under `MaxConcurrentSessions` stayed
+held for the life of the server: a call coming back with the same channel id was refused after the same-id grace. In
+2.12.0 such a session is ended with one AudioSocket hangup frame and its hangup is raised once: its close is counted
+once, the channel id and the place are given back, its span is stopped, and the stop, which now waits for hangups
+([previous section](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup)), does not wait for it.
+A host logger that throws while the failure is reported no longer keeps the session from ending, and a trace listener
+that throws when a kept session's span stops no longer hangs up the call.
+
+**Who is affected.** Only a host whose metric, trace or log listeners throw inside the server. Nothing reports a
+compiler error.
+
+**What to do.** Nothing. The failure is still logged at Error; fix the listener that throws.
 
 ## Span tags
 
