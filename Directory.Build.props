@@ -97,6 +97,11 @@
 
   <ItemGroup Condition="$(MSBuildProjectDirectory.Contains('src'))">
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <!-- Licence notices travel in every package: MIT LICENSE, NOTICE, and the third-party
+         notices with the Apache-2.0 (asterisk-java) and BSD-2-Clause (smart-turn) texts. -->
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <!-- Test projects -->
