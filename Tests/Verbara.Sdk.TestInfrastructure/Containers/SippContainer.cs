@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Containers;
 
@@ -17,14 +18,13 @@ public sealed class SippContainer : IAsyncDisposable
 
     /// <summary>A SIPp container on <paramref name="network"/>, idle until a scenario is run in it.</summary>
     /// <param name="network">The network the container joins.</param>
-    /// <param name="name">The container's name; Testcontainers chooses one by default.</param>
+    /// <param name="name">
+    /// The container's name, which must start with the run's prefix (<see cref="TestDockerResources.Prefix"/>); a new
+    /// run name of purpose <c>sipp</c> when omitted.
+    /// </param>
     public SippContainer(INetwork network, string? name = null)
     {
-        var builder = new ContainerBuilder(Image);
-        if (name is not null)
-            builder = builder.WithName(name);
-
-        _container = builder
+        _container = TestDockerResources.Container(Image, name ?? TestDockerResources.NewRunName("sipp"))
             .WithNetwork(network)
             .WithBindMount(DockerPaths.SippScenariosDir, "/sipp-scenarios", AccessMode.ReadOnly)
             .WithEntrypoint("sleep", "infinity")

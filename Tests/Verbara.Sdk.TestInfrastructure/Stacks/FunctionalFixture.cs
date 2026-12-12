@@ -1,6 +1,6 @@
 using Verbara.Sdk.TestInfrastructure.Containers;
-using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Networks;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Stacks;
 
@@ -9,27 +9,29 @@ namespace Verbara.Sdk.TestInfrastructure.Stacks;
 /// Postgres starts first, then Asterisk + Toxiproxy in parallel. The PSTN emulator and SIPp run in the two-server
 /// fixture (<see cref="MultiServerFixture"/>), where a test uses them.
 /// </summary>
+/// <remarks>
+/// The network is <see cref="RunName"/>, <c>{prefix}functional-{run}</c> (see <see cref="TestDockerResources"/>), and
+/// the containers are <c>{RunName}-postgres</c>, <c>-asterisk</c> and <c>-toxiproxy</c>, all carrying the prefix label.
+/// </remarks>
 public sealed class FunctionalFixture : IAsyncLifetime
 {
-    private readonly INetwork _network;
+    private INetwork? _network;
 
-    public PostgresContainer Postgres { get; }
+    /// <summary>The run's name: the network's, and the prefix of every container's.</summary>
+    public string RunName { get; } = TestDockerResources.NewRunName("functional");
+
+    public PostgresContainer Postgres { get; private set; } = null!;
     public AsteriskContainer Asterisk { get; private set; } = null!;
-    public ToxiproxyContainer Toxiproxy { get; }
-
-    public FunctionalFixture()
-    {
-        _network = new NetworkBuilder().Build();
-        Postgres = new PostgresContainer(_network);
-        Toxiproxy = new ToxiproxyContainer(_network);
-    }
+    public ToxiproxyContainer Toxiproxy { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
-        await _network.CreateAsync().ConfigureAwait(false);
+        _network = await TestDockerResources.CreateNetworkAsync(RunName).ConfigureAwait(false);
+        Postgres = new PostgresContainer(_network, RunName + "-postgres");
+        Toxiproxy = new ToxiproxyContainer(_network, RunName + "-toxiproxy");
 
         var image = await AsteriskContainer.CreateImageAsync().ConfigureAwait(false);
-        Asterisk = new AsteriskContainer(_network, image);
+        Asterisk = new AsteriskContainer(_network, image, name: RunName + "-asterisk");
 
         // Postgres must be ready before Asterisk realtime can connect
         await Postgres.StartAsync().ConfigureAwait(false);
@@ -59,10 +61,13 @@ public sealed class FunctionalFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("TOXIPROXY_HOST", null);
         Environment.SetEnvironmentVariable("TOXIPROXY_PROXY_PORT", null);
 
+        // Any of these is null when InitializeAsync failed before creating it.
         await Task.WhenAll(
-            Toxiproxy.DisposeAsync().AsTask(),
-            Asterisk.DisposeAsync().AsTask()).ConfigureAwait(false);
-        await Postgres.DisposeAsync().ConfigureAwait(false);
-        await _network.DisposeAsync().ConfigureAwait(false);
+            Toxiproxy?.DisposeAsync().AsTask() ?? Task.CompletedTask,
+            Asterisk?.DisposeAsync().AsTask() ?? Task.CompletedTask).ConfigureAwait(false);
+        if (Postgres is not null)
+            await Postgres.DisposeAsync().ConfigureAwait(false);
+        if (_network is not null)
+            await _network.DisposeAsync().ConfigureAwait(false);
     }
 }
