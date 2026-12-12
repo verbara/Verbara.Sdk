@@ -432,7 +432,8 @@ depends on what is set when the action is sent: an `Originate` writes one line p
 properties, and each `UpdateConfig` operation writes up to four lines. They are refused when sent.
 
 **Who is affected.** Code that sends a `RawAction` with many fields, an `OriginateAction` with many variables, or an
-`UpdateConfigAction` with many operations, and handled the error response: it now gets `ArgumentException` from the
+`UpdateConfigAction` with many operations, and handled the error response. A `RawAction` now gets `ArgumentException`
+from the `Add` of its 127th field, where it is built; an `OriginateAction` or `UpdateConfigAction` gets it from the
 send. No signature changes, so nothing reports at compile time.
 
 **What to do.** Send fewer header lines per action: split the operations of an `UpdateConfig` over several actions,
@@ -443,14 +444,16 @@ and set fewer variables per `Originate` (set the rest from the dialplan).
 **What changed.** `ConnectAsync` now identifies the peer by the first non-blank line it sends. Asterisk sends
 `Asterisk Call Manager/<version>` alone on its first line (every recorded session of Asterisk 20.20.1 to 24.0.0
 begins with it); the rule for what counts as the identifier is unchanged (a line holding `Asterisk Call Manager` or
-`OpenPBX Call Manager`). Up to 2.11.x a peer that answered with anything else (an SSH or HTTP server on the port, a
-wrong port number) made the connect wait the whole `ConnectionTimeout` and then throw `OperationCanceledException`,
-which read as a timeout. In 2.12.0:
+`OpenPBX Call Manager`). Up to 2.11.x a peer that kept the connection open and sent lines that are not AMI headers (an
+SSH server's banner on the port, for example) made the connect wait the whole `ConnectionTimeout` and then throw
+`OperationCanceledException`, which read as a timeout. A peer whose first message was AMI-shaped (`Key: value` lines
+and a blank line), or that closed the connection, already threw `AmiProtocolException` at once. In 2.12.0:
 
 | The peer | 2.11.x | 2.12.0 |
 |---|---|---|
-| Sends a first line that is not the identifier | `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as the line arrives; no login is written |
-| Sends more than 1022 bytes with no line ending | `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as those bytes arrive |
+| Sends a first line that is not the identifier | `AmiProtocolException` once its lines made a complete `Key: value` message or it closed the connection; otherwise (lines that are not AMI headers, connection kept open) `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as the first line arrives; no login is written |
+| Sends more than 1022 bytes with no line ending, and keeps the connection open | `OperationCanceledException` after `ConnectionTimeout` | `AmiProtocolException` as soon as those bytes arrive |
+| Closes the connection before any line ends, having sent nothing or part of a line | `AmiProtocolException` when it closes | the same; the message says the peer closed the connection |
 | Accepts the connection and sends nothing | `OperationCanceledException` after `ConnectionTimeout` | the same: nothing on the wire tells it apart from a slow Asterisk |
 
 The exception message gives the number of bytes read, never their text: the peer is not trusted, and the message
@@ -468,13 +471,16 @@ context: a thread that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectA
 for the call to finish. Your own `await` still resumes on your context.
 
 **Who is affected.** Code that calls `ConnectAsync`, directly or through `AmiConnectionFactory.CreateAndConnectAsync`,
-and catches `OperationCanceledException` to handle an endpoint that is not Asterisk: against such a peer that `catch` no
-longer runs, and `AmiProtocolException` escapes it. A connect to a wrong endpoint now fails in the time its first line
-takes to arrive, not after `ConnectionTimeout`. Nothing reports a compiler error. The blocked-caller fix changes
-nothing for code that awaits.
+and catches `OperationCanceledException` to handle an endpoint that is not Asterisk: against a peer that sends something
+other than the identifier that `catch` no longer runs, and `AmiProtocolException` escapes it. A connect to a wrong
+endpoint now fails in the time its first line takes to arrive, not after `ConnectionTimeout`. Nothing reports a
+compiler error. The blocked-caller fix changes nothing for code that awaits.
 
-**What to do.** Catch `AmiProtocolException` next to the timeout where a connect can reach the wrong endpoint, and
-treat it as a configuration fault, not as an Asterisk that is slow to answer:
+**What to do.** Catch `AmiProtocolException` next to the timeout where a connect can reach the wrong endpoint. When the
+peer sent something that is not the identifier, treat it as a configuration fault (check the host and port), not as an
+Asterisk that is slow to answer. A peer that accepts the connection and closes it before ending any line (a proxy with
+no backend, a server that is restarting) throws `AmiProtocolException` too, as it did in 2.11.x, and that can pass:
+keep retrying with a backoff rather than giving up at the first one:
 
 ```csharp
 using Verbara.Sdk;
@@ -489,8 +495,9 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
     }
     catch (AmiProtocolException)
     {
-        // The endpoint answered, but not as AMI: check the host and port. Retrying will not help.
-        return "not an AMI endpoint";
+        // The endpoint answered, but not as AMI (check the host and port), or it closed the connection before its
+        // first line ended, which can pass: report it, and let the caller retry with a backoff.
+        return "not an AMI endpoint, or closed at once";
     }
     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
     {
@@ -1188,13 +1195,12 @@ the Warning names how many hangups the stop left running.
 **What changed.** When serving an admitted session failed before the session started reading (for example, a metric or
 trace listener of the host's threw while the connection was counted or its span started), `AudioSocketServer` closed
 the connection but never raised the session's hangup. Its channel id and its place under `MaxConcurrentSessions` stayed
-held for the life of the server: a call coming back with the same channel id was refused after the same-id grace, and
-every stop of the server waited its full hangup bound for that session and logged the Warning of
-[the previous section](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup). In 2.12.0 such a
-session is ended with one AudioSocket hangup frame and its hangup is raised once: its close is counted once, the channel
-id and the place are given back, its span is stopped, and the stop does not wait for it. A host logger that throws while
-the failure is reported no longer keeps the session from ending, and a trace listener that throws when a kept session's
-span stops no longer hangs up the call.
+held for the life of the server: a call coming back with the same channel id was refused after the same-id grace. In
+2.12.0 such a session is ended with one AudioSocket hangup frame and its hangup is raised once: its close is counted
+once, the channel id and the place are given back, its span is stopped, and the stop, which now waits for hangups
+([previous section](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup)), does not wait for it.
+A host logger that throws while the failure is reported no longer keeps the session from ending, and a trace listener
+that throws when a kept session's span stops no longer hangs up the call.
 
 **Who is affected.** Only a host whose metric, trace or log listeners throw inside the server. Nothing reports a
 compiler error.
