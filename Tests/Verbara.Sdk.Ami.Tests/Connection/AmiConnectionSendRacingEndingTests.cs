@@ -146,11 +146,16 @@ public sealed class AmiConnectionSendRacingEndingTests
 
             disposing = connection.DisposeAsync().AsTask();
             var disposeThrown = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            // One bound for all the sends together: without the fix every send stays blocked, and a bound each would hold
+            // the test for 130 bounds before it reports.
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(sends).WaitAsync(Bound, TestContext.Current.CancellationToken));
             var sendsThrown = new Exception?[sends.Length];
             for (var a = 0; a < sends.Length; a++)
             {
                 var send = sends[a];
-                sendsThrown[a] = await Record.ExceptionAsync(() => send.WaitAsync(Bound, TestContext.Current.CancellationToken));
+                sendsThrown[a] = send.IsCompleted
+                    ? await Record.ExceptionAsync(() => send)
+                    : new TimeoutException("The send had not ended when the bound ran out.");
             }
 
             using (new AssertionScope())
