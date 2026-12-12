@@ -118,7 +118,8 @@ message names the field and never carries its value, and the connection stays us
 cut at the NUL; it now gets the exception. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, with ASCII and multi-byte
 values: a 1022-byte line is read whole, a 1023-byte line is refused, and the limit counts bytes, not characters. Every
 action with nine short lines takes about 5% longer to write (11 to 14 ns); no extra bytes are allocated. No signature
-changes.
+changes. See [the migration
+guide](docs/guides/migration-2.12.0.md#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent).
 
 ### Changed — BREAKING: an AMI action with more header lines than Asterisk reads in one message is refused before it is sent (#771)
 
@@ -130,7 +131,8 @@ variables, an `UpdateConfigAction` with many operations — nothing stays regist
 `RawAction.Add` refuses the field that would take the action past 128 lines (the 127th field), so a raw action fails
 where it is built. The message never includes a value. Before, the action was written and Asterisk refused it with an
 error response; code that handled that response now gets the exception. To recover, send fewer header lines per action,
-for example fewer variables per `Originate`. No signature changes.
+for example fewer variables per `Originate`. No signature changes. See [the migration
+guide](docs/guides/migration-2.12.0.md#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent).
 
 ### Changed — BREAKING: an AMI connect to a peer that is not AMI fails at its first line, and a blocked caller no longer hangs (#775)
 
@@ -140,13 +142,14 @@ unchanged). Up to 2.11.x a peer that kept the connection open and sent lines tha
 on the port, for example — made the connect wait the whole `ConnectionTimeout` and throw `OperationCanceledException`;
 the same held for a peer that sent more than 1022 bytes with no line ending. Both now throw `AmiProtocolException` as
 soon as those bytes arrive, before any login is written, and with `AutoReconnect` the next attempt follows after its
-backoff alone. The message gives the number of bytes read, never their text. A peer that sends nothing still times
-out, and one that closes before ending a line still throws `AmiProtocolException`, now saying so. With `UseSsl` the TLS
+backoff alone. The message gives the number of bytes read, never their text. A peer that sends nothing still times out,
+and one that closes before ending a line still throws `AmiProtocolException`, now saying so. With `UseSsl` the TLS
 handshake runs first, so a peer that is not a TLS server usually fails the handshake itself. Separately, none of the
 AMI connection's own awaits resumes on the caller's `SynchronizationContext` any more: a thread with a single-threaded
 context that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectAsync`, `DisposeAsync` or
 `AmiConnectionFactory.CreateAndConnectAsync` no longer hangs. Code that caught `OperationCanceledException` to handle a
-wrong endpoint now gets `AmiProtocolException` instead. No signature changes.
+wrong endpoint now gets `AmiProtocolException` instead. No signature changes. See [the migration
+guide](docs/guides/migration-2.12.0.md#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line).
 
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
@@ -206,7 +209,8 @@ life of the server, and a call coming back with the same channel id was refused 
 is now ended with one hangup frame and its hangup is raised once: the close is counted once, the channel id and the
 place are released, its span is stopped, and the server's stop (which waits for every hangup since #753) does not wait
 for it. A host logger that throws while the failure is reported no longer keeps the session from ending, and a trace
-listener that throws when a kept session's span stops no longer hangs up the call. No API changes.
+listener that throws when a kept session's span stops no longer hangs up the call. No API changes. See [the migration
+guide](docs/guides/migration-2.12.0.md#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released).
 
 ### Changed — BREAKING: AGI `StreamFileAsync` returns `'\0'` when no key stopped the file (#760)
 
