@@ -3124,7 +3124,9 @@ public sealed class VerbaraServer : IVerbaraServer
     /// then stops listening to the connection and releases, in this order and each in its own attempt, the server's
     /// subscription to the AMI connection, the ARI client attached with <see cref="SetAriClient"/>, and the
     /// instruments the server published for its live state. An attempt that throws does not stop the ones after it.
-    /// Once all of them have run, a failure is thrown to the caller.
+    /// Once all of them have run, a failure is thrown to the caller. The ARI client's disposal is started off the caller's
+    /// <see cref="SynchronizationContext"/>, so a caller that blocks on this call from a single-threaded context is not
+    /// needed by that client's own awaits either.
     /// </para>
     /// <para>
     /// No call returns while a reconnect's reload is running, with one exception: a call from inside that reload, such as
@@ -3218,8 +3220,12 @@ public sealed class VerbaraServer : IVerbaraServer
 
         try
         {
-            if (_ariClient is not null)
-                await _ariClient.DisposeAsync().ConfigureAwait(false);
+            // Foreign code, started off the caller's context: when nothing before it went asynchronous this still runs on
+            // the caller's thread, and a client whose own awaits resume on the current context, as the ARI client's do,
+            // would post them to a caller that blocks on this disposal from a single-threaded context.
+            var ariClient = _ariClient;
+            if (ariClient is not null)
+                await Task.Run(() => ariClient.DisposeAsync().AsTask(), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
