@@ -143,8 +143,7 @@ public sealed class AmiProtocolReader
                 {
                     // Protocol identifier or unparseable line
                     var lineStr = GetString(line);
-                    if (lineStr.Contains("Asterisk Call Manager", StringComparison.OrdinalIgnoreCase)
-                        || lineStr.Contains("OpenPBX Call Manager", StringComparison.OrdinalIgnoreCase))
+                    if (IsProtocolIdentifierLine(lineStr))
                     {
                         fields["__ProtocolIdentifier"] = lineStr;
                         _reader.AdvanceTo(buffer.Start);
@@ -171,6 +170,67 @@ public sealed class AmiProtocolReader
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a line is the protocol identifier a peer sends first on a new AMI socket
+    /// (<c>Asterisk Call Manager/X.Y.Z</c>, or the OpenPBX form). The one predicate for the connect's first line and for
+    /// <see cref="ReadMessageAsync"/>.
+    /// </summary>
+    internal static bool IsProtocolIdentifierLine(string line) =>
+        line.Contains("Asterisk Call Manager", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("OpenPBX Call Manager", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads the first non-blank line a peer sends on a new socket, and says whether it is the protocol identifier. The
+    /// line ends at LF, with or without a CR before it; blank lines before it are skipped, and the bytes after its ending
+    /// stay in the pipe for the next read. A line longer than <see cref="AmiHeaderLine.MaxHeaderLineBytes"/>, or that
+    /// many bytes and more with no line ending yet, ends the read at once as not the identifier: a peer that streams
+    /// bytes and never ends a line does not hold the caller until its timeout. The line itself is not returned: the peer
+    /// is not trusted yet, and what is said about it carries only its length.
+    /// </summary>
+    internal async ValueTask<AmiFirstLine> ReadFirstLineAsync(CancellationToken cancellationToken = default)
+    {
+        const byte Lf = (byte)'\n';
+
+        while (true)
+        {
+            var result = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var buffer = result.Buffer;
+
+            while (buffer.PositionOf(Lf) is { } lf)
+            {
+                var line = buffer.Slice(0, lf);
+                if (line.Length > 0 && EndsWithCr(line))
+                    line = line.Slice(0, line.Length - 1);
+
+                buffer = buffer.Slice(buffer.GetPosition(1, lf));
+                if (line.Length == 0)
+                    continue;
+
+                // Read before the advance, which hands the line's memory back to the pipe.
+                var isIdentifier = line.Length <= AmiHeaderLine.MaxHeaderLineBytes
+                    && IsProtocolIdentifierLine(GetString(line));
+                _reader.AdvanceTo(buffer.Start);
+                return new AmiFirstLine(isIdentifier, line.Length, Ended: true, StreamEnded: false);
+            }
+
+            // No line ending yet. A trailing CR may be the first half of one, so it is not counted against the bound.
+            var pending = buffer.Length > 0 && EndsWithCr(buffer) ? buffer.Length - 1 : buffer.Length;
+            _reader.AdvanceTo(buffer.Start, buffer.End);
+            if (pending > AmiHeaderLine.MaxHeaderLineBytes)
+                return new AmiFirstLine(IsIdentifier: false, pending, Ended: false, StreamEnded: false);
+
+            if (result.IsCompleted)
+                return new AmiFirstLine(IsIdentifier: false, pending, Ended: false, StreamEnded: true);
+        }
+    }
+
+    private static bool EndsWithCr(ReadOnlySequence<byte> bytes)
+    {
+        Span<byte> last = stackalloc byte[1];
+        bytes.Slice(bytes.Length - 1).CopyTo(last);
+        return last[0] == (byte)'\r';
     }
 
     /// <summary>
@@ -275,6 +335,13 @@ public sealed class AmiProtocolReader
         return Encoding.UTF8.GetString(sequence.ToArray());
     }
 }
+
+/// <summary>What <see cref="AmiProtocolReader.ReadFirstLineAsync"/> read of a peer's first line.</summary>
+/// <param name="IsIdentifier">Whether the line is the protocol identifier.</param>
+/// <param name="Length">The bytes of the line read, its ending and the blank lines before it not counted.</param>
+/// <param name="Ended">Whether the line ended; when not, the read stopped at the bound or at the end of the stream.</param>
+/// <param name="StreamEnded">Whether the peer closed the stream before a line ended.</param>
+internal readonly record struct AmiFirstLine(bool IsIdentifier, long Length, bool Ended, bool StreamEnded);
 
 /// <summary>
 /// Represents a parsed AMI protocol message (event, response, or protocol identifier).

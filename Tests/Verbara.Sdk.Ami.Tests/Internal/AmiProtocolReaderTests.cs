@@ -234,4 +234,143 @@ public class AmiProtocolReaderTests
 
         await pipe.Writer.CompleteAsync();
     }
+
+    // ── The first line of a new socket ──────────────────────────────────
+
+    private static async Task<(AmiFirstLine First, AmiProtocolReader Reader)> ReadFirstLineOf(string data, bool complete = true)
+    {
+        var pipe = new Pipe();
+        var reader = new AmiProtocolReader(pipe.Reader);
+        await pipe.Writer.WriteAsync(Encoding.ASCII.GetBytes(data), TestContext.Current.CancellationToken);
+        if (complete)
+            await pipe.Writer.CompleteAsync();
+
+        var first = await reader.ReadFirstLineAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        return (first, reader);
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldSkipBlankLines_WhenTheyComeBeforeTheIdentifier()
+    {
+        var (first, _) = await ReadFirstLineOf("\r\n\n\r\nAsterisk Call Manager/11.0.0\r\n");
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: true, Length: 28, Ended: true, StreamEnded: false));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldEndTheLineAtLf_WhenNoCrPrecedesIt()
+    {
+        var (first, _) = await ReadFirstLineOf("Asterisk Call Manager/11.0.0\n");
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: true, Length: 28, Ended: true, StreamEnded: false));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldReadOneLine_WhenItIsSplitAcrossReads()
+    {
+        var pipe = new Pipe();
+        var reader = new AmiProtocolReader(pipe.Reader);
+        var read = reader.ReadFirstLineAsync(TestContext.Current.CancellationToken).AsTask();
+
+        foreach (var piece in new[] { "Asterisk Call", " Manager/9.0.0\r", "\n" })
+        {
+            read.IsCompleted.Should().BeFalse("no line has ended before the piece that ends it");
+            await pipe.Writer.WriteAsync(Encoding.ASCII.GetBytes(piece), TestContext.Current.CancellationToken);
+        }
+
+        var first = await read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        first.Should().Be(new AmiFirstLine(IsIdentifier: true, Length: 27, Ended: true, StreamEnded: false));
+        await pipe.Writer.CompleteAsync();
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldLeaveTheBytesAfterTheLine_WhenAMessageFollowsInTheSameWrite()
+    {
+        var (first, reader) = await ReadFirstLineOf(
+            "Asterisk Call Manager/9.0.0\r\nEvent: FullyBooted\r\nStatus: Fully Booted\r\n\r\n");
+
+        first.IsIdentifier.Should().BeTrue();
+        var next = await reader.ReadMessageAsync(TestContext.Current.CancellationToken);
+        next.Should().NotBeNull("the event after the banner's line stays in the pipe for the session");
+        next!.EventType.Should().Be("FullyBooted");
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldSayNotTheIdentifier_WhenTheFirstLineIsAnotherProtocols()
+    {
+        var (first, _) = await ReadFirstLineOf("SSH-2.0-OpenSSH_9.6p1 Debian-5\r\n", complete: false);
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: false, Length: 30, Ended: true, StreamEnded: false));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldStopAtTheBound_WhenMoreThanTheLongestLineArrivesWithNoEnding()
+    {
+        var (first, _) = await ReadFirstLineOf(new string('A', AmiHeaderLine.MaxHeaderLineBytes + 1), complete: false);
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: false, Length: AmiHeaderLine.MaxHeaderLineBytes + 1, Ended: false,
+            StreamEnded: false));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldWaitForTheEnding_WhenTheLongestLineEndsInAHalfEnding()
+    {
+        // The longest line Asterisk writes, then the CR of its ending: the LF may still be on its way.
+        var pipe = new Pipe();
+        var reader = new AmiProtocolReader(pipe.Reader);
+        var line = "Asterisk Call Manager/9.0.0" + new string(' ', AmiHeaderLine.MaxHeaderLineBytes - 27);
+        await pipe.Writer.WriteAsync(Encoding.ASCII.GetBytes(line + "\r"), TestContext.Current.CancellationToken);
+        var read = reader.ReadFirstLineAsync(TestContext.Current.CancellationToken).AsTask();
+
+        read.IsCompleted.Should().BeFalse("a CR alone does not count against the bound");
+        await pipe.Writer.WriteAsync("\n"u8.ToArray(), TestContext.Current.CancellationToken);
+
+        var first = await read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        first.Should().Be(new AmiFirstLine(IsIdentifier: true, Length: AmiHeaderLine.MaxHeaderLineBytes, Ended: true,
+            StreamEnded: false));
+        await pipe.Writer.CompleteAsync();
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldSayNotTheIdentifier_WhenAnEndedLineIsLongerThanTheLongestLine()
+    {
+        var line = "Asterisk Call Manager/9.0.0" + new string(' ', AmiHeaderLine.MaxHeaderLineBytes - 26);
+
+        var (first, _) = await ReadFirstLineOf(line + "\r\n", complete: false);
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: false, Length: AmiHeaderLine.MaxHeaderLineBytes + 1, Ended: true,
+            StreamEnded: false));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldSayTheStreamEnded_WhenThePeerClosesBeforeALineEnds()
+    {
+        var (first, _) = await ReadFirstLineOf("\r\nAsterisk Call");
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: false, Length: 13, Ended: false, StreamEnded: true));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldSayTheStreamEnded_WhenThePeerClosesWithoutAByte()
+    {
+        var (first, _) = await ReadFirstLineOf(string.Empty);
+
+        first.Should().Be(new AmiFirstLine(IsIdentifier: false, Length: 0, Ended: false, StreamEnded: true));
+    }
+
+    [Fact]
+    public async Task ReadFirstLineAsync_ShouldThrowOperationCanceled_WhenTheTokenIsCancelledBeforeALine()
+    {
+        var pipe = new Pipe();
+        var reader = new AmiProtocolReader(pipe.Reader);
+        using var cts = new CancellationTokenSource();
+        var read = reader.ReadFirstLineAsync(cts.Token).AsTask();
+
+        await cts.CancelAsync();
+
+        var act = () => read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        await pipe.Writer.CompleteAsync();
+    }
 }

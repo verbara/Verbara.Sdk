@@ -926,11 +926,12 @@ public sealed class AmiConnection : IAmiConnection
                     _writer = writer;
                 }
 
-                // Read protocol identifier
-                var identMsg = await reader.ReadMessageAsync(connectToken).ConfigureAwait(false);
-                if (identMsg is null || !identMsg.IsProtocolIdentifier)
+                // The peer is identified by its first line, as soon as that line arrives: a peer that is not AMI fails the
+                // attempt here, not at ConnectionTimeout. The message names what was read by its length only.
+                var firstLine = await reader.ReadFirstLineAsync(connectToken).ConfigureAwait(false);
+                if (!firstLine.IsIdentifier)
                 {
-                    throw new AmiProtocolException("Expected Asterisk protocol identifier");
+                    throw new AmiProtocolException(DescribeNotAnIdentifier(firstLine));
                 }
 
                 // MD5 challenge-response login
@@ -971,6 +972,22 @@ public sealed class AmiConnection : IAmiConnection
         AmiConnectionLog.Connected(_logger, _options.Hostname, _options.Port, AsteriskVersion);
         return session;
     }
+
+    /// <summary>
+    /// The message of the <see cref="AmiProtocolException"/> for a first line that is not the protocol identifier. It
+    /// never holds the peer's bytes: the peer is not trusted, and the message reaches logs.
+    /// </summary>
+    private static string DescribeNotAnIdentifier(AmiFirstLine firstLine) => firstLine switch
+    {
+        { Ended: true } when firstLine.Length > AmiHeaderLine.MaxHeaderLineBytes =>
+            $"Expected Asterisk protocol identifier: the peer's first line is {firstLine.Length} bytes, longer than the {AmiHeaderLine.MaxHeaderLineBytes} bytes of an AMI line. The peer is not an AMI endpoint.",
+        { Ended: true } =>
+            $"Expected Asterisk protocol identifier: the peer's first line ({firstLine.Length} bytes) is not one. The peer is not an AMI endpoint.",
+        { StreamEnded: true } =>
+            $"Expected Asterisk protocol identifier: the peer closed the connection after {firstLine.Length} bytes, before any line ended.",
+        _ =>
+            $"Expected Asterisk protocol identifier: the peer sent {firstLine.Length} bytes with no line ending, more than the {AmiHeaderLine.MaxHeaderLineBytes} bytes of an AMI line. The peer is not an AMI endpoint.",
+    };
 
     /// <summary>
     /// Writes <see cref="AmiConnectionState.Connected"/> and starts the session's event pump, reader loop and heartbeat,
