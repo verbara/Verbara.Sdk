@@ -570,9 +570,11 @@ as `"0"`, the same as a variable that holds the text `0`, and a value was cut at
 `DialActivity.DialStatus` and `QueueActivity.QueueStatus` are read with it, so a status Asterisk left unset, such as
 `QUEUESTATUS` on a queue call a member answered, is `null` where 2.11.x gave `"0"`.
 
-Two limits are unchanged, measured on the same versions. A value longer than 1023 bytes comes back cut to its first
-1023 bytes, and nothing in the reply marks the cut. A value that holds a line feed arrives over two reply lines: the
-method returns what is on the first, and the second is read as the reply to the next command.
+Two limits of Asterisk's were measured on the same versions. A value longer than 1023 bytes comes back cut to its first
+1023 bytes, and nothing in the reply marks the cut; that is unchanged. A value that holds a line feed arrives over two
+reply lines. When the first line does not close the value, the method throws `AgiException` and the channel refuses
+every later command: see
+[A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
 
 **Who is affected.**
 
