@@ -120,6 +120,18 @@ values: a 1022-byte line is read whole, a 1023-byte line is refused, and the lim
 action with nine short lines takes about 5% longer to write (11 to 14 ns); no extra bytes are allocated. No signature
 changes.
 
+### Changed — BREAKING: an AMI action with more header lines than Asterisk reads in one message is refused before it is sent (#771)
+
+Asterisk reads at most 128 header lines in one AMI message, counting the `Action` and `ActionID` lines but not the
+blank line that ends it; Asterisk 22.12.0, 23.6.0 and 24.0.0 answer a longer message with `Response: Error` ("Too many
+lines in message or allocation failure") and run nothing of it. Every send method now throws `ArgumentException` for
+such an action before writing any byte of it — a `RawAction` with many fields, an `OriginateAction` with many
+variables, an `UpdateConfigAction` with many operations — nothing stays registered and the connection stays usable.
+`RawAction.Add` refuses the field that would take the action past 128 lines (the 127th field), so a raw action fails
+where it is built. The message never includes a value. Before, the action was written and Asterisk refused it with an
+error response; code that handled that response now gets the exception. To recover, send fewer header lines per action,
+for example fewer variables per `Originate`. No signature changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no

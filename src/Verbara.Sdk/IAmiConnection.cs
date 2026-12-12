@@ -55,7 +55,8 @@ public interface IAmiConnection : IAsyncDisposable
     /// break (CR or LF), which would split one action into several on the wire, or a NUL, at which Asterisk would
     /// silently cut the value and still run the action; or one of the action's header lines (key, <c>": "</c> and
     /// value, CRLF not counted) is longer than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in
-    /// one line. Nothing of the action
+    /// one line; or the action has more than 128 header lines, Action and ActionID included, the most those versions
+    /// read in one message. Nothing of the action
     /// is sent, no response is awaited, and the connection stays usable. The message names the field
     /// but never includes its value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a
@@ -79,7 +80,8 @@ public interface IAmiConnection : IAsyncDisposable
     /// break (CR or LF), which would split one action into several on the wire, or a NUL, at which Asterisk would
     /// silently cut the value and still run the action; or one of the action's header lines (key, <c>": "</c> and
     /// value, CRLF not counted) is longer than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in
-    /// one line. Nothing of the action
+    /// one line; or the action has more than 128 header lines, Action and ActionID included, the most those versions
+    /// read in one message. Nothing of the action
     /// is sent, no response is awaited, and the connection stays usable. The message names the field
     /// but never includes its value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a
@@ -119,8 +121,9 @@ public interface IAmiConnection : IAsyncDisposable
     /// a key or value among the fields it serializes to, contains a line break (CR or LF), which would
     /// split one action into several on the wire, or a NUL, at which Asterisk would silently cut the value and still
     /// run the action; or one of the action's header lines (key, <c>": "</c> and value, CRLF not counted) is longer
-    /// than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one line. Nothing of the action is
-    /// sent, no events are
+    /// than 1022 UTF-8 bytes, the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one line; or the action has more
+    /// than 128 header lines, Action and ActionID included, the most those versions read in one message. Nothing of
+    /// the action is sent, no events are
     /// awaited, and the connection stays usable. The message names the field but never includes its
     /// value.
     /// The same exception, thrown the same way, refuses an action of a type the SDK does not declare, such as a

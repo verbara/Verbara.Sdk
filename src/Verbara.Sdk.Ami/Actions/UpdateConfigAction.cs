@@ -9,6 +9,12 @@ namespace Verbara.Sdk.Ami.Actions;
 /// Uses a fluent builder to generate the numbered Action-NNNNNN / Cat-NNNNNN /
 /// Var-NNNNNN / Value-NNNNNN headers that Asterisk requires.
 /// </summary>
+/// <remarks>
+/// Each operation writes up to four header lines, and Asterisk reads at most 128 header lines in one action, the
+/// Action and ActionID lines and the file names counted. The builder does not check the count; an action past it is
+/// refused when it is sent, with <see cref="System.ArgumentException"/>, and nothing of it is written. Split the
+/// operations over several actions to stay under it.
+/// </remarks>
 [VerbaraMapping("UpdateConfig")]
 public sealed class UpdateConfigAction : ManagerAction, IHasExtraFields
 {

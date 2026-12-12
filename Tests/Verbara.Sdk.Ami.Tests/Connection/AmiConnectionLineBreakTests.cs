@@ -22,7 +22,7 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// <see cref="ArgumentException"/>, leaves no pending registration or held lock behind, and the next
 /// action on the same connection completes.
 /// </summary>
-public sealed class AmiConnectionLineBreakTests : IAsyncLifetime
+public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
 {
     // Rejected strings are built from these runs so a fragment of them in a message is detectable.
     private const string Head = "7qz9xw";

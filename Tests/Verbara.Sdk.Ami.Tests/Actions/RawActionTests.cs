@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAssertions;
 using Verbara.Sdk.Ami.Actions;
 
@@ -264,5 +265,26 @@ public sealed class RawActionTests
 
         (action.Fields is IList<KeyValuePair<string, string>> list && !list.IsReadOnly)
             .Should().BeFalse("the fields change only through Add, which validates");
+    }
+
+    // Asterisk 22.12.0, 23.6.0 and 24.0.0 read a message of up to 128 header lines, the Action and ActionID lines
+    // counted; the connection always writes both, so a raw action holds at most 126 fields.
+    [Fact]
+    public void Add_ShouldKeepThe126thFieldAndRefuseThe127thWithoutTheValue_WhenTheActionWouldPass128Lines()
+    {
+        var action = new RawAction("UserEvent");
+        for (var i = 0; i < 125; i++)
+            action.Add("H" + i.ToString(CultureInfo.InvariantCulture), "v");
+
+        action.Add("Last", "kept");
+        var act = () => action.Add("Extra", Head + Tail);
+
+        action.Fields.Should().HaveCount(126);
+        action.Fields[^1].Should().Be(new KeyValuePair<string, string>("Last", "kept"));
+        var thrown = act.Should().Throw<ArgumentException>().Which;
+        thrown.ParamName.Should().Be("key");
+        thrown.Message.Should().Contain("128").And.NotContain(Head).And.NotContain(Tail);
+        action.Fields.Should().HaveCount(126);
+        action.Fields[^1].Should().Be(new KeyValuePair<string, string>("Last", "kept"));
     }
 }

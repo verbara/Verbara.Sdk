@@ -27,8 +27,14 @@ public sealed class OriginateAction : ManagerAction, IEventGeneratingAction, IHa
 
     /// <summary>
     /// Sets a channel variable on the originated call.
-    /// Sent as "Variable: key=value" AMI headers.
+    /// Sent as "Variable: key=value" AMI headers, one line per variable.
     /// </summary>
+    /// <remarks>
+    /// Asterisk reads at most 128 header lines in one action, the Action and ActionID lines and every other property
+    /// set here counted. The count is not checked here, because it depends on which properties are set when the action
+    /// is sent: an action past it is refused when it is sent, with <see cref="System.ArgumentException"/>, and nothing
+    /// of it is written. Split the variables over several actions, or set fewer, to stay under it.
+    /// </remarks>
     public void SetVariable(string key, string value)
     {
         _variables ??= [];
