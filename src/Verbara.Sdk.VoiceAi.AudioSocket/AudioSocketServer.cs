@@ -704,7 +704,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             };
 
             AudioSocketMetrics.ConnectionsAccepted.Add(1);
-            activity = AudioSocketActivitySource.StartSession(channelId);
+            activity = StartSessionActivity(channelId);
 
             BeforeReadLoopStarts?.Invoke(session);
             session.StartReadLoop();
@@ -773,6 +773,37 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // The host's logger failed on the report: the line is lost, the session still ends.
+        }
+    }
+
+    /// <summary>
+    /// Starts the session's span. A trace listener that throws when the span starts does so after the span was started
+    /// and made the current one, so the span is never returned: it is found as the current one and stopped here, before
+    /// the failure goes on to end the session, so no exporter keeps a span that never ends and the rest of the handler
+    /// and the session's read loop do not run under it.
+    /// </summary>
+    private static Activity? StartSessionActivity(Guid channelId)
+    {
+        var before = Activity.Current;
+        try
+        {
+            return AudioSocketActivitySource.StartSession(channelId);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var started = Activity.Current;
+            if (started is not null
+                && !ReferenceEquals(started, before)
+                && ReferenceEquals(started.Source, AudioSocketActivitySource.Source))
+            {
+                StopSessionActivity(started);
+
+                // A stop listener that threw as well leaves the span current: put the caller's back.
+                if (ReferenceEquals(Activity.Current, started))
+                    Activity.Current = before;
+            }
+
+            throw;
         }
     }
 

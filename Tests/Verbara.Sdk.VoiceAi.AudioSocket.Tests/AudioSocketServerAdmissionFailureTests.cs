@@ -250,24 +250,110 @@ public sealed class AudioSocketServerAdmissionFailureTests
         }
     }
 
+    [Fact]
+    public async Task HandleConnectionAsync_ShouldStopTheSessionSpan_WhenAStepBeforeTheReadLoopThrows()
+    {
+        // Arrange — a trace listener that records the session spans of this test; the step before the read loop throws
+        using var spans = new SessionSpans(throwOnStart: false);
+        await using var rig = AdmissionRig.Create(maxConcurrentSessions: 1);
+        _ = rig.ThrowBeforeTheFirstReadLoop();
+
+        // Act
+        var (farEnd, handling) = await rig.ConnectAsync(Guid.NewGuid());
+        await using var farEndLease = farEnd;
+        await handling.WaitAsync(SignalTimeout, Ct);
+        await farEnd.Read.WaitAsync(SignalTimeout, Ct);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            spans.Started.Should().ContainSingle("the admitted session's span was started");
+            spans.Stopped.Should().Equal(spans.Started, "a session that fails before its read loop has its span stopped too");
+        }
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_ShouldStopTheSessionSpan_WhenAnActivityListenerThrowsOnItsStart()
+    {
+        // Arrange — the listener throws when the session's span starts, after the span became the current one
+        using var spans = new SessionSpans(throwOnStart: true);
+        await using var rig = AdmissionRig.Create(maxConcurrentSessions: 1);
+
+        // Act
+        var (farEnd, handling) = await rig.ConnectAsync(Guid.NewGuid());
+        await using var farEndLease = farEnd;
+        await handling.WaitAsync(SignalTimeout, Ct);
+        var read = await farEnd.Read.WaitAsync(SignalTimeout, Ct);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            read.Bytes.Should().Equal(UnservedSessionRig.HangupFrame, "the call is still ended with one hangup frame");
+            spans.Started.Should().ContainSingle("the session's span was started before the listener threw");
+            spans.Stopped.Should().Equal(
+                spans.Started, "a span the failing listener left started is stopped, not left open for the exporter");
+        }
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_ShouldWriteOneHangupFrameAndReportNoBrokenTransport_WhenAMeterListenerThrowsOnEveryInstrument()
+    {
+        // Arrange — every AudioSocket instrument throws, and the far end's audio is already waiting behind its UUID frame
+        using var throwing = ThrowingMeterListener(instrumentName: null);
+        await using var rig = AdmissionRig.Create(maxConcurrentSessions: 1);
+
+        // Act
+        var (farEnd, handling) = await rig.ConnectAsync(
+            Guid.NewGuid(),
+            async peer =>
+            {
+                for (var i = 0; i < 8; i++)
+                    await peer.SendAudioAsync(UnservedPeer.Payload(i));
+            });
+        await using var farEndLease = farEnd;
+        await handling.WaitAsync(SignalTimeout, Ct);
+        var read = await farEnd.Read.WaitAsync(SignalTimeout, Ct);
+        await UnservedSessionRig.EventuallyAsync(() => rig.Server.ActiveSessionCount == 0 && rig.Server.PlacesHeld == 0);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            read.Bytes.Should().Equal(UnservedSessionRig.HangupFrame, "the far end is told with one hangup frame, then closed");
+            rig.Logger.Entries.Should().NotContain(
+                e => e.EventName == "ReadLoopEnded", "the server ended the session; no transport broke under it");
+            rig.Server.ActiveSessionCount.Should().Be(0, "the session's registry entry is removed");
+            rig.Server.PlacesHeld.Should().Be(0, "the session's place is given back");
+        }
+    }
+
     /// <summary>A meter listener that throws on <c>audiosocket.connections.accepted</c> in the calling test only.</summary>
-    private static MeterListener ThrowingOnAcceptedCount()
+    private static MeterListener ThrowingOnAcceptedCount() => ThrowingMeterListener("audiosocket.connections.accepted");
+
+    /// <summary>
+    /// A meter listener that throws on the AudioSocket instrument named <paramref name="instrumentName"/>, or on every
+    /// AudioSocket instrument when it is null, in the calling test only.
+    /// </summary>
+    private static MeterListener ThrowingMeterListener(string? instrumentName)
     {
         var listener = new MeterListener
         {
             InstrumentPublished = (instrument, l) =>
             {
                 if (ReferenceEquals(instrument.Meter, AudioSocketMetrics.Meter)
-                    && instrument.Name == "audiosocket.connections.accepted")
+                    && (instrumentName is null || instrument.Name == instrumentName))
                     l.EnableMeasurementEvents(instrument);
             },
         };
         var owner = TestContext.Current.Test?.UniqueID;
-        listener.SetMeasurementEventCallback<long>((_, _, _, _) =>
+        void Fail()
         {
             if (string.Equals(TestContext.Current.Test?.UniqueID, owner, StringComparison.Ordinal))
-                throw new InvalidOperationException("the host's metric listener failed on the accepted count");
-        });
+                throw new InvalidOperationException("the host's metric listener failed");
+        }
+
+        listener.SetMeasurementEventCallback<long>((_, _, _, _) => Fail());
+        listener.SetMeasurementEventCallback<int>((_, _, _, _) => Fail());
+        listener.SetMeasurementEventCallback<double>((_, _, _, _) => Fail());
         listener.Start();
         return listener;
     }
@@ -296,6 +382,51 @@ public sealed class AudioSocketServerAdmissionFailureTests
         };
         ActivitySource.AddActivityListener(listener);
         return listener;
+    }
+
+    /// <summary>
+    /// Records the session spans started and stopped in the calling test; with <c>throwOnStart</c> it also throws when a
+    /// session span starts, as a failing host listener does.
+    /// </summary>
+    private sealed class SessionSpans : IDisposable
+    {
+        private readonly ConcurrentQueue<Activity> _started = new();
+        private readonly ConcurrentQueue<Activity> _stopped = new();
+        private readonly ActivityListener _listener;
+
+        public SessionSpans(bool throwOnStart)
+        {
+            var owner = TestContext.Current.Test?.UniqueID;
+            bool Ours(Activity activity) =>
+                activity.OperationName == "audiosocket.session"
+                && string.Equals(TestContext.Current.Test?.UniqueID, owner, StringComparison.Ordinal);
+
+            _listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == "Verbara.Sdk.VoiceAi.AudioSocket",
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStarted = activity =>
+                {
+                    if (!Ours(activity))
+                        return;
+                    _started.Enqueue(activity);
+                    if (throwOnStart)
+                        throw new InvalidOperationException("the host's trace listener failed on the session span");
+                },
+                ActivityStopped = activity =>
+                {
+                    if (Ours(activity))
+                        _stopped.Enqueue(activity);
+                },
+            };
+            ActivitySource.AddActivityListener(_listener);
+        }
+
+        public IReadOnlyCollection<Activity> Started => _started.ToArray();
+
+        public IReadOnlyCollection<Activity> Stopped => _stopped.ToArray();
+
+        public void Dispose() => _listener.Dispose();
     }
 
     /// <summary>
@@ -357,9 +488,18 @@ public sealed class AudioSocketServerAdmissionFailureTests
         }
 
         /// <summary>Connects a far end identified as <paramref name="channelId"/> and starts the server's handler.</summary>
-        public async Task<(UnservedPeer FarEnd, Task Handling)> ConnectAsync(Guid channelId)
+        public Task<(UnservedPeer FarEnd, Task Handling)> ConnectAsync(Guid channelId) => ConnectAsync(channelId, null);
+
+        /// <summary>
+        /// Connects a far end identified as <paramref name="channelId"/>, lets it send what <paramref name="beforeHandling"/>
+        /// sends after its UUID frame, then starts the server's handler.
+        /// </summary>
+        public async Task<(UnservedPeer FarEnd, Task Handling)> ConnectAsync(
+            Guid channelId, Func<UnservedPeer, Task>? beforeHandling)
         {
             var farEnd = await UnservedPeer.ConnectAsync(((IPEndPoint)_listener.LocalEndpoint).Port, channelId);
+            if (beforeHandling is not null)
+                await beforeHandling(farEnd);
             var serverEnd = await _listener.AcceptTcpClientAsync(Ct).AsTask().WaitAsync(SignalTimeout, Ct);
             _serverEnds.Enqueue(serverEnd);
             return (farEnd, Server.HandleConnectionAsync(serverEnd, CancellationToken.None));
