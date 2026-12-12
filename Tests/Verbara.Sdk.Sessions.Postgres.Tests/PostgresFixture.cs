@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Npgsql;
 using Xunit;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Sessions.Postgres.Tests;
 
@@ -29,7 +30,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _container = new ContainerBuilder("postgres:18-alpine")
+        _container = TestDockerResources.Container("postgres:18-alpine", TestDockerResources.NewRunName("sessions-postgres"))
             .WithPortBinding(5432, true)
             .WithEnvironment("POSTGRES_USER", DbUser)
             .WithEnvironment("POSTGRES_PASSWORD", DbPassword)

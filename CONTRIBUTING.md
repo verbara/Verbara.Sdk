@@ -92,6 +92,28 @@ dotnet test Tests/Verbara.Sdk.Ami.Tests/ --filter "FullyQualifiedName~AmiProtoco
 dotnet test Verbara.Sdk.slnx --filter "Category=Functional|Category=Integration|Category=Realtime" -- RunConfiguration.MaxCpuCount=1
 ```
 
+Every Docker network and container a test run creates is named `{prefix}{purpose}-{8 hex}` and labelled
+`org.verbara.test.prefix={prefix}`. Two optional environment variables keep runs that share one Docker daemon apart:
+
+- `VERBARA_FUNCTIONAL_DOCKER_PREFIX` — the name prefix and label value (default `verbara-`). Give each concurrent run
+  its own, for example `agent7-`. It must start with a letter or digit and hold only letters, digits, `_`, `.` or `-`.
+- `VERBARA_FUNCTIONAL_DOCKER_SUBNET` — an IPv4 range of prefix length `/24` or shorter (for example `10.215.0.0/20`).
+  When set, each network takes a free `/24` of it, moving to the next one when the daemon reports the slot in use;
+  when unset, the daemon picks the subnet. Give concurrent runs disjoint ranges, and keep them outside Docker's
+  default address pools (`172.17.0.0/16` to `172.31.0.0/16`, and `192.168.0.0/16`): a slot there takes a whole
+  default block away from the runs that set no range, and once one of those runs holds the block, every slot inside
+  it is refused. Tests where Asterisk dials back to the test host (AGI, AudioSocket, external media) need traffic from
+  the range to reach the host: if a host firewall admits `172.16.0.0/12`, a range in `172.16.0.0/16` (for example
+  `172.16.0.0/20`) is admitted and lies outside the default pools; otherwise admit the range in the firewall, or
+  those tests time out.
+
+A malformed value of either variable fails every fixture when it asks for its run name, before it creates anything.
+To list what one run left behind:
+
+```bash
+docker network ls --filter label=org.verbara.test.prefix=agent7- ; docker ps -a --filter label=org.verbara.test.prefix=agent7-
+```
+
 ## Pull Request Process
 
 1. **Fork and branch** from `main`.

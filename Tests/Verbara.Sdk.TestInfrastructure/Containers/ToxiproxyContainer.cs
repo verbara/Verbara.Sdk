@@ -1,6 +1,7 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Containers;
 
@@ -19,10 +20,14 @@ public sealed class ToxiproxyContainer : IAsyncDisposable
 
     /// <summary>A Toxiproxy container, not yet started, with its API and proxy ports published on random host ports.</summary>
     /// <param name="network">The network the container joins, when not the default bridge.</param>
-    /// <param name="name">The container's name; Docker picks one when <see langword="null"/>.</param>
+    /// <param name="name">
+    /// The container's name, which must start with the run's prefix (<see cref="TestDockerResources.Prefix"/>); a new
+    /// run name of purpose <c>toxiproxy</c> when omitted.
+    /// </param>
     public ToxiproxyContainer(INetwork? network = null, string? name = null)
     {
-        var builder = new ContainerBuilder("ghcr.io/shopify/toxiproxy:2.12.0")
+        var builder = TestDockerResources.Container("ghcr.io/shopify/toxiproxy:2.12.0",
+                name ?? TestDockerResources.NewRunName("toxiproxy"))
             .WithPortBinding(8474, true)
             .WithPortBinding(15038, true)
             .WithPortBinding(18088, true)
@@ -42,9 +47,6 @@ public sealed class ToxiproxyContainer : IAsyncDisposable
 
         if (network is not null)
             builder = builder.WithNetwork(network);
-
-        if (name is not null)
-            builder = builder.WithName(name);
 
         _container = builder.Build();
     }

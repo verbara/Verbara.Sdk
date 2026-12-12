@@ -1,7 +1,7 @@
-using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Networks;
 using DotNet.Testcontainers.Images;
 using Verbara.Sdk.TestInfrastructure.Containers;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Stacks;
 
@@ -20,8 +20,8 @@ namespace Verbara.Sdk.TestInfrastructure.Stacks;
 /// over the trunk is answered on B (10 of 10 queue calls, measured on Asterisk 22 and 23).
 /// </para>
 /// <para>
-/// <b>Naming.</b> The network is <see cref="RunName"/>, <c>{prefix}multi-{run}</c>: the prefix is <c>verbara-</c>,
-/// or <c>VERBARA_FUNCTIONAL_DOCKER_PREFIX</c> when it is set, and <c>run</c> 8 hexadecimal characters. The containers
+/// <b>Naming.</b> The network is <see cref="RunName"/>, <c>{prefix}multi-{run}</c>: the prefix is the run's
+/// (<see cref="TestDockerResources.Prefix"/>), and <c>run</c> 8 hexadecimal characters. The containers
 /// are <c>{RunName}-a</c>, <c>-b</c> and <c>-sipp</c>, and the configuration is written under a directory of the
 /// temporary path with the same name, readable by its owner only where the platform supports it.
 /// </para>
@@ -74,8 +74,7 @@ public sealed class MultiServerFixture : IAsyncLifetime
     {
         _beforeServerBStarts = beforeServerBStarts;
         _imageOverride = imageOverride;
-        var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
-        RunName = prefix + "multi-" + Guid.NewGuid().ToString("N")[..8];
+        RunName = TestDockerResources.NewRunName("multi");
         ConfigDirectory = Path.Join(Path.GetTempPath(), RunName);
         _secretsA = MultiServerAmiUsers.All.ToDictionary(u => u.Name, _ => MultiServerAmiUsers.NewSecret(), StringComparer.Ordinal);
         _secretsB = MultiServerAmiUsers.All.ToDictionary(u => u.Name, _ => MultiServerAmiUsers.NewSecret(), StringComparer.Ordinal);
@@ -141,8 +140,7 @@ public sealed class MultiServerFixture : IAsyncLifetime
             WriteConfiguration();
             var image = _imageOverride ?? await AsteriskContainer.CreateImageAsync().ConfigureAwait(false);
 
-            Network = new NetworkBuilder().WithName(RunName).Build();
-            await Network.CreateAsync().ConfigureAwait(false);
+            Network = await TestDockerResources.CreateNetworkAsync(RunName).ConfigureAwait(false);
 
             ServerA = new AsteriskContainer(Network, image, Path.Join(ConfigDirectory, "a"), RunName + "-a",
                 publishPorts: false, networkAlias: "server-a");

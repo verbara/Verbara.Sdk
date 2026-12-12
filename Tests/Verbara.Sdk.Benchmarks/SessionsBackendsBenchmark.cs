@@ -9,6 +9,7 @@ using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using StackExchange.Redis;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Benchmarks;
 
@@ -44,7 +45,7 @@ public class SessionsBackendsBenchmark
     public async Task SetupAsync()
     {
         // --- Redis container ---
-        _redisContainer = new ContainerBuilder("redis:7-alpine")
+        _redisContainer = TestDockerResources.Container("redis:7-alpine", TestDockerResources.NewRunName("bench-redis"))
             .WithPortBinding(6379, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("redis-cli", "ping"))
             .Build();
@@ -66,7 +67,7 @@ public class SessionsBackendsBenchmark
         _redisArmedStore.ArmMaintenance();
 
         // --- Postgres container ---
-        _postgresContainer = new ContainerBuilder("postgres:18-alpine")
+        _postgresContainer = TestDockerResources.Container("postgres:18-alpine", TestDockerResources.NewRunName("bench-postgres"))
             .WithPortBinding(5432, true)
             .WithEnvironment("POSTGRES_USER", "postgres")
             .WithEnvironment("POSTGRES_PASSWORD", "postgres")

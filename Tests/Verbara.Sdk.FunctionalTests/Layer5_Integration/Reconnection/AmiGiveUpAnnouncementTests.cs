@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Networks;
 using Verbara.Sdk.Ami;
 using Verbara.Sdk.Enums;
@@ -9,6 +8,7 @@ using Verbara.Sdk.FunctionalTests.Infrastructure.Fixtures;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 using Verbara.Sdk.TestInfrastructure;
 using Verbara.Sdk.TestInfrastructure.Containers;
+using Verbara.Sdk.Tests.Docker;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
@@ -126,8 +126,7 @@ public sealed class AmiGiveUpAnnouncementTests : FunctionalTestBase, IClassFixtu
 
     /// <summary>
     /// An Asterisk container, its network and its configuration, for this class alone. Both are named
-    /// <c>{prefix}give-up-{run}</c>: the prefix is <c>verbara-</c>, or <c>VERBARA_FUNCTIONAL_DOCKER_PREFIX</c> when it is
-    /// set, so a machine shared by several runs can tell its own resources apart.
+    /// <c>{prefix}give-up-{run}</c>: the prefix is the run's (<see cref="TestDockerResources.Prefix"/>), so a machine shared by several runs can tell its own resources apart.
     /// </summary>
     public sealed class OwnAsterisk : IAsyncLifetime
     {
@@ -151,14 +150,12 @@ public sealed class AmiGiveUpAnnouncementTests : FunctionalTestBase, IClassFixtu
 
         public async ValueTask InitializeAsync()
         {
-            var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
-            var name = prefix + "give-up-" + Guid.NewGuid().ToString("N")[..8];
+            var name = TestDockerResources.NewRunName("give-up");
             _configDirectory = WriteConfiguration(Path.Join(Path.GetTempPath(), name));
             WriteManagerConf(_configDirectory, Secret, withUser: true);
 
             var image = await AsteriskContainer.CreateImageAsync();
-            Network = new NetworkBuilder().WithName(name).Build();
-            await Network.CreateAsync();
+            Network = await TestDockerResources.CreateNetworkAsync(name);
             Container = new AsteriskContainer(Network, image, _configDirectory, name, publishPorts: false);
             await Container.StartAsync();
 

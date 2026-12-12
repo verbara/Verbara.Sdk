@@ -12,6 +12,9 @@ public sealed class FunctionalTestFixture : Xunit.IAsyncLifetime
 {
     private readonly FunctionalFixture _inner = new();
 
+    /// <summary>The run's name: the network's, and the prefix of every container's.</summary>
+    public string RunName => _inner.RunName;
+
     public AsteriskContainer Asterisk => _inner.Asterisk;
     public PostgresContainer Postgres => _inner.Postgres;
     public ToxiproxyContainer Toxiproxy => _inner.Toxiproxy;
@@ -36,15 +39,15 @@ public sealed class FunctionalTestFixture : Xunit.IAsyncLifetime
         // Testcontainers-native lifecycle API instead of the docker CLI. This avoids
         // the docker-CLI-managed restart failing silently in CI.
         DockerControl.Container = _inner.Asterisk;
-        // Also set the name for WaitForHealthyAsync TCP-probe path (docker-compose compat).
+        // And its name, for the docker CLI verbs called without one (pause, unpause).
         DockerControl.DefaultContainerName = _inner.Asterisk.ContainerName.TrimStart('/');
     }
 
     public async ValueTask DisposeAsync()
     {
-        // Reset to defaults so DockerControl does not leak state into other collections.
+        // Clear both so a DockerControl call after this fixture refuses instead of acting on a stale container.
         DockerControl.Container = null;
-        DockerControl.DefaultContainerName = "asterisk-sdk-test";
+        DockerControl.DefaultContainerName = null;
         await _inner.DisposeAsync().ConfigureAwait(false);
     }
 }

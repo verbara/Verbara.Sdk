@@ -3,6 +3,7 @@ using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Images;
 using DotNet.Testcontainers.Networks;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Containers;
 
@@ -45,7 +46,10 @@ public sealed class AsteriskContainer : IAsyncDisposable
     /// The directory mounted read-only on <c>/etc/asterisk</c>; the shared functional configuration by default. A test
     /// that needs a configuration of its own writes one and mounts it here.
     /// </param>
-    /// <param name="name">The container's name; Testcontainers chooses one by default.</param>
+    /// <param name="name">
+    /// The container's name, which must start with the run's prefix (<see cref="TestDockerResources.Prefix"/>); a new
+    /// run name of purpose <c>asterisk</c> when omitted.
+    /// </param>
     /// <param name="publishPorts">
     /// Whether AMI (5038) and ARI (8088) are published on random host ports, which <see cref="AmiPort"/> and
     /// <see cref="AriPort"/> read. A test that reaches the container at <see cref="NetworkAddress"/> publishes none.
@@ -54,9 +58,7 @@ public sealed class AsteriskContainer : IAsyncDisposable
     public AsteriskContainer(INetwork network, IImage image, string? configDirectory = null, string? name = null,
         bool publishPorts = true, string networkAlias = "asterisk")
     {
-        var builder = new ContainerBuilder(image);
-        if (name is not null)
-            builder = builder.WithName(name);
+        var builder = TestDockerResources.Container(image, name ?? TestDockerResources.NewRunName("asterisk"));
 
         if (publishPorts)
             builder = builder.WithPortBinding(5038, true).WithPortBinding(8088, true);

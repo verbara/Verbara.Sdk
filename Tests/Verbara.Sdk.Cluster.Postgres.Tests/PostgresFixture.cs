@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Verbara.Sdk.Cluster.Postgres.Migrations;
 using Xunit;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Cluster.Postgres.Tests;
 
@@ -50,7 +51,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _container = new ContainerBuilder(Image)
+        _container = TestDockerResources.Container(Image, TestDockerResources.NewRunName("cluster-postgres"))
             .WithPortBinding(5432, true)
             .WithEnvironment("POSTGRES_USER", DbUser)
             .WithEnvironment("POSTGRES_PASSWORD", DbPassword)

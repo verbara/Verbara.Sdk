@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.TestInfrastructure.Containers;
 
@@ -21,9 +22,15 @@ public sealed class PostgresContainer : IAsyncDisposable
     public string ConnectionString =>
         $"Host={Host};Port={Port};Database={DbName};Username={DbUser};Password={DbPassword}";
 
-    public PostgresContainer(INetwork? network = null)
+    /// <summary>A Postgres container, not yet started, with 5432 published on a random host port.</summary>
+    /// <param name="network">The network the container joins under the alias <c>postgres</c>, when not the default bridge.</param>
+    /// <param name="name">
+    /// The container's name, which must start with the run's prefix (<see cref="TestDockerResources.Prefix"/>); a new
+    /// run name of purpose <c>postgres</c> when omitted.
+    /// </param>
+    public PostgresContainer(INetwork? network = null, string? name = null)
     {
-        var builder = new ContainerBuilder("postgres:18-alpine")
+        var builder = TestDockerResources.Container("postgres:18-alpine", name ?? TestDockerResources.NewRunName("postgres"))
             .WithPortBinding(5432, true)
             .WithEnvironment("POSTGRES_USER", DbUser)
             .WithEnvironment("POSTGRES_PASSWORD", DbPassword)
