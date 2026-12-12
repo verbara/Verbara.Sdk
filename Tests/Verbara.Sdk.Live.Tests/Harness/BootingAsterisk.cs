@@ -403,6 +403,14 @@ internal sealed class BootingAsterisk
     /// </summary>
     public IReadOnlyDictionary<string, Task> AnsweredAfter { get; set; } = new Dictionary<string, Task>();
 
+    /// <summary>
+    /// How long the peer takes to answer each action after the connect. <see cref="TimeSpan.Zero"/>, the default, answers
+    /// at once. With a latency the answer cannot arrive before the connection awaits it, so every await on the path of the
+    /// call goes asynchronous: a test of where a call resumes then cannot pass by luck. The peer counts the ask before it
+    /// waits.
+    /// </summary>
+    public TimeSpan AnswerLatency { get; init; }
+
     /// <summary>Whether the peer answers as booted.</summary>
     public bool IsBooted => Volatile.Read(ref _booted);
 
@@ -568,6 +576,12 @@ internal sealed class BootingAsterisk
         var name = ActionName(action);
         Count(name);
         var id = PipedSocket.ActionIdOf(action);
+
+        if (AnswerLatency > TimeSpan.Zero)
+        {
+            // fence-allow: SIMULATED-WORK — the peer's answer latency, so the caller's wait for the answer is pending when it comes
+            await Task.Delay(AnswerLatency);
+        }
 
         if (Close == PeerClose.WhenAsked && string.Equals(name, CloseWhenAsked, StringComparison.OrdinalIgnoreCase))
         {
