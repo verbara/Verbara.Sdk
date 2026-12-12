@@ -26,7 +26,9 @@ namespace Verbara.Sdk.Ami.Actions;
 /// the name is ASCII letters and digits; a key is ASCII letters, digits, <c>-</c>, <c>_</c>, <c>(</c> or <c>)</c>,
 /// and is not <c>Action</c> or <c>ActionID</c> in any letter case; a value holds no CR, LF or NUL; and no line,
 /// <c>Action: </c> and the name or a key, <c>": "</c> and its value, is longer than 1022 UTF-8 bytes (CRLF not counted),
-/// the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one header line. These are the SDK's rules, chosen so every
+/// the most Asterisk 22.12.0, 23.6.0 and 24.0.0 read in one header line; and an action holds at most 126 fields, so
+/// that with the <c>Action</c> and <c>ActionID</c> lines it is at most 128 lines, the most those versions read in one
+/// message. These are the SDK's rules, chosen so every
 /// written line is one key and one value that Asterisk reads as written; they are not a list of what Asterisk registers.
 /// An exception never includes a value, which may be a secret. The connection's <c>Trace</c> log still writes every
 /// sent field with its value, as it does for every action.
@@ -82,7 +84,9 @@ public sealed class RawAction : ManagerAction
     /// <c>-</c>, <c>_</c>, <c>(</c> or <c>)</c>, or is <c>Action</c> or <c>ActionID</c> in any letter case; or
     /// <paramref name="value"/> is <see langword="null"/> or holds CR, LF or NUL; or the line <paramref name="key"/>,
     /// <c>": "</c> and <paramref name="value"/> is longer than 1022 UTF-8 bytes (CRLF not counted), the most Asterisk
-    /// reads in one header line. The fields are unchanged, and the message never includes the value.
+    /// reads in one header line; or the action already holds 126 fields, so this one would make it more than 128 lines
+    /// with the <c>Action</c> and <c>ActionID</c> lines, the most Asterisk reads in one message. The fields are
+    /// unchanged, and the message never includes the value.
     /// </exception>
     public RawAction Add(string key, string value)
     {
@@ -104,10 +108,20 @@ public sealed class RawAction : ManagerAction
         var line = AmiHeaderLine.ByteCount(key, value);
         if (AmiHeaderLine.IsTooLong(line))
             ThrowLineTooLong(key, _fields.Count, line, nameof(value));
+        // The connection writes the Action and ActionID lines before the fields.
+        if (_fields.Count == AmiHeaderLine.MaxMessageLines - 2)
+            ThrowTooManyFields(nameof(key));
 
         _fields.Add(new KeyValuePair<string, string>(key, value));
         return this;
     }
+
+    [DoesNotReturn]
+    private static void ThrowTooManyFields(string paramName) =>
+        throw new ArgumentException(
+            string.Create(CultureInfo.InvariantCulture,
+                $"A raw action holds at most {AmiHeaderLine.MaxMessageLines - 2} fields: with the Action and ActionID lines the connection writes, that is {AmiHeaderLine.MaxMessageLines} header lines, the most Asterisk reads in one message. The value is not shown."),
+            paramName);
 
     [DoesNotReturn]
     private static void ThrowInvalidValue(string key, string value)

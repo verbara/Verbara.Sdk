@@ -16,6 +16,14 @@ internal static class AmiHeaderLine
     /// </summary>
     internal const int MaxHeaderLineBytes = 1022;
 
+    /// <summary>
+    /// The most header lines in one AMI message that Asterisk reads, the <c>Action</c> and <c>ActionID</c> lines
+    /// counted and the blank line that ends the message not. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0: a
+    /// message of 128 lines is read whole; one of 129 lines is refused as a whole ("Too many lines in message or
+    /// allocation failure") and nothing of it runs.
+    /// </summary>
+    internal const int MaxMessageLines = 128;
+
     /// <summary>The length of <c>": "</c>, the separator between key and value.</summary>
     internal const int SeparatorBytes = 2;
 

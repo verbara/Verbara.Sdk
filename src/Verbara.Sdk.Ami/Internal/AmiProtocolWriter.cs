@@ -22,7 +22,10 @@ namespace Verbara.Sdk.Ami.Internal;
 /// rejected too: Asterisk reads each header as a C string, cuts it at the NUL and still runs the
 /// action. So is a header line (key, <c>": "</c> and value) longer than
 /// <see cref="AmiHeaderLine.MaxHeaderLineBytes"/> UTF-8 bytes, the Action and ActionID lines
-/// included, which Asterisk refuses. Every string of an
+/// included, which Asterisk refuses. So is an action of more than
+/// <see cref="AmiHeaderLine.MaxMessageLines"/> header lines, the Action and ActionID lines counted
+/// and the blank line not, which Asterisk refuses as a whole; the fields are read no further than
+/// the first line past that bound. Every string of an
 /// action is checked before the first byte of that action is requested from the
 /// <see cref="PipeWriter"/>, so a rejected action leaves nothing behind in it. Like the
 /// <see cref="PipeWriter"/> it wraps, an instance is not safe for concurrent use.
@@ -48,8 +51,10 @@ public sealed class AmiProtocolWriter
     /// <exception cref="System.ArgumentException">
     /// <paramref name="actionName"/>, <paramref name="actionId"/>, or a key or value in
     /// <paramref name="fields"/> contains a line break (CR or LF) or a NUL, or one of the action's
-    /// header lines (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes.
-    /// Nothing of the action is written. The message names the field but never includes its value.
+    /// header lines (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes; or
+    /// the action has more than 128 header lines, the Action and ActionID lines counted (the fields are
+    /// read no further than the 129th line). Nothing of the action is written. The message names the
+    /// field but never includes its value.
     /// </exception>
     /// <exception cref="System.ArgumentNullException">
     /// <paramref name="actionName"/> or <paramref name="actionId"/> is <see langword="null"/>, or a key
@@ -87,8 +92,10 @@ public sealed class AmiProtocolWriter
     /// </summary>
     /// <exception cref="System.ArgumentException">
     /// A key or value in <paramref name="fields"/> contains a line break (CR or LF) or a NUL, or a
-    /// field's line (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes.
-    /// Nothing of the action is written. The message names the field but never includes its value.
+    /// field's line (key, <c>": "</c> and value, CRLF not counted) is longer than 1022 UTF-8 bytes; or
+    /// <paramref name="fields"/> holds more than 128 lines, the caller's Action and ActionID lines
+    /// counted (they are read no further than the 129th). Nothing of the action is written. The
+    /// message names the field but never includes its value.
     /// </exception>
     /// <exception cref="System.ArgumentNullException">
     /// <paramref name="fields"/> is <see langword="null"/>, or a key or value in it is. Nothing of the
@@ -148,8 +155,15 @@ public sealed class AmiProtocolWriter
             var count = 0;
             if (fields is not null)
             {
+                // The fields that fit in one message beside the Action and ActionID lines written above.
+                var maxFields = AmiHeaderLine.MaxMessageLines
+                    - (actionName is null ? 0 : 1) - (actionId is null ? 0 : 1);
                 foreach (var field in fields)
                 {
+                    // This field would be the line past the bound: refuse before checking or keeping it, and read on no further.
+                    if (count == maxFields)
+                        ThrowTooManyLines(nameof(fields));
+
                     // The key's own problems are reported before the value's.
                     if (AmiHeaderLine.ContainsLineBreakOrNul(field.Key))
                         ThrowInvalidFieldKey(field.Key, count, nameof(fields));
@@ -229,6 +243,14 @@ public sealed class AmiProtocolWriter
 
     private const string NulInActionId =
         "The AMI ActionID contains a NUL character, at which Asterisk would silently cut it and still read the action.";
+
+    // Neither a key nor a value is named: the bound is the action's, not one field's.
+    [DoesNotReturn]
+    private static void ThrowTooManyLines(string paramName) =>
+        throw new ArgumentException(
+            string.Create(CultureInfo.InvariantCulture,
+                $"The AMI action has more than {AmiHeaderLine.MaxMessageLines} header lines, the Action and ActionID lines counted; Asterisk reads at most {AmiHeaderLine.MaxMessageLines} lines in one message and refuses the action past that. No field is shown."),
+            paramName);
 
     [DoesNotReturn]
     private static void ThrowInvalid(string message, string paramName) =>
