@@ -1,10 +1,15 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Verbara.Sdk.Ami.Actions;
+using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Responses;
+using Verbara.Sdk.Ami.Transport;
 using Verbara.Sdk.IntegrationTests.Infrastructure;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Verbara.Sdk.IntegrationTests.Ami;
 
@@ -17,7 +22,10 @@ namespace Verbara.Sdk.IntegrationTests.Ami;
 /// Two halves. Asterisk's side is written by hand over a raw socket, never with the SDK's encoder, so it measures
 /// Asterisk and not the SDK: a 1022-byte line is read whole and a 1023-byte one is refused, and a value is cut at a NUL
 /// while the action still runs. The SDK's side goes through the connection: the longest line it accepts reaches
-/// Asterisk whole, and the lines it refuses never reach Asterisk while the connection stays usable.
+/// Asterisk whole, and the lines it refuses never reach Asterisk while the connection stays usable. "Never reach
+/// Asterisk" is read off the wire: the refusing test's connection goes through a relay that records every byte the SDK
+/// sends. Asterisk's own answer cannot show it for a 1023-byte line, because Asterisk refuses that line too and the
+/// SDK drops the stray errors that carry no pending ActionID.
 /// </para>
 /// <para>
 /// The bound is the literal 1022 here, not the SDK's internal constant: the point is to hold that constant to Asterisk.
@@ -200,7 +208,8 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
         string kind, bool twoByteCharacters)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var connection = AsteriskFixture.CreateAmiConnection(fixture);
+        await using var tap = AmiTap.Start(fixture);
+        await using var connection = CreateAmiConnection("127.0.0.1", tap.Port);
         await connection.ConnectAsync(ct);
         var variable = NewVariable("SDKNO");
         await SetVarAsync(connection, variable, "x", ct);
@@ -209,9 +218,19 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
         var send = async () => await connection.SendActionAsync(new SetVarAction { Variable = variable, Value = value }, ct);
 
         await send.Should().ThrowAsync<ArgumentException>($"the SDK refuses a {kind} value before writing");
-        (await GetVarAsync(connection, variable, ct)).Should().Be("x", "Asterisk never received the refused action");
+
+        // The Ping's answer is the fence: the relay records the SDK's bytes before it forwards them, and Asterisk
+        // answers the Ping only after reading it, so every byte the SDK wrote before the Ping is recorded by now.
+        // Bytes left in the connection's buffer by the refused action would go out with this Ping.
         var ping = await connection.SendActionAsync(new PingAction(), ct);
         ping.Response.Should().Be("Success", "the connection stays in step after a refused action");
+        var sent = tap.Sent();
+        Count(sent, "Action: Ping\r\n").Should().BeGreaterThanOrEqualTo(1, "the relay saw the fence Ping, so it is on the path");
+        Count(sent, "Variable: " + variable + "\r\n").Should().Be(1,
+            $"only the control SetVar names the variable on the wire; the SDK never wrote the refused {kind} action");
+        Count(sent, "Value: " + value).Should().Be(0, $"no byte of the refused {kind} value left the SDK");
+
+        (await GetVarAsync(connection, variable, ct)).Should().Be("x", "Asterisk still holds the control value");
     }
 
     [Theory]
@@ -234,6 +253,32 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     // ---------------------------------------------------------------------------------------------------------------
 
     private static int Bytes(string s) => Encoding.UTF8.GetByteCount(s);
+
+    /// <summary>How many times the UTF-8 bytes of <paramref name="text"/> occur, without overlap, in <paramref name="bytes"/>.</summary>
+    private static int Count(byte[] bytes, string text)
+    {
+        var needle = Encoding.UTF8.GetBytes(text);
+        var count = 0;
+        var rest = bytes.AsSpan();
+        for (var at = rest.IndexOf(needle); at >= 0; at = rest.IndexOf(needle))
+        {
+            count++;
+            rest = rest[(at + needle.Length)..];
+        }
+
+        return count;
+    }
+
+    private static AmiConnection CreateAmiConnection(string host, int port) =>
+        new(Options.Create(new AmiConnectionOptions
+            {
+                Hostname = host,
+                Port = port,
+                Username = AsteriskFixture.AmiUsername,
+                Password = AsteriskFixture.AmiPassword
+            }),
+            new PipelineSocketConnectionFactory(),
+            NullLogger<AmiConnection>.Instance);
 
     private static string NewVariable(string test) =>
         "VSDK_HL_" + test + "_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
@@ -260,14 +305,14 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
         return sb.ToString(0, length);
     }
 
-    private static async Task SetVarAsync(Verbara.Sdk.Ami.Connection.AmiConnection connection, string variable, string value,
+    private static async Task SetVarAsync(AmiConnection connection, string variable, string value,
         CancellationToken ct)
     {
         var r = await connection.SendActionAsync(new SetVarAction { Variable = variable, Value = value }, ct);
         r.Response.Should().Be("Success", "the control write of a short value");
     }
 
-    private static async Task<string?> GetVarAsync(Verbara.Sdk.Ami.Connection.AmiConnection connection, string variable,
+    private static async Task<string?> GetVarAsync(AmiConnection connection, string variable,
         CancellationToken ct)
     {
         var r = await connection.SendActionAsync(new GetVarAction { Variable = variable }, ct);
@@ -448,6 +493,87 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
             _tcp.Dispose();
             _cts.Dispose();
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// A one-connection TCP relay between the SDK and Asterisk on an IPv4 loopback port. It records every byte the SDK
+    /// sends before forwarding it, so a test reads what reached Asterisk off the wire rather than from Asterisk's answer.
+    /// </summary>
+    private sealed class AmiTap : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts;
+        private readonly Lock _gate = new();
+        private readonly List<byte> _sent = [];
+        private readonly Task _relay;
+
+        private AmiTap(TcpListener listener, string host, int port)
+        {
+            _listener = listener;
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            _relay = RelayAsync(host, port, _cts.Token);
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        public static AmiTap Start(IntegrationFixture fixture)
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start(1);
+            return new AmiTap(listener, fixture.Asterisk.Host, fixture.Asterisk.AmiPort);
+        }
+
+        /// <summary>A copy of every byte the SDK has sent so far, in order.</summary>
+        public byte[] Sent()
+        {
+            lock (_gate) return [.. _sent];
+        }
+
+        private async Task RelayAsync(string host, int port, CancellationToken ct)
+        {
+            using var client = await _listener.AcceptTcpClientAsync(ct);
+            using var server = new TcpClient { NoDelay = true };
+            client.NoDelay = true;
+            await server.ConnectAsync(host, port, ct);
+            var toAsterisk = PumpAsync(client.GetStream(), server.GetStream(), record: true, ct);
+            var toSdk = PumpAsync(server.GetStream(), client.GetStream(), record: false, ct);
+            await Task.WhenAny(toAsterisk, toSdk);
+        }
+
+        private async Task PumpAsync(NetworkStream from, NetworkStream to, bool record, CancellationToken ct)
+        {
+            var buffer = new byte[16384];
+            while (true)
+            {
+                var n = await from.ReadAsync(buffer, ct);
+                if (n == 0) return;
+                if (record)
+                {
+                    lock (_gate) _sent.AddRange(buffer.AsSpan(0, n));
+                }
+
+                await to.WriteAsync(buffer.AsMemory(0, n), ct);
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync();
+            _listener.Stop();
+            try
+            {
+                await _relay;
+            }
+            catch (Exception e) when (e is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
+            {
+                // The relay ends when either side closes or the tap is disposed; how it ended is not what is tested.
+            }
+            finally
+            {
+                _listener.Dispose();
+                _cts.Dispose();
+            }
         }
     }
 
