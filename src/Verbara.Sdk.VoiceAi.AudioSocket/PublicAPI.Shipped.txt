@@ -86,3 +86,5 @@ Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType.Dtmf = 3 -> Verbara.Sdk.Voi
 Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType.Error = 255 -> Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType
 Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType.Hangup = 0 -> Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType
 Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType.Uuid = 1 -> Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketFrameType
+Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketOptions.UnservedSessionTimeout.get -> System.TimeSpan
+Verbara.Sdk.VoiceAi.AudioSocket.AudioSocketOptions.UnservedSessionTimeout.set -> void
