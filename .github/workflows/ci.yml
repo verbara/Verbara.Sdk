@@ -131,7 +131,8 @@ jobs:
     # (test asms, generated code, migrations, container-only src assemblies —
     # Cluster.Postgres / Sessions.Postgres / Sessions.Redis / Data.Npgsql) and manual-only
     # ratchet semantics (no CI write-back) are unchanged (verbara-meta/ADR-0003).
-    # Baseline set 2026-06-14.
+    # Baseline set 2026-06-14. A separate step also fails when a shipped src assembly is missing from
+    # the merged report (or reports no lines), or when the report measures a non-shipped assembly.
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -160,6 +161,11 @@ jobs:
             -reports:"coverage/**/coverage.cobertura.xml" \
             -targetdir:"coverage/report" \
             -reporttypes:"Cobertura;TextSummary;HtmlInline_AzurePipelines"
+      - name: Enforce coverage assemblies (every shipped assembly measured, nothing else)
+        # Denominator guard: every src assembly that coverlet.runsettings does not exclude must be in
+        # the merged report with at least one coverable line, and nothing else may be. Runs before the
+        # band check so a dropped assembly is named instead of hinted at by a percentage.
+        run: python3 scripts/check-coverage-assemblies.py coverage/report/Cobertura.xml coverlet.runsettings src
       - name: Enforce coverage band (manual ratchet, two-sided)
         # coverage-gate-v2 backstop (ADR-0013 clause b): fail below floor OR above
         # floor+slack (stale floor), plus blocking branch floor + lines_valid_min.
