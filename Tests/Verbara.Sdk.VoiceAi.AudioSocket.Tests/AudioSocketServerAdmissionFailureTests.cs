@@ -64,7 +64,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
             activeAfterTheFailure.Should().Be(0, "the failed session's registry entry is removed");
             placesAfterTheFailure.Should().Be(0, "the failed session's place is given back");
             admitted.Should().NotBeNull("a connection with another id takes the place the failed session gave back");
-            admitted?.ChannelId.Should().Be(secondId);
+            (admitted?.ChannelId).Should().Be(secondId);
         }
     }
 
@@ -172,7 +172,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
         {
             thrown.Should().BeNull("a logger that fails on the connection-error line loses the line, never the ending");
             read.Should().NotBeNull("the far end's connection is ended");
-            read?.Bytes.Should().Equal(UnservedSessionRig.HangupFrame, "the far end is told with one hangup frame");
+            (read?.Bytes).Should().Equal(UnservedSessionRig.HangupFrame, "the far end is told with one hangup frame");
             rig.Server.ActiveSessionCount.Should().Be(0, "the session's registry entry is removed");
             rig.Server.PlacesHeld.Should().Be(0, "the session's place is given back");
             session.HungUp.IsCompleted.Should().BeTrue("the session's hangup was raised and finished");
@@ -208,7 +208,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
             firstSignal.Should().BeSameAs(
                 subscriber.Session,
                 "the failed session's hangup finished, so the same id is admitted without waiting for its holder");
-            admitted?.ChannelId.Should().Be(x);
+            (admitted?.ChannelId).Should().Be(x, "the same id is admitted");
         }
 
         await rig.DisposeAsync();
@@ -369,6 +369,7 @@ public sealed class AudioSocketServerAdmissionFailureTests
         {
             while (Clock.TimersCreated.TryRead(out _))
             {
+                // Drained: only the timers created after this call are read.
             }
         }
 
