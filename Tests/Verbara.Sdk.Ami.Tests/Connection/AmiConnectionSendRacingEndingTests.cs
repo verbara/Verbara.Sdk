@@ -89,13 +89,15 @@ public sealed class AmiConnectionSendRacingEndingTests
     /// <summary>
     /// A send whose write is blocked because the peer stopped reading holds the write lock for as long as the peer does
     /// not read. The caller's <see cref="AmiConnection.DisposeAsync"/> still completes: its Logoff is bounded, so the
-    /// release, whose disposal of the socket is what ends the blocked write, is reached; the send then reports the
-    /// connection as not connected.
+    /// release, whose disposal of the socket is what ends the blocked write, is reached; every send then reports the
+    /// connection as not connected, whether its write was blocked, it waited for the write lock, or its action was
+    /// written and its response is awaited.
     /// </summary>
     /// <remarks>
-    /// The real transport exercises both pipe and socket backpressure. The payload is far larger than
-    /// the pipe's pause threshold and the loopback socket's buffers, with the peer's receive buffer shrunk, so the send's
-    /// flush is still waiting when the call returns to the test.
+    /// The real transport exercises both pipe and socket backpressure. The payload, about 16 MiB, is far larger than
+    /// the pipe's pause threshold and the loopback socket's buffers, with the peer's receive buffer shrunk, so a send's
+    /// flush is still waiting when the calls return to the test. It is spread over many actions sent at once, each of
+    /// at most 128 header lines with lines Asterisk could read, because a larger action is refused before it is written.
     /// </remarks>
     [Fact]
     public async Task DisposeAsync_ShouldComplete_WhenASendIsBlockedByAPeerThatStoppedReading()
@@ -111,6 +113,8 @@ public sealed class AmiConnectionSendRacingEndingTests
             Password = "secret",
             EnableHeartbeat = false,
             AutoReconnect = false,
+            // The sends written before the block wait for a response the peer never sends; only the ending may end them.
+            DefaultResponseTimeout = Bound * 3,
         }), new PipelineSocketConnectionFactory(), NullLogger<AmiConnection>.Instance);
         // Held in a box: the accepting task fills it, and the finally below must release it before it awaits the dispose.
         var server = new StrongBox<TcpClient?>();
@@ -128,22 +132,33 @@ public sealed class AmiConnectionSendRacingEndingTests
             await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
             await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-            // About 16 MiB, in lines Asterisk could read (a single 16 MiB line is refused before it is written).
-            var blocking = new RawAction("UserEvent");
+            // About 16 MiB, as 130 actions of 126 lines of 1,000-byte values each: every line and every action is one
+            // Asterisk could read (a longer line, or an action of more than 128 lines, is refused before it is written).
             var chunk = new string('x', 1000);
-            for (var i = 0; i < 16 * 1024; i++)
-                blocking.Add("Data", chunk);
-            var sending = connection.SendActionAsync(blocking, TestContext.Current.CancellationToken).AsTask();
+            var sends = new Task[130];
+            for (var a = 0; a < sends.Length; a++)
+            {
+                var blocking = new RawAction("UserEvent");
+                for (var i = 0; i < 126; i++)
+                    blocking.Add("Data", chunk);
+                sends[a] = connection.SendActionAsync(blocking, TestContext.Current.CancellationToken).AsTask();
+            }
+
             disposing = connection.DisposeAsync().AsTask();
             var disposeThrown = await Record.ExceptionAsync(() => disposing.WaitAsync(Bound, TestContext.Current.CancellationToken));
-            var sendThrown = await Record.ExceptionAsync(() => sending.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            var sendsThrown = new Exception?[sends.Length];
+            for (var a = 0; a < sends.Length; a++)
+            {
+                var send = sends[a];
+                sendsThrown[a] = await Record.ExceptionAsync(() => send.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            }
 
             using (new AssertionScope())
             {
                 disposeThrown.Should().BeNull(
                     "the ending's Logoff gives up on a write lock that a blocked send holds, and the release that unblocks it runs");
-                sendThrown.Should().BeOfType<AmiNotConnectedException>(
-                    "the send's write was ended by the caller's ending, which reports the connection as not connected");
+                sendsThrown.Should().AllBeOfType<AmiNotConnectedException>(
+                    "each send was ended by the caller's ending — its blocked write, its wait for the write lock or its wait for the response — which reports the connection as not connected");
                 connection.State.Should().Be(AmiConnectionState.Disconnected);
             }
         }
