@@ -392,11 +392,12 @@ public sealed class AmiReconnectLoopTests
         var attempt = await factory.NextAsync(peerCts.Token).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var wrote = await attempt.WriteAsync(SshBanner);
         var attemptFailed = await CompletesWithinBoundAsync(failed);
-        PipedSocket? next = null;
+        var redialed = false;
         try
         {
-            next = await factory.NextAsync(TestContext.Current.CancellationToken).AsTask()
+            await factory.NextAsync(TestContext.Current.CancellationToken).AsTask()
                 .WaitAsync(Bound, TestContext.Current.CancellationToken);
+            redialed = true;
         }
         catch (TimeoutException)
         {
@@ -408,7 +409,7 @@ public sealed class AmiReconnectLoopTests
             wrote.Should().BeTrue("the attempt's peer wrote its SSH banner");
             attemptFailed.Should().BeTrue(
                 $"the attempt fails on the peer's first line, not at its ConnectionTimeout of {AttemptTimeout.TotalSeconds} s");
-            next.Should().NotBeNull("the loop backs off and dials again after the failed attempt");
+            redialed.Should().BeTrue("the loop backs off and dials again after the failed attempt");
             attempt.DisposeCount.Should().Be(1, "the failed attempt releases its socket exactly once");
             attempt.TakeUnreadActions().Should().BeEmpty("the attempt sends nothing, no login, to a peer that is not AMI");
             reconnects.Count.Should().Be(0, "no attempt has logged in");
