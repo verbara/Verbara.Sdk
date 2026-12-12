@@ -99,7 +99,10 @@ Every Docker network and container a test run creates is named `{prefix}{purpose
   its own, for example `agent7-`. It must start with a letter or digit and hold only letters, digits, `_`, `.` or `-`.
 - `VERBARA_FUNCTIONAL_DOCKER_SUBNET` — an IPv4 range of prefix length `/24` or shorter (for example `10.215.0.0/20`).
   When set, each network takes a free `/24` of it, moving to the next one when the daemon reports the slot in use;
-  when unset, the daemon picks the subnet. Give concurrent runs disjoint ranges.
+  when unset, the daemon picks the subnet. Give concurrent runs disjoint ranges. Tests where Asterisk dials back to
+  the test host (AGI, AudioSocket, external media) need traffic from that range to reach the host: if a host firewall
+  admits only Docker's default ranges, choose a range inside them (for example `172.30.0.0/20`), or those tests time
+  out.
 
 A malformed value of either variable fails the run before it creates anything. To list what one run left behind:
 
