@@ -11,4 +11,9 @@
     <PackageReference Include="Testcontainers" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\Docker\TestDockerResources.cs" Link="Shared\Docker\TestDockerResources.cs" />
+    <Compile Include="..\Shared\Docker\TestDockerResources.Testcontainers.cs" Link="Shared\Docker\TestDockerResources.Testcontainers.cs" />
+  </ItemGroup>
+
 </Project>
