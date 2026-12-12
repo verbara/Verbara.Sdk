@@ -132,6 +132,22 @@ where it is built. The message never includes a value. Before, the action was wr
 error response; code that handled that response now gets the exception. To recover, send fewer header lines per action,
 for example fewer variables per `Originate`. No signature changes.
 
+### Changed — BREAKING: an AMI connect to a peer that is not AMI fails at its first line, and a blocked caller no longer hangs (#PRNUM)
+
+`ConnectAsync` now identifies the peer by the first non-blank line it sends (`Asterisk Call Manager/<version>`, alone
+on the first line of every recorded Asterisk 20.20.1 to 24.0.0 session; the rule for what counts as the identifier is
+unchanged). Up to 2.11.x a peer that kept the connection open and sent lines that are not AMI headers — an SSH banner
+on the port, for example — made the connect wait the whole `ConnectionTimeout` and throw `OperationCanceledException`;
+the same held for a peer that sent more than 1022 bytes with no line ending. Both now throw `AmiProtocolException` as
+soon as those bytes arrive, before any login is written, and with `AutoReconnect` the next attempt follows after its
+backoff alone. The message gives the number of bytes read, never their text. A peer that sends nothing still times
+out, and one that closes before ending a line still throws `AmiProtocolException`, now saying so. With `UseSsl` the TLS
+handshake runs first, so a peer that is not a TLS server usually fails the handshake itself. Separately, none of the
+AMI connection's own awaits resumes on the caller's `SynchronizationContext` any more: a thread with a single-threaded
+context that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectAsync`, `DisposeAsync` or
+`AmiConnectionFactory.CreateAndConnectAsync` no longer hangs. Code that caught `OperationCanceledException` to handle a
+wrong endpoint now gets `AmiProtocolException` instead. No signature changes.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
