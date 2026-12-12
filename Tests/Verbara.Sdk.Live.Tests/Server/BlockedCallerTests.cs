@@ -193,6 +193,30 @@ public sealed class BlockedCallerTests
         }
     }
 
+    /// <summary>
+    /// The blocking disposal of a server whose ARI client, like a real one, awaits its own close on whatever context it
+    /// is called on: the server calls it off the caller's context, so its continuation is not posted to the blocked
+    /// thread, and the disposal completes.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWhileAContextCapturingAriClientCloses()
+    {
+        await using var run = await Run.ConnectAsync(Peer());
+        await run.Server.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var ari = LateClosingAri.SetOn(run.Server, capturesContext: true);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockOnAsync(context, () => run.Server.DisposeAsync().AsTask(), ari.CloseWhenAskedAsync);
+
+        using (new AssertionScope())
+        {
+            blocking.Done.Should().BeTrue("the blocking disposal completes without the thread that is blocked on it");
+            blocking.PostedWhileBlocked.Should().BeFalse("the ARI client's own await did not run on the blocked thread's context");
+            blocking.Outcome.Should().Be(Returned, "the disposal waits for the ARI client to close");
+            ari.Asked.Should().BeTrue("premise: the disposal asked the ARI client to close");
+        }
+    }
+
     // ── A pool ──────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -260,6 +284,31 @@ public sealed class BlockedCallerTests
         {
             blocking.Done.Should().BeTrue("the blocking removal completes without the thread that is blocked on it");
             blocking.PostedWhileBlocked.Should().BeFalse("nothing the removal needed was posted to the blocked thread's context");
+            blocking.Outcome.Should().Be(Returned, "the removal waits for the server's ARI client to close");
+            ari.Asked.Should().BeTrue("premise: the server's disposal asked the ARI client to close");
+            rig.Pool.GetServer(ServerId).Should().BeNull("the pool no longer holds the server");
+        }
+    }
+
+    /// <summary>
+    /// The blocking removal of a server whose ARI client, like a real one, awaits its own close on whatever context it is
+    /// called on: the removal completes.
+    /// </summary>
+    [Fact]
+    public async Task RemoveServerAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWhileAContextCapturingAriClientCloses()
+    {
+        await using var rig = PoolRig.Create(Peer());
+        var server = await rig.Pool.AddServerAsync(ServerId, Options(), TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var ari = LateClosingAri.SetOn(server, capturesContext: true);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockOnAsync(context, () => rig.Pool.RemoveServerAsync(ServerId).AsTask(), ari.CloseWhenAskedAsync);
+
+        using (new AssertionScope())
+        {
+            blocking.Done.Should().BeTrue("the blocking removal completes without the thread that is blocked on it");
+            blocking.PostedWhileBlocked.Should().BeFalse("the ARI client's own await did not run on the blocked thread's context");
             blocking.Outcome.Should().Be(Returned, "the removal waits for the server's ARI client to close");
             ari.Asked.Should().BeTrue("premise: the server's disposal asked the ARI client to close");
             rig.Pool.GetServer(ServerId).Should().BeNull("the pool no longer holds the server");
@@ -449,7 +498,12 @@ public sealed class BlockedCallerTests
 
         public bool Asked => _asked.Task.IsCompleted;
 
-        public static LateClosingAri SetOn(VerbaraServer server)
+        /// <param name="server">The server the client is attached to.</param>
+        /// <param name="capturesContext">
+        /// Whether the client's disposal awaits its close on the context it is called on, as a real client's bare
+        /// <c>await</c> does, instead of handing back the close's task.
+        /// </param>
+        public static LateClosingAri SetOn(VerbaraServer server, bool capturesContext = false)
         {
             var late = new LateClosingAri();
             var ari = Substitute.For<IAriClient>();
@@ -457,11 +511,19 @@ public sealed class BlockedCallerTests
             ari.DisposeAsync().Returns(_ =>
             {
                 late._asked.TrySetResult();
-                return new ValueTask(late._closed.Task);
+                return capturesContext ? late.CloseOnCallersContextAsync() : new ValueTask(late._closed.Task);
             });
 #pragma warning restore CA2012
             server.SetAriClient(ari);
             return late;
+        }
+
+        /// <summary>Awaits the close on the caller's context, which a context-free call does not have.</summary>
+        private async ValueTask CloseOnCallersContextAsync()
+        {
+#pragma warning disable CA2007 // The point: the await resumes on the context the disposal was called on.
+            await _closed.Task;
+#pragma warning restore CA2007
         }
 
         /// <summary>Waits, bounded, for the server to ask the client to close, then closes it.</summary>
