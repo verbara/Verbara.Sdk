@@ -101,10 +101,10 @@ public sealed class AmiHeaderCountIntegrationTests : IAsyncLifetime
             refused = ex;
         }
 
-        refused.Should().NotBeNull(
+        refused.Should().BeAssignableTo<ArgumentException>(
             "an action of 129 lines is refused before it is sent, but Asterisk {0} answered Response '{1}', Message '{2}'",
-            _connection.AsteriskVersion, answered?.Response, answered?.Message);
-        refused!.Message.Should().Contain(MaxLines.ToString(CultureInfo.InvariantCulture));
+            _connection.AsteriskVersion, answered?.Response, answered?.Message)
+            .Which.Message.Should().Contain(MaxLines.ToString(CultureInfo.InvariantCulture));
 
         var ping = await _connection.SendActionAsync(new PingAction(), ct);
         ping.Response.Should().Be("Success", "the session saw nothing of the refused action");
