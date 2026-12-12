@@ -498,6 +498,7 @@ public sealed class BlockedCallerTests
 
         public bool Asked => _asked.Task.IsCompleted;
 
+        /// <summary>Attaches a substitute ARI client to the server and returns the handle that closes it.</summary>
         /// <param name="server">The server the client is attached to.</param>
         /// <param name="capturesContext">
         /// Whether the client's disposal awaits its close on the context it is called on, as a real client's bare
