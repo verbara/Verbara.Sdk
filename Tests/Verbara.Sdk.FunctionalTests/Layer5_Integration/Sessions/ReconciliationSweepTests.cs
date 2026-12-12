@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
-using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Networks;
 using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Fixtures;
@@ -11,6 +10,7 @@ using Verbara.Sdk.Sessions.Extensions;
 using Verbara.Sdk.Sessions.Manager;
 using Verbara.Sdk.TestInfrastructure;
 using Verbara.Sdk.TestInfrastructure.Containers;
+using Verbara.Sdk.Tests.Docker;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -181,8 +181,7 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
 
     /// <summary>
     /// An Asterisk container, its network and its configuration, for this class alone. Both are named
-    /// <c>{prefix}sweep-{run}</c>: the prefix is <c>verbara-</c>, or <c>VERBARA_FUNCTIONAL_DOCKER_PREFIX</c> when it is
-    /// set, so a machine shared by several runs can tell its own resources apart.
+    /// <c>{prefix}sweep-{run}</c>: the prefix is the run's (<see cref="TestDockerResources.Prefix"/>), so a machine shared by several runs can tell its own resources apart.
     /// </summary>
     public sealed class SweepAsterisk : IAsyncLifetime
     {
@@ -206,13 +205,11 @@ public sealed class ReconciliationSweepTests : FunctionalTestBase, IClassFixture
 
         public async ValueTask InitializeAsync()
         {
-            var prefix = Environment.GetEnvironmentVariable("VERBARA_FUNCTIONAL_DOCKER_PREFIX") ?? "verbara-";
-            var name = prefix + "sweep-" + Guid.NewGuid().ToString("N")[..8];
+            var name = TestDockerResources.NewRunName("sweep");
             _configDirectory = WriteConfiguration(Path.Join(Path.GetTempPath(), name), Secret);
 
             var image = await AsteriskContainer.CreateImageAsync();
-            Network = new NetworkBuilder().WithName(name).Build();
-            await Network.CreateAsync();
+            Network = await TestDockerResources.CreateNetworkAsync(name);
             Container = new AsteriskContainer(Network, image, _configDirectory, name, publishPorts: false);
             await Container.StartAsync();
 

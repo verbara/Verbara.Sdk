@@ -36,12 +36,23 @@ public sealed class MultiServerTeardownTests(ITestOutputHelper output)
     [Fact]
     public async Task InitializeAsync_ShouldRemoveWhatItCreated_WhenServerBFailsToStart()
     {
-        var lab = new MultiServerFixture(beforeServerBStarts: _ =>
-            throw new InvalidOperationException("server B fails to start (test hook)"));
+        // The hook first records what the name lookups find while A runs, so the absence asserted after the failure is
+        // measured by lookups shown to find this run's resources.
+        MultiServerFixture? lab = null;
+        IReadOnlyList<string> containersBeforeFailure = [];
+        IReadOnlyList<string> networksBeforeFailure = [];
+        lab = new MultiServerFixture(beforeServerBStarts: async _ =>
+        {
+            containersBeforeFailure = await ContainersAsync(lab!.RunName);
+            networksBeforeFailure = await NetworksAsync(lab.RunName);
+            throw new InvalidOperationException("server B fails to start (test hook)");
+        });
 
         var initialize = async () => await lab.InitializeAsync();
 
         await initialize.Should().ThrowAsync<InvalidOperationException>().WithMessage("server B fails to start*");
+        containersBeforeFailure.Should().Equal([lab.RunName + "-a"], "server A runs under the run's name when the hook fires");
+        networksBeforeFailure.Should().Equal([lab.RunName], "the run's network exists when the hook fires");
         await AssertNothingLeftAsync(lab);
         await lab.DisposeAsync();
     }
