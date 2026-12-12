@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Enums;
 using FluentAssertions;
@@ -9,25 +10,24 @@ using Microsoft.Extensions.Options;
 namespace Verbara.Sdk.Ami.Tests.Connection;
 
 /// <summary>
-/// A pin of today's behaviour, not a contract: a peer that accepts the dial but does not speak AMI, such as an SSH
-/// server whose first line is <c>SSH-2.0-…</c>, makes a caller's <see cref="AmiConnection.ConnectAsync"/> wait the whole
-/// <see cref="AmiConnectionOptions.ConnectionTimeout"/> and throw <see cref="OperationCanceledException"/>. The banner
-/// check never sees that line: the reader reads a whole message before the check runs, and a line with no colon that is
-/// not a protocol identifier is skipped while the reader waits for the blank line that ends a message, which such a
-/// peer never sends.
+/// A caller's <see cref="AmiConnection.ConnectAsync"/> identifies its peer from the first line the peer sends. A peer
+/// that accepts the dial but does not speak AMI, such as an SSH server whose first line is <c>SSH-2.0-…</c>, fails the
+/// connect with <see cref="AmiProtocolException"/> as soon as that line arrives, and so does a first line that runs past
+/// the longest line Asterisk writes with no line ending. Asterisk's own banner still connects, whether it arrives in
+/// pieces or in one write with the event that follows it, and a peer that sends nothing still ends at
+/// <see cref="AmiConnectionOptions.ConnectionTimeout"/> with <see cref="OperationCanceledException"/>: nothing on the wire
+/// tells it from a slow Asterisk.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The contrast is <see cref="AmiConnectionFailedConnectTests.ConnectAsync_ShouldLeaveDisconnected_WhenTheBannerIsNotAsterisks"/>:
-/// a first message that is AMI-shaped but not a banner throws <see cref="AmiProtocolException"/> well inside a one-minute
-/// <c>ConnectionTimeout</c>. Identifying a peer that is not AMI from its first line is a behaviour change for its own
-/// change; when it lands, this test is expected to go red and be rewritten to the new behaviour.
+/// a first message that is AMI-shaped but not a banner, which already failed at once.
 /// </para>
 /// <para>
-/// The wait is real time, because the connect's bound is a <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/>
-/// on the system clock. The test runs at two timeouts four times apart and asserts only a lower bound — the call does
-/// not end before the timeout it was given, less the timer's granularity — plus a hang bound. A timer does not fire
-/// before its due time, so the lower bound does not depend on the machine's load; the second timeout shows the wait follows the option rather than anything else.
+/// The tests that expect a refusal give the connect a one-minute <c>ConnectionTimeout</c> and bound the call by
+/// <see cref="Bound"/>, a sixth of it: a connect that waits for its timeout instead of reading the line it was sent
+/// fails the bound, not the minute. The silent peer's test is the one that waits on the clock: it runs at a short
+/// timeout and asserts only that the call does not end before it, less the timer's granularity.
 /// </para>
 /// </remarks>
 public sealed class AmiConnectionNonAmiPeerTests
@@ -35,28 +35,160 @@ public sealed class AmiConnectionNonAmiPeerTests
     /// <summary>A hang bound. Every wait ends on its signal long before it; only a defect reaches it.</summary>
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
+    /// <summary>The connect's limit in the tests that expect it to end on what the peer sent: six times <see cref="Bound"/>.</summary>
+    private static readonly TimeSpan LongConnectionTimeout = TimeSpan.FromMinutes(1);
+
     /// <summary>
     /// The timer queue counts whole milliseconds, so a timer can fire up to that much before a high-resolution stopwatch
-    /// started earlier reads its due time; the slack is fifteen times that, and far below either timeout.
+    /// started earlier reads its due time; the slack is fifteen times that, and far below the timeout.
     /// </summary>
     private static readonly TimeSpan TimerGranularity = TimeSpan.FromMilliseconds(15);
 
     /// <summary>Stands for "the connect returned": what the assertions read when nothing was thrown.</summary>
     private static readonly Exception NotThrown = new InvalidOperationException("ConnectAsync returned without throwing.");
 
+    /// <summary>Stands for "the connect was still running at the bound".</summary>
+    private static readonly Exception StillRunning = new TimeoutException($"ConnectAsync was still running after {Bound.TotalSeconds} s.");
+
     /// <summary>The first line an OpenSSH server writes once a client has connected.</summary>
     private const string SshBanner = "SSH-2.0-OpenSSH_9.6p1 Debian-5\r\n";
 
-    [Theory]
-    [InlineData(300)]
-    [InlineData(1200)]
-    public async Task ConnectAsync_ShouldWaitTheWholeConnectionTimeoutAndThrowOperationCanceled_WhenThePeerDoesNotSpeakAmi(
-        int connectionTimeoutMs)
+    /// <summary>The longest line Asterisk reads or writes on the AMI socket, its ending excluded.</summary>
+    private const int LongestLine = 1022;
+
+    /// <summary>The capture whose first bytes the same-write test sends, as Asterisk sent them.</summary>
+    private const string Capture = "call-shapes-asterisk-20.20.1.raw";
+
+    [Fact]
+    public async Task ConnectAsync_ShouldThrowAmiProtocolExceptionAtOnce_WhenThePeersFirstLineIsNotTheIdentifier()
     {
-        var connectionTimeout = TimeSpan.FromMilliseconds(connectionTimeoutMs);
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var sockets = new PipedSocketFactory();
-        await using var connection = new AmiConnection(Options.Create(new AmiConnectionOptions
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        var written = PlayAsync(sockets, peer => peer.WriteAsync(SshBanner), peerCts.Token);
+
+        var (thrown, elapsed) = await ConnectAndCatchAsync(connection);
+        var peerWrote = await written.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            peerWrote.Should().BeTrue("the peer accepted the dial and wrote its SSH banner");
+            thrown.Should().BeOfType<AmiProtocolException>("a first line that is not the AMI identifier names the peer as not AMI");
+            elapsed.Should().BeLessThan(Bound,
+                $"the connect fails on the line it read, not at its ConnectionTimeout of {LongConnectionTimeout.TotalSeconds} s");
+            AssertRefused(connection, sockets);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldThrowAmiProtocolExceptionAtOnce_WhenThePeerStreamsAnOverlongFirstLine()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        // One byte past the longest line, and no line ending: a peer that streams bytes and never ends a line.
+        var written = PlayAsync(sockets, peer => peer.WriteAsync(new string('A', LongestLine + 1)), peerCts.Token);
+
+        var (thrown, elapsed) = await ConnectAndCatchAsync(connection);
+        var peerWrote = await written.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            peerWrote.Should().BeTrue("the peer accepted the dial and wrote its bytes");
+            thrown.Should().BeOfType<AmiProtocolException>(
+                $"a first line still unended after {LongestLine} bytes cannot be the AMI identifier");
+            elapsed.Should().BeLessThan(Bound,
+                $"the connect fails once the line is too long, not at its ConnectionTimeout of {LongConnectionTimeout.TotalSeconds} s");
+            AssertRefused(connection, sockets);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldConnect_WhenTheIdentifierArrivesInPieces()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        var served = PlayAsync(sockets, async peer =>
+        {
+            // Each piece is flushed on its own: the connection may read the first before the second exists.
+            await peer.WriteAsync("Asterisk Call");
+            await peer.WriteAsync(" Manager/9.0.0\r");
+            await peer.WriteAsync("\n");
+            await peer.CompleteLoginAfterBannerAsync(peerCts.Token);
+            return true;
+        }, peerCts.Token);
+
+        var (thrown, _) = await ConnectAndCatchAsync(connection);
+        var peerServed = await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            thrown.Should().BeSameAs(NotThrown, "the identifier is read as one line, however it was split");
+            peerServed.Should().BeTrue("the peer completed the login");
+            connection.State.Should().Be(AmiConnectionState.Connected);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldConnect_WhenAnEventFollowsTheBannerInTheSameWrite()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var firstBytes = FirstBannerAndEvent();
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        var served = PlayAsync(sockets, async peer =>
+        {
+            await peer.WriteBytesAsync(firstBytes);
+            await peer.CompleteLoginAfterBannerAsync(peerCts.Token);
+            return true;
+        }, peerCts.Token);
+
+        var (thrown, _) = await ConnectAndCatchAsync(connection);
+        var peerServed = await served.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            Encoding.ASCII.GetString(firstBytes).Should().StartWith("Asterisk Call Manager/9.0.0\r\nEvent: FullyBooted\r\n",
+                "the capture's first write is the banner and the event Asterisk sent with it");
+            thrown.Should().BeSameAs(NotThrown, "the bytes after the banner's line are left for the session, not read as the banner");
+            peerServed.Should().BeTrue("the peer completed the login");
+            connection.State.Should().Be(AmiConnectionState.Connected);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldStillEndAtTheTimeout_WhenThePeerSendsNothing()
+    {
+        var connectionTimeout = TimeSpan.FromMilliseconds(300);
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, connectionTimeout);
+
+        var (thrown, elapsed) = await ConnectAndCatchAsync(connection);
+
+        using (new AssertionScope())
+        {
+            thrown.Should().BeAssignableTo<OperationCanceledException>(
+                "a peer that accepts the dial and sends nothing cannot be told from a slow Asterisk: its ConnectionTimeout ends the connect");
+            thrown.Should().NotBeOfType<AmiProtocolException>("no line arrived to identify");
+            elapsed.Should().BeGreaterThanOrEqualTo(connectionTimeout - TimerGranularity,
+                $"the connect waits its whole ConnectionTimeout of {connectionTimeout.TotalMilliseconds} ms");
+            connection.State.Should().Be(AmiConnectionState.Disconnected, "the failed connect leaves no attempt running");
+            sockets.Created.Should().HaveCount(1, "the connect dialled one socket");
+            sockets.Created[0].DisposeCount.Should().Be(1, "the failed connect releases the socket it created");
+        }
+    }
+
+    private static void AssertRefused(AmiConnection connection, PipedSocketFactory sockets)
+    {
+        connection.State.Should().Be(AmiConnectionState.Disconnected, "the failed connect leaves no attempt running");
+        sockets.Created.Should().HaveCount(1, "the connect dialled one socket");
+        sockets.Created[0].DisposeCount.Should().Be(1, "the failed connect releases the socket it created");
+        sockets.Created[0].TakeUnreadActions().Should().BeEmpty("the connect sends nothing, no login, to a peer that is not AMI");
+    }
+
+    private static AmiConnection Create(PipedSocketFactory sockets, TimeSpan connectionTimeout) =>
+        new(Options.Create(new AmiConnectionOptions
         {
             Hostname = "localhost",
             Username = "admin",
@@ -65,39 +197,40 @@ public sealed class AmiConnectionNonAmiPeerTests
             AutoReconnect = false,
             ConnectionTimeout = connectionTimeout,
         }), sockets, NullLogger<AmiConnection>.Instance);
-        var bannerWritten = Task.Run(async () =>
-        {
-            var peer = await sockets.NextAsync(peerCts.Token);
-            return await peer.WriteAsync(SshBanner);
-        }, peerCts.Token);
 
+    /// <summary>Plays the peer of the next socket with <paramref name="play"/>.</summary>
+    private static Task<bool> PlayAsync(PipedSocketFactory sockets, Func<PipedSocket, Task<bool>> play, CancellationToken ct) =>
+        Task.Run(async () => await play(await sockets.NextAsync(ct)), ct);
+
+    /// <summary>
+    /// Connects, bounded by <see cref="Bound"/>. Returns what the call threw (<see cref="NotThrown"/> when it returned,
+    /// <see cref="StillRunning"/> when the bound passed first) and how long it took.
+    /// </summary>
+    private static async Task<(Exception Thrown, TimeSpan Elapsed)> ConnectAndCatchAsync(AmiConnection connection)
+    {
         var clock = Stopwatch.StartNew();
-        var thrown = NotThrown;
         try
         {
             await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
                 .WaitAsync(Bound, TestContext.Current.CancellationToken);
+            return (NotThrown, clock.Elapsed);
         }
-        catch (Exception ex) when (ex is not TimeoutException)
+        catch (TimeoutException)
         {
-            thrown = ex;
+            return (StillRunning, clock.Elapsed);
         }
-
-        var elapsed = clock.Elapsed;
-        var stateAfter = connection.State;
-        var written = await bannerWritten.WaitAsync(Bound, TestContext.Current.CancellationToken);
-
-        using (new AssertionScope())
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            written.Should().BeTrue("the peer accepted the dial and wrote its SSH banner before the connect gave up");
-            thrown.Should().BeAssignableTo<OperationCanceledException>(
-                "today a peer that does not speak AMI is not identified: the connect ends only when its ConnectionTimeout cancels it");
-            thrown.Should().NotBeOfType<AmiProtocolException>("the banner check never sees a line it could reject");
-            elapsed.Should().BeGreaterThanOrEqualTo(connectionTimeout - TimerGranularity,
-                $"the connect waits the whole ConnectionTimeout of {connectionTimeoutMs} ms for a message the peer never ends");
-            stateAfter.Should().Be(AmiConnectionState.Disconnected, "the failed connect leaves no attempt running");
-            sockets.Created.Should().HaveCount(1, "the connect dialled one socket");
-            sockets.Created[0].DisposeCount.Should().Be(1, "the failed connect releases the socket it created");
+            return (ex, clock.Elapsed);
         }
+    }
+
+    /// <summary>The capture's first bytes: the banner's line and the event that follows it, up to that event's blank line.</summary>
+    private static byte[] FirstBannerAndEvent()
+    {
+        var bytes = File.ReadAllBytes(Path.Join(AppContext.BaseDirectory, "Recordings", "asterisk-ami", Capture));
+        var bannerEnd = bytes.AsSpan().IndexOf("\r\n"u8) + 2;
+        var eventEnd = bannerEnd + bytes.AsSpan(bannerEnd).IndexOf("\r\n\r\n"u8) + 4;
+        return bytes[..eventEnd];
     }
 }

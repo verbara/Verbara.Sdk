@@ -21,6 +21,7 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     private readonly List<PipedSocket> _all = [];
     private TaskCompletionSource<PipedSocket> _nextCreated = NewCreatedSignal();
     private bool _refuseConnects;
+    private bool _holdConnects;
 
     /// <summary>
     /// How many sockets accept their connect. Every socket created after them refuses it, as a peer that
@@ -37,6 +38,17 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     {
         get => Volatile.Read(ref _refuseConnects);
         set => Volatile.Write(ref _refuseConnects, value);
+    }
+
+    /// <summary>
+    /// While <see langword="true"/>, every socket created holds its connect: the connect completes only when its token is
+    /// cancelled or the socket is closed, as a dial to a host that never answers does. A test switches it on once the
+    /// sockets it needs connected have been created.
+    /// </summary>
+    public bool HoldConnects
+    {
+        get => Volatile.Read(ref _holdConnects);
+        set => Volatile.Write(ref _holdConnects, value);
     }
 
     /// <summary>
@@ -63,7 +75,10 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
         TaskCompletionSource<PipedSocket> created;
         lock (_gate)
         {
-            socket = new PipedSocket(refusesConnect: _all.Count >= ConnectsAccepted || RefuseConnects);
+            socket = new PipedSocket(refusesConnect: _all.Count >= ConnectsAccepted || RefuseConnects)
+            {
+                HoldsConnect = HoldConnects,
+            };
             _all.Add(socket);
             created = _nextCreated;
             _nextCreated = NewCreatedSignal();
@@ -140,6 +155,7 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _closed = new();
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _connectHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _disposeCount;
     private TaskCompletionSource? _peerReading;
     private bool _outputClosed;
@@ -166,11 +182,35 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     /// </summary>
     public Action? DuringFirstDispose { get; set; }
 
+    /// <summary>
+    /// Whether this socket holds its connect until the connect's token is cancelled or the socket is closed, as a dial
+    /// to a host that never answers does. Set by <see cref="PipedSocketFactory.HoldConnects"/>.
+    /// </summary>
+    public bool HoldsConnect { get; init; }
+
+    /// <summary>Completes once the connection is waiting in this socket's held connect.</summary>
+    public Task ConnectHeld => _connectHeld.Task;
+
     public ValueTask ConnectAsync(string hostname, int port, bool useSsl = false,
         CancellationToken cancellationToken = default) =>
         refusesConnect
             ? ValueTask.FromException(new SocketException((int)SocketError.ConnectionRefused))
-            : ValueTask.CompletedTask;
+            : HoldsConnect ? HoldConnectAsync(cancellationToken) : ValueTask.CompletedTask;
+
+    private async ValueTask HoldConnectAsync(CancellationToken cancellationToken)
+    {
+        using var held = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
+        _connectHeld.TrySetResult();
+        try
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, held.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Closed under the dial, as a socket disposed mid-connect is.
+            throw new SocketException((int)SocketError.OperationAborted);
+        }
+    }
 
     public async ValueTask CloseAsync(CancellationToken cancellationToken = default)
     {
@@ -392,11 +432,31 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
         return true;
     }
 
-    /// <summary>Plays the peer through the banner, the MD5 challenge, the login and the version probe.</summary>
-    public async Task CompleteLoginAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes raw bytes to the connection, as they were captured. Returns <see langword="false"/> when the socket was
+    /// already closed.
+    /// </summary>
+    public async Task<bool> WriteBytesAsync(ReadOnlyMemory<byte> bytes)
     {
-        await WriteAsync("Asterisk Call Manager/6.0.0\r\n");
+        ValueTask<FlushResult> flush;
+        lock (_gate)
+        {
+            if (_closed.IsCancellationRequested)
+                return false;
 
+            _toConnection.Writer.Write(bytes.Span);
+            flush = _toConnection.Writer.FlushAsync();
+        }
+
+        await flush;
+        return true;
+    }
+
+    /// <summary>
+    /// Plays the peer through the MD5 challenge, the login and the version probe, after a banner the test wrote itself.
+    /// </summary>
+    public async Task CompleteLoginAfterBannerAsync(CancellationToken cancellationToken)
+    {
         var challenge = await ReadActionAsync(cancellationToken) ?? throw ClosedDuringLogin();
         await RespondAsync("Success", ActionIdOf(challenge), [new("Challenge", "abc123")]);
 
@@ -405,6 +465,13 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
 
         var coreSettings = await ReadActionAsync(cancellationToken) ?? throw ClosedDuringLogin();
         await RespondAsync("Success", ActionIdOf(coreSettings), [new("AsteriskVersion", "20.0.0")]);
+    }
+
+    /// <summary>Plays the peer through the banner, the MD5 challenge, the login and the version probe.</summary>
+    public async Task CompleteLoginAsync(CancellationToken cancellationToken)
+    {
+        await WriteAsync("Asterisk Call Manager/6.0.0\r\n");
+        await CompleteLoginAfterBannerAsync(cancellationToken);
     }
 
     /// <summary>Answers every Ping until the socket closes.</summary>
