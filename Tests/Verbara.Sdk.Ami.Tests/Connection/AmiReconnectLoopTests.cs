@@ -410,6 +410,10 @@ public sealed class AmiReconnectLoopTests
             attemptFailed.Should().BeTrue(
                 $"the attempt fails on the peer's first line, not at its ConnectionTimeout of {AttemptTimeout.TotalSeconds} s");
             redialed.Should().BeTrue("the loop backs off and dials again after the failed attempt");
+            logger.Exceptions.Where(e => e.Line.Contains("[AMI] Reconnect attempt failed", StringComparison.Ordinal))
+                .Select(e => e.Exception).Should().ContainSingle("one attempt met the peer")
+                .Which.Should().BeOfType<AmiProtocolException>("the attempt failed on the peer's first line, not at its timeout")
+                .Which.Message.Should().NotContain("SSH", "the message never carries the untrusted peer's bytes");
             attempt.DisposeCount.Should().Be(1, "the failed attempt releases its socket exactly once");
             attempt.TakeUnreadActions().Should().BeEmpty("the attempt sends nothing, no login, to a peer that is not AMI");
             reconnects.Count.Should().Be(0, "no attempt has logged in");

@@ -160,13 +160,22 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     private TaskCompletionSource? _peerReading;
     private bool _outputClosed;
     private IReadOnlyList<string> _unreadAtClose = [];
+    private readonly Lock _advanceGate = new();
+    private int _advances;
+    private TaskCompletionSource _advanced = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private PipeReader? _input;
 
     public bool IsConnected => !_closed.IsCancellationRequested;
 
     /// <summary>Whether this socket refuses its connect, as a peer that is down does.</summary>
     public bool RefusesConnect => refusesConnect;
 
-    public PipeReader Input => _toConnection.Reader;
+    /// <summary>
+    /// The connection's side of the stream. Every <see cref="PipeReader.AdvanceTo(SequencePosition, SequencePosition)"/>
+    /// the connection makes on it is counted, so <see cref="WriteAndAwaitReadAsync"/> can tell when the connection has
+    /// examined what the peer wrote.
+    /// </summary>
+    public PipeReader Input => _input ??= new AdvanceSignalingReader(_toConnection.Reader, this);
 
     public PipeWriter Output => _toPeer.Writer;
 
@@ -433,6 +442,78 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
     }
 
     /// <summary>
+    /// Writes raw text to the connection, then waits until the connection has read and examined it: its next
+    /// <c>AdvanceTo</c> after the write. The next piece the peer writes therefore reaches a later read, which is how a
+    /// line split by TCP arrives. Call it only while no read of earlier bytes is still being examined (the first write,
+    /// or after another call of this method). Returns <see langword="false"/> when the socket was already closed.
+    /// </summary>
+    public async Task<bool> WriteAndAwaitReadAsync(string text, CancellationToken cancellationToken)
+    {
+        int before;
+        lock (_advanceGate)
+        {
+            before = _advances;
+        }
+
+        if (!await WriteAsync(text))
+            return false;
+
+        while (true)
+        {
+            Task advanced;
+            lock (_advanceGate)
+            {
+                if (_advances > before)
+                    return true;
+
+                advanced = _advanced.Task;
+            }
+
+            await advanced.WaitAsync(cancellationToken);
+        }
+    }
+
+    private void OnAdvanced()
+    {
+        TaskCompletionSource advanced;
+        lock (_advanceGate)
+        {
+            _advances++;
+            advanced = _advanced;
+            _advanced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        advanced.TrySetResult();
+    }
+
+    /// <summary>Passes every call to the pipe's reader and reports each <c>AdvanceTo</c> to the socket.</summary>
+    private sealed class AdvanceSignalingReader(PipeReader inner, PipedSocket socket) : PipeReader
+    {
+        public override void AdvanceTo(SequencePosition consumed)
+        {
+            inner.AdvanceTo(consumed);
+            socket.OnAdvanced();
+        }
+
+        public override void AdvanceTo(SequencePosition consumed, SequencePosition examined)
+        {
+            inner.AdvanceTo(consumed, examined);
+            socket.OnAdvanced();
+        }
+
+        public override void CancelPendingRead() => inner.CancelPendingRead();
+
+        public override void Complete(Exception? exception = null) => inner.Complete(exception);
+
+        public override ValueTask CompleteAsync(Exception? exception = null) => inner.CompleteAsync(exception);
+
+        public override ValueTask<ReadResult> ReadAsync(CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(cancellationToken);
+
+        public override bool TryRead(out ReadResult result) => inner.TryRead(out result);
+    }
+
+    /// <summary>
     /// Writes raw bytes to the connection, as they were captured. Returns <see langword="false"/> when the socket was
     /// already closed.
     /// </summary>
@@ -505,6 +586,7 @@ internal sealed class SignalingLogger<T> : ILogger<T>
 {
     private readonly Lock _gate = new();
     private readonly List<(LogLevel Level, string Line)> _entries = [];
+    private readonly List<(string Line, Exception Exception)> _exceptions = [];
     private readonly List<(string Fragment, int Times, TaskCompletionSource Signal)> _waiters = [];
 
     /// <summary>Every line logged so far, with its level, in order.</summary>
@@ -515,6 +597,18 @@ internal sealed class SignalingLogger<T> : ILogger<T>
             lock (_gate)
             {
                 return [.. _entries];
+            }
+        }
+    }
+
+    /// <summary>Every line logged with an exception so far, with that exception, in order.</summary>
+    public IReadOnlyList<(string Line, Exception Exception)> Exceptions
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _exceptions];
             }
         }
     }
@@ -557,6 +651,8 @@ internal sealed class SignalingLogger<T> : ILogger<T>
         lock (_gate)
         {
             _entries.Add((logLevel, line));
+            if (exception is not null)
+                _exceptions.Add((line, exception));
             for (var i = _waiters.Count - 1; i >= 0; i--)
             {
                 var (fragment, times, signal) = _waiters[i];

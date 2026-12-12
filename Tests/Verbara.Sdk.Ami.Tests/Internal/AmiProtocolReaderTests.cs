@@ -269,7 +269,10 @@ public class AmiProtocolReaderTests
     [Fact]
     public async Task ReadFirstLineAsync_ShouldReadOneLine_WhenItIsSplitAcrossReads()
     {
-        var pipe = new Pipe();
+        // Inline schedulers: each write's flush runs the pending read before the next piece is written, so the reader
+        // really sees "Asterisk Call" alone and must keep it for the next read. With the default pool scheduler the
+        // read may resume only after every piece is in, and a reader that drops a partial line would still pass.
+        var pipe = new Pipe(new PipeOptions(readerScheduler: PipeScheduler.Inline, writerScheduler: PipeScheduler.Inline));
         var reader = new AmiProtocolReader(pipe.Reader);
         var read = reader.ReadFirstLineAsync(TestContext.Current.CancellationToken).AsTask();
 

@@ -74,6 +74,7 @@ public sealed class AmiConnectionNonAmiPeerTests
         {
             peerWrote.Should().BeTrue("the peer accepted the dial and wrote its SSH banner");
             thrown.Should().BeOfType<AmiProtocolException>("a first line that is not the AMI identifier names the peer as not AMI");
+            AssertMessage(thrown, "(30 bytes) is not one", "SSH", "OpenSSH");
             elapsed.Should().BeLessThan(Bound,
                 $"the connect fails on the line it read, not at its ConnectionTimeout of {LongConnectionTimeout.TotalSeconds} s");
             AssertRefused(connection, sockets);
@@ -97,9 +98,61 @@ public sealed class AmiConnectionNonAmiPeerTests
             peerWrote.Should().BeTrue("the peer accepted the dial and wrote its bytes");
             thrown.Should().BeOfType<AmiProtocolException>(
                 $"a first line still unended after {LongestLine} bytes cannot be the AMI identifier");
+            AssertMessage(thrown, $"sent {LongestLine + 1} bytes with no line ending", "AAAA");
             elapsed.Should().BeLessThan(Bound,
                 $"the connect fails once the line is too long, not at its ConnectionTimeout of {LongConnectionTimeout.TotalSeconds} s");
             AssertRefused(connection, sockets);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldNameTheLength_WhenTheFirstLineEndsPastTheLongestLine()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        // The line's ending arrives in the same write as the line, so the line is read whole: an ended line too long to
+        // be AMI, not a stream that never ends one.
+        var written = PlayAsync(sockets, peer => peer.WriteAsync(new string('B', LongestLine + 8) + "\r\n"), peerCts.Token);
+
+        var (thrown, elapsed) = await ConnectAndCatchAsync(connection);
+        var peerWrote = await written.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            peerWrote.Should().BeTrue("the peer accepted the dial and wrote its line");
+            thrown.Should().BeOfType<AmiProtocolException>("a line longer than any AMI line cannot be the identifier");
+            AssertMessage(thrown, $"first line is {LongestLine + 8} bytes, longer than the {LongestLine} bytes", "BBBB");
+            elapsed.Should().BeLessThan(Bound,
+                $"the connect fails on the line it read, not at its ConnectionTimeout of {LongConnectionTimeout.TotalSeconds} s");
+            AssertRefused(connection, sockets);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ShouldSayThePeerClosed_WhenItClosesBeforeAnyLineEnds()
+    {
+        using var peerCts = new CancellationTokenSource(Bound * 2);
+        var sockets = new PipedSocketFactory();
+        await using var connection = Create(sockets, LongConnectionTimeout);
+        var written = PlayAsync(sockets, async peer =>
+        {
+            var wrote = await peer.WriteAsync("SSH-2.0");
+            peer.CloseFromPeer();
+            return wrote;
+        }, peerCts.Token);
+
+        var (thrown, _) = await ConnectAndCatchAsync(connection);
+        var peerWrote = await written.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using (new AssertionScope())
+        {
+            peerWrote.Should().BeTrue("the peer accepted the dial and wrote seven bytes");
+            thrown.Should().BeOfType<AmiProtocolException>("a stream that ends before its first line cannot be AMI");
+            AssertMessage(thrown, "closed the connection after 7 bytes", "SSH");
+            connection.State.Should().Be(AmiConnectionState.Disconnected, "the failed connect leaves no attempt running");
+            sockets.Created.Should().HaveCount(1, "the connect dialled one socket");
+            sockets.Created[0].DisposeCount.Should().Be(1, "the failed connect releases the socket it created");
         }
     }
 
@@ -111,9 +164,10 @@ public sealed class AmiConnectionNonAmiPeerTests
         await using var connection = Create(sockets, LongConnectionTimeout);
         var served = PlayAsync(sockets, async peer =>
         {
-            // Each piece is flushed on its own: the connection may read the first before the second exists.
-            await peer.WriteAsync("Asterisk Call");
-            await peer.WriteAsync(" Manager/9.0.0\r");
+            // Each piece is written only once the connection has examined the one before: it reads "Asterisk Call"
+            // before the rest exists, as when TCP splits the banner, and must keep it for the next read.
+            await peer.WriteAndAwaitReadAsync("Asterisk Call", peerCts.Token);
+            await peer.WriteAndAwaitReadAsync(" Manager/9.0.0\r", peerCts.Token);
             await peer.WriteAsync("\n");
             await peer.CompleteLoginAfterBannerAsync(peerCts.Token);
             return true;
@@ -177,6 +231,17 @@ public sealed class AmiConnectionNonAmiPeerTests
             sockets.Created.Should().HaveCount(1, "the connect dialled one socket");
             sockets.Created[0].DisposeCount.Should().Be(1, "the failed connect releases the socket it created");
         }
+    }
+
+    /// <summary>
+    /// The refusal's message names the case by <paramref name="names"/> and carries none of the peer's text: the peer is
+    /// not trusted, and the message reaches logs.
+    /// </summary>
+    private static void AssertMessage(Exception thrown, string names, params string[] peerText)
+    {
+        thrown.Message.Should().Contain(names, "the message tells which way the first line was not the identifier");
+        foreach (var text in peerText)
+            thrown.Message.Should().NotContain(text, "the message never carries the untrusted peer's bytes");
     }
 
     private static void AssertRefused(AmiConnection connection, PipedSocketFactory sockets)
