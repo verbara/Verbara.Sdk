@@ -19,9 +19,10 @@ an unset status from a read that was skipped. `AgiReply.Parse` is unchanged, so 
 `SendCommandAsync` still reads `Extra` up to the first `)`. The change is in the nullable annotation only: a binary built
 against 2.11.x keeps running and gets `null`; with nullable reference types enabled, code that returns the value as a
 `string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
-Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits this release does not change: a value longer than
-1023 bytes comes back cut to 1023 bytes with nothing marking the cut, and a value holding a line feed arrives over two
-reply lines, of which the method reads the first. See
+Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
+back cut to 1023 bytes with nothing marking the cut, which this release does not change; and a value holding a line
+feed arrives over two reply lines, which the method now refuses with `AgiException` when the first line does not close
+the value (#763). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
@@ -224,6 +225,15 @@ twelve activities that run an application send the same argument string as befor
 property holds a space, `"` or `\`. Quoting adds 2 bytes for the application name, 2 more when there is an argument
 string, and 1 for each `\` or `"`, so a command near the 8191-byte bound (#759) can now be refused. Measured on Asterisk 22.12.0 with `Set`, `MSet`, `Dial` and `NoOp`. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped).
+
+### Fixed: every package carries its licence and third-party notices (#765)
+
+Up to 2.11.x a package held only its `README.md`, so the notices that Verbara.Sdk owes to the work it is built on did
+not travel with it. Every package now also carries `LICENSE` (MIT), `NOTICE` and a new `THIRD-PARTY-NOTICES.md`, which
+says what each third-party work contributes, its copyright notices and its full licence text: asterisk-java 3.42.0
+(Apache License 2.0), from which the AMI action and event types of `Verbara.Sdk.Ami` were generated, and the
+smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
+and the SDK's own licence is still MIT.
 
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
