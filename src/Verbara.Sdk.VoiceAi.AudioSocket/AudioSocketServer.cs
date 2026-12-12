@@ -573,6 +573,14 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// Serves one accepted connection; <paramref name="ct"/> is the server's stopping token. Internal so
     /// a test can hand it a connection and its own token, then end the wait for the UUID frame at a
     /// moment it controls: by cancelling that token, or by moving a fake clock past the timeout.
+    /// <para>
+    /// Every session it admits raises its hangup exactly once, whatever fails while it is served: a failure before the
+    /// session's read loop started (a metric or trace listener that throws, among others) starts the read loop and
+    /// then ends the session with one hangup frame, so its registry entry and its place are released, its close is
+    /// counted and <see cref="AudioSocketSession.HungUp"/> completes. Only <see cref="OutOfMemoryException"/> is left
+    /// to escape. A host logger that throws on the failure's report loses the line, never the ending, and a trace
+    /// listener that throws when the session's span stops is the listener's own failure: a kept call goes on.
+    /// </para>
     /// </summary>
     internal async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
