@@ -107,6 +107,9 @@ public sealed class TestDockerResourcesTests
     [InlineData("10.213.0.0/33")]
     [InlineData("10.213.0.5/16")]
     [InlineData("300.1.0.0/16")]
+    [InlineData("10.0/8")]
+    [InlineData("10.0.0.0/-1")]
+    [InlineData("10.0.0.0/+16")]
     public void ParseRange_ShouldThrowNamingVariableAndValue_WhenValueIsNotAnIpv4CidrOf24OrShorter(string value)
     {
         var act = () => TestDockerResources.ParseRange(value);
