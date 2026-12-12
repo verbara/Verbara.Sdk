@@ -267,6 +267,13 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     internal Action? BeforeHangupsCounted { get; set; }
 
+    /// <summary>
+    /// Runs for an admitted session right before its read loop starts, after every step that runs between its
+    /// admission and that start. Settable by tests (via InternalsVisibleTo), so a test can make a step there fail on
+    /// demand instead of relying on a listener of the host's.
+    /// </summary>
+    internal Action<AudioSocketSession>? BeforeReadLoopStarts { get; set; }
+
     /// <summary>The accept loop the start handed off; null until a start binds.</summary>
     internal Task? AcceptLoop { get; private set; }
 
@@ -566,10 +573,20 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// Serves one accepted connection; <paramref name="ct"/> is the server's stopping token. Internal so
     /// a test can hand it a connection and its own token, then end the wait for the UUID frame at a
     /// moment it controls: by cancelling that token, or by moving a fake clock past the timeout.
+    /// <para>
+    /// Every session it admits raises its hangup exactly once, whatever fails while it is served: a failure before the
+    /// session's read loop started (a metric or trace listener that throws, among others) ends the session with one
+    /// hangup frame and then starts the read loop, which raises the hangup, so its registry entry and its place are
+    /// released, its close is counted and <see cref="AudioSocketSession.HungUp"/> completes. Only <see cref="OutOfMemoryException"/> is left
+    /// to escape. A host logger that throws on the failure's report loses the line, never the ending, and a trace
+    /// listener that throws when the session's span stops is the listener's own failure: a kept call goes on.
+    /// </para>
     /// </summary>
     internal async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
         AudioSocketSession? session = null;
+        Activity? activity = null;
+        var registered = false;
         try
         {
             using var timeout = new CancellationTokenSource(_options.ConnectionTimeout, _timeProvider);
@@ -637,7 +654,6 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                 return;
             }
 
-            var registered = false;
             try
             {
                 var waitStart = _timeProvider.GetTimestamp();
@@ -677,10 +693,9 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                     place.GiveBack();
             }
 
+            // The close-count handler is subscribed before the accepted count moves: a metric listener that throws on
+            // the accepted count may already have recorded it, and that session's hangup must still count its close.
             var sessionStart = Stopwatch.GetTimestamp();
-            AudioSocketMetrics.ConnectionsAccepted.Add(1);
-            using var activity = AudioSocketActivitySource.StartSession(channelId);
-
             session.OnHangup += () =>
             {
                 AudioSocketMetrics.ConnectionsClosed.Add(1);
@@ -688,6 +703,10 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
                     Stopwatch.GetElapsedTime(sessionStart).TotalMilliseconds);
             };
 
+            AudioSocketMetrics.ConnectionsAccepted.Add(1);
+            activity = StartSessionActivity(channelId);
+
+            BeforeReadLoopStarts?.Invoke(session);
             session.StartReadLoop();
 
             AudioSocketLog.SessionStarted(_logger, channelId);
@@ -716,15 +735,103 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            AudioSocketLog.HandleConnectionError(_logger, ex);
+            ReportConnectionError(ex);
 
             // Once a session owns the client, it ends through the session's own ending, which raises the stop signal
             // before it closes the transport: closing the client under a running read loop would report this failure
             // a second time, as a broken transport.
+            // A registered session that failed before its read loop started gets it once the ending is over: the read
+            // loop is the one raiser of the hangup, and on a session already torn down it reads nothing and raises it at
+            // once, so its entry, its place and HungUp are released and its close counted. Started after the ending,
+            // never before it: a loop that ran first could fail on the far end's waiting audio (a metric listener that
+            // throws on every instrument) and close the transport before the ending wrote its frame. A second start is
+            // a no-op.
             if (session is null)
+            {
                 client.Dispose();
+            }
             else
-                await EndBoundedAsync(session).ConfigureAwait(false);
+            {
+                try
+                {
+                    await EndBoundedAsync(session).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (registered)
+                        session.StartReadLoop();
+                }
+            }
+        }
+        finally
+        {
+            StopSessionActivity(activity);
+        }
+    }
+
+    /// <summary>
+    /// The connection's failure, logged at Error in its own guard: a host logger that throws on the report loses the
+    /// line, never the ending that follows it.
+    /// </summary>
+    private void ReportConnectionError(Exception failure)
+    {
+        try
+        {
+            AudioSocketLog.HandleConnectionError(_logger, failure);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The host's logger failed on the report: the line is lost, the session still ends.
+        }
+    }
+
+    /// <summary>
+    /// Starts the session's span. A trace listener that throws when the span starts does so after the span was started
+    /// and made the current one, so the span is never returned: it is found as the current one and stopped here, before
+    /// the failure goes on to end the session, so no exporter keeps a span that never ends and the rest of the handler
+    /// and the session's read loop do not run under it.
+    /// </summary>
+    private static Activity? StartSessionActivity(Guid channelId)
+    {
+        var before = Activity.Current;
+        try
+        {
+            return AudioSocketActivitySource.StartSession(channelId);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var started = Activity.Current;
+            if (started is not null
+                && !ReferenceEquals(started, before)
+                && ReferenceEquals(started.Source, AudioSocketActivitySource.Source))
+            {
+                StopSessionActivity(started);
+
+                // A stop listener that threw as well leaves the span current: put the caller's back.
+                if (ReferenceEquals(Activity.Current, started))
+                    Activity.Current = before;
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Stops the session's span on every path. A trace listener that throws when the span stops fails on its own: the
+    /// span is lost, and the call the server kept or is ending goes on as it was.
+    /// </summary>
+    private static void StopSessionActivity(Activity? activity)
+    {
+        if (activity is null)
+            return;
+
+        try
+        {
+            activity.Dispose();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
         }
     }
 
