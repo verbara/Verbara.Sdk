@@ -132,7 +132,9 @@ public sealed class AmiConnectionBlockingConnectTests
         using var context = new ValvedSingleThreadContext();
         IAmiConnection? created = null;
 
-        var blocking = await BlockOnAsync(context, async () => created = await factory.CreateAndConnectAsync(Options()));
+        // The lambda's own await leaves the context too: it is the test's code, not the factory's, and a resume posted
+        // by it would read as the factory's.
+        var blocking = await BlockOnAsync(context, async () => created = await factory.CreateAndConnectAsync(Options()).ConfigureAwait(false));
 
         using (new AssertionScope())
         {
