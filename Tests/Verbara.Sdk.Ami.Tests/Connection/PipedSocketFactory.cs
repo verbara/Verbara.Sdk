@@ -203,7 +203,7 @@ internal sealed class PipedSocket(bool refusesConnect = false) : ISocketConnecti
         _connectHeld.TrySetResult();
         try
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, held.Token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, held.Token); // fence-allow: SIMULATED-WORK — a dial that never answers; only its token or the socket's close ends it
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
