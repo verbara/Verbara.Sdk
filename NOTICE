@@ -17,6 +17,13 @@ Sangoma Technologies / Digium and is not affiliated with Verbara.
 This product is ported from asterisk-java 3.42.0 (Apache 2.0):
 https://github.com/asterisk-java/asterisk-java
 
+The Verbara.Sdk.VoiceAi.TurnDetection package embeds the smart-turn v3.2 (CPU)
+model by Daily (BSD 2-Clause): https://huggingface.co/pipecat-ai/smart-turn-v3
+
+THIRD-PARTY-NOTICES.md lists what each of these contributes, their copyright
+notices and their full license texts. Every package carries it, together with
+LICENSE and this NOTICE.
+
 This product includes software developed by various contributors and
 incorporates open-source components. See the respective `.csproj` files
 under `src/` for the full dependency list and their upstream licenses.
