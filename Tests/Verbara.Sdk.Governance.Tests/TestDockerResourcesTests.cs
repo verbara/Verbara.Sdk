@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Text;
 using Verbara.Sdk.Tests.Docker;
 
 namespace Verbara.Sdk.Governance.Tests;
@@ -71,6 +73,63 @@ public sealed class TestDockerResourcesTests
         var act = () => TestDockerResources.NewRunName("verbara-", purpose);
 
         act.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>
+    /// The child process's target in <see cref="NewRunName_ShouldThrowNamingTheVariable_WhenEitherSettingIsMalformed"/>:
+    /// a run name for the run's prefix. With both variables unset or valid it passes.
+    /// </summary>
+    [Fact]
+    public void NewRunName_ShouldStartWithTheRunPrefix_WhenBothSettingsAreValid()
+    {
+        TestDockerResources.NewRunName("probe").Should().StartWith(TestDockerResources.Prefix);
+    }
+
+    /// <summary>
+    /// Every fixture asks for its run name before it creates anything, including the package fixtures that create no
+    /// network, so a malformed setting of either variable fails there. The settings are read once per process, so a
+    /// child process runs <see cref="NewRunName_ShouldStartWithTheRunPrefix_WhenBothSettingsAreValid"/> with the value.
+    /// </summary>
+    [Theory]
+    [InlineData(TestDockerResources.PrefixVariable, "my run-")]
+    [InlineData(TestDockerResources.SubnetVariable, "10.213.0.0/26")]
+    public async Task NewRunName_ShouldThrowNamingTheVariable_WhenEitherSettingIsMalformed(string variable, string value)
+    {
+        var method = typeof(TestDockerResourcesTests).FullName + "."
+            + nameof(NewRunName_ShouldStartWithTheRunPrefix_WhenBothSettingsAreValid);
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(Path.Join(AppContext.BaseDirectory, typeof(TestDockerResourcesTests).Assembly.GetName().Name + ".dll"));
+        start.ArgumentList.Add("-noColor");
+        start.ArgumentList.Add("-method");
+        start.ArgumentList.Add(method);
+        start.Environment.Remove(TestDockerResources.PrefixVariable);
+        start.Environment.Remove(TestDockerResources.SubnetVariable);
+        start.Environment[variable] = value;
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start");
+        var ct = TestContext.Current.CancellationToken;
+        var stdout = process.StandardOutput.ReadToEndAsync(ct);
+        var stderr = process.StandardError.ReadToEndAsync(ct);
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        bound.CancelAfter(TimeSpan.FromMinutes(2));
+        try
+        {
+            await process.WaitForExitAsync(bound.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        var output = new StringBuilder().Append(await stdout).Append(await stderr).ToString();
+        process.ExitCode.Should().NotBe(0, $"a run name cannot be made with {variable} malformed; output:\n{output}");
+        output.Should().Contain($"{variable} is '{value}'", "the failure names the variable and its value");
     }
 
     [Fact]

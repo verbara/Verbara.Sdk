@@ -113,6 +113,7 @@ public static partial class TestDockerResources
     private static void RequireOwnName(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        RequireValidSettings();
         if (!name.StartsWith(Prefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(

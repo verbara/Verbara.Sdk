@@ -62,8 +62,19 @@ public static partial class TestDockerResources
     /// </summary>
     public static AddressRange? Range => ConfiguredRange.Value;
 
-    /// <summary>A new run name, <c>{Prefix}{purpose}-{8 hex}</c>.</summary>
-    public static string NewRunName(string purpose) => NewRunName(Prefix, purpose);
+    /// <summary>
+    /// A new run name, <c>{Prefix}{purpose}-{8 hex}</c>. It reads both settings, so a malformed value of either
+    /// variable fails the fixture that asks for its run name, before that fixture creates anything, whether or not
+    /// it creates a network.
+    /// </summary>
+    public static string NewRunName(string purpose)
+    {
+        RequireValidSettings();
+        return NewRunName(Prefix, purpose);
+    }
+
+    /// <summary>Reads both settings, so a malformed value of either throws naming its variable.</summary>
+    private static void RequireValidSettings() => _ = (Prefix, Range);
 
     /// <summary>
     /// Validates a prefix value: <see langword="null"/> gives <see cref="DefaultPrefix"/>; anything else must start a
