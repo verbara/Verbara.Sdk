@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
+    <Compile Include="..\Shared\Threading\ValvedSingleThreadContext.cs" Link="Shared\Threading\ValvedSingleThreadContext.cs" />
+    <Compile Include="..\Shared\Threading\BlockingCall.cs" Link="Shared\Threading\BlockingCall.cs" />
+    <Using Include="Verbara.Sdk.Tests.Shared.Threading" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Verbara.Sdk.VoiceAi.Testing\Verbara.Sdk.VoiceAi.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
