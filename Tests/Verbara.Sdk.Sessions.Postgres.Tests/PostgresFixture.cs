@@ -35,12 +35,9 @@ public sealed class PostgresFixture : IAsyncLifetime
             .WithEnvironment("POSTGRES_USER", DbUser)
             .WithEnvironment("POSTGRES_PASSWORD", DbPassword)
             .WithEnvironment("POSTGRES_DB", DbName)
-            // -d $DbName: wait until the target database is reachable (not just the cluster).
-            // pg_isready without -d can return success while POSTGRES_DB init scripts are
-            // still running, which resets the first real connection on CI runners.
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
-                    .UntilCommandIsCompleted("pg_isready", "-U", DbUser, "-d", DbName))
+                    .UntilCommandIsCompleted(TestDockerResources.PostgresReadyCommand(DbUser, DbName)))
             .Build();
 
         await _container.StartAsync();
@@ -50,31 +47,9 @@ public sealed class PostgresFixture : IAsyncLifetime
         var migrationPath = Path.Join(AppContext.BaseDirectory, "Migrations", "001_create_sessions_table.sql");
         var migrationSql = await File.ReadAllTextAsync(migrationPath);
 
-        // Retry the first real connection — CI runners sometimes reset the TCP stream
-        // within ~100 ms of pg_isready reporting success.
-        await using var conn = await OpenWithRetryAsync(_dataSource, attempts: 10, delay: TimeSpan.FromMilliseconds(500));
+        await using var conn = await _dataSource.OpenConnectionAsync();
         await using var cmd = new NpgsqlCommand(migrationSql, conn);
         await cmd.ExecuteNonQueryAsync();
-    }
-
-    private static async Task<NpgsqlConnection> OpenWithRetryAsync(NpgsqlDataSource dataSource, int attempts, TimeSpan delay)
-    {
-        for (var i = 0; i < attempts; i++)
-        {
-            try
-            {
-                return await dataSource.OpenConnectionAsync();
-            }
-            catch (NpgsqlException) when (i < attempts - 1)
-            {
-                await Task.Delay(delay);
-            }
-            catch (System.Net.Sockets.SocketException) when (i < attempts - 1)
-            {
-                await Task.Delay(delay);
-            }
-        }
-        throw new InvalidOperationException("Could not open Postgres connection after retries.");
     }
 
     public async ValueTask DisposeAsync()

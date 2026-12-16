@@ -42,7 +42,7 @@ public sealed class PostgresContainer : IAsyncDisposable
             // relying on /proc/net/tcp visibility.
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
-                    .UntilCommandIsCompleted("pg_isready", "-U", "asterisk"));
+                    .UntilCommandIsCompleted(TestDockerResources.PostgresReadyCommand(DbUser, DbName)));
 
         if (network is not null)
             builder = builder.WithNetwork(network).WithNetworkAliases("postgres");
