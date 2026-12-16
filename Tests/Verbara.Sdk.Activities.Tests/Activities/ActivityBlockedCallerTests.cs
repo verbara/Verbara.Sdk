@@ -198,6 +198,32 @@ public sealed class ActivityBlockedCallerTests
         }
     }
 
+    /// <summary>
+    /// The disposal of an activity that has something to wait for, its audio stream: the completion of <c>StatusChanges</c>
+    /// comes after that wait, so it reaches the observer once and off the context, like an ending.
+    /// </summary>
+    [Fact]
+    public async Task Completion_ShouldBeAnnouncedOffTheContext_WhenAnAsyncCallerDisposesAnActivityWithALiveStream()
+    {
+        await using var rig = await ExternalMediaRig.CreateAsync();
+        await rig.Activity.StartAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        using var context = new ValvedSingleThreadContext();
+        var completions = new ConcurrentQueue<bool>();
+        using var subscription = rig.Activity.StatusChanges
+            .Subscribe(_ => { }, () => completions.Enqueue(SynchronizationContext.Current == context));
+        // fence-allow: SIMULATED-WORK — a slow observer of the stream's end, so the disposal's wait for the stream is pending
+        using var slow = rig.Activity.AudioStream!.StateChanges.Skip(1).Subscribe(_ => Thread.Sleep(Latency));
+
+        var onContext = await BlockingCall.AwaiterResumesOnAsync(context, rig.DisposeActivityAsync, Bound);
+
+        context.Close();
+        using (new AssertionScope())
+        {
+            completions.Should().Equal([false], "the completion is announced once, off the context");
+            onContext.Should().BeTrue("the caller's own await resumes on the context it awaited from");
+        }
+    }
+
     [Fact]
     public async Task StartAsync_ShouldResumeTheCallersAwaitOnItsContext_WhenAnAsyncCallerAwaitsIt()
     {
@@ -315,6 +341,11 @@ public sealed class ActivityBlockedCallerTests
 
         public IAriChannelsResource Channels { get; } = channels;
 
+        private Task? _activityDisposal;
+
+        /// <summary>Disposes the activity, once: the test's own disposal is the rig's too.</summary>
+        public Task DisposeActivityAsync() => _activityDisposal ??= Activity.DisposeAsync().AsTask();
+
         public static async Task<ExternalMediaRig> CreateAsync(bool createIsLate = true, bool withTransportData = false)
         {
             var (server, port) = await LoopbackServerBind.StartAsync(
@@ -355,7 +386,7 @@ public sealed class ActivityBlockedCallerTests
 
         public async ValueTask DisposeAsync()
         {
-            await Activity.DisposeAsync().AsTask().WaitAsync(Bound);
+            await DisposeActivityAsync().WaitAsync(Bound);
             farEnd.Dispose();
             await server.DisposeAsync().AsTask().WaitAsync(Bound);
         }
