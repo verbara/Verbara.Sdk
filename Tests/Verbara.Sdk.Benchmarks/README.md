@@ -23,6 +23,7 @@ Micro-benchmarks for the SDK's hot paths, driven by [BenchmarkDotNet](https://be
 | `ConcurrentThroughputBenchmark` | AMI end-to-end on a single connection |
 | `AriJsonBenchmark` | ARI source-generated JSON deserialization |
 | `AriParseEventBenchmark` | ARI WebSocket event parse |
+| `AriAwaitPathsBenchmark` | ARI awaits that suspend and that complete at once: frame reads and writes on both audio streams, the AudioSocket pumps, the event receive loop and one REST call |
 | `AudioSocketBenchmark` | AudioSocket frame framing/unframing |
 | `VoiceAiBenchmarks` | STT/TTS `ProviderName` virtual vs `GetType().Name` fallback (v1.10.0+) |
 | `SessionsBackendsBenchmark` | `ISessionStore` (Redis + Postgres) via Testcontainers — **known flaky under BDN's iteration isolation**, use `PostgresLatencyBenchmark` / `RedisLatencyBenchmark` xunit `Fact`s instead for stable numbers |
