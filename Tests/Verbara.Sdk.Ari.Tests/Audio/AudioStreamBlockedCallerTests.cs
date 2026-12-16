@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Verbara.Sdk.Ari.Audio;
 using Verbara.Sdk.Ari.Outbound;
 using Verbara.Sdk.Ari.Tests.TestSupport;
+using Verbara.Sdk.TestInfrastructure.Wire;
 
 namespace Verbara.Sdk.Ari.Tests.Audio;
 
@@ -108,6 +110,52 @@ public sealed class AudioStreamBlockedCallerTests
         {
             suspended.Task.IsCompleted.Should().BeTrue("premise: a write waits for the peer to read");
             ShouldHaveReturned(blocking, "write");
+        }
+    }
+
+    /// <summary>A control command of a WebSocket stream waits behind an audio frame that the peer is not reading.</summary>
+    [Fact]
+    public async Task SendMarkAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWhileThePeerIsNotReading()
+    {
+        const int MaxFrames = 4096;
+        using var limit = new CancellationTokenSource(BlockedCaller.Bound);
+        await using var harness = await WebSocketEndingHarness.StartAsync(recording => recording.Subscribe());
+        var (connected, recording) = await harness.ConnectRawAsync("live", limit.Token, readPaused: true);
+        using var peer = connected;
+        peer.AnswerCloseWhenReceived();
+        var stream = (IChanWebSocketSession)recording.Stream;
+        var mediaStart = ChanWebSocketWireCapture.MediaStart.First(f => f.Format == ChanWebSocketCaptureFormat.PlainText);
+        await peer.SendTextAsync(Encoding.UTF8.GetString(mediaStart.Payload()));
+        await peer.SendBinaryAsync(SentFrame);
+        // Frames are read in order, so the MEDIA_START ahead of this one has been read and commands have their format.
+        await stream.ReadFrameAsync(limit.Token);
+        var frame = new byte[60_000];
+        var held = Task.CompletedTask;
+        for (var i = 0; i < MaxFrames && held.IsCompleted; i++)
+            held = stream.WriteFrameAsync(frame, CancellationToken.None).AsTask();
+        using var context = new ValvedSingleThreadContext();
+        var suspended = NewSignal();
+
+        var blocking = await BlockedCaller.OnAsync(
+            context,
+            () =>
+            {
+                var command = stream.SendMarkAsync("m1", CancellationToken.None);
+                if (!command.IsCompleted)
+                    suspended.TrySetResult();
+
+                return command.AsTask();
+            },
+            async () =>
+            {
+                await BlockedCaller.CompletesWithinBoundAsync(suspended.Task);
+                peer.ResumeReading();
+            });
+
+        using (new AssertionScope())
+        {
+            suspended.Task.IsCompleted.Should().BeTrue("premise: the command waits behind the frame the peer is not reading");
+            ShouldHaveReturned(blocking, "command");
         }
     }
 
