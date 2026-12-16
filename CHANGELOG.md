@@ -151,7 +151,7 @@ context that blocks on `ConnectAsync`, `SendActionAsync`, `DisconnectAsync`, `Di
 wrong endpoint now gets `AmiProtocolException` instead. No signature changes. See [the migration
 guide](docs/guides/migration-2.12.0.md#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line).
 
-### Fixed: a caller that blocks on a live server or a server pool from a single-threaded context no longer hangs (#PRNUM)
+### Fixed: a caller that blocks on a live server or a server pool from a single-threaded context no longer hangs (#784)
 
 Up to 2.11.x the awaits inside `Verbara.Sdk.Live` resumed on the caller's `SynchronizationContext`. A thread running
 a single-threaded context (desktop UI, legacy ASP.NET, a test harness) that blocked on one of the package's awaitables
