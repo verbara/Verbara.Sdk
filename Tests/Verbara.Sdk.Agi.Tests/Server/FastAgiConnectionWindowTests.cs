@@ -160,6 +160,7 @@ public sealed class FastAgiConnectionWindowTests
                 backoffRequested.IsCompleted.Should().BeFalse(
                     "one connection's failure costs the next one no wait; backoff timer requested = {0}",
                     requested);
+                await ReleasedOrBoundAsync(client);
                 logger.Entries.Should().NotContain(
                     entry => entry.EventName == "AcceptLoopFailed",
                     "no accept failed");
