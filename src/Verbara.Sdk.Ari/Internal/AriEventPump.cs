@@ -125,7 +125,7 @@ public sealed class AriEventPump : IAsyncDisposable
         if (!_channel.Writer.TryComplete())
             return;
 
-        await _cts.CancelAsync();
+        await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_consumerTask is not null)
         {

@@ -25,7 +25,7 @@ internal static class AriHttpExtensions
     {
         if (response.IsSuccessStatusCode) return;
 
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         var subject = BuildSubject(resource, id);
 
         throw response.StatusCode switch

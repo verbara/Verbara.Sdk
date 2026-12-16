@@ -16,17 +16,17 @@ public sealed class AriSoundsResource : IAriSoundsResource
 
     public async ValueTask<AriSound[]> ListAsync(CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync("sounds", cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync("sounds", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriSoundArray) ?? [];
     }
 
     public async ValueTask<AriSound> GetAsync(string soundId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync($"sounds/{Uri.EscapeDataString(soundId)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("sound", soundId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync($"sounds/{Uri.EscapeDataString(soundId)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("sound", soundId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriSound)!;
     }
 }

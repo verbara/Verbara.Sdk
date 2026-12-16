@@ -164,8 +164,8 @@ public sealed class AriClient : IAriClient
     {
         var url = $"events/user/{Uri.EscapeDataString(eventName)}?application={Uri.EscapeDataString(application)}";
         if (source is not null) url += $"&source={Uri.EscapeDataString(source)}";
-        var response = await _httpClient.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync();
+        var response = await _httpClient.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
     }
 
     public AriClient(IOptions<AriClientOptions> options, ILogger<AriClient> logger, IAudioServer? audioServer = null)
@@ -262,7 +262,7 @@ public sealed class AriClient : IAriClient
             var uri = new Uri($"{wsUrl}/ari/events?api_key={Uri.EscapeDataString(_options.Username)}:{Uri.EscapeDataString(_options.Password)}&app={Uri.EscapeDataString(_options.Application)}");
 
             using (var dial = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cts.Token))
-                await AriConnectBound.ConnectAsync(socket, uri, ConnectTimeout, TimeProvider, dial.Token);
+                await AriConnectBound.ConnectAsync(socket, uri, ConnectTimeout, TimeProvider, dial.Token).ConfigureAwait(false);
             connected = true;
 
             // Written inside the try, not after it. A finally runs BEFORE the statement that
@@ -294,7 +294,7 @@ public sealed class AriClient : IAriClient
         // reconnecting it, and never ended by its caller) is drained first: its events are delivered, in order,
         // before any of this connection's.
         if (Interlocked.Exchange(ref _pump, null) is { } previousPump)
-            await previousPump.DrainAndDisposeAsync();
+            await previousPump.DrainAndDisposeAsync().ConfigureAwait(false);
 
         var pump = new AriEventPump();
         pump.OnEventDropped = _ => AriMetrics.EventsDropped.Add(1, BufferFullReason);
@@ -360,7 +360,7 @@ public sealed class AriClient : IAriClient
     {
         try
         {
-            await EventLoopAsync(pump, ct);
+            await EventLoopAsync(pump, ct).ConfigureAwait(false);
         }
         catch (OutOfMemoryException ex)
         {
@@ -386,7 +386,7 @@ public sealed class AriClient : IAriClient
                 {
                     ct.ThrowIfCancellationRequested();
                     var memory = bufferWriter.GetMemory(4096);
-                    result = await _webSocket.ReceiveAsync(memory, ct);
+                    result = await _webSocket.ReceiveAsync(memory, ct).ConfigureAwait(false);
                     bufferWriter.Advance(result.Count);
                 }
                 while (!result.EndOfMessage);
@@ -400,7 +400,7 @@ public sealed class AriClient : IAriClient
                             // Finish a peer-first handshake before reconnect can release this socket or dial again.
                             // The connection's cancellation does not cancel the answer; the existing close bound does.
                             using var closeBound = new CancellationTokenSource(CloseTimeout, TimeProvider);
-                            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", closeBound.Token);
+                            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", closeBound.Token).ConfigureAwait(false);
                         }
                     }
                     finally
@@ -448,7 +448,7 @@ public sealed class AriClient : IAriClient
         // Auto-reconnect with exponential backoff
         if (_options.AutoReconnect && !ct.IsCancellationRequested && Volatile.Read(ref _disconnectRequested) == 0)
         {
-            await ReconnectLoopAsync(pump, ct);
+            await ReconnectLoopAsync(pump, ct).ConfigureAwait(false);
         }
     }
 
@@ -486,7 +486,7 @@ public sealed class AriClient : IAriClient
 
                 AriMetrics.Reconnections.Add(1);
                 AriClientLog.Reconnecting(_logger, (long)delay.TotalMilliseconds, attempt);
-                await Task.Delay(delay, ReconnectDelayTimeProvider, ct);
+                await Task.Delay(delay, ReconnectDelayTimeProvider, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -521,12 +521,12 @@ public sealed class AriClient : IAriClient
                     .Replace("https://", "wss://", StringComparison.OrdinalIgnoreCase);
                 var uri = new Uri($"{wsUrl}/ari/events?api_key={Uri.EscapeDataString(_options.Username)}:{Uri.EscapeDataString(_options.Password)}&app={Uri.EscapeDataString(_options.Application)}");
 
-                await AriConnectBound.ConnectAsync(socket, uri, ConnectTimeout, TimeProvider, ct);
+                await AriConnectBound.ConnectAsync(socket, uri, ConnectTimeout, TimeProvider, ct).ConfigureAwait(false);
                 SetState(AriConnectionState.Connected);
                 AriClientLog.ReconnectedSuccess(_logger, attempt);
 
                 // Restart event loop (recursive but tail-position — runs the receive loop again)
-                await EventLoopAsync(pump, ct);
+                await EventLoopAsync(pump, ct).ConfigureAwait(false);
                 return;
             }
             catch (OperationCanceledException)
@@ -678,7 +678,7 @@ public sealed class AriClient : IAriClient
         // Stop delivering buffered events immediately, while keeping the socket reader available for the answer.
         var pump = Interlocked.Exchange(ref _pump, null);
         if (pump is not null)
-            await pump.StopAsync();
+            await pump.StopAsync().ConfigureAwait(false);
 
         var socket = Volatile.Read(ref _webSocket);
         var loop = _eventLoop;
@@ -697,27 +697,27 @@ public sealed class AriClient : IAriClient
             }, null);
             try
             {
-                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None).ConfigureAwait(false);
                 using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, closeBound.Token);
                 wait.Token.ThrowIfCancellationRequested();
                 if (loop is not null)
-                    await loop.WaitAsync(wait.Token);
+                    await loop.WaitAsync(wait.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // A caller cancellation or the bound ends the answer wait only after the send. Failed
                 // transports are best effort too, and must release their reader before returning.
-                await CancelQuietlyAsync(source);
+                await CancelQuietlyAsync(source).ConfigureAwait(false);
                 socket.Abort();
             }
         }
 
-        await CancelQuietlyAsync(source);
+        await CancelQuietlyAsync(source).ConfigureAwait(false);
         if (loop is not null)
             await loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         if (pump is not null)
-            await ReleaseOnCallerEndingAsync(pump);
+            await ReleaseOnCallerEndingAsync(pump).ConfigureAwait(false);
 
         SetState(AriConnectionState.Disconnected);
         AriClientLog.Disconnected(_logger);
@@ -729,12 +729,12 @@ public sealed class AriClient : IAriClient
         // caller's own cleanup) finds everything released already.
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        if (IsConnected) await DisconnectAsync();
+        if (IsConnected) await DisconnectAsync().ConfigureAwait(false);
 
         // DisconnectAsync only runs for a connected client. Between connections the reconnect
         // loop is still waiting on _cts: stop it here, or it dials again after disposal and the
         // ClientWebSocket it opens is never disposed.
-        await CancelQuietlyAsync(Volatile.Read(ref _cts));
+        await CancelQuietlyAsync(Volatile.Read(ref _cts)).ConfigureAwait(false);
         if (_eventLoop is not null)
             await _eventLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
@@ -743,8 +743,8 @@ public sealed class AriClient : IAriClient
         // A buffer DisconnectAsync did not release: the client was reconnecting, or lost with nothing reconnecting it.
         if (Interlocked.Exchange(ref _pump, null) is { } pump)
         {
-            await pump.StopAsync();
-            await ReleaseOnCallerEndingAsync(pump);
+            await pump.StopAsync().ConfigureAwait(false);
+            await ReleaseOnCallerEndingAsync(pump).ConfigureAwait(false);
         }
 
         _eventSubject.OnCompleted();
@@ -769,12 +769,12 @@ public sealed class AriClient : IAriClient
             return;
         }
 
-        await ReleaseAndReportAsync(pump);
+        await ReleaseAndReportAsync(pump).ConfigureAwait(false);
     }
 
     private async Task ReleaseAndReportAsync(AriEventPump pump)
     {
-        await pump.DisposeAsync();
+        await pump.DisposeAsync().ConfigureAwait(false);
 
         var discarded = pump.DroppedOnDispose;
         if (discarded > 0)
@@ -791,7 +791,7 @@ public sealed class AriClient : IAriClient
         if (cts is null) return;
         try
         {
-            await cts.CancelAsync();
+            await cts.CancelAsync().ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
         {

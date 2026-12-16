@@ -39,14 +39,14 @@ public sealed class AriClientFactory : IAriClientFactory
         var client = Create(options);
         try
         {
-            await client.ConnectAsync(cancellationToken);
+            await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // The caller never receives a client whose connect failed, so nobody else could release it:
             // its HTTP client and whatever the attempt held are disposed here, and the connect's own
             // error reaches the caller unchanged.
-            await client.DisposeAsync();
+            await client.DisposeAsync().ConfigureAwait(false);
             throw;
         }
 

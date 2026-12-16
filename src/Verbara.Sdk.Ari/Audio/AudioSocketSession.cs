@@ -140,11 +140,11 @@ internal sealed class AudioSocketSession : IAudioStream
             while (!ct.IsCancellationRequested)
             {
                 var memory = writer.GetMemory(4096);
-                var bytesRead = await _stream.ReadAsync(memory, ct);
+                var bytesRead = await _stream.ReadAsync(memory, ct).ConfigureAwait(false);
                 if (bytesRead == 0) break;
 
                 writer.Advance(bytesRead);
-                var result = await writer.FlushAsync(ct);
+                var result = await writer.FlushAsync(ct).ConfigureAwait(false);
                 if (result.IsCompleted || result.IsCanceled) break;
             }
         }
@@ -174,7 +174,7 @@ internal sealed class AudioSocketSession : IAudioStream
             // reader runs inline on each flush, so bytes are left buffered only when the failure
             // lands before the read pump's first read, and there the identification frame and the
             // audio behind it would be lost.
-            await writer.CompleteAsync();
+            await writer.CompleteAsync().ConfigureAwait(false);
         }
     }
 
@@ -186,7 +186,7 @@ internal sealed class AudioSocketSession : IAudioStream
         {
             while (!ct.IsCancellationRequested)
             {
-                var result = await reader.ReadAsync(ct);
+                var result = await reader.ReadAsync(ct).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
                 var sequenceReader = new SequenceReader<byte>(buffer);
@@ -249,7 +249,7 @@ internal sealed class AudioSocketSession : IAudioStream
         // throw into this loop either: the state channel's guard catches and logs what it throws.
         finally
         {
-            await reader.CompleteAsync();
+            await reader.CompleteAsync().ConfigureAwait(false);
 
             // A session still Connected here is ending without a hangup or error frame. If the fill
             // loop recorded a transport failure, and the owner is not the one tearing the session
@@ -311,7 +311,7 @@ internal sealed class AudioSocketSession : IAudioStream
         if (!Touch())
             return ReadOnlyMemory<byte>.Empty;
 
-        if (await _audioInChannel.Reader.WaitToReadAsync(cancellationToken)
+        if (await _audioInChannel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)
             && _audioInChannel.Reader.TryRead(out var frame))
         {
             // Per frame of audio read, so an empty frame, which counted as no frame received, records none.
@@ -337,8 +337,8 @@ internal sealed class AudioSocketSession : IAudioStream
         var buffer = new byte[AudioSocketProtocol.HeaderSize + audioData.Length];
         var writer = new ArrayBufferWriter<byte>(buffer.Length);
         AudioSocketProtocol.WriteFrame(writer, AudioFrameType.Audio, audioData.Span);
-        await _stream.WriteAsync(writer.WrittenMemory, cancellationToken);
-        await _stream.FlushAsync(cancellationToken);
+        await _stream.WriteAsync(writer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
         // Counted once the frame reached the wire: its audio bytes, the header excluded, and no frame for
         // a write that carried no audio.
@@ -383,8 +383,8 @@ internal sealed class AudioSocketSession : IAudioStream
         var frame = new byte[AudioSocketProtocol.HeaderSize];
         var writer = new ArrayBufferWriter<byte>(frame.Length);
         AudioSocketProtocol.WriteFrame(writer, AudioFrameType.Hangup, ReadOnlySpan<byte>.Empty);
-        await _stream.WriteAsync(writer.WrittenMemory, cancellationToken).AsTask().WaitAsync(cancellationToken);
-        await _stream.FlushAsync(cancellationToken).WaitAsync(cancellationToken);
+        await _stream.WriteAsync(writer.WrittenMemory, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _stream.FlushAsync(cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -468,7 +468,7 @@ internal sealed class AudioSocketSession : IAudioStream
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
         RetireUnservedClock();
-        await _cts.CancelAsync();
+        await _cts.CancelAsync().ConfigureAwait(false);
         _audioInChannel.Writer.TryComplete();
 
         if (_pipeFillTask is not null)
@@ -481,6 +481,6 @@ internal sealed class AudioSocketSession : IAudioStream
         _state.Dispose();
         _cts.Dispose();
 
-        await _stream.DisposeAsync();
+        await _stream.DisposeAsync().ConfigureAwait(false);
     }
 }

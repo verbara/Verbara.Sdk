@@ -252,7 +252,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
                 do
                 {
                     var memory = bufferWriter.GetMemory(4096);
-                    result = await _webSocket.ReceiveAsync(memory, ct);
+                    result = await _webSocket.ReceiveAsync(memory, ct).ConfigureAwait(false);
                     bufferWriter.Advance(result.Count);
                 }
                 while (!result.EndOfMessage);
@@ -269,7 +269,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
                     // the lock this answer waits for, and reads the verdict to end as the peer's close.
                     _pumpVerdict.TrySetResult(true);
                     using var answerBound = new CancellationTokenSource(CloseBound);
-                    await CloseOnceAsync(_webSocket.CloseStatus ?? WebSocketCloseStatus.NormalClosure, answerBound.Token);
+                    await CloseOnceAsync(_webSocket.CloseStatus ?? WebSocketCloseStatus.NormalClosure, answerBound.Token).ConfigureAwait(false);
                     break;
                 }
 
@@ -455,7 +455,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
 
     public async ValueTask<ReadOnlyMemory<byte>> ReadFrameAsync(CancellationToken cancellationToken = default)
     {
-        if (await _audioInChannel.Reader.WaitToReadAsync(cancellationToken)
+        if (await _audioInChannel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)
             && _audioInChannel.Reader.TryRead(out var frame))
         {
             // Only non-empty messages are queued, so every read records one value.
@@ -600,7 +600,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
         if (Volatile.Read(ref _disposed) != 0)
             throw new ObjectDisposedException(nameof(WebSocketAudioSession), StreamEndedMessage);
 
-        await _sendLock.WaitAsync(cancellationToken);
+        await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!IsConnected)
@@ -608,7 +608,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
 
             try
             {
-                await _webSocket.SendAsync(payload, messageType, endOfMessage: true, cancellationToken);
+                await _webSocket.SendAsync(payload, messageType, endOfMessage: true, cancellationToken).ConfigureAwait(false);
             }
             catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.InvalidState)
             {
@@ -620,7 +620,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
             }
             catch (Exception ex) when (ex is WebSocketException or IOException)
             {
-                var ending = await EndingOfFailedSendAsync(ex, cancellationToken);
+                var ending = await EndingOfFailedSendAsync(ex, cancellationToken).ConfigureAwait(false);
                 if (ending is not null)
                     throw ending;
                 throw;
@@ -743,7 +743,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
         try
         {
             using var closeBound = new CancellationTokenSource(CloseBound);
-            await CloseOnceAsync(WebSocketCloseStatus.NormalClosure, closeBound.Token);
+            await CloseOnceAsync(WebSocketCloseStatus.NormalClosure, closeBound.Token).ConfigureAwait(false);
 
             if (_readPumpTask is not null)
                 await _readPumpTask.WaitAsync(closeBound.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -756,7 +756,7 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
         }
 
         // Last: aborts a receive still pending once the bound is spent, on a peer that never answered.
-        await _cts.CancelAsync();
+        await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_readPumpTask is not null)
             await _readPumpTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
