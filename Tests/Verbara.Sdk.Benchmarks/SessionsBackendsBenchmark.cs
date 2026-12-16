@@ -72,7 +72,7 @@ public class SessionsBackendsBenchmark
             .WithEnvironment("POSTGRES_USER", "postgres")
             .WithEnvironment("POSTGRES_PASSWORD", "postgres")
             .WithEnvironment("POSTGRES_DB", "asterisk_bench")
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("pg_isready", "-U", "postgres", "-d", "asterisk_bench"))
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(TestDockerResources.PostgresReadyCommand("postgres", "asterisk_bench")))
             .Build();
         await _postgresContainer.StartAsync();
         var pgPort = _postgresContainer.GetMappedPublicPort(5432);
