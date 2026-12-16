@@ -9,8 +9,8 @@ namespace Verbara.Sdk.Hosting;
 public sealed class AriConnectionHostedService(IAriClient client) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken) =>
-        await client.ConnectAsync(cancellationToken);
+        await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task StopAsync(CancellationToken cancellationToken) =>
-        await client.DisconnectAsync(cancellationToken);
+        await client.DisconnectAsync(cancellationToken).ConfigureAwait(false);
 }

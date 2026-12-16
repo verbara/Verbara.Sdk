@@ -75,7 +75,9 @@ public sealed class FakeSpeechSynthesizer : SpeechSynthesizer
         for (int i = 0; i < totalFrames; i++)
         {
             ct.ThrowIfCancellationRequested();
-            await Task.Yield();
+            // Give up the thread before every frame, and come back on the pool: `await Task.Yield()` would come back on the
+            // caller's context, which hangs a caller blocked on it, and CA2007 does not flag it.
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             yield return silence.AsMemory();
         }
     }

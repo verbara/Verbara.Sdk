@@ -115,6 +115,6 @@ public abstract class SessionStoreBase : ISessionStore
     {
         // Default: save one by one
         foreach (var session in sessions)
-            await SaveAsync(session, ct);
+            await SaveAsync(session, ct).ConfigureAwait(false);
     }
 }
