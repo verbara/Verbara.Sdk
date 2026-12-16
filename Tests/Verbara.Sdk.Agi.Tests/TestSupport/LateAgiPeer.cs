@@ -26,6 +26,7 @@ internal sealed class LateAgiPeer : IAsyncDisposable
     private readonly TaskCompletionSource _answers = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _served;
 
+    /// <summary>A peer that serves at once, on the thread pool.</summary>
     /// <param name="reply">The reply to a command line, without its line feed.</param>
     /// <param name="behind">
     /// Whether a command waits on the wire until the peer takes it, as it does when the peer stops reading. The pipe keeps

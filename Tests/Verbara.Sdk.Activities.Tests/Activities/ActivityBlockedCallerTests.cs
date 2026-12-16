@@ -345,7 +345,8 @@ public sealed class ActivityBlockedCallerTests
                 {
                     await LateAsync();
                     await farEnd.ConnectAsync(IPAddress.Loopback, port);
-                    await farEnd.GetStream().WriteAsync((byte[])[0x01, 0x00, 0x10, .. Guid.Parse(id).ToByteArray(bigEndian: true)]);
+                    byte[] uuidFrame = [0x01, 0x00, 0x10, .. Guid.Parse(id).ToByteArray(bigEndian: true)];
+                    await farEnd.GetStream().WriteAsync(uuidFrame);
                 });
                 var channel = new AriChannel { Id = id };
                 return createIsLate ? LateAsync(channel) : ValueTask.FromResult(channel);
