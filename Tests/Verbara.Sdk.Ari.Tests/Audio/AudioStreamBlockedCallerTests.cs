@@ -124,6 +124,7 @@ public sealed class AudioStreamBlockedCallerTests
         using (new AssertionScope())
         {
             ShouldHaveReturned(blocking, "stream disposal");
+            live.Stream.IsConnected.Should().BeFalse("the stream reads as ended");
             live.ShouldHaveEnded();
         }
     }
@@ -162,6 +163,7 @@ public sealed class AudioStreamBlockedCallerTests
         {
             ShouldHaveReturned(blocking, "server disposal");
             await live.ShouldEndAsync();
+            live.Server.ActiveStreamCount.Should().Be(0);
         }
     }
 
@@ -307,7 +309,6 @@ public sealed class AudioStreamBlockedCallerTests
 
         public void ShouldHaveEnded()
         {
-            Stream.IsConnected.Should().BeFalse("the stream reads as ended");
             _recording.States.Should().EndWith(AudioStreamState.Disconnected);
             _recording.Completed.IsCompleted.Should().BeTrue("the stream's states complete before the call returns");
         }
