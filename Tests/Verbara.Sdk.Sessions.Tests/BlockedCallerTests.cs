@@ -142,19 +142,19 @@ public sealed class BlockedCallerTests
     {
         private readonly ConcurrentQueue<string> _saved = new();
         private readonly ConcurrentQueue<bool> _startedOnTheContext = new();
+        private readonly ConcurrentQueue<int> _runningAtEachStart = new();
         private int _running;
-        private int _mostAtOnce;
 
         public IReadOnlyList<string> Saved => [.. _saved];
 
         public IReadOnlyList<bool> StartedOnTheContext => [.. _startedOnTheContext];
 
-        public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
+        public int MostAtOnce => _runningAtEachStart.Max();
 
         public override async ValueTask SaveAsync(CallSession session, CancellationToken ct)
         {
             _startedOnTheContext.Enqueue(context is not null && SynchronizationContext.Current == context);
-            _mostAtOnce = Math.Max(_mostAtOnce, Interlocked.Increment(ref _running));
+            _runningAtEachStart.Enqueue(Interlocked.Increment(ref _running));
             if (latency > TimeSpan.Zero)
             {
                 // fence-allow: SIMULATED-WORK — the time a save takes, so the batch's await of it is pending when it ends
