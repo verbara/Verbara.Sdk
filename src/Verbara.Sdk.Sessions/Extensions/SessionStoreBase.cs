@@ -112,8 +112,10 @@ public abstract class SessionStoreBase : ISessionStore
 
     /// <inheritdoc />
     /// <remarks>
-    /// Calls <see cref="SaveAsync"/> once per session, one at a time and in order. The first save starts on the caller's
-    /// <see cref="SynchronizationContext"/>; once a save has waited, the later ones start off it.
+    /// A store that does not override this method gets the default of <see cref="SessionStoreBase"/>, which calls
+    /// <see cref="SaveAsync"/> once per session, one at a time and in order. There the first save starts on the caller's
+    /// <see cref="SynchronizationContext"/>; once a save has waited, the later ones start off it. An override writes the
+    /// batch its own way, and need not call <see cref="SaveAsync"/>.
     /// </remarks>
     public virtual async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct)
     {
