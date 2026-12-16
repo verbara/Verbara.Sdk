@@ -58,37 +58,13 @@ public sealed class PostgresFixture : IAsyncLifetime
             .WithEnvironment("POSTGRES_DB", DbName)
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
-                    .UntilCommandIsCompleted("pg_isready", "-U", DbUser, "-d", DbName))
+                    .UntilCommandIsCompleted(TestDockerResources.PostgresReadyCommand(DbUser, DbName)))
             .Build();
 
         await _container.StartAsync();
         _dataSource = NpgsqlDataSource.Create(ConnectionString);
 
-        // CI runners sometimes reset the TCP stream within ~100ms of pg_isready succeeding.
-        await OpenWithRetryAsync(_dataSource, attempts: 10, delay: TimeSpan.FromMilliseconds(500));
-
         await MigrationRunner.EnsureSchemaAsync(_dataSource, NullLogger.Instance);
-    }
-
-    private static async Task OpenWithRetryAsync(NpgsqlDataSource dataSource, int attempts, TimeSpan delay)
-    {
-        for (var i = 0; i < attempts; i++)
-        {
-            try
-            {
-                await using var conn = await dataSource.OpenConnectionAsync();
-                return;
-            }
-            catch (NpgsqlException) when (i < attempts - 1)
-            {
-                await Task.Delay(delay);
-            }
-            catch (System.Net.Sockets.SocketException) when (i < attempts - 1)
-            {
-                await Task.Delay(delay);
-            }
-        }
-        throw new InvalidOperationException("Could not open Postgres connection after retries.");
     }
 
     public async ValueTask DisposeAsync()

@@ -36,7 +36,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
             .WithEnvironment("POSTGRES_DB", DbName)
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
-                    .UntilCommandIsCompleted("pg_isready", "-U", DbUser, "-d", DbName))
+                    .UntilCommandIsCompleted(TestDockerResources.PostgresReadyCommand(DbUser, DbName)))
             .Build();
         await _container.StartAsync();
     }
@@ -57,7 +57,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
     {
         const string resource = "leader";
         LockRow beforeRestart;
-        await using (var first = await OpenAsync())
+        await using (var first = NpgsqlDataSource.Create(ConnectionString))
         {
             await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance, TestContext.Current.CancellationToken);
             (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken)).Should().BeTrue();
@@ -67,7 +67,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         await _container!.StopAsync(TestContext.Current.CancellationToken);
         await _container.StartAsync(TestContext.Current.CancellationToken); // same data directory; the mapped port may change
 
-        await using var second = await OpenAsync();
+        await using var second = NpgsqlDataSource.Create(ConnectionString);
         (await LockRows.ReadAsync(second, resource)).Should().Be(beforeRestart, "the row is durable, not session-scoped");
 
         var lk = CreateLock(second);
@@ -82,7 +82,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
     public async Task TryAcquireAsync_ShouldLetAnotherOwnerTakeTheLock_WhenItExpiredWhilePostgresWasDown()
     {
         const string resource = "leader";
-        await using (var first = await OpenAsync())
+        await using (var first = NpgsqlDataSource.Create(ConnectionString))
         {
             await MigrationRunner.EnsureSchemaAsync(first, NullLogger.Instance, TestContext.Current.CancellationToken);
             (await CreateLock(first).TryAcquireAsync(resource, "node-1", TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)).Should().BeTrue();
@@ -92,7 +92,7 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken); // fence-allow: SIMULATED-WORK — Postgres stays down past the 1 s expiry; the check after restart waits on the server clock
         await _container.StartAsync(TestContext.Current.CancellationToken);
 
-        await using var second = await OpenAsync();
+        await using var second = NpgsqlDataSource.Create(ConnectionString);
         await LockRows.WaitPastExpiryAsync(second, resource);
         var before = await LockRows.ServerClockAsync(second);
         (await CreateLock(second).TryAcquireAsync(resource, "node-2", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))
@@ -102,22 +102,5 @@ public sealed class PostgresRestartTests : IAsyncLifetime
         taken.Owner.Should().Be("node-2");
         taken.AcquiredAt.Should().NotBeNull();
         taken.AcquiredAt!.Value.Should().BeOnOrAfter(before);
-    }
-
-    private async Task<NpgsqlDataSource> OpenAsync()
-    {
-        var dataSource = NpgsqlDataSource.Create(ConnectionString);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                await using var conn = await dataSource.OpenConnectionAsync();
-                return dataSource;
-            }
-            catch (Exception e) when (attempt < 20 && e is NpgsqlException or System.Net.Sockets.SocketException)
-            {
-                await Task.Delay(500); // fence-allow: LOOP-DRIVER — reconnect retry after the restart; the exit is an open connection
-            }
-        }
     }
 }

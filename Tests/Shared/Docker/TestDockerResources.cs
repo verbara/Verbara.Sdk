@@ -73,6 +73,17 @@ public static partial class TestDockerResources
         return NewRunName(Prefix, purpose);
     }
 
+    /// <summary>
+    /// The readiness probe of a <c>postgres</c> container, for <c>UntilCommandIsCompleted</c>: <c>pg_isready</c> over
+    /// TCP. On a new data directory the image first runs a temporary server that creates the database and runs the init
+    /// scripts, and that server listens on the unix socket only. <c>pg_isready</c> without <c>-h</c> asks the socket,
+    /// so it reports that server as ready while every connection from the host is reset, for as long as the
+    /// initialization takes. Only the final server listens on TCP, after the database exists. <c>-d</c> does not close
+    /// that gap: <c>pg_isready</c> reports success for a database that does not exist.
+    /// </summary>
+    public static string[] PostgresReadyCommand(string user, string database) =>
+        ["pg_isready", "-h", "127.0.0.1", "-U", user, "-d", database];
+
     /// <summary>Reads both settings, so a malformed value of either throws naming its variable.</summary>
     private static void RequireValidSettings() => _ = (Prefix, Range);
 
