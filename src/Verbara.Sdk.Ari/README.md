@@ -159,11 +159,15 @@ The option's name says less than it takes away. Measured with no WebSocket open,
 
 None of the package's own awaits resumes on the caller's `SynchronizationContext`. A thread that blocks on a client's
 `ConnectAsync`, `DisconnectAsync` or `DisposeAsync`, on any REST call, on an audio stream's `ReadFrameAsync`,
-`WriteFrameAsync` or `DisposeAsync`, or on an audio server's `StopAsync` or `DisposeAsync`, from a single-threaded context
-such as a UI thread, is not needed for the call to finish. Your own `await` still resumes on your context. What a disposal
-raises after its first asynchronous step runs off your context: the completion of a client's event subscription, of a
-stream's `StateChanges` and of a server's `OnStreamConnected`. Post it to your UI thread; a handler that blocks on that
-thread (`Send`, `Dispatcher.Invoke`) while the thread is blocked on the same disposal waits for itself.
+`WriteFrameAsync`, control command or `DisposeAsync`, or on an audio server's `StopAsync` or `DisposeAsync`, from a
+single-threaded context such as a UI thread, is not needed for the call to finish. Your own `await` still resumes on your
+context.
+
+Do not count on the thread that completes a sequence on a disposal: a client's event subscription, a stream's
+`StateChanges` or a server's `OnStreamConnected`. The completion arrives off your context when the disposal had to wait
+for something first, as it does with a live connection, and can arrive on it when nothing was left to wait for, as after a
+`DisconnectAsync` or a `StopAsync`. If the handler needs your UI thread, post to it; one that blocks on that thread
+(`Send`, `Dispatcher.Invoke`) while the thread is blocked on the same disposal waits for itself.
 
 ## An AudioSocket stream nobody reads or writes
 
