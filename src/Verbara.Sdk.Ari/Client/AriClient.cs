@@ -201,6 +201,15 @@ public sealed class AriClient : IAriClient
         Mailboxes = new AriMailboxesResource(_httpClient);
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// <inheritdoc cref="IAriClient.ConnectAsync" path="/remarks/node()" />
+    /// <para>
+    /// None of the client's own awaits, on this call or any other, its REST resources included, resumes on the caller's
+    /// <see cref="SynchronizationContext"/>: a thread that blocks on the call from a single-threaded context is not needed
+    /// for it to finish.
+    /// </para>
+    /// </remarks>
     public async ValueTask ConnectAsync(CancellationToken cancellationToken = default)
     {
         // No socket, no token source, no pump, no loop and no network: the token has no dial to bound, so it is not

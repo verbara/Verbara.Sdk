@@ -807,6 +807,11 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
     /// <paramref name="cancellationToken"/> ends that wait, and the sessions still registered are then
     /// disposed directly, together, within that same one bound.
     /// </summary>
+    /// <remarks>
+    /// None of the server's own awaits resumes on the caller's <see cref="SynchronizationContext"/>, whether or not the
+    /// server was started from it: a thread that blocks on the stop from a single-threaded context is not needed for it to
+    /// finish.
+    /// </remarks>
     public async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
         // The running flag goes down FIRST, before anything that can abort a pending accept. The

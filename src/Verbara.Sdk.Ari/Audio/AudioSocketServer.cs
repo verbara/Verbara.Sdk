@@ -603,6 +603,16 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stops accepting connections, cancels the connection handlers and disposes every live stream. A stop of a server
+    /// that is not running does nothing.
+    /// </summary>
+    /// <remarks>
+    /// None of the server's own awaits resumes on the caller's <see cref="SynchronizationContext"/>, whether or not the
+    /// server was started from it: a thread that blocks on the stop from a single-threaded context is not needed for it to
+    /// finish.
+    /// </remarks>
+    /// <param name="cancellationToken">Unused: nothing the stop waits for is cut short.</param>
     public async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
         // The running flag goes down FIRST, before anything that can abort a pending accept. The
