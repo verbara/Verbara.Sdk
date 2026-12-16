@@ -1034,3 +1034,5 @@ Verbara.Sdk.Ari.Audio.ChanWebSocketDtmf.ChanWebSocketDtmf(string! Digit) -> void
 Verbara.Sdk.Ari.Audio.ChanWebSocketDtmf.Deconstruct(out string! Digit) -> void
 Verbara.Sdk.Ari.Resources.AriBridgesResource.PlayAsync(string! bridgeId, string! media, string? lang = null, int? offsetms = null, int? skipms = null, string? playbackId = null, string? announcerFormat = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AriPlayback!>
 Verbara.Sdk.Ari.Resources.AriBridgesResource.RecordAsync(string! bridgeId, string! name, string! recordingFormat, int? maxDurationSeconds = null, int? maxSilenceSeconds = null, string? ifExists = null, bool? beep = null, string? terminateOn = null, string? recorderFormat = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AriLiveRecording!>
+Verbara.Sdk.Ari.Audio.AudioServerOptions.UnservedStreamTimeout.get -> System.TimeSpan
+Verbara.Sdk.Ari.Audio.AudioServerOptions.UnservedStreamTimeout.set -> void

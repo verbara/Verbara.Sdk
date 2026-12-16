@@ -1,2 +1,1 @@
 #nullable enable
-Verbara.Sdk.VoiceAi.SpeechProviderFailureSignal.HttpStatus = 4 -> Verbara.Sdk.VoiceAi.SpeechProviderFailureSignal

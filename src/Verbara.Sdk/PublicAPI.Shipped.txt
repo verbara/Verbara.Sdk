@@ -414,9 +414,7 @@ Verbara.Sdk.Enums.HangupCause.UserBusy = 17 -> Verbara.Sdk.Enums.HangupCause
 Verbara.Sdk.Enums.HangupCause.WrongMessage = 98 -> Verbara.Sdk.Enums.HangupCause
 Verbara.Sdk.IAgiChannel
 Verbara.Sdk.IAgiChannel.AnswerAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Verbara.Sdk.IAgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
-Verbara.Sdk.IAgiChannel.GetVariableAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Verbara.Sdk.IAgiChannel.HangupAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Verbara.Sdk.IAgiChannel.SetVariableAsync(string! name, string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Verbara.Sdk.IAgiChannel.StreamFileAsync(string! file, string! escapeDigits = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<char>
@@ -809,3 +807,6 @@ static Verbara.Sdk.AriExternalMediaRequest.operator !=(Verbara.Sdk.AriExternalMe
 static Verbara.Sdk.AriExternalMediaRequest.operator ==(Verbara.Sdk.AriExternalMediaRequest? left, Verbara.Sdk.AriExternalMediaRequest? right) -> bool
 Verbara.Sdk.IAriBridgesResource.PlayAsync(string! bridgeId, string! media, string? lang = null, int? offsetms = null, int? skipms = null, string? playbackId = null, string? announcerFormat = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AriPlayback!>
 Verbara.Sdk.IAriBridgesResource.RecordAsync(string! bridgeId, string! name, string! recordingFormat, int? maxDurationSeconds = null, int? maxSilenceSeconds = null, string? ifExists = null, bool? beep = null, string? terminateOn = null, string? recorderFormat = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AriLiveRecording!>
+Verbara.Sdk.IAgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Verbara.Sdk.IAgiChannel.GetVariableAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.IAgiChannel.HangupNoticeReceived.get -> bool

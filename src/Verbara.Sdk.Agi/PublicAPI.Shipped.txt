@@ -326,9 +326,7 @@ Verbara.Sdk.Agi.Mapping.TypeNameMappingStrategy.TypeNameMappingStrategy() -> voi
 Verbara.Sdk.Agi.Server.AgiChannel
 Verbara.Sdk.Agi.Server.AgiChannel.AgiChannel(Verbara.Sdk.Agi.Server.FastAgiWriter! writer, Verbara.Sdk.Agi.Server.FastAgiReader! reader, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
 Verbara.Sdk.Agi.Server.AgiChannel.AnswerAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Verbara.Sdk.Agi.Server.AgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Verbara.Sdk.Agi.Server.AgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
-Verbara.Sdk.Agi.Server.AgiChannel.GetVariableAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Verbara.Sdk.Agi.Server.AgiChannel.HangupAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Verbara.Sdk.Agi.Server.AgiChannel.SendCommandAsync(Verbara.Sdk.Agi.Commands.AgiCommandBase! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.Agi.Server.AgiReply!>
 Verbara.Sdk.Agi.Server.AgiChannel.SendCommandAsync(string! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.Agi.Server.AgiReply!>
@@ -445,3 +443,10 @@ static readonly Verbara.Sdk.Agi.Diagnostics.AgiMetrics.ScriptDurationMs -> Syste
 static readonly Verbara.Sdk.Agi.Diagnostics.AgiMetrics.ScriptsExecuted -> System.Diagnostics.Metrics.Counter<long>!
 static readonly Verbara.Sdk.Agi.Diagnostics.AgiMetrics.ScriptsFailed -> System.Diagnostics.Metrics.Counter<long>!
 static readonly Verbara.Sdk.Agi.Diagnostics.AgiMetrics.ScriptsNotFound -> System.Diagnostics.Metrics.Counter<long>!
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.AgiApplicationNotFoundException(string! application) -> void
+Verbara.Sdk.Agi.Server.AgiApplicationNotFoundException.Application.get -> string!
+Verbara.Sdk.Agi.Server.AgiChannel.ExecAsync(string! application, string! args = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Verbara.Sdk.Agi.Server.AgiChannel.GetVariableAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.Agi.Server.AgiChannel.HangupNoticeReceived.get -> bool
+Verbara.Sdk.Agi.Server.FastAgiReader.HangupNoticeReceived.get -> bool
