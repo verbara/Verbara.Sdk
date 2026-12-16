@@ -56,6 +56,13 @@ internal sealed class AriFarEnd : IAsyncDisposable
     /// <summary>What a REST request is answered with, from its request line. Read for each request.</summary>
     public Func<string, (int Status, string Body)> Respond { get; set; } = _ => (200, "{}");
 
+    /// <summary>
+    /// How long this far end takes to answer an events upgrade, a close frame and a REST request, and then to send the
+    /// answer's body after its head. <see cref="TimeSpan.Zero"/>, the default, answers at once. With a latency no answer can
+    /// arrive before the client awaits it, so every await on the path of a call goes asynchronous.
+    /// </summary>
+    public TimeSpan AnswerLatency { get; init; }
+
     /// <summary>Completes once <paramref name="count"/> upgrades have been answered. The caller bounds the wait.</summary>
     public Task WhenUpgraded(int count) => UpgradeSignal(count - 1).Task;
 
@@ -139,10 +146,12 @@ internal sealed class AriFarEnd : IAsyncDisposable
 
         if (key is null)
         {
+            await DrainBodyAsync(stream, lines, ct);
             await AnswerRestAsync(stream, lines[0], ct);
             return;
         }
 
+        await WaitToAnswerAsync(ct);
         await WebSocketAudioServer.SendUpgradeResponseAsync(stream, key, ct);
         using var socket = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
         Volatile.Write(ref _current, new Upgraded(connection, socket));
@@ -161,12 +170,35 @@ internal sealed class AriFarEnd : IAsyncDisposable
         var head = string.Create(
             CultureInfo.InvariantCulture,
             $"HTTP/1.1 {status} Status\r\nContent-Type: application/json\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
+        await WaitToAnswerAsync(ct);
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
+        await WaitToAnswerAsync(ct);
         await stream.WriteAsync(content, ct);
         await stream.FlushAsync(ct);
     }
 
-    private static async Task AnswerCloseAsync(WebSocket socket, CancellationToken ct)
+    private async Task WaitToAnswerAsync(CancellationToken ct)
+    {
+        if (AnswerLatency > TimeSpan.Zero)
+        {
+            // fence-allow: SIMULATED-WORK — the far end's answer latency, so the client's wait for the answer is pending when it comes
+            await Task.Delay(AnswerLatency, ct);
+        }
+    }
+
+    // A request's body is read before the answer: a connection closed over unread bytes is reset, and the client can then
+    // lose an answer that was already on its way.
+    private static async Task DrainBodyAsync(Stream stream, string[] head, CancellationToken ct)
+    {
+        const string ContentLength = "Content-Length:";
+        var length = head
+            .Where(line => line.StartsWith(ContentLength, StringComparison.OrdinalIgnoreCase))
+            .Select(line => int.Parse(line.AsSpan(ContentLength.Length), NumberStyles.AllowLeadingWhite, CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+        await stream.ReadExactlyAsync(new byte[length], ct);
+    }
+
+    private async Task AnswerCloseAsync(WebSocket socket, CancellationToken ct)
     {
         var buffer = new byte[256];
         try
@@ -176,6 +208,7 @@ internal sealed class AriFarEnd : IAsyncDisposable
                 var result = await socket.ReceiveAsync(buffer.AsMemory(), ct);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
+                    await WaitToAnswerAsync(ct);
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
                     return;
                 }

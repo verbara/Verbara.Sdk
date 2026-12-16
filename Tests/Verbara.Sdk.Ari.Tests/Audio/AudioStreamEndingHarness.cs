@@ -227,10 +227,13 @@ internal sealed class AudioSocketEndingHarness : IAsyncDisposable
     public Task<StateRecording> AnnouncedAs(string id) => _announced.GetOrAdd(id, NewSlot).Task;
 
     /// <summary>Connects and sends one identification frame, then waits for this id's announcement.</summary>
-    public async Task<(AudioSocketTestPeer Peer, StateRecording Recording)> IdentifyAsync(Guid id, CancellationToken token)
+    public async Task<(AudioSocketTestPeer Peer, StateRecording Recording)> IdentifyAsync(
+        Guid id,
+        CancellationToken token,
+        bool readPaused = false)
     {
         var announced = AnnouncedAs(id.ToString());
-        var peer = await AudioSocketTestPeer.ConnectAsync(Port, token);
+        var peer = await AudioSocketTestPeer.ConnectAsync(Port, token, readPaused);
         await peer.SendAsync(AudioSocketFrames.Uuid(id), token);
         return (peer, await announced.WaitAsync(token));
     }
@@ -284,22 +287,27 @@ internal sealed class AudioSocketTestPeer : IDisposable
 {
     private readonly TcpClient _client;
 
-    private AudioSocketTestPeer(TcpClient client)
+    private readonly TaskCompletionSource _readsAllowed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private AudioSocketTestPeer(TcpClient client, bool readPaused)
     {
         _client = client;
+        if (!readPaused)
+            _readsAllowed.TrySetResult();
         Closed = ReadUntilClosedAsync(client.GetStream());
     }
 
     /// <summary>Completes when the server closes the connection (end of stream or reset).</summary>
     public Task Closed { get; }
 
-    public static async Task<AudioSocketTestPeer> ConnectAsync(int port, CancellationToken token)
+    /// <summary>Connects; with <paramref name="readPaused"/>, reads nothing until <see cref="ResumeReading"/>.</summary>
+    public static async Task<AudioSocketTestPeer> ConnectAsync(int port, CancellationToken token, bool readPaused = false)
     {
         var client = new TcpClient();
         try
         {
             await client.ConnectAsync(IPAddress.Loopback, port, token);
-            return new AudioSocketTestPeer(client);
+            return new AudioSocketTestPeer(client, readPaused);
         }
         catch
         {
@@ -318,10 +326,18 @@ internal sealed class AudioSocketTestPeer : IDisposable
     /// <summary>FIN: the far end closes its sending half without a hangup frame.</summary>
     public void ShutdownSend() => _client.Client.Shutdown(SocketShutdown.Send);
 
-    public void Dispose() => _client.Dispose();
+    /// <summary>Starts the reads of a peer connected with its reads paused.</summary>
+    public void ResumeReading() => _readsAllowed.TrySetResult();
 
-    private static async Task ReadUntilClosedAsync(NetworkStream stream)
+    public void Dispose()
     {
+        _client.Dispose();
+        _readsAllowed.TrySetResult();
+    }
+
+    private async Task ReadUntilClosedAsync(NetworkStream stream)
+    {
+        await _readsAllowed.Task;
         var buffer = new byte[256];
         try
         {
