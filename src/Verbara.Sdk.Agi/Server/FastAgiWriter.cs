@@ -69,7 +69,7 @@ public sealed class FastAgiWriter
         span[written] = (byte)'\n';
 
         _writer.Advance(written + 1);
-        await _writer.FlushAsync(ct);
+        await _writer.FlushAsync(ct).ConfigureAwait(false);
     }
 
     [DoesNotReturn]

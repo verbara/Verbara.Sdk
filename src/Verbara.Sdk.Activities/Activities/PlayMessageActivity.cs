@@ -10,6 +10,6 @@ public sealed class PlayMessageActivity(IAgiChannel channel) : ActivityBase(chan
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.StreamFileAsync(FileName, EscapeDigits, cancellationToken);
+        await Channel.StreamFileAsync(FileName, EscapeDigits, cancellationToken).ConfigureAwait(false);
     }
 }

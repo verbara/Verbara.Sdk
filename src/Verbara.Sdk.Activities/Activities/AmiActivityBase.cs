@@ -60,7 +60,7 @@ public abstract class AmiActivityBase : IActivity
                 SetStatus(ActivityStatus.InProgress);
             }
 
-            await ExecuteAsync(_executionCts.Token);
+            await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
 
             lock (_lock)
             {

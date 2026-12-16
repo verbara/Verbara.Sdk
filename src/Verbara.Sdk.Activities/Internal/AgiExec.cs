@@ -21,7 +21,7 @@ internal static class AgiExec
     internal static async ValueTask<int> RunAsync(
         this IAgiChannel channel, string application, string args, CancellationToken cancellationToken)
     {
-        var result = await channel.ExecAsync(application, args, cancellationToken);
+        var result = await channel.ExecAsync(application, args, cancellationToken).ConfigureAwait(false);
         if (result == ApplicationNotFound)
             throw new AgiApplicationNotFoundException(application);
         return result;

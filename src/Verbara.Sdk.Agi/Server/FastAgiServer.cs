@@ -133,7 +133,10 @@ public sealed class FastAgiServer : IAgiServer
 
         FastAgiServerLog.ServerStarted(_logger, Port);
 
-        _acceptLoop = AcceptLoopAsync(_cts.Token);
+        // Not on the caller's thread: an accept that completes at once, as it does for a connection already waiting,
+        // would go on there and run on the caller's SynchronizationContext.
+        var token = _cts.Token;
+        _acceptLoop = Task.Run(() => AcceptLoopAsync(token), CancellationToken.None);
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
@@ -143,7 +146,7 @@ public sealed class FastAgiServer : IAgiServer
         {
             try
             {
-                var client = await AcceptAsync(ct);
+                var client = await AcceptAsync(ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
                 // Hand the connection off at once. Nothing that can fail for this one connection runs
@@ -152,7 +155,12 @@ public sealed class FastAgiServer : IAgiServer
                 // would reach the catches below, which classify by type only: a SocketException would
                 // be logged as an accept failure and backed off for, with the socket left open, and an
                 // ObjectDisposedException would end the loop as if the server had been stopped.
-                _ = HandleConnectionAsync(client, ct);
+                //
+                // It runs as its own work item, because up to its first suspension it would run on this loop: a
+                // request that has already arrived suspends nothing, so a script that blocks its thread would keep
+                // the server from accepting anyone else. The token is the handler's, not the work item's: a stop
+                // in between would drop the item and leave the socket open.
+                _ = Task.Run(() => HandleConnectionAsync(client, ct), CancellationToken.None);
                 continue;
             }
             catch (OperationCanceledException)
@@ -196,17 +204,10 @@ public sealed class FastAgiServer : IAgiServer
             // spin and log without bound. The wait doubles with each consecutive failure up to the
             // cap, and a successful accept above starts it over.
             //
-            // This await does a second job that is easy to miss, and removing the wait breaks it:
-            // StartAsync starts this loop by calling it, not through Task.Run, so the loop runs on the
-            // caller's thread until its first suspension point. In normal operation that is the accept
-            // itself, which yields at once. On the failure path this delay is the only one — without it
-            // a persistent failure spins INSIDE StartAsync instead of behind it, and StartAsync never
-            // returns. Measured: the mutation that deletes this wait pins a test host at 98% CPU rather
-            // than going red, which in CI reads as a job timeout instead of a failed test. If this wait
-            // is ever moved or removed, start the loop with Task.Run first.
+            // Without it a persistent failure never suspends, and the loop holds a pool thread at full use.
             try
             {
-                await Task.Delay(backoff, _timeProvider, ct);
+                await Task.Delay(backoff, _timeProvider, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -258,7 +259,8 @@ public sealed class FastAgiServer : IAgiServer
 
         AgiMetrics.ConnectionsAccepted.Add(1);
 
-        await using var conn = PipelineSocketConnection.FromStream(stream);
+        var conn = PipelineSocketConnection.FromStream(stream);
+        await using var _ = conn.ConfigureAwait(false);
 
         var sw = Stopwatch.GetTimestamp();
         System.Diagnostics.Activity? activity = null;
@@ -268,7 +270,7 @@ public sealed class FastAgiServer : IAgiServer
             var writer = new FastAgiWriter(conn.Output);
 
             // Read AGI request headers
-            var request = await reader.TryReadRequestAsync(connectionCt);
+            var request = await reader.TryReadRequestAsync(connectionCt).ConfigureAwait(false);
             if (request is null)
             {
                 // The stream ended before the blank line that ends the request: a reset or a close
@@ -292,7 +294,7 @@ public sealed class FastAgiServer : IAgiServer
 
             // Create channel and execute script
             var channel = new AgiChannel(writer, reader, _logger);
-            await script.ExecuteAsync(channel, request, connectionCt);
+            await script.ExecuteAsync(channel, request, connectionCt).ConfigureAwait(false);
 
             AgiMetrics.ScriptsExecuted.Add(1);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Completed);
@@ -327,7 +329,7 @@ public sealed class FastAgiServer : IAgiServer
 
         if (_cts is not null)
         {
-            await _cts.CancelAsync();
+            await _cts.CancelAsync().ConfigureAwait(false);
         }
 
         if (_acceptLoop is not null)
@@ -343,7 +345,7 @@ public sealed class FastAgiServer : IAgiServer
     {
         var s = State;
         if (s is AgiServerState.Starting or AgiServerState.Listening or AgiServerState.Stopping)
-            await StopAsync();
+            await StopAsync().ConfigureAwait(false);
         _cts?.Dispose();
     }
 }

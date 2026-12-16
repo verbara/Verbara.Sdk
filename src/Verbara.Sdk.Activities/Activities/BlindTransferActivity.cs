@@ -11,6 +11,6 @@ public sealed class BlindTransferActivity(IAgiChannel channel) : ActivityBase(ch
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.RunAsync("BlindTransfer", $"{Destination.Extension}@{Destination.Context}", cancellationToken);
+        await Channel.RunAsync("BlindTransfer", $"{Destination.Extension}@{Destination.Context}", cancellationToken).ConfigureAwait(false);
     }
 }

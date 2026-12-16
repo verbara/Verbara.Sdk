@@ -58,7 +58,7 @@ public abstract class AriActivityBase : IActivity
                 SetStatus(ActivityStatus.InProgress);
             }
 
-            await ExecuteAsync(_executionCts.Token);
+            await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
 
             lock (_lock)
             {
@@ -105,7 +105,7 @@ public abstract class AriActivityBase : IActivity
             }
         }
 
-        await OnCancellingAsync(cancellationToken);
+        await OnCancellingAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public abstract class AriActivityBase : IActivity
         _executionCts?.Dispose();
         _statusSubject.OnCompleted();
         _statusSubject.Dispose();
-        await ValueTask.CompletedTask;
+        await ValueTask.CompletedTask.ConfigureAwait(false);
         GC.SuppressFinalize(this);
     }
 }

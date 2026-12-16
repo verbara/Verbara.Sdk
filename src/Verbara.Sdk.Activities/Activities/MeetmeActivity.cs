@@ -21,6 +21,6 @@ public sealed class MeetmeActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var args = Options is not null ? $"{RoomNumber},{Options}" : RoomNumber;
-        await Channel.RunAsync("ConfBridge", args, cancellationToken);
+        await Channel.RunAsync("ConfBridge", args, cancellationToken).ConfigureAwait(false);
     }
 }

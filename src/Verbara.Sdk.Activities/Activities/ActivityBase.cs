@@ -57,7 +57,7 @@ public abstract class ActivityBase : IActivity
                 SetStatus(ActivityStatus.InProgress);
             }
 
-            await ExecuteAsync(_executionCts.Token);
+            await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
 
             lock (_lock)
             {

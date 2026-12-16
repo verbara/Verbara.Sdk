@@ -183,7 +183,7 @@ public sealed class FastAgiServerBlockedCallerTests
         try
         {
             (await CompletesAsync(acceptedAgain.Task)).Should().BeTrue("the server asks for the next connection while this one is blocked");
-            held.Held.IsCompleted.Should().BeTrue("premise: the first connection's handling is blocked");
+            (await CompletesAsync(held.Held)).Should().BeTrue("premise: the first connection's handling is blocked, and nothing releases it yet");
         }
         finally
         {
