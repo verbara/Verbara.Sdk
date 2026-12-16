@@ -52,10 +52,14 @@ dotnet add package Verbara.Sdk.Activities
 None of an activity's own awaits resumes on the caller's `SynchronizationContext` (from 2.12.0). A thread that blocks on
 `StartAsync` or `CancelAsync` from a single-threaded context, such as a UI thread, is not needed for the call to finish.
 Your own `await` still resumes on your context. An ending the start reaches after its first asynchronous step
-(`Completed`, `Failed` or `Cancelled`) is announced to `StatusChanges` off your context: post to your UI thread from the
-observer, and do not block on it. The ending is announced inside the activity's lock, so an observer that waits for a UI
-thread that is itself cancelling the same activity waits for good. The `Cancelled` that `CancelAsync` itself announces
-still reaches the observer on the thread that called it.
+(`Completed`, `Failed` or `Cancelled`) is announced to `StatusChanges` off your context, and so is the completion of
+`StatusChanges` when you dispose an `ExternalMediaActivity` whose audio stream is connected. The `Cancelled` that
+`CancelAsync` itself announces still reaches the observer on the thread that called it.
+
+Post to your UI thread from the observer, and do not block on it. The ending is announced inside the activity's lock and
+before the start returns, so an observer that waits for a UI thread that is itself cancelling the same activity, or
+blocked on its `StartAsync`, waits for good. A disposal does not wait for an announcement under way: an observer can
+receive the completion on one thread while it still handles the ending on another.
 
 ## Documentation
 

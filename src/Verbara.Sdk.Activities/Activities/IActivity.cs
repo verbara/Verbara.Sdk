@@ -11,11 +11,18 @@ public interface IActivity : IAsyncDisposable
 
     /// <summary>Observable status changes.</summary>
     /// <remarks>
+    /// <para>
     /// An ending that <see cref="StartAsync"/> reaches after its first asynchronous step is announced off the
-    /// <see cref="SynchronizationContext"/> of its caller; the <see cref="ActivityStatus.Cancelled"/> that
-    /// <see cref="CancelAsync"/> announces arrives on the thread that called it. Every status is announced inside the
-    /// activity's lock, so post from the observer to the thread that needs it, and do not block on that thread: if it is
-    /// cancelling the same activity, each waits for the other.
+    /// <see cref="SynchronizationContext"/> of its caller, and so is the completion of this sequence when the disposal has
+    /// something to wait for, as that of an <see cref="ExternalMediaActivity"/> with a connected audio stream does. The
+    /// <see cref="ActivityStatus.Cancelled"/> that <see cref="CancelAsync"/> announces arrives on the thread that called it.
+    /// </para>
+    /// <para>
+    /// Every status is announced inside the activity's lock, and an ending before the start returns, so post from the
+    /// observer to the thread that needs it, and do not block on that thread: if it is cancelling the same activity, or
+    /// blocked on its start, each waits for the other. A disposal does not wait for an announcement under way, so the
+    /// completion can arrive on one thread while the observer still handles the ending on another.
+    /// </para>
     /// </remarks>
     IObservable<ActivityStatus> StatusChanges { get; }
 
