@@ -829,6 +829,11 @@ public sealed class VerbaraServer : IVerbaraServer
     /// <see cref="IAmiConnection.Reconnected"/> does. Neither takes a second start, and a session the connection logged
     /// in before this start is the start's to load.
     /// </para>
+    /// <para>
+    /// None of the start's own awaits resumes on the caller's <see cref="SynchronizationContext"/>: a thread that blocks
+    /// on it from a single-threaded context completes, and what the load raises after its first asynchronous step runs
+    /// off that context.
+    /// </para>
     /// </remarks>
     /// <exception cref="AmiNotConnectedException">
     /// The connection was not established when the start began; or its AMI session ended before the load completed
@@ -876,7 +881,7 @@ public sealed class VerbaraServer : IVerbaraServer
         var states = new LoadConnectionStates(_connection);
         try
         {
-            await LoadAsync(states, cancellationToken);
+            await LoadAsync(states, cancellationToken).ConfigureAwait(false);
         }
         catch (AmiNotConnectedException ex) when (states.ReconnectWillReload)
         {
@@ -1012,7 +1017,7 @@ public sealed class VerbaraServer : IVerbaraServer
             // What the load raises runs in this flow: a handler there that disposes the server must not wait for this
             // reload, which waits for that handler.
             _ownReload.Value = reload.Task;
-            await LoadAsync(states, cancellationToken, replaceAgents: true);
+            await LoadAsync(states, cancellationToken, replaceAgents: true).ConfigureAwait(false);
         }
         catch (AmiNotConnectedException ex)
         {
@@ -1159,7 +1164,8 @@ public sealed class VerbaraServer : IVerbaraServer
         try
         {
             reconciled = await ReconcileChannelTableAsync(
-                session, states, activity, ChannelReader.Reconciliation, new Barriers(), cancellationToken) is not null;
+                    session, states, activity, ChannelReader.Reconciliation, new Barriers(), cancellationToken)
+                .ConfigureAwait(false) is not null;
         }
         catch (AmiNotConnectedException) when (states.AtStop is null && states.BeganOnASession)
         {
@@ -1268,7 +1274,7 @@ public sealed class VerbaraServer : IVerbaraServer
             // A cancellation after the snapshot was applied is not reported: the table is reconciled, and the callers a
             // wait that ran out admitted are still to be announced.
             applied = await LoadQueuesAsync(session, states, activity: null, barriers, QueueReconcileReader,
-                cancellationToken, touched);
+                cancellationToken, touched).ConfigureAwait(false);
             transferred = true;
         }
         catch (AmiNotConnectedException) when (states.AtStop is null && states.BeganOnASession)
@@ -1527,7 +1533,7 @@ public sealed class VerbaraServer : IVerbaraServer
             try
             {
                 applied = await LoadQueuesAsync(discovery.Session, states, activity: null, barriers, QueueDiscoveryReader,
-                    _disposing.Token, touched, discovery);
+                    _disposing.Token, touched, discovery).ConfigureAwait(false);
                 transferred = true;
             }
             catch (OperationCanceledException) when (_disposing.IsCancellationRequested)
@@ -1672,7 +1678,7 @@ public sealed class VerbaraServer : IVerbaraServer
         var lastListing = false;
         while (true)
         {
-            switch (await ListReliefOnceAsync(listing, lastListing))
+            switch (await ListReliefOnceAsync(listing, lastListing).ConfigureAwait(false))
             {
                 case ReliefOutcome.SignedDuringListing:
                     lastListing = false;
@@ -1683,7 +1689,7 @@ public sealed class VerbaraServer : IVerbaraServer
             }
 
             if (ReliefListingResolved is { } resolved)
-                await resolved(listing.Conference);
+                await resolved(listing.Conference).ConfigureAwait(false);
 
             // Under the relief gate, so a signature either finds this listing still registered (and its relief pending
             // here) or registers a listing of its own.
@@ -1724,12 +1730,13 @@ public sealed class VerbaraServer : IVerbaraServer
                 var states = new LoadConnectionStates(_connection);
                 var mark = new ListSnapshotMark();
                 var answer = await ReadListingAsync(new ConfbridgeListAction { Conference = conference }, "ConfbridgeList",
-                    session, states, mark, _disposing.Token);
+                    session, states, mark, _disposing.Token).ConfigureAwait(false);
                 if (TryReadConferenceListing("ConfbridgeList", answer, out var complete) && complete)
                 {
                     // Nothing is removed: a barrier that runs out still admits, as a reload's listing does.
                     await AwaitBarrierAsync(session, mark is { CompleteOrdinal: > 0 } ? mark : null, "ConfbridgeList",
-                        states, ReliefListingReader, activity: null, new Barriers { Session = session }, _disposing.Token);
+                        states, ReliefListingReader, activity: null, new Barriers { Session = session }, _disposing.Token)
+                        .ConfigureAwait(false);
                     var rows = answer.Events
                         .OfType<ConfbridgeListEvent>()
                         .Where(row => !string.IsNullOrEmpty(row.Channel)
@@ -1791,7 +1798,7 @@ public sealed class VerbaraServer : IVerbaraServer
         LiveActivitySource.SetReconcileCovered(traced, false);
 
         if (ChannelReadBegun is { } begun)
-            await begun();
+            await begun().ConfigureAwait(false);
 
         // Counted before its window opens and until after the window has closed, so the read is counted at every instant
         // at which it can still admit a channel another read's window would keep. Its loss sample is taken in the same
@@ -1800,7 +1807,7 @@ public sealed class VerbaraServer : IVerbaraServer
         try
         {
             return await ReadAndApplyChannelSnapshotAsync(session, states, activity, traced, reader, barriers, sampled,
-                received, count, cancellationToken);
+                received, count, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -1830,7 +1837,8 @@ public sealed class VerbaraServer : IVerbaraServer
         // the reconciliation admits carries it. None over a connection that is not the SDK's.
         window.Origin = ReadSessionLossMark() is { } requestMark ? new ChannelSnapshotOrigin(requestMark) : null;
         var mark = session is not null ? new ListSnapshotMark() : null;
-        var channelSnapshot = await ReadChannelSnapshotAsync(session, mark, states, activity, reader, cancellationToken);
+        var channelSnapshot = await ReadChannelSnapshotAsync(session, mark, states, activity, reader, cancellationToken)
+            .ConfigureAwait(false);
         if (channelSnapshot is null)
         {
             Volatile.Write(ref _channelTableVerified, 0);
@@ -1839,7 +1847,8 @@ public sealed class VerbaraServer : IVerbaraServer
 
         // Before the snapshot removes anything, the pump dispatches every event received before StatusComplete, so a
         // Hangup still queued then removes its channel first, as the hangup it is. The window stays open while it waits.
-        var full = await AwaitBarrierAsync(session, mark, "Status", states, reader.Name, activity, barriers, cancellationToken);
+        var full = await AwaitBarrierAsync(session, mark, "Status", states, reader.Name, activity, barriers, cancellationToken)
+            .ConfigureAwait(false);
 
         // Overlapped when another read was in flight at this one's count, or was counted at any time before this one
         // begins to apply: a read counted after the apply began sent its Status after this read's StatusComplete.
@@ -1853,7 +1862,7 @@ public sealed class VerbaraServer : IVerbaraServer
             Interlocked.Exchange(ref _channelVerifiedSession, channelSession);
             Volatile.Write(ref _channelTableVerified, full && channelSession == Interlocked.Read(ref _reconnects) ? 1 : 0);
             if (ChannelApplicationWritten is { } written)
-                await written(full);
+                await written(full).ConfigureAwait(false);
 
             // The read covers its sample only when it completed on the session it began on, its wait was reached (not
             // run out, not skipped inside a dispatch), it kept no channel received before its Status, and no other read
@@ -1936,7 +1945,7 @@ public sealed class VerbaraServer : IVerbaraServer
 
         var clock = BarrierClock ?? TimeProvider;
         if (FenceWaitObserved is { } observed)
-            await observed(list, mark.CompleteOrdinal);
+            await observed(list, mark.CompleteOrdinal).ConfigureAwait(false);
         var started = clock.GetTimestamp();
         DispatchBarrierOutcome outcome;
 
@@ -1949,7 +1958,8 @@ public sealed class VerbaraServer : IVerbaraServer
             try
             {
                 outcome = await mark.WaitDispatchedThroughAsync(
-                    barriers.Deferred ? TimeSpan.Zero : BarrierBound, clock, wait?.Token ?? cancellationToken);
+                    barriers.Deferred ? TimeSpan.Zero : BarrierBound, clock, wait?.Token ?? cancellationToken)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException ex) when (wait is not null && _disposing.IsCancellationRequested
                 && !cancellationToken.IsCancellationRequested)
@@ -2027,7 +2037,7 @@ public sealed class VerbaraServer : IVerbaraServer
         Interlocked.Increment(ref _loadsInFlight);
         try
         {
-            await ReadStateAsync(states, barriers, cancellationToken);
+            await ReadStateAsync(states, barriers, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             transferred = true;
         }
@@ -2048,7 +2058,7 @@ public sealed class VerbaraServer : IVerbaraServer
         if (scheduledAfterDeferral)
         {
             // The existing observed owner also owns this load's pending reports; only another full reload is suppressed.
-            await RunDeferredReloadAsync(barriers, reload: false);
+            await RunDeferredReloadAsync(barriers, reload: false).ConfigureAwait(false);
             return;
         }
 
@@ -2098,9 +2108,9 @@ public sealed class VerbaraServer : IVerbaraServer
             {
                 // Queue reports always wait their own completion, even when Status exhausted this load's bound first.
                 if (FenceWaitObserved is { } observed)
-                    await observed("deferred", mark.CompleteOrdinal);
+                    await observed("deferred", mark.CompleteOrdinal).ConfigureAwait(false);
                 var outcome = await mark.WaitDispatchedThroughAsync(
-                    Timeout.InfiniteTimeSpan, BarrierClock ?? TimeProvider, ending);
+                    Timeout.InfiniteTimeSpan, BarrierClock ?? TimeProvider, ending).ConfigureAwait(false);
                 if (outcome != DispatchBarrierOutcome.Reached || ending.IsCancellationRequested
                     || barriers.Session is { IsCurrent: false })
                     return;
@@ -2117,7 +2127,7 @@ public sealed class VerbaraServer : IVerbaraServer
             }
             if (reload && !ending.IsCancellationRequested && barriers.Session is not { IsCurrent: false })
                 await LoadAsync(new LoadConnectionStates(_connection), ending, scheduledAfterDeferral: true,
-                    replaceAgents: barriers.ReplacesAgents);
+                    replaceAgents: barriers.ReplacesAgents).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ending.IsCancellationRequested)
         {
@@ -2183,24 +2193,25 @@ public sealed class VerbaraServer : IVerbaraServer
             using (var bridgeWindow = Bridges.OpenSnapshotWindow())
             {
                 var channelSnapshot = await ReconcileChannelTableAsync(
-                    session, states, activity, ChannelReader.Load, barriers, cancellationToken);
+                    session, states, activity, ChannelReader.Load, barriers, cancellationToken).ConfigureAwait(false);
                 if (channelSnapshot is not null)
                 {
                     request = "BridgeList";
                     await LoadBridgesAsync(session, states, activity, barriers, bridgeWindow, channelSnapshot,
-                        cancellationToken);
+                        cancellationToken).ConfigureAwait(false);
 
                     request = "ConfbridgeListRooms";
                     await LoadConferencesAsync(session, states, activity, barriers, name => request = name,
-                        cancellationToken);
+                        cancellationToken).ConfigureAwait(false);
                 }
             }
 
             request = "QueueStatus";
-            await LoadQueuesAsync(session, states, activity, barriers, ChannelReader.Load.Name, cancellationToken);
+            await LoadQueuesAsync(session, states, activity, barriers, ChannelReader.Load.Name, cancellationToken)
+                .ConfigureAwait(false);
 
             request = "Agents";
-            await PopulateAgentsAsync(session, states, activity, barriers, cancellationToken);
+            await PopulateAgentsAsync(session, states, activity, barriers, cancellationToken).ConfigureAwait(false);
         }
         catch (AmiNotConnectedException) when (states.AtStop is null && states.BeganOnASession)
         {
@@ -2258,13 +2269,13 @@ public sealed class VerbaraServer : IVerbaraServer
         if (target is not null || session is null || !BeginFullQueueListing(session))
         {
             return await ReadQueuesAsync(session, states, activity, barriers, readerName, touched, target,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
             return await ReadQueuesAsync(session, states, activity, barriers, readerName, touched, target: null,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -2288,7 +2299,7 @@ public sealed class VerbaraServer : IVerbaraServer
                 : () => new QueueStatusAction { Queue = target.Name };
             await foreach (var evt in AskWhileAsteriskStartsAsync(
                 "QueueStatus", newAction, session, states, cancellationToken, asked, mark,
-                onAttempt: rows.Clear))
+                onAttempt: rows.Clear).ConfigureAwait(false))
             {
                 // A targeted listing admits the rows of its queue only: a row of another queue says nothing it asked.
                 if (target is not null && evt is QueueParamsEvent or QueueMemberEvent or QueueEntryEvent
@@ -2314,13 +2325,13 @@ public sealed class VerbaraServer : IVerbaraServer
                         break;
                 }
                 if (QueueRowBuffered is { } buffered)
-                    await buffered();
+                    await buffered().ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (asked.Refused)
                 return false;
             var full = await AwaitBarrierAsync(session, mark, "QueueStatus", states, readerName, activity,
-                barriers, cancellationToken);
+                barriers, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (target is not null)
                 target.ListedTarget = rows.Count > 0;
@@ -2372,7 +2383,8 @@ public sealed class VerbaraServer : IVerbaraServer
         CancellationToken cancellationToken)
     {
         var mark = session is not null ? new ListSnapshotMark() : null;
-        var listing = await ReadListingAsync(new BridgeListAction(), "BridgeList", session, states, mark, cancellationToken);
+        var listing = await ReadListingAsync(new BridgeListAction(), "BridgeList", session, states, mark, cancellationToken)
+            .ConfigureAwait(false);
         if (listing.Rejection is { } rejection)
         {
             VerbaraServerLog.ListingNotApplied(_logger, "BridgeList", rejection);
@@ -2397,7 +2409,7 @@ public sealed class VerbaraServer : IVerbaraServer
         // Before the listing removes anything, the pump dispatches every event received before BridgeListComplete.
         var removeOmitted = listing.Complete
             && await AwaitBarrierAsync(session, mark, "BridgeList", states, ChannelReader.Load.Name, activity, barriers,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
         Bridges.ReconcileWithSnapshot(window, bridges, members, removeOmitted);
     }
 
@@ -2419,7 +2431,8 @@ public sealed class VerbaraServer : IVerbaraServer
         ListSnapshotMark? lastCompleted = null;
         var roomsMark = session is not null ? new ListSnapshotMark() : null;
         var roomListing = await ReadListingAsync(
-            new ConfbridgeListRoomsAction(), "ConfbridgeListRooms", session, states, roomsMark, cancellationToken);
+            new ConfbridgeListRoomsAction(), "ConfbridgeListRooms", session, states, roomsMark, cancellationToken)
+            .ConfigureAwait(false);
         if (roomsMark is { CompleteOrdinal: > 0 })
             lastCompleted = roomsMark;
         if (!TryReadConferenceListing("ConfbridgeListRooms", roomListing, out var roomsComplete))
@@ -2440,7 +2453,8 @@ public sealed class VerbaraServer : IVerbaraServer
             sending("ConfbridgeList");
             var mark = session is not null ? new ListSnapshotMark() : null;
             var listing = await ReadListingAsync(
-                new ConfbridgeListAction { Conference = room }, "ConfbridgeList", session, states, mark, cancellationToken);
+                new ConfbridgeListAction { Conference = room }, "ConfbridgeList", session, states, mark, cancellationToken)
+                .ConfigureAwait(false);
             if (mark is { CompleteOrdinal: > 0 })
                 lastCompleted = mark;
             if (!TryReadConferenceListing("ConfbridgeList", listing, out var complete))
@@ -2459,7 +2473,7 @@ public sealed class VerbaraServer : IVerbaraServer
         // Before the listings remove anyone, the pump dispatches every event received before the last of them ended.
         var removeOmitted = allComplete
             && await AwaitBarrierAsync(session, lastCompleted, "ConfbridgeList", states, ChannelReader.Load.Name, activity,
-                barriers, cancellationToken);
+                barriers, cancellationToken).ConfigureAwait(false);
         Conferences.ReconcileWithSnapshot(window, rooms, participants, removeOmitted);
     }
 
@@ -2522,7 +2536,7 @@ public sealed class VerbaraServer : IVerbaraServer
         LoadConnectionStates states, ListSnapshotMark? mark, CancellationToken cancellationToken)
     {
         if (ListingRequested is { } requested)
-            await requested(actionName);
+            await requested(actionName).ConfigureAwait(false);
 
         // Not on the session that replaced the one this load began on: that one loads itself.
         if (session is { IsCurrent: false })
@@ -2538,7 +2552,7 @@ public sealed class VerbaraServer : IVerbaraServer
                 : _connection.SendEventGeneratingActionAsync(action, cancellationToken);
 
         var events = new List<ManagerEvent>();
-        await foreach (var evt in source)
+        await foreach (var evt in source.ConfigureAwait(false))
             events.Add(evt);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -2615,7 +2629,7 @@ public sealed class VerbaraServer : IVerbaraServer
                 ? _connection.SendEventGeneratingActionAsync(new StatusAction(), outcome, cancellationToken)
                 : _connection.SendEventGeneratingActionAsync(new StatusAction(), cancellationToken);
 
-        await foreach (var evt in events)
+        await foreach (var evt in events.ConfigureAwait(false))
         {
             if (evt is not StatusEvent se)
                 continue;
@@ -2758,7 +2772,7 @@ public sealed class VerbaraServer : IVerbaraServer
             {
                 rows.Clear();
                 listedFrom = Agents.LiveEventMark();
-            }))
+            }).ConfigureAwait(false))
         {
             if (evt is AgentsEvent { Agent: { } agent } row)
             {
@@ -2772,10 +2786,10 @@ public sealed class VerbaraServer : IVerbaraServer
             return;
 
         var full = await AwaitBarrierAsync(session, mark, "Agents", states, ChannelReader.Load.Name, activity, barriers,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (AgentsListFenced is { } fenced)
-            await fenced();
+            await fenced().ConfigureAwait(false);
         if (full && barriers.ReplacesAgents)
         {
             StopIfSessionIsGone(session, states);
@@ -2864,7 +2878,8 @@ public sealed class VerbaraServer : IVerbaraServer
         if (session is null)
         {
             onAttempt?.Invoke();
-            await foreach (var evt in _connection.SendEventGeneratingActionAsync(newAction(), cancellationToken))
+            await foreach (var evt in _connection.SendEventGeneratingActionAsync(newAction(), cancellationToken)
+                .ConfigureAwait(false))
                 yield return evt;
 
             yield break;
@@ -2886,7 +2901,7 @@ public sealed class VerbaraServer : IVerbaraServer
             var events = mark is not null
                 ? session.Connection.SendEventGeneratingActionAsync(newAction(), outcome, mark, cancellationToken)
                 : session.Connection.SendEventGeneratingActionAsync(newAction(), outcome, cancellationToken);
-            await foreach (var evt in events)
+            await foreach (var evt in events.ConfigureAwait(false))
                 yield return evt;
 
             if (outcome.SessionEnded)
@@ -2916,7 +2931,7 @@ public sealed class VerbaraServer : IVerbaraServer
             }
 
             // The session ended while the load waited for it: nothing more is asked on it.
-            if (!await session.WaitForFullyBootedAsync(cancellationToken))
+            if (!await session.WaitForFullyBootedAsync(cancellationToken).ConfigureAwait(false))
             {
                 throw states.Stop(
                     $"the AMI session ended while the live state load waited for FullyBooted to ask {actionName} again");
@@ -2964,8 +2979,8 @@ public sealed class VerbaraServer : IVerbaraServer
         {
             using var intervalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var interval = Task.Delay(NotRegisteredRetryInterval, clock, intervalCts.Token);
-            if (await Task.WhenAny(FullyBooted, interval) != interval)
-                await intervalCts.CancelAsync();
+            if (await Task.WhenAny(FullyBooted, interval).ConfigureAwait(false) != interval)
+                await intervalCts.CancelAsync().ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
             return !FullyBooted.IsCanceled;
@@ -3074,7 +3089,7 @@ public sealed class VerbaraServer : IVerbaraServer
                 action, outcome: null, ringFor, cancellationToken)
             : _connection.SendEventGeneratingActionAsync(action, cancellationToken);
 
-        await foreach (var evt in events)
+        await foreach (var evt in events.ConfigureAwait(false))
         {
             if (evt is OriginateResponseEvent ore)
             {
@@ -3109,7 +3124,9 @@ public sealed class VerbaraServer : IVerbaraServer
     /// then stops listening to the connection and releases, in this order and each in its own attempt, the server's
     /// subscription to the AMI connection, the ARI client attached with <see cref="SetAriClient"/>, and the
     /// instruments the server published for its live state. An attempt that throws does not stop the ones after it.
-    /// Once all of them have run, a failure is thrown to the caller.
+    /// Once all of them have run, a failure is thrown to the caller. The ARI client's disposal is started off the caller's
+    /// <see cref="SynchronizationContext"/>, so a caller that blocks on this call from a single-threaded context is not
+    /// needed by that client's own awaits either.
     /// </para>
     /// <para>
     /// No call returns while a reconnect's reload is running, with one exception: a call from inside that reload, such as
@@ -3148,7 +3165,7 @@ public sealed class VerbaraServer : IVerbaraServer
     {
         try
         {
-            await ReleaseCoreAsync(excludedReload);
+            await ReleaseCoreAsync(excludedReload).ConfigureAwait(false);
         }
         finally
         {
@@ -3168,11 +3185,11 @@ public sealed class VerbaraServer : IVerbaraServer
 
     private async ValueTask ReleaseCoreAsync(Task? excludedReload)
     {
-        await _disposing.CancelAsync();
+        await _disposing.CancelAsync().ConfigureAwait(false);
         Task[] deferred;
         lock (_deferredLoadsGate)
             deferred = [.. _deferredLoads.Where(t => t != excludedReload)];
-        await Task.WhenAll(deferred);
+        await Task.WhenAll(deferred).ConfigureAwait(false);
 
         // A remove accessor of a consumer's connection is foreign code: an attempt like the releases after it.
         List<Exception>? failures = null;
@@ -3203,8 +3220,12 @@ public sealed class VerbaraServer : IVerbaraServer
 
         try
         {
-            if (_ariClient is not null)
-                await _ariClient.DisposeAsync();
+            // Foreign code, started off the caller's context: when nothing before it went asynchronous this still runs on
+            // the caller's thread, and a client whose own awaits resume on the current context, as the ARI client's do,
+            // would post them to a caller that blocks on this disposal from a single-threaded context.
+            var ariClient = _ariClient;
+            if (ariClient is not null)
+                await Task.Run(() => ariClient.DisposeAsync().AsTask(), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

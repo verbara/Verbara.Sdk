@@ -51,6 +51,16 @@ await pool.AddServerAsync("pbx-west", westOptions);
 var server = pool.GetServerForAgent("Agent/1001");
 ```
 
+## Blocking on a call
+
+None of the server's or the pool's own awaits resumes on the caller's `SynchronizationContext`. A thread that blocks
+on `StartAsync`, `RequestInitialStateAsync`, a reconciliation, `OriginateAsync` or `DisposeAsync` of a server, or on
+`AddServerAsync`, `RemoveServerAsync` or `DisposeAsync` of a pool, from a single-threaded context such as a UI thread,
+is not needed for the call to finish; that includes disposing an ARI client attached with `SetAriClient`, which a
+server disposes off your context. Your own `await` still resumes on your context. What such a call raises after its
+first asynchronous step, such as a manager's change events while the state loads or a pool's membership notification,
+runs off your context: marshal it to your UI thread yourself.
+
 ## Where a channel is
 
 A channel's `Context`, `Extension` and `Priority` follow each `Newexten` the connection receives, and its
