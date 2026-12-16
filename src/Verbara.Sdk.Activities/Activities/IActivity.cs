@@ -10,6 +10,13 @@ public interface IActivity : IAsyncDisposable
     ActivityStatus Status { get; }
 
     /// <summary>Observable status changes.</summary>
+    /// <remarks>
+    /// An ending that <see cref="StartAsync"/> reaches after its first asynchronous step is announced off the
+    /// <see cref="SynchronizationContext"/> of its caller; the <see cref="ActivityStatus.Cancelled"/> that
+    /// <see cref="CancelAsync"/> announces arrives on the thread that called it. Every status is announced inside the
+    /// activity's lock, so post from the observer to the thread that needs it, and do not block on that thread: if it is
+    /// cancelling the same activity, each waits for the other.
+    /// </remarks>
     IObservable<ActivityStatus> StatusChanges { get; }
 
     /// <summary>Start the activity.</summary>

@@ -47,6 +47,16 @@ dotnet add package Verbara.Sdk.Activities
   - **A `StatusChanges` subscriber that throws stops nothing else** (from 2.11.0): every other subscriber still receives the status and the completion, the activity ends as it would and runs its cancellation work, and nothing is thrown from `Subscribe`, `StartAsync`, `CancelAsync` or `DisposeAsync`. The failure is **counted, not logged** (the activity bases hold no logger): `activities.status.subscriber_faults` on the meter `Verbara.Sdk.Activities` (in `VerbaraTelemetry.MeterNames`), tagged `activity.type` with the activity's type name. A subscriber subscribed directly stays subscribed; one composed through an operator (`Where`, `Select`, …) is ended on its first failure.
 - Native AOT compatible
 
+## Blocking on a call
+
+None of an activity's own awaits resumes on the caller's `SynchronizationContext` (from 2.12.0). A thread that blocks on
+`StartAsync` or `CancelAsync` from a single-threaded context, such as a UI thread, is not needed for the call to finish.
+Your own `await` still resumes on your context. An ending the start reaches after its first asynchronous step
+(`Completed`, `Failed` or `Cancelled`) is announced to `StatusChanges` off your context: post to your UI thread from the
+observer, and do not block on it. The ending is announced inside the activity's lock, so an observer that waits for a UI
+thread that is itself cancelling the same activity waits for good. The `Cancelled` that `CancelAsync` itself announces
+still reaches the observer on the thread that called it.
+
 ## Documentation
 
 See the [main README](../../README.md) for full documentation.
