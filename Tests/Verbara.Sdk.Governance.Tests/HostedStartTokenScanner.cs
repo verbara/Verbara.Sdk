@@ -38,7 +38,8 @@ namespace Verbara.Sdk.Governance.Tests;
 /// that is the life</b>, where the method reads the assigned member at least once and every read is a
 /// direct argument of the invocation that is the direct operand of an <c>await</c> in that method, with
 /// nothing in between but a member access on the read itself (<c>await ExecuteAsync(_cts.Token)</c>)
-/// and no lambda or local function around the <c>await</c>. The work then runs inside the call, so the
+/// or a <c>ConfigureAwait(…)</c> on the awaited call, which chooses where the method resumes and not
+/// what it waits for, and no lambda or local function around the <c>await</c>. The work then runs inside the call, so the
 /// token's phase is the work's phase. A method that assigns the member and never reads it is reported
 /// (the read has moved into the loop it starts, one call away), and so is any read handed to a call
 /// that is not awaited, stored, discarded, captured by a lambda or nested under an awaited combinator
@@ -204,7 +205,8 @@ internal static class HostedStartTokenScanner
 
     /// <summary>
     /// <paramref name="read"/>, or a member access on it (<c>_cts.Token</c>), is an argument of an
-    /// invocation that is itself the operand of an <c>await</c>, with no lambda or local function between
+    /// invocation that is itself, or through its <c>ConfigureAwait(…)</c>, the operand of an <c>await</c>,
+    /// with no lambda or local function between
     /// that <c>await</c> and the method.
     /// </summary>
     private static bool IsAwaitedArgument(ExpressionSyntax read)
@@ -215,7 +217,7 @@ internal static class HostedStartTokenScanner
 
         if (node.Parent is not ArgumentSyntax argument
             || argument.Parent is not ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation }
-            || invocation.Parent is not AwaitExpressionSyntax awaited)
+            || Configured(invocation).Parent is not AwaitExpressionSyntax awaited)
         {
             return false;
         }
@@ -228,6 +230,13 @@ internal static class HostedStartTokenScanner
 
         return true;
     }
+
+    /// <summary><paramref name="call"/>, or the <c>ConfigureAwait(…)</c> call made directly on its result.</summary>
+    private static InvocationExpressionSyntax Configured(InvocationExpressionSyntax call) =>
+        call.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait", Parent: InvocationExpressionSyntax configured } access
+            && access.Expression == call
+            ? configured
+            : call;
 
     /// <summary>
     /// The member an expression names, as text with whitespace removed and a leading <c>this.</c>

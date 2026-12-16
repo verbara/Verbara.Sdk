@@ -1,5 +1,6 @@
 using System.IO.Pipelines;
 using System.Reflection;
+using System.Text;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Verbara.Sdk.Agi.Commands;
@@ -112,6 +113,7 @@ public sealed class AgiChannelBlockedCallerTests
     {
         var wire = new Pipe(new PipeOptions(pauseWriterThreshold: 2, resumeWriterThreshold: 1));
         var writer = new FastAgiWriter(wire.Writer);
+        var sent = "";
         using var context = new ValvedSingleThreadContext();
 
         var blocking = await BlockingCall.OnAsync(context, () =>
@@ -119,12 +121,14 @@ public sealed class AgiChannelBlockedCallerTests
             _ = LateAgiPeer.LateAsync(async () =>
             {
                 var read = await wire.Reader.ReadAsync();
+                sent = Encoding.UTF8.GetString(read.Buffer);
                 wire.Reader.AdvanceTo(read.Buffer.End);
             });
             return writer.SendCommandAsync("NOOP").AsTask();
         }, Bound);
 
         ShouldHaveCompleted(blocking);
+        sent.Should().Be("NOOP\n", "the command went out once");
     }
 
     /// <summary>Each reading method, over bytes that arrive late: the first part, then the rest.</summary>
