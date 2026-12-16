@@ -111,6 +111,10 @@ public abstract class SessionStoreBase : ISessionStore
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Calls <see cref="SaveAsync"/> once per session, one at a time and in order. The first save starts on the caller's
+    /// <see cref="SynchronizationContext"/>; once a save has waited, the later ones start off it.
+    /// </remarks>
     public virtual async ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct)
     {
         // Default: save one by one

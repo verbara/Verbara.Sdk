@@ -320,3 +320,8 @@ public class PostgresSessionStore : SessionStoreBase
 services.AddSingleton<SessionStoreBase, PostgresSessionStore>();
 services.AddVerbaraSessions();
 ```
+
+`SessionStoreBase.SaveBatchAsync` calls your `SaveAsync` once per session, one at a time. The first save starts on the
+caller's `SynchronizationContext`; once a save has really waited, the later ones start off it. Do not rely on either, and
+put `ConfigureAwait(false)` on your store's own awaits: a save that awaits without it needs the caller's thread when it
+starts there, and hangs a caller that blocks on the batch from a single-threaded context such as a UI thread.
