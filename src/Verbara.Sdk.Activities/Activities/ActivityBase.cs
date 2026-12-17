@@ -158,13 +158,17 @@ public abstract class ActivityBase : IActivity
         }
         finally
         {
-            // Whatever a cancellation callback threw: no later disposal comes back for the rest. The ending is announced
-            // here, not left to the start, whose execution can end much later. The lock is not taken: an observer that waits
-            // for this thread, inside an announcement of its own, would then keep it waiting.
-            _statuses.Dispose();
+            // Whatever a cancellation callback threw: no later disposal comes back for the rest.
+            EndAndRelease();
         }
 
         GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
+
+    /// <remarks>
+    /// The ending is announced here, not left to the start, whose execution can end much later. The lock is not taken: an
+    /// observer that waits for this thread, inside an announcement of its own, would then keep it waiting.
+    /// </remarks>
+    private void EndAndRelease() => _statuses.Dispose();
 }
