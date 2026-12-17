@@ -158,6 +158,22 @@ public sealed class ActivityBlockedCallerTests
         rig.Activity.AudioStream!.IsConnected.Should().BeFalse("the cancellation disposes the stream");
     }
 
+    // ── Disposing ───────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ExternalMediaDisposeAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnIt()
+    {
+        await using var rig = await ExternalMediaRig.CreateAsync();
+        await rig.Activity.StartAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var stream = rig.Activity.AudioStream!;
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, rig.DisposeActivityAsync, Bound);
+
+        ShouldHaveEnded(blocking, BlockingCall.Returned);
+        stream.IsConnected.Should().BeFalse("the disposal disposes the stream");
+    }
+
     // ── The other side, and the control ─────────────────────────────────────────────────────────────
 
     /// <summary>
