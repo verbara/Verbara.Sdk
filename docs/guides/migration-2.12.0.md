@@ -13,6 +13,10 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An ARI connect after a loss does not wait for the lost connection's events](#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events) | behaviour, timing, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An ARI client has one connection at a time](#an-ari-client-has-one-connection-at-a-time) | new exception, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [A connect you end early throws, and so does one on a disposed ARI client](#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client) | exception type, behaviour (no compiler error) |
+| `Verbara.Sdk.Ari` | [Every ending of an ARI client waits for the event being handled](#every-ending-of-an-ari-client-waits-for-the-event-being-handled) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.Ari` | [Do not count on the thread that completes an ARI sequence on a disposal](#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal) | behaviour (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
@@ -509,6 +513,55 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
 ```
 
 ## ARI
+
+### An ARI connect after a loss does not wait for the lost connection's events
+
+**Who it reaches:** code with `AutoReconnect` off that calls `ConnectAsync` again after a lost connection.
+
+- **Returning no longer means the old events are done.** Up to 2.11.x, `ConnectAsync` returned once your observers had handled
+  everything the lost connection had buffered. Now it returns when the new connection is up, and those events may still be
+  arriving. They come before any event of the new connection, in order and one at a time. If you reset or rebuild state after
+  the connect, do it from your observer, or wait for the last event you need.
+- **Events can be discarded where they used to wait.** While the old events are delivered, the new connection's wait in a buffer
+  of 20,000. If an observer is slow enough to fill it, the oldest are discarded and counted on `ari.events.dropped` with
+  `reason=buffer_full`. Watch that counter, and move slow work out of `OnNext`.
+- **An observer that never returns costs memory.** Each connection lost meanwhile keeps its own buffer until its turn comes.
+
+To drop the old events instead, await `DisconnectAsync` before you connect again. It waits for the event being handled and
+delivers none of the rest.
+
+### An ARI client has one connection at a time
+
+**Who it reaches:** code that calls `ConnectAsync` from more than one place, or on a client its host already connects.
+
+- **While an earlier `ConnectAsync` has not returned**, another one throws `InvalidOperationException` and the first goes on. Up
+  to 2.11.x both returned, and one connection stayed open with nobody to close it. Share one connect task between callers, or
+  end the first with `DisconnectAsync`. If a host connects the client, wait for the host to start and drop your own call.
+- **On a client that reads `Connected` or `Reconnecting`**, `ConnectAsync` closes that connection, or stops its redial, and then
+  makes the new one. The close waits at most 5 seconds for Asterisk, so the call can take that much longer. If the new dial
+  fails, the client is left without a connection. Call it only when you want a new connection.
+- **A connection lost without a close frame reads `Disconnected`** with `AutoReconnect` off, where it went on reading
+  `Connected`. If you worked around that, for example with a timer, reading `State` is enough.
+
+### A connect you end early throws, and so does one on a disposed ARI client
+
+- If you disconnect or dispose an `AriClient` while its `ConnectAsync` is still running, expect `OperationCanceledException`
+  from the connect at any point before the client reads `Connected`.
+- Calling `ConnectAsync` on a client you have already disposed throws `ObjectDisposedException` and opens no connection. Create a
+  new client instead. A client you only disconnected can connect again, and one with `EventsEnabled = false` is unaffected.
+
+### Every ending of an ARI client waits for the event being handled
+
+**Who it reaches:** code that disconnects or disposes the same client from more than one place.
+
+Up to 2.11.x only the first `DisconnectAsync` or `DisposeAsync` waited for the event an observer was handling, and for Asterisk's
+answer to the close; a second one returned at once. Now each of them waits. A `DisconnectAsync` whose token is cancelled still
+does not wait for Asterisk's answer, only for the event. Two things to check:
+
+- An ending called from inside `OnNext`, or from work `OnNext` started, does not wait for that `OnNext`. One made elsewhere
+  does. An observer that blocks until another thread's ending has returned therefore waits for itself, as it already did when
+  that ending was the first.
+- `OnCompleted` now always comes after the last `OnNext` has returned. A disposal called from inside `OnNext` returns before it.
 
 ### Do not count on the thread that completes an ARI sequence on a disposal
 
