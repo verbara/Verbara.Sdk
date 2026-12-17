@@ -930,12 +930,13 @@ public sealed class AriClientEventDeliveryTests
     public async Task Ending_ShouldEndBothConnections_WhenAConnectIsStillClosingTheEarlierOne(bool dispose)
     {
         var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var farEnd = new AriFarEnd
         {
             BeforeCloseAnswer = _ =>
             {
                 closing.TrySetResult();
-                return Task.Delay(Timeout.Infinite); // fence-allow: GUARD-TIMEOUT — an Asterisk that never answers; the far end's own stop ends it
+                return answer.Task;
             },
         };
         // The bound never runs: only the ending can end the wait for the answer.
@@ -962,6 +963,7 @@ public sealed class AriClientEventDeliveryTests
         }
         finally
         {
+            answer.TrySetResult();
             await sut.DisposeAsync();
         }
     }
