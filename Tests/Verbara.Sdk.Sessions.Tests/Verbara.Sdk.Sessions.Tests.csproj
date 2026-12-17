@@ -6,6 +6,8 @@
     <Compile Include="..\Shared\Sessions\StepParker.cs" Link="Shared\Sessions\StepParker.cs" />
     <Compile Include="..\Shared\Threading\ThreadHold.cs" Link="Shared\Threading\ThreadHold.cs" />
     <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
+    <Compile Include="..\Shared\Threading\ValvedSingleThreadContext.cs" Link="Shared\Threading\ValvedSingleThreadContext.cs" />
+    <Compile Include="..\Shared\Threading\BlockingCall.cs" Link="Shared\Threading\BlockingCall.cs" />
     <Using Include="Verbara.Sdk.Tests.Shared.Threading" />
   </ItemGroup>
   <ItemGroup>

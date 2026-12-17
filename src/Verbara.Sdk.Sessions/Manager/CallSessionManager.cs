@@ -192,7 +192,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
         try
         {
-            await _store.SaveAsync(session, _persistenceToken);
+            await _store.SaveAsync(session, _persistenceToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (_persistenceToken.IsCancellationRequested)
         {

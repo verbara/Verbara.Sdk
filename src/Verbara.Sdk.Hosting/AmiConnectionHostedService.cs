@@ -9,8 +9,8 @@ namespace Verbara.Sdk.Hosting;
 public sealed class AmiConnectionHostedService(IAmiConnection connection) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken) =>
-        await connection.ConnectAsync(cancellationToken);
+        await connection.ConnectAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task StopAsync(CancellationToken cancellationToken) =>
-        await connection.DisconnectAsync(cancellationToken);
+        await connection.DisconnectAsync(cancellationToken).ConfigureAwait(false);
 }

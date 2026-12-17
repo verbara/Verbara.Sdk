@@ -125,3 +125,9 @@ dotnet_diagnostic.CA2007.severity = error
 # would otherwise wait for itself.
 [src/Verbara.Sdk.Live/**.cs]
 dotnet_diagnostic.CA2007.severity = error
+
+# Hosting, Sessions and the Voice AI test doubles — the same rule: a caller that blocks on a hosted service's
+# start or stop, on a batch save or on a fake from a single-threaded context would otherwise wait for itself.
+# The rule does not see `await Task.Yield()`, which posts to the caller's context too: use ForceYielding.
+[src/Verbara.Sdk.{Hosting,Sessions,VoiceAi.Testing}/**.cs]
+dotnet_diagnostic.CA2007.severity = error

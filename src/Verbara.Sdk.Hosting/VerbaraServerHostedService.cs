@@ -9,7 +9,7 @@ namespace Verbara.Sdk.Hosting;
 public sealed class VerbaraServerHostedService(IVerbaraServer server) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken) =>
-        await server.StartAsync(cancellationToken);
+        await server.StartAsync(cancellationToken).ConfigureAwait(false);
 
     public Task StopAsync(CancellationToken cancellationToken) =>
         Task.CompletedTask;
