@@ -1483,23 +1483,24 @@ public sealed class AriClientEventDeliveryTests
                 return answer.Task;
             },
         };
-        // The bound never runs: only the disconnect can end the wait for the answer.
-        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
-        var cutting = new ThreadHold();
+        // The old connection's loop is held reading an event. The bound never runs: only the disconnect can end the wait
+        // for the answer.
+        var reading = new ThreadHold();
+        var logger = new RecordingLogger { OnEventReceived = () => reading.Hold(WaitLimit * 3) };
+        var sut = new AriClient(Options(farEnd.Port), logger) { TimeProvider = new FakeTimeProvider() };
         try
         {
             await sut.ConnectAsync(TestContext.Current.CancellationToken);
             var firstLoop = sut.EventLoop!;
-            var replacedSource = (CancellationTokenSource)SourceField.GetValue(sut)!;
+            await farEnd.SendAsync("Probe-0", connection: 1);
+            await reading.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var connect = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
             await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-            replacedSource.Token.Register(() => cutting.Hold(WaitLimit * 3)); // runs before the cancellation reaches the read
 
             var disconnect = sut.DisconnectAsync(new CancellationToken(canceled: true)).AsTask();
-            await cutting.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var window = Task.Delay(300, TestContext.Current.CancellationToken); // fence-allow: SETTLE — the negative "it has not returned while the old connection is still read" needs a bounded window
             var returnedMeanwhile = await Task.WhenAny(disconnect, window) != window;
-            cutting.Release();
+            reading.Release();
             await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var over = firstLoop.IsCompleted;
             var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
@@ -1513,7 +1514,7 @@ public sealed class AriClientEventDeliveryTests
         }
         finally
         {
-            cutting.Free();
+            reading.Free();
             answer.TrySetResult();
             await sut.DisposeAsync();
         }
@@ -2133,6 +2134,9 @@ public sealed class AriClientEventDeliveryTests
         /// <summary>Runs on the events loop, when it logs that it is about to wait its backoff and dial again.</summary>
         public Action? OnReconnecting { get; init; }
 
+        /// <summary>Runs on the events loop, for every event it has read and not yet buffered.</summary>
+        public Action? OnEventReceived { get; init; }
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
@@ -2143,6 +2147,8 @@ public sealed class AriClientEventDeliveryTests
             lock (_gate) _entries.Add((logLevel, eventId));
             if (eventId.Name == "Reconnecting")
                 OnReconnecting?.Invoke();
+            if (eventId.Name == "EventReceived")
+                OnEventReceived?.Invoke();
         }
     }
 
