@@ -343,10 +343,7 @@ public sealed class AriClient : IAriClient
             }
 
             if (releasePrevious)
-            {
-                previousSource?.Dispose();
-                previousSocket?.Dispose();
-            }
+                Release(previousSource, previousSocket);
 
             if (replaced is not null)
             {
@@ -484,8 +481,13 @@ public sealed class AriClient : IAriClient
                 return;
         }
 
-        connection.Socket.Dispose();
-        connection.Source.Dispose();
+        Release(connection.Source, connection.Socket);
+    }
+
+    private static void Release(CancellationTokenSource? source, ClientWebSocket? socket)
+    {
+        socket?.Dispose();
+        source?.Dispose();
     }
 
     // An attempt that ended without a connection is over, so its source and its socket are released now, not left
@@ -1047,9 +1049,8 @@ public sealed class AriClient : IAriClient
             _ = CompleteAfterAsync(delivery);
         }
 
-        socket?.Dispose();
+        Release(source, socket);
         _httpClient.Dispose();
-        source?.Dispose();
     }
 
     private async Task CompleteAfterAsync(Task? delivery)
