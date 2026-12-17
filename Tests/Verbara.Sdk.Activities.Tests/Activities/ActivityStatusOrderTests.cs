@@ -525,8 +525,9 @@ public sealed class ActivityStatusOrderTests
     }
 
     /// <summary>
-    /// An activity that ended <c>Completed</c> and was set back to <c>Pending</c> runs again. The ending of its first run must
-    /// not count as that of the second, whose <c>Cancelled</c> waits behind a status an observer is handling.
+    /// An activity that ended <c>Completed</c> and was set back to <c>Pending</c> runs again. Neither that ending nor a
+    /// <c>Cancelled</c> the derived activity wrote itself counts as the ending of the second run, whose <c>Cancelled</c> waits
+    /// behind a status an observer is handling.
     /// </summary>
     [Theory]
     [MemberData(nameof(BasesAndExits))]
@@ -546,6 +547,7 @@ public sealed class ActivityStatusOrderTests
         });
         var own = (IOwnStatus)activity;
         await activity.StartAsync(TestContext.Current.CancellationToken);
+        own.Write(ActivityStatus.Cancelled);
         own.Write(ActivityStatus.Pending);
         secondRun = true;
         var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
