@@ -1327,6 +1327,43 @@ public sealed class AriClientStateTests
         await sut.DisposeAsync();
     }
 
+    /// <summary>
+    /// A connect made while an ended one is still in its dial leaves that dial's socket to that dial, which closes the
+    /// connection it opened.
+    /// </summary>
+    [Fact]
+    public async Task ConnectAsync_ShouldLeaveAnEndedDialItsSocket_WhenThatDialIsNotOverYet()
+    {
+        using var hook = new DialCompletionHook();
+        await using var farEnd = new AriFarEnd();
+        var sut = new AriClient(CloseOptions(farEnd.Port), NullLogger<AriClient>.Instance);
+        object? dialling = null;
+        Task? second = null;
+        DialCompletionHook.OnNextCompletion(() =>
+        {
+            dialling = AttemptSocketField.GetValue(sut);
+            if (sut.DisconnectAsync().AsTask().Wait(WaitLimit))
+                second = sut.ConnectAsync().AsTask();
+        });
+
+        var fault = await Record.ExceptionAsync(() => sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+        second.Should().NotBeNull("premise: the client was disconnected, and connected again, as the first socket opened");
+        await second!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        var ended = farEnd.WhenEnded(1);
+        var closed = await BoundedWait.WhenAnyAsync(ended, token => Task.Delay(WaitLimit, token)) == ended; // fence-allow: GUARD-TIMEOUT — bounds a wait on a connection that should already have closed
+        GC.KeepAlive(dialling); // until here: a collection must not close the connection in the client's place
+
+        using (new AssertionScope())
+        {
+            fault.Should().BeAssignableTo<OperationCanceledException>();
+            closed.Should().BeTrue("the ended dial closes the connection it opened");
+            sut.State.Should().Be(AriConnectionState.Connected);
+        }
+
+        await sut.DisposeAsync();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

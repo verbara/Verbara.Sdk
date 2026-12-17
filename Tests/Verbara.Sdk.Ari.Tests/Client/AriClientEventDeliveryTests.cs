@@ -938,7 +938,8 @@ public sealed class AriClientEventDeliveryTests
                 return Task.Delay(Timeout.Infinite); // fence-allow: GUARD-TIMEOUT — an Asterisk that never answers; the far end's own stop ends it
             },
         };
-        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        // The bound never runs: only the ending can end the wait for the answer.
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
         try
         {
             await sut.ConnectAsync(TestContext.Current.CancellationToken);
@@ -1138,6 +1139,110 @@ public sealed class AriClientEventDeliveryTests
         finally
         {
             disconnecting.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>A second ending does not cut the wait for Asterisk's answer: both return once it has come.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SecondEnding_ShouldWaitForTheAnswer_WhenADisconnectIsWaitingForIt(bool dispose)
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var farEnd = new AriFarEnd
+        {
+            BeforeCloseAnswer = _ =>
+            {
+                closing.TrySetResult();
+                return answer.Task;
+            },
+        };
+        // The bound never runs: only the answer can end the wait.
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var first = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            var second = dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            var window = Task.Delay(300, TestContext.Current.CancellationToken); // fence-allow: SETTLE — the negative "neither has returned before the answer" needs a bounded window; the answer below decides the positive
+            var returnedMeanwhile = await Task.WhenAny(first, second, window) != window;
+            answer.SetResult();
+            await Task.WhenAll(first, second).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            returnedMeanwhile.Should().BeFalse("the first disconnect waits for the answer, and the second ending for the first");
+        }
+        finally
+        {
+            answer.TrySetResult();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// An ending called from inside an event does not wait for that event, also when an earlier ending from elsewhere has
+    /// taken the buffer and is waiting for it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SecondEnding_ShouldReturn_WhenCalledFromInsideTheEventAnEarlierEndingWaitsFor(bool dispose)
+    {
+        await using var farEnd = new AriFarEnd();
+        AriClient? client = null;
+        var returned = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var observer = new GatedObserver(afterHold: () => returned.SetResult(
+            (dispose ? client!.DisposeAsync().AsTask() : client!.DisconnectAsync().AsTask()).Wait(WaitLimit)));
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        client = sut;
+        using var subscription = sut.Subscribe(observer);
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var pump = (AriEventPump)PumpField.GetValue(sut)!;
+            await SendAsync(farEnd, 0, 1);
+            await observer.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var first = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            (await WaitForAsync(() => !pump.TryEnqueue(new AriEvent { Type = "Probe-99" }))).Should().BeTrue("premise: the first ending waits for the observer");
+
+            observer.Open();
+
+            (await returned.Task.WaitAsync(WaitLimit * 2, TestContext.Current.CancellationToken)).Should().BeTrue("it cannot wait for the event it is called from");
+            await first.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            observer.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>No event is delivered before the client reads as connected, however early Asterisk sends it.</summary>
+    [Fact]
+    public async Task ConnectAsync_ShouldDeliverNothingBeforeItReadsAsConnected_WhenAnEventComesWithTheUpgrade()
+    {
+        await using var farEnd = new AriFarEnd();
+        AriClient? client = null;
+        AriConnectionState? seen = null;
+        using var observer = new GatedObserver(beforeHold: () => seen = client!.State);
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        client = sut;
+        using var subscription = sut.Subscribe(observer);
+        try
+        {
+            var sending = SendAsync(farEnd, 0, 1); // waits for the upgrade, not for the client
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await sending;
+            await observer.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            seen.Should().Be(AriConnectionState.Connected);
+        }
+        finally
+        {
+            observer.Free();
             await sut.DisposeAsync();
         }
     }
