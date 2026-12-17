@@ -405,7 +405,7 @@ A security fix ships as a patch on the latest minor line and contains only the f
 reaches the previous minor line when that line was superseded less than 30 days ago. Older lines get no backports,
 and each advisory names the first patched version of every line it covers.
 
-### Fixed: a caller that blocks on an SDK hosted service or a batch save from a single-threaded context no longer hangs (#PRNUM)
+### Fixed: a caller that blocks on an SDK hosted service or a batch save from a single-threaded context no longer hangs (#791)
 
 A thread with a single-threaded `SynchronizationContext`, such as a UI thread, could wait for itself forever when it
 blocked on one of these:
@@ -420,7 +420,7 @@ either. The session manager also reports a failed save without waiting for the t
 now an error for `Verbara.Sdk.Hosting`, `Verbara.Sdk.Sessions` and `Verbara.Sdk.VoiceAi.Testing`. What a caller's own
 `await` resumes on is unchanged. No public API changes.
 
-### Changed: after a save that waited, a batch's later saves start off the caller's context (#PRNUM)
+### Changed: after a save that waited, a batch's later saves start off the caller's context (#791)
 
 The default `SessionStoreBase.SaveBatchAsync` calls a custom store's `SaveAsync` once per session. The first save still
 starts on the caller's `SynchronizationContext`, or on its `TaskScheduler` if it runs on a custom one, and so does each
