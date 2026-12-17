@@ -12,7 +12,7 @@ namespace Verbara.Sdk.Activities.Internal;
 /// <para>Nothing follows <see cref="ActivityStatus.Cancelled"/>. A stop that finds another status on its way to the observers
 /// does not wait, because an observer in there may be waiting for it: it leaves the <c>Cancelled</c>, and a disposal also the
 /// release of the activity, to the call that is announcing. <c>CancelAsync</c> from inside an observer is the exception: it
-/// announces at once, unless another thread is announcing too. Either way the activity reads <c>Cancelled</c> when it
+/// announces at once, unless another thread has announced meanwhile. Either way the activity reads <c>Cancelled</c> when it
 /// returns.</para>
 /// <para>The gate covers the decisions only. No observer, callback or release runs under it.</para>
 /// </remarks>

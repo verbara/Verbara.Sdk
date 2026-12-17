@@ -71,9 +71,8 @@ public interface IActivity : IAsyncDisposable
     /// The <see cref="Status"/> of such an activity reads <see cref="ActivityStatus.Cancelled"/> when this method returns.
     /// <see cref="StatusChanges"/> can announce it later: while an observer on another thread is handling a status, it follows
     /// that status.
-    /// Called by an observer of <see cref="StatusChanges"/> from inside a status, with no other thread announcing one, it
-    /// announces the ending at once, so an observer subscribed later receives <see cref="ActivityStatus.Cancelled"/> before
-    /// the status being handled.
+    /// Called by an observer of <see cref="StatusChanges"/> from inside a status, it can announce the ending at once, and then
+    /// an observer subscribed later receives <see cref="ActivityStatus.Cancelled"/> before the status being handled.
     /// </remarks>
     ValueTask CancelAsync(CancellationToken cancellationToken = default);
 }
