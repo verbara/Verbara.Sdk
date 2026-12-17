@@ -39,7 +39,43 @@ await client.Bridges.AddChannelAsync(bridge.Id!, channels[0].Id!);
 
 The token you hand `ConnectAsync` bounds the dial only: cancelling it once the connect has returned (a host's start
 or stopping token, a request token) does not end the connection, its events or a reconnect. End the connection with
-`DisconnectAsync` or by disposing the client.
+`DisconnectAsync` or by disposing the client. A client you have disposed cannot be used again: its `ConnectAsync` throws
+`ObjectDisposedException` and dials nothing (with `EventsEnabled = false` it still returns, having nothing to dial). One you
+only disconnected can connect again.
+
+## Connecting again after a loss
+
+With `AutoReconnect` off nothing reconnects a lost connection: the client reads `Disconnected`, whether Asterisk closed it
+or the network cut it, and the events it had already received are still delivered. If you call `ConnectAsync` while they
+are:
+
+- The connect does not wait for them. It returns once the new connection is up, and the client reads `Connected` then, so
+  an observer still handling one of those events can wait for `IsConnected`.
+- Observers get the lost connection's events first, then the new connection's, in order and never two at once.
+- Until the lost connection's events are done, the new connection's wait in its own buffer of 20,000 events. If that
+  buffer fills, each new event discards the oldest one in it, counted on `ari.events.dropped` with `reason=buffer_full`.
+  The lost connection's events are not discarded. Each connection lost while one event is still being handled keeps a
+  buffer of its own until its turn comes, so the memory behind an observer that never returns grows with every loss.
+- `DisconnectAsync` and `DisposeAsync` end both: they wait for the event being handled, and no event of either connection
+  is delivered after they return. What was left is counted with `reason=caller_ending`. Called from inside an observer's
+  event, they cannot wait for that event, and no event follows it.
+
+A connect whose client is disconnected or disposed before it is ready ends with `OperationCanceledException`, and the
+client keeps no buffer, events loop or connection of it.
+
+## One connection at a time
+
+A client has one live connection, and `ConnectAsync` never leaves another one behind it:
+
+- **While an earlier `ConnectAsync` has not returned** (`State` reads `Connecting`), another one throws
+  `InvalidOperationException` and dials nothing, as an AMI connection's does. The first goes on. Await it, or end it with
+  `DisconnectAsync`. A hosted client is connected by its host: wait for the host to start instead of connecting it yourself.
+- **On a client that reads `Connected` or `Reconnecting`**, `ConnectAsync` takes that connection's place. It closes it with a
+  close frame, waits for Asterisk's answer for at most 5 seconds (or stops the redial), and then dials. The events already
+  received are delivered first. If the new dial fails, the client has no connection and reads `Faulted`.
+
+You can also connect again without waiting for `DisconnectAsync` to return. The new connection's events wait for the one
+still being handled, and what is left of the old connection changes neither the new one nor the state.
 
 ## Closing
 
@@ -50,6 +86,9 @@ Every ending the SDK starts on an open WebSocket sends a close frame first, and 
   suppresses the frame: a disconnect whose token is already cancelled (a host's stopping token in a `finally`) still
   sends it, then lets the connection go without waiting. A disconnect does not start a reconnect, even with
   `AutoReconnect` on.
+- **A second ending** (another `DisconnectAsync`, or disposing the client while a disconnect is under way) leaves the close
+  to the first and waits for it (not for the answer, if its own token is cancelled), and for the event an observer is still
+  handling. The observers' `OnCompleted` always comes after that event, also when the client is disposed from inside it.
 - **A close Asterisk sends** is answered with one close before the socket is released and before any reconnect the
   `AutoReconnect` policy allows. With `AutoReconnect` off the client then reads `Disconnected`.
 - **Disposing the client** while it reconnects (in its backoff, or in a dial the far end holds) ends with
