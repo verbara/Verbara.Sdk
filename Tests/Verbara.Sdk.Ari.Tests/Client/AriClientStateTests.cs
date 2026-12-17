@@ -285,123 +285,46 @@ public sealed class AriClientStateTests
         sut.State.Should().Be(AriConnectionState.Disconnected);
     }
 
+    /// <summary>
+    /// A caller's connect made while the client is dialling again takes over: the redial is given up, not left to connect or to
+    /// be refused behind the connection the caller made.
+    /// </summary>
     [Fact]
-    public async Task ConnectAsync_ShouldFaultAndStopReconnecting_WhenTheRefusedDialIsNotTheCurrentSocket()
+    public async Task ConnectAsync_ShouldEndTheRedialUnderWay_WhenTheClientIsReconnecting()
     {
-        using var server = new TcpListener(IPAddress.Loopback, 0);
-        server.Start();
-        using var serverStop = new CancellationTokenSource();
-        using var concurrentCaller = new CancellationTokenSource();
-
-        var port = ((IPEndPoint)server.LocalEndpoint).Port;
+        // Dial 1 is dropped as it connects, dial 2 is the redial, held, and dial 3 is the caller's.
+        await using var farEnd = new AriFarEnd { DialStatus = dial => dial == 2 ? 401 : 101 };
+        var clock = new HookedClock();
         var logger = new RecordingLogger();
-        var sut = new AriClient(Options.Create(new AriClientOptions
-        {
-            BaseUrl = $"http://127.0.0.1:{port}",
-            Username = "asterisk",
-            Password = "asterisk",
-            Application = "test-app",
-            ReconnectInitialDelay = TimeSpan.FromMilliseconds(20),
-            ReconnectMaxDelay = TimeSpan.FromMilliseconds(20),
-            // Backstop: a loop that kept dialling past the 401 ends here, through ReconnectGaveUp,
-            // instead of hanging out the wait limit. The fixed loop never reaches attempt 2.
-            MaxReconnectAttempts = 3
-        }), logger);
-
-        var dropFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var reconnectDialed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        // One listener, three dials in a fixed order, and the server orders the whole race itself:
-        // every step below is released by a previous step completing, never by a clock.
-        var serverSide = Task.Run(async () =>
-        {
-            // Dial 1 — the initial ConnectAsync. Upgraded, then held until the test says to drop it,
-            // which is what takes the client into its reconnect loop.
-            using (var first = await server.AcceptTcpClientAsync(serverStop.Token))
-            {
-                var firstStream = first.GetStream();
-                var (wsKey, _) = await WebSocketAudioServer.ReadUpgradeRequestAsync(firstStream, serverStop.Token);
-                await WebSocketAudioServer.SendUpgradeResponseAsync(firstStream, wsKey!, serverStop.Token);
-                await dropFirst.Task.WaitAsync(serverStop.Token);
-            }
-
-            // Dial 2 — the reconnect loop's first dial. Its request is read and then left unanswered,
-            // so the loop stays inside ClientWebSocket.ConnectAsync and cannot reach the listener again.
-            using var held = await server.AcceptTcpClientAsync(serverStop.Token);
-            var heldStream = held.GetStream();
-            await WebSocketAudioServer.ReadUpgradeRequestAsync(heldStream, serverStop.Token);
-            reconnectDialed.SetResult();
-
-            // Dial 3 — the concurrent ConnectAsync, never answered. Accepting it is the happens-before
-            // edge the 401 waits on: ConnectAsync assigns _webSocket before its only await, so a dial
-            // that reached this listener proves the field no longer holds the socket dial 2 opened.
-            using var current = await server.AcceptTcpClientAsync(serverStop.Token);
-            await WebSocketAudioServer.ReadUpgradeRequestAsync(current.GetStream(), serverStop.Token);
-
-            // Only now refuse the held dial, so the filter runs against a field that is not its socket.
-            await heldStream.WriteAsync(RefusalBytes("401 Unauthorized"), serverStop.Token);
-
-            // Anything arriving after this is a loop that did not stop; refuse it at once so the
-            // backstop ends the run instead of leaving it to time out.
-            while (!serverStop.IsCancellationRequested)
-            {
-                using var extra = await server.AcceptTcpClientAsync(serverStop.Token);
-                await RefuseUpgradeAsync(extra.GetStream(), "503 Service Unavailable", serverStop.Token);
-            }
-        }, TestContext.Current.CancellationToken);
-
-        Task? concurrentConnect = null;
+        var sut = new AriClient(ReconnectOptions(farEnd.Port), logger) { TimeProvider = clock };
+        var redial = new ThreadHold();
         try
         {
             await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var firstLoop = sut.EventLoop!;
+            clock.OnNextRelease = () => redial.Hold(WaitLimit * 3);
+            farEnd.Drop();
+            await redial.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
-            // Captured before the second ConnectAsync: that call replaces _cts, and on any path where
-            // its dial completed it would replace _eventLoop too. This is the reconnect loop's task.
-            var reconnectLoop = sut.EventLoop!;
-            dropFirst.SetResult();
-            await reconnectDialed.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-
-            // Replaces _webSocket synchronously, before its only await: the field the filter would
-            // read is this socket from here on, while the iteration in flight still owns dial 2's.
-            concurrentConnect = sut.ConnectAsync(concurrentCaller.Token).AsTask();
-
-            // The loop ends on its own, at the 401 or at the backstop; nothing here cancels it first.
-            await reconnectLoop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var connect = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            redial.Release();
+            await connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await firstLoop.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
-                sut.State.Should().Be(
-                    AriConnectionState.Faulted,
-                    "the 401 belongs to the socket this iteration dialled, whatever the field now holds");
-                logger.Entries
-                    .Where(e => e.EventId.Name == "Reconnecting")
-                    .Select(e => e.Properties.Single(p => p.Key == "Attempt").Value)
-                    .Should().Equal([1], "the loop stops at the 401 and dials no second time");
-                logger.Entries.Should().NotContain(
-                    e => e.EventId.Name == "ReconnectGaveUp", "the loop stops at the 401, not at MaxReconnectAttempts");
+                sut.State.Should().Be(AriConnectionState.Connected, "the refusal was the given-up redial's");
+                farEnd.Dials.Should().Be(3, "the redial is not followed by another");
+                sut.EventLoop.Should().NotBeSameAs(firstLoop);
+                sut.EventLoop!.IsCompleted.Should().BeFalse();
             }
-
-            var rejection = logger.Entries.Should().ContainSingle(e => e.EventId.Name == "ReconnectRejected").Subject;
-            rejection.Level.Should().Be(LogLevel.Error);
-            rejection.Properties.Should().ContainSingle(p => p.Key == "StatusCode").Which.Value.Should().Be(401);
-            rejection.Exception.Should().BeOfType<WebSocketException>();
         }
         finally
         {
-            // The concurrent attempt is withdrawn first and its outcome is never asserted: its socket
-            // belongs to a client this test deliberately drives from two callers at once. Its state
-            // write lands after every assertion above, which is why they are read inside the try.
-            await concurrentCaller.CancelAsync();
-            if (concurrentConnect is not null)
-            {
-                await concurrentConnect.ConfigureAwait(
-                    ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
-            }
-
+            redial.Free();
             await sut.DisposeAsync();
-            await serverStop.CancelAsync();
-            await serverSide.ConfigureAwait(
-                ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -1350,7 +1273,7 @@ public sealed class AriClientStateTests
     [Fact]
     public async Task ConnectAsync_ShouldEndAsWithdrawn_WhenTheClientIsDisposedBeforeTheDialStarts()
     {
-        // The disposal lands once the attempt has its socket and before the socket dials, so the dial finds it released.
+        // The disposal lands once the attempt has its socket and before the socket dials, so the dial finds it cancelled.
         await using var peer = new DialPeer(answer: _ => true);
         var clock = new HookedClock();
         var sut = new AriClient(CloseOptions(peer.Port), NullLogger<AriClient>.Instance) { TimeProvider = clock };
@@ -1365,6 +1288,43 @@ public sealed class AriClientStateTests
             sut.State.Should().Be(AriConnectionState.Disconnected, "an ending the client asked for is not a fault");
             sut.EventLoop.Should().BeNull("no events loop runs");
         }
+    }
+
+    /// <summary>
+    /// The same inside the dial, with the connection open and its <see cref="ClientWebSocket"/> not holding it yet: a disposal of that
+    /// socket then closes nothing, so the connection stayed open until the garbage collector released it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConnectAsync_ShouldCloseItsConnection_WhenTheClientIsEndedAsTheSocketOpens(bool dispose)
+    {
+        using var hook = new DialCompletionHook();
+        await using var farEnd = new AriFarEnd();
+        var sut = new AriClient(CloseOptions(farEnd.Port), NullLogger<AriClient>.Instance);
+        bool? returned = null;
+        object? dialling = null;
+        DialCompletionHook.OnNextCompletion(() =>
+        {
+            dialling = AttemptSocketField.GetValue(sut);
+            returned = (dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync().AsTask()).Wait(WaitLimit);
+        });
+
+        var fault = await Record.ExceptionAsync(() => sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+        var ended = farEnd.WhenEnded(1);
+        var closed = await BoundedWait.WhenAnyAsync(ended, token => Task.Delay(WaitLimit, token)) == ended; // fence-allow: GUARD-TIMEOUT — bounds a wait on a connection that should already have closed
+        GC.KeepAlive(dialling); // until here: a collection must not close the connection in the client's place
+
+        using (new AssertionScope())
+        {
+            returned.Should().BeTrue("premise: the ending ran, and returned, as the socket opened");
+            fault.Should().BeAssignableTo<OperationCanceledException>();
+            closed.Should().BeTrue("the dial's own end closes the connection it opened");
+            sut.State.Should().Be(AriConnectionState.Disconnected);
+        }
+
+        await sut.DisposeAsync();
     }
 
     [Theory]

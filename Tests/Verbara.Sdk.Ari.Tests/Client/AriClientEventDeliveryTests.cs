@@ -627,8 +627,7 @@ public sealed class AriClientEventDeliveryTests
             // The release is what refuses a write to the buffer, and the last thing the disconnect waits for.
             if (closeAnswered)
                 (await WaitForAsync(() => !held.TryEnqueue(new AriEvent { Type = "Probe-99" }))).Should().BeTrue("premise: the disconnect waits for the observer");
-            if (disconnectedTwice)
-                await sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var again = disconnectedTwice ? sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask() : Task.CompletedTask;
             await sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             await SendAsync(farEnd, 1, 1);
@@ -636,7 +635,7 @@ public sealed class AriClientEventDeliveryTests
             var whileHandling = observer.Total;
             observer.Open();
             answer.TrySetResult();
-            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await Task.WhenAll(disconnect, again).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
             var delivered = await WaitForAsync(() => observer.Total == 2);
 
             using (new AssertionScope())
@@ -816,46 +815,364 @@ public sealed class AriClientEventDeliveryTests
     }
 
     /// <summary>
-    /// Two connects at once, the first of them ready last: the client then holds the loop of one and the socket of the other. A disposal
-    /// cancels the loop it waits for, whether that loop is reading or waiting to dial again.
+    /// A connect made while another has not returned is refused, as an AMI connection refuses it: it dials nothing, and the
+    /// first goes on and ends as if it had been alone.
     /// </summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task DisposeAsync_ShouldReturn_WhenTheEarlierOfTwoConnectsWasReadyLast(bool autoReconnect, bool lost)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectAsync_ShouldThrowInvalidOperationAndDialNothing_WhenAnEarlierConnectHasNotReturned(bool autoReconnect)
     {
         await using var farEnd = new AriFarEnd();
+        using var observer = new GatedObserver(holdFirst: false);
         var clock = new HookedClock();
         var sut = new AriClient(Options(farEnd.Port, autoReconnect), new RecordingLogger()) { TimeProvider = clock };
+        using var subscription = sut.Subscribe(observer);
         var dialled = new ThreadHold();
         clock.OnNextRelease = () => dialled.Hold(WaitLimit * 3);
         try
         {
             var first = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
             await dialled.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-            await sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            var fault = await Record.ExceptionAsync(() => sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
+                .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+            var whileConnecting = sut.State;
             dialled.Release();
             await first.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-            if (lost)
-            {
-                await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-                farEnd.Drop(connection: 1);
-                (await WaitForAsync(() => sut.State == AriConnectionState.Reconnecting)).Should().BeTrue("premise: that loop waits its backoff");
-            }
-
-            var returned = await CompletesAsync(sut.DisposeAsync().AsTask());
+            await SendAsync(farEnd, 0, 1);
+            var delivered = await WaitForAsync(() => observer.Total == 1);
+            var dials = farEnd.Dials;
+            await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit * 2, TestContext.Current.CancellationToken);
+            var closed = await farEnd.WhenEnded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
 
             using (new AssertionScope())
             {
-                returned.Should().BeTrue("the disposal ends the loop it waits for");
-                sut.State.Should().Be(AriConnectionState.Disconnected);
+                fault.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("Connecting");
+                whileConnecting.Should().Be(AriConnectionState.Connecting, "the refused connect writes no state");
+                delivered.Should().BeTrue("the first connection is read");
+                dials.Should().Be(1, "only one of the two dials");
+                closed.Should().BeTrue("and the disposal closes it");
             }
         }
         finally
         {
             dialled.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// A connect made on a connected client takes the live connection's place: that one is closed with a close frame before the
+    /// new one is dialled, its events still buffered are delivered first, and it neither reconnects nor writes the state.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectAsync_ShouldCloseTheLiveConnectionFirst_WhenTheClientIsConnected(bool autoReconnect)
+    {
+        const int events = 5;
+        var dialsAtClose = 0;
+        AriFarEnd? peer = null;
+        await using var farEnd = new AriFarEnd
+        {
+            BeforeCloseAnswer = _ =>
+            {
+                Interlocked.CompareExchange(ref dialsAtClose, peer!.Dials, 0);
+                return Task.CompletedTask;
+            },
+        };
+        peer = farEnd;
+        using var observer = new GatedObserver();
+        var logger = new RecordingLogger();
+        var sut = new AriClient(Options(farEnd.Port, autoReconnect), logger);
+        using var subscription = sut.Subscribe(observer);
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await SendAsync(farEnd, 0, Buffered + 1);
+            await HeldWithBufferedAsync(sut, observer, Buffered);
+            var firstLoop = sut.EventLoop!;
+
+            await sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(2).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var firstEnded = farEnd.WhenEnded(1);
+            var closed = await CompletesAsync(firstEnded) && await firstEnded;
+            var firstLoopOver = firstLoop.IsCompleted;
+            await SendAsync(farEnd, Buffered + 1, events);
+            observer.Open();
+            var all = await WaitForAsync(() => observer.Total == Buffered + 1 + events);
+
+            using (new AssertionScope())
+            {
+                closed.Should().BeTrue("the live connection is closed, with a close frame");
+                dialsAtClose.Should().Be(1, "before the new one is dialled");
+                firstLoopOver.Should().BeTrue();
+                all.Should().BeTrue("and nothing it had received is lost");
+                observer.Indexes.Should().Equal(Enumerable.Range(0, Buffered + 1 + events));
+                observer.MostAtOnce.Should().Be(1);
+                logger.Entries.Should().NotContain(e => e.EventId.Name == "Reconnecting");
+                farEnd.Dials.Should().Be(2);
+                sut.State.Should().Be(AriConnectionState.Connected);
+            }
+        }
+        finally
+        {
+            observer.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>An ending that lands while a connect still closes the connection it replaces ends both, and nothing is dialled.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ending_ShouldEndBothConnections_WhenAConnectIsStillClosingTheEarlierOne(bool dispose)
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var farEnd = new AriFarEnd
+        {
+            BeforeCloseAnswer = _ =>
+            {
+                closing.TrySetResult();
+                return Task.Delay(Timeout.Infinite); // fence-allow: GUARD-TIMEOUT — an Asterisk that never answers; the far end's own stop ends it
+            },
+        };
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var firstLoop = sut.EventLoop!;
+            var connect = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            var ending = dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            var returned = await CompletesAsync(ending);
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+
+            using (new AssertionScope())
+            {
+                returned.Should().BeTrue();
+                fault.Should().BeAssignableTo<OperationCanceledException>();
+                firstLoop.IsCompleted.Should().BeTrue("the replaced connection's loop is over when the ending returns");
+                farEnd.Dials.Should().Be(1);
+                sut.State.Should().Be(AriConnectionState.Disconnected);
+            }
+        }
+        finally
+        {
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// With nothing reconnecting it, a connection lost without a close frame leaves the client disconnected, as one Asterisk
+    /// closes does, and the events it had received are still delivered.
+    /// </summary>
+    [Fact]
+    public async Task EventLoop_ShouldLeaveStateDisconnected_WhenTheConnectionIsLostWithoutAClose()
+    {
+        await using var farEnd = new AriFarEnd();
+        using var observer = new GatedObserver();
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        using var subscription = sut.Subscribe(observer);
+        try
+        {
+            await LoseBehindAHeldDispatchAsync(sut, farEnd, observer);
+            var state = sut.State;
+            observer.Open();
+            var all = await WaitForAsync(() => observer.Total == Buffered + 1);
+
+            using (new AssertionScope())
+            {
+                state.Should().Be(AriConnectionState.Disconnected, "no events loop runs and nothing dials again");
+                sut.IsConnected.Should().BeFalse();
+                all.Should().BeTrue();
+            }
+        }
+        finally
+        {
+            observer.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// However many endings a caller makes, each returns only once the event being handled has been, and the stream is
+    /// completed after it: also when the first ending was called from inside that event and did not wait for it.
+    /// </summary>
+    [Theory]
+    [InlineData("disconnect", true)]
+    [InlineData("disconnect", false)]
+    [InlineData("disconnect-inside", true)]
+    [InlineData("disconnect-inside", false)]
+    [InlineData("dispose", true)]
+    public async Task SecondEnding_ShouldWaitForTheEventBeingHandled_WhenAnEarlierEndingIsStillWaiting(string earlier, bool dispose)
+    {
+        await using var farEnd = new AriFarEnd();
+        AriClient? client = null;
+        using var observer = new GatedObserver(beforeHold: earlier == "disconnect-inside"
+            ? () => client!.DisconnectAsync().AsTask().Wait(WaitLimit)
+            : null);
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        client = sut;
+        using var subscription = sut.Subscribe(observer);
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var pump = (AriEventPump)PumpField.GetValue(sut)!;
+            await SendAsync(farEnd, 0, 1);
+            await observer.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var first = earlier switch
+            {
+                "disconnect" => sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask(),
+                "dispose" => sut.DisposeAsync().AsTask(),
+                _ => Task.CompletedTask,
+            };
+            // The release is what refuses a write to the buffer, and the last thing the first ending waits for.
+            (await WaitForAsync(() => !pump.TryEnqueue(new AriEvent { Type = "Probe-99" }))).Should().BeTrue("premise: the first ending waits for the observer");
+
+            // Everything but the event is over, so the second ending reaches its wait, or its end, before it yields.
+            var second = dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            var returnedMeanwhile = second.IsCompleted;
+            observer.Open();
+            await Task.WhenAll(first, second).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            using (new AssertionScope())
+            {
+                returnedMeanwhile.Should().BeFalse("the event is still being handled");
+                observer.CompletedWhileHandling.Should().BeFalse("the end of the stream comes after the last event");
+                observer.Completions.Should().Be(1);
+                observer.Total.Should().Be(1);
+                sut.State.Should().Be(AriConnectionState.Disconnected);
+            }
+        }
+        finally
+        {
+            observer.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// A disposal called from inside an event does not wait for that event, and completes the stream once it has returned: an
+    /// observer still to be handed that event gets it before the end.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldReturnAndCompleteTheStreamAfterTheEvent_WhenCalledFromInsideIt()
+    {
+        await using var farEnd = new AriFarEnd();
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        bool? returned = null;
+        using var disposing = new GatedObserver(beforeHold: () => returned = sut.DisposeAsync().AsTask().Wait(WaitLimit));
+        using var later = new GatedObserver(holdFirst: false);
+        using var subscription = sut.Subscribe(disposing);
+        using var laterSubscription = sut.Subscribe(later);
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await SendAsync(farEnd, 0, 1);
+            await disposing.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            disposing.Open();
+            var completed = await WaitForAsync(() => later.Completions == 1 && disposing.Completions == 1);
+
+            using (new AssertionScope())
+            {
+                returned.Should().BeTrue("the disposal does not wait for the event that called it");
+                completed.Should().BeTrue();
+                disposing.CompletedWhileHandling.Should().BeFalse();
+                later.Total.Should().Be(1);
+                later.EventsAfterCompletion.Should().Be(0, "nothing follows the end of the stream");
+            }
+        }
+        finally
+        {
+            disposing.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ShouldReturn_WhenAnObserverBlocksOnAnotherDisposalInsideTheCompletion()
+    {
+        var sut = new AriClient(Options(1), new RecordingLogger());
+        bool? returned = null;
+        using var observer = new GatedObserver(onCompleted: () => returned = sut.DisposeAsync().AsTask().Wait(WaitLimit));
+        using var subscription = sut.Subscribe(observer);
+
+        await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit * 2, TestContext.Current.CancellationToken);
+
+        returned.Should().BeTrue("the second disposal does not wait for the one whose completion called it");
+    }
+
+    /// <summary>
+    /// A second ending leaves the close to the first: the close frame goes out, and Asterisk's answer is still waited for.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SecondEnding_ShouldNotSuppressTheCloseFrame_WhenADisconnectHasNotSentItYet(bool dispose)
+    {
+        await using var farEnd = new AriFarEnd();
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        var disconnecting = new ThreadHold();
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var first = await DisconnectHeldAfterItsRequestAsync(sut, disconnecting);
+
+            var second = dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            var returnedMeanwhile = second.IsCompleted;
+            disconnecting.Release();
+            await Task.WhenAll(first, second).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var closed = await farEnd.WhenEnded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            using (new AssertionScope())
+            {
+                returnedMeanwhile.Should().BeFalse("the first ending has not closed the connection yet");
+                closed.Should().BeTrue("an ending on an open connection sends a close frame");
+            }
+        }
+        finally
+        {
+            disconnecting.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    /// <summary>A second disconnect whose token is cancelled does not wait for the answer, and cuts the close the first waits for.</summary>
+    [Fact]
+    public async Task DisconnectAsync_ShouldCutTheCloseUnderWay_WhenItsTokenIsCancelled()
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var farEnd = new AriFarEnd
+        {
+            BeforeCloseAnswer = _ =>
+            {
+                closing.TrySetResult();
+                return answer.Task;
+            },
+        };
+        // The bound never runs: only the token can end the wait.
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var first = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            await sut.DisconnectAsync(new CancellationToken(canceled: true)).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await first.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            sut.State.Should().Be(AriConnectionState.Disconnected);
+        }
+        finally
+        {
+            answer.TrySetResult();
+            await sut.DisposeAsync();
         }
     }
 
@@ -1330,9 +1647,11 @@ public sealed class AriClientEventDeliveryTests
     /// <summary>
     /// An observer whose first <c>OnNext</c> is held until <see cref="Open"/>. It counts every event, the events it
     /// received after <see cref="MarkEnding"/>, and keeps the index each event carries, in arrival order, and the most events
-    /// it was handed at once. <c>afterHold</c> runs inside the held <c>OnNext</c> once it is opened.
+    /// it was handed at once. <c>beforeHold</c> and <c>afterHold</c> run inside the held <c>OnNext</c>, before it is held and once
+    /// it is opened; <c>onCompleted</c> inside its <c>OnCompleted</c>.
     /// </summary>
-    private sealed class GatedObserver(bool holdFirst = true, Action? afterHold = null) : IObserver<AriEvent>, IDisposable
+    private sealed class GatedObserver(
+        bool holdFirst = true, Action? afterHold = null, Action? beforeHold = null, Action? onCompleted = null) : IObserver<AriEvent>, IDisposable
     {
         private readonly ThreadHold _hold = new();
         private readonly List<int> _indexes = [];
@@ -1341,7 +1660,17 @@ public sealed class AriClientEventDeliveryTests
         private int _afterEnding;
         private int _inside;
         private int _mostAtOnce;
+        private int _completions;
+        private int _afterCompletion;
+        private bool _completedWhileHandling;
         private volatile bool _ending;
+
+        public int Completions => Volatile.Read(ref _completions);
+
+        /// <summary>Whether the end of the stream reached it during one of its events.</summary>
+        public bool CompletedWhileHandling => Volatile.Read(ref _completedWhileHandling);
+
+        public int EventsAfterCompletion => Volatile.Read(ref _afterCompletion);
 
         public Task Held => _hold.Held;
 
@@ -1376,10 +1705,13 @@ public sealed class AriClientEventDeliveryTests
                 _mostAtOnce = Math.Max(_mostAtOnce, ++_inside);
                 first = _indexes.Count == 1;
                 Volatile.Write(ref _total, _indexes.Count);
+                if (_completions > 0)
+                    _afterCompletion++;
             }
 
             if (first && holdFirst)
             {
+                beforeHold?.Invoke();
                 _hold.Hold(WaitLimit * 3);
                 afterHold?.Invoke();
             }
@@ -1398,6 +1730,13 @@ public sealed class AriClientEventDeliveryTests
 
         public void OnCompleted()
         {
+            lock (_lock)
+            {
+                _completedWhileHandling |= _inside > 0;
+                _completions++;
+            }
+
+            onCompleted?.Invoke();
         }
 
         public void Dispose()

@@ -21,6 +21,7 @@ internal sealed class AriFarEnd : IAsyncDisposable
     private readonly List<TaskCompletionSource> _upgraded = [];
     private readonly List<string> _requests = [];
     private readonly List<Upgraded> _connections = [];
+    private readonly List<TaskCompletionSource<bool>> _ended = [];
     private readonly Task _run;
     private Upgraded? _current;
     private int _dials;
@@ -80,6 +81,12 @@ internal sealed class AriFarEnd : IAsyncDisposable
     public Task WhenUpgraded(int count) => UpgradeSignal(count - 1).Task;
 
     /// <summary>
+    /// Completes once the client has ended the events connection <paramref name="connection"/>, from 1: true when it sent a
+    /// close frame, false when the connection ended without one. The caller bounds the wait.
+    /// </summary>
+    public Task<bool> WhenEnded(int connection) => EndSignal(connection - 1).Task;
+
+    /// <summary>
     /// Sends one event of type <paramref name="type"/> on the current events connection. It first waits for the first
     /// upgrade to be recorded: the client's <c>ConnectAsync</c> returns once it reads the 101, which this far end writes
     /// before it records the connection, so a send right after the connect would otherwise find none.
@@ -137,6 +144,16 @@ internal sealed class AriFarEnd : IAsyncDisposable
             while (_upgraded.Count <= index)
                 _upgraded.Add(new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
             return _upgraded[index];
+        }
+    }
+
+    private TaskCompletionSource<bool> EndSignal(int index)
+    {
+        lock (_gate)
+        {
+            while (_ended.Count <= index)
+                _ended.Add(new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
+            return _ended[index];
         }
     }
 
@@ -256,6 +273,7 @@ internal sealed class AriFarEnd : IAsyncDisposable
                 var result = await socket.ReceiveAsync(buffer.AsMemory(), ct);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
+                    EndSignal(connection - 1).TrySetResult(true);
                     await WaitToAnswerAsync(ct);
                     await BeforeCloseAnswer(connection).WaitAsync(ct);
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
@@ -274,6 +292,10 @@ internal sealed class AriFarEnd : IAsyncDisposable
         catch (ObjectDisposedException)
         {
             // Dropped under the receive.
+        }
+        finally
+        {
+            EndSignal(connection - 1).TrySetResult(false);
         }
     }
 
