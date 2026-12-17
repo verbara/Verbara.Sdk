@@ -190,7 +190,7 @@ it. When the disposal has nothing left to wait for, as after `DisconnectAsync` o
 it. No API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal).
 
-### Changed — BREAKING: an ARI connect made after a lost connection no longer waits for that connection's events (#PRNUM)
+### Changed — BREAKING: an ARI connect made after a lost connection no longer waits for that connection's events (#790)
 
 With `AutoReconnect` off, `AriClient.ConnectAsync` (`Verbara.Sdk.Ari`) called after a loss used to return only once the
 observers had handled every event the lost connection had buffered. It now returns when the new connection is up. The lost
@@ -200,7 +200,7 @@ wait in the socket. If it fills, each new event discards the oldest, counted on 
 `reason=buffer_full`. Each connection lost behind the same unfinished event keeps its own buffer. Nothing fails to compile.
 See [the migration guide](docs/guides/migration-2.12.0.md#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events).
 
-### Changed — BREAKING: an ARI client has one connection at a time (#PRNUM)
+### Changed — BREAKING: an ARI client has one connection at a time (#790)
 
 Two overlapping `AriClient.ConnectAsync` calls both returned, and one of the two connections stayed open with nobody to close
 it. A `ConnectAsync` made while an earlier one has not returned (`State` reads `Connecting`) now throws
@@ -209,13 +209,13 @@ the client reads `Connected` or `Reconnecting` still succeeds, but takes that co
 at most 5 seconds for Asterisk's answer, or stops its redial, and delivers the events it had received before any new one. See
 [the migration guide](docs/guides/migration-2.12.0.md#an-ari-client-has-one-connection-at-a-time).
 
-### Changed: `AriClient.ConnectAsync` on a disposed client throws `ObjectDisposedException` (#PRNUM)
+### Changed: `AriClient.ConnectAsync` on a disposed client throws `ObjectDisposedException` (#790)
 
 It used to open a connection that delivered no events and that a second disposal did not close. It now throws and dials
 nothing. A client that was only disconnected can still connect again, and one with `EventsEnabled = false` still returns. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client).
 
-### Changed: every ending of an ARI client waits for the event being handled (#PRNUM)
+### Changed: every ending of an ARI client waits for the event being handled (#790)
 
 A `DisconnectAsync` or `DisposeAsync` called while an earlier one was still waiting for an observer returned at once, and a
 disposal could call `OnCompleted` while that observer's `OnNext` was still running. Each ending now returns once that event has
@@ -225,7 +225,7 @@ called first. Called from inside the event, an ending does not wait for it; a di
 completes the stream once the event has returned. See
 [the migration guide](docs/guides/migration-2.12.0.md#every-ending-of-an-ari-client-waits-for-the-event-being-handled).
 
-### Fixed: ending an ARI client while it connects leaves nothing running (#PRNUM)
+### Fixed: ending an ARI client while it connects leaves nothing running (#790)
 
 `AriClient` read `Connected` before its events buffer and events loop existed. A `DisconnectAsync` or `DisposeAsync` that
 landed in that window could leave the buffer behind, leave the client reading `Connected`, or make `ConnectAsync` throw
@@ -233,12 +233,12 @@ landed in that window could leave the buffer behind, leave the client reading `C
 garbage collector released it. The client now reads `Connected` only once the whole connection exists. A connect whose client is
 ended before that throws `OperationCanceledException`, leaves the client `Disconnected` and closes the connection it had opened.
 
-### Fixed: an ARI client reads `Disconnected` after losing its connection without a close frame (#PRNUM)
+### Fixed: an ARI client reads `Disconnected` after losing its connection without a close frame (#790)
 
 With `AutoReconnect` off, a connection that was reset or cut left `State` reading `Connected`; only one that Asterisk closed
 left it `Disconnected`.
 
-### Fixed: an ARI client connected again without waiting for `DisconnectAsync` keeps its new connection (#PRNUM)
+### Fixed: an ARI client connected again without waiting for `DisconnectAsync` keeps its new connection (#790)
 
 The connection being closed could still act on the client. With `AutoReconnect` on it could dial again, close the new
 connection, and make the new `ConnectAsync` throw `ObjectDisposedException` on a client nobody had disposed. With it off, the
@@ -246,18 +246,18 @@ client could read `Disconnected` while connected. A connect ended by `Disconnect
 state. From the disconnect's request on, the old connection no longer dials, reads the new connection's socket or writes the
 state.
 
-### Fixed: `AriClient.DisconnectAsync` with a cancelled token does not wait for an earlier disconnect's close (#PRNUM)
+### Fixed: `AriClient.DisconnectAsync` with a cancelled token does not wait for an earlier disconnect's close (#790)
 
 Called while a new connect was dialling, with an earlier `DisconnectAsync` still waiting for Asterisk's answer, it waited for
 that answer too, up to 5 seconds. It now ends the new connect and returns, and the earlier disconnect goes on waiting.
 
-### Fixed: an ARI observer never gets two events at once, nor a lost connection's events after an ending (#PRNUM)
+### Fixed: an ARI observer never gets two events at once, nor a lost connection's events after an ending (#790)
 
 Connecting again while `DisconnectAsync` was still under way, or from inside an observer's `OnNext`, could deliver the new
 connection's events during an event still being handled. Events left by a lost connection could also arrive after
 `DisconnectAsync` had returned. Connections are now delivered one after the other, and an ending stops all of them.
 
-### Fixed: an ARI observer that blocks on `ConnectAsync` while handling a lost connection's event no longer deadlocks (#PRNUM)
+### Fixed: an ARI observer that blocks on `ConnectAsync` while handling a lost connection's event no longer deadlocks (#790)
 
 The connect waited for that event, and the event for the connect.
 
