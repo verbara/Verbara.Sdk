@@ -129,6 +129,7 @@ public abstract class ActivityBase : IActivity
                 // The flag goes first: Cancel() can run the execution's unwind inline, and its catch
                 // filter must already see the request.
                 _cancelRequested = true;
+                _statuses.RequestStop();
                 _executionCts?.Cancel();
                 _statuses.End(ActivityStatus.Cancelled);
             }

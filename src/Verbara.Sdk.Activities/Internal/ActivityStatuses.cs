@@ -12,7 +12,8 @@ namespace Verbara.Sdk.Activities.Internal;
 /// <para>Nothing follows <see cref="ActivityStatus.Cancelled"/>. A stop that finds another status on its way to the observers
 /// does not wait, because an observer in there may be waiting for it: it leaves the <c>Cancelled</c>, and a disposal also the
 /// release of the activity, to the call that is announcing. <c>CancelAsync</c> from inside an observer is the exception: it
-/// announces at once, so the activity reads <c>Cancelled</c> when it returns.</para>
+/// announces at once, unless another thread is announcing too. Either way the activity reads <c>Cancelled</c> when it
+/// returns.</para>
 /// <para>The gate covers the decisions only. No observer, callback or release runs under it.</para>
 /// </remarks>
 internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
@@ -37,9 +38,17 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
     private bool _cancelledIsLeft;
     private bool _releaseIsLeft;
 
-    /// <summary>The current status.</summary>
+    /// <summary>The current status: the last one announced, or a <c>Cancelled</c> already decided whose turn has not come.</summary>
     /// <exception cref="ObjectDisposedException">The activity is disposed.</exception>
-    internal ActivityStatus Current => _subject.Value;
+    internal ActivityStatus Current
+    {
+        get
+        {
+            var announced = _subject.Value;
+            lock (_gate)
+                return _cancelled ? ActivityStatus.Cancelled : announced;
+        }
+    }
 
     /// <summary>The statuses, unguarded: what an observer throws reaches the call that announced.</summary>
     internal IObservable<ActivityStatus> Changes => _subject;
@@ -68,7 +77,7 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
 
     private bool IsRunning => _last is ActivityStatus.Starting or ActivityStatus.InProgress;
 
-    /// <summary>Whether the activity was running when its disposal began, or is running now.</summary>
+    /// <summary>Whether the activity was running when it was asked to stop, or is running now.</summary>
     private bool NeedsEnding => _stopRequestedWhileRunning || IsRunning;
 
     /// <summary>Announces a status that ends nothing. <see langword="false"/> when the activity is cancelled or disposed: nothing is announced.</summary>
@@ -107,6 +116,16 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Remembers that <c>CancelAsync</c> found the activity running. It comes before the cancellation, because a disposal can
+    /// arrive after the execution answered with a status of its own and before <c>CancelAsync</c> ends the activity.
+    /// </summary>
+    internal void RequestStop()
+    {
+        lock (_gate)
+            _stopRequestedWhileRunning = true;
+    }
+
     /// <summary>The first disposal gets <see langword="true"/>, and has to call <see cref="Dispose"/>.</summary>
     internal bool TryBeginDisposal()
     {
@@ -115,7 +134,7 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
 
         // Remembered, because the execution can answer its cancellation with a status of its own.
         lock (_gate)
-            _stopRequestedWhileRunning = IsRunning;
+            _stopRequestedWhileRunning |= IsRunning;
         return true;
     }
 

@@ -46,7 +46,7 @@ dotnet add package Verbara.Sdk.Activities
 - `IActivity` — common interface: `StartAsync()`, `CancelAsync()`, `Status`, `StatusChanges` (`IObservable<ActivityStatus>`)
   - **A `StatusChanges` subscriber that throws stops nothing else** (from 2.11.0): every other subscriber still receives the status and the completion, the activity ends as it would and runs its cancellation work, and nothing is thrown from `Subscribe`, `StartAsync`, `CancelAsync` or `DisposeAsync`. The failure is **counted, not logged** (the activity bases hold no logger): `activities.status.subscriber_faults` on the meter `Verbara.Sdk.Activities` (in `VerbaraTelemetry.MeterNames`), tagged `activity.type` with the activity's type name. A subscriber subscribed directly stays subscribed; one composed through an operator (`Where`, `Select`, …) is ended on its first failure.
   - **Disposing a running activity ends it `Cancelled`**, announced once and before the completion, and the pending `StartAsync` returns without throwing, whichever thread disposes it and however late the work behind it stops (from 2.12.0; before, that start could throw `ObjectDisposedException` and the `Cancelled` was lost).
-  - **Nothing follows `Cancelled`** (from 2.12.0): in an activity of your own, `SetStatus` does nothing once the activity was cancelled or disposed. A stop requested while your `SetStatus` is being announced on another thread is announced after it.
+  - **Nothing follows `Cancelled`** (from 2.12.0): in an activity of your own, `SetStatus` does nothing once the activity was cancelled or disposed. A stop requested while your `SetStatus` is being announced on another thread is announced after it; after `CancelAsync` returns, `Status` already reads `Cancelled`.
   - **Disposing an activity twice is safe** (from 2.12.0), one disposal after the other or both at the same moment: the first does the work, the other does nothing and can return before the first has ended. `Status`, `StartAsync` and `CancelAsync` still throw `ObjectDisposedException` on a disposed activity.
 - Native AOT compatible
 
@@ -62,10 +62,11 @@ Your own `await` still resumes on your context. An ending the start reaches afte
 called it, unless an observer is handling another status at that moment.
 
 Post to your UI thread from the observer, and do not block on it. The ending is announced before the start returns, and
-inside the activity's lock unless a disposal announces it, so an observer that waits for a UI thread that is itself
-cancelling the same activity, or blocked on its `StartAsync`, waits for good. A disposal does not wait for an observer that
-is handling a status: it returns, and the `Cancelled` of a running activity and the completion follow that status, on the
-thread that is announcing it.
+inside the activity's lock unless a disposal or a `SetStatus` of your own announces it, so an observer that waits for a UI
+thread that is itself cancelling the same activity, or blocked on its `StartAsync`, waits for good. A disposal does not wait
+for an observer that is handling a status: it returns, and the `Cancelled` of a running activity and the completion follow
+that status, on the thread that is announcing it. The exception is the current status that an observer receives while it
+subscribes: a disposal, `CancelAsync` and `Status` wait until the observer has handled it.
 
 ## Documentation
 

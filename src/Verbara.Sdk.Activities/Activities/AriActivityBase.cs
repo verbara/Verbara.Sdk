@@ -130,6 +130,7 @@ public abstract class AriActivityBase : IActivity
                 // The flag goes first: Cancel() can run the execution's unwind inline, and its catch
                 // filter must already see the request.
                 _cancelRequested = true;
+                _statuses.RequestStop();
                 _executionCts?.Cancel();
                 _statuses.End(ActivityStatus.Cancelled);
             }
@@ -140,7 +141,8 @@ public abstract class AriActivityBase : IActivity
 
     /// <summary>
     /// Override to perform ARI-specific cleanup during cancellation (e.g., hanging up channels).
-    /// Called after the CTS is cancelled and status is set to Cancelled.
+    /// Called after the CTS is cancelled and status is set to Cancelled, which <see cref="StatusChanges"/> can still be about
+    /// to announce.
     /// </summary>
     protected virtual ValueTask OnCancellingAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 

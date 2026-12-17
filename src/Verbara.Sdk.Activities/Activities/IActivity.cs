@@ -19,12 +19,16 @@ public interface IActivity : IAsyncDisposable
     /// announces itself arrives on the thread that called it, unless an observer is handling another status then.
     /// </para>
     /// <para>
-    /// The activity announces its statuses inside its lock, except the <see cref="ActivityStatus.Cancelled"/> of a disposal,
-    /// and an ending before the start returns, so post from the observer to the thread that needs it, and do not block on that
-    /// thread: if it is cancelling the same activity, or blocked on its start, each waits for the other. A disposal does not
-    /// wait for an observer that is handling a status: it returns, and what the disposal still owes, the
+    /// The activity announces its statuses inside its lock, except the <see cref="ActivityStatus.Cancelled"/> of a disposal, a
+    /// status that a derived activity writes itself and a <see cref="ActivityStatus.Cancelled"/> that follows one of those. It
+    /// announces an ending before the start returns. So post from the observer to the thread that needs it, and do not block on
+    /// that thread: if it is cancelling the same activity, or blocked on its start, each waits for the other.
+    /// </para>
+    /// <para>
+    /// A disposal does not wait for an observer that is handling a status: it returns, and what the disposal still owes, the
     /// <see cref="ActivityStatus.Cancelled"/> of a running activity and the completion, follows that status on the thread that
-    /// is announcing it.
+    /// is announcing it. One exception: while an observer is handling the current status that it receives as it subscribes, a
+    /// disposal, <see cref="CancelAsync"/> and <see cref="Status"/> wait for it.
     /// </para>
     /// <para>
     /// The sequence completes once. An activity can be disposed again, also while another disposal is under way: that call
@@ -64,8 +68,12 @@ public interface IActivity : IAsyncDisposable
     /// <see cref="ActivityStatus.Cancelled"/>, written once and never followed by another status, and the
     /// pending <see cref="StartAsync"/> returns without throwing — even when the unwind raises a
     /// non-cancellation exception, which is dropped. Disposing the activity mid-run is the same request.
-    /// Called by an observer of <see cref="StatusChanges"/> from inside a status, it announces the ending at once, so an
-    /// observer subscribed later receives <see cref="ActivityStatus.Cancelled"/> before the status being handled.
+    /// The <see cref="Status"/> of such an activity reads <see cref="ActivityStatus.Cancelled"/> when this method returns.
+    /// <see cref="StatusChanges"/> can announce it later: while an observer on another thread is handling a status, it follows
+    /// that status.
+    /// Called by an observer of <see cref="StatusChanges"/> from inside a status, with no other thread announcing one, it
+    /// announces the ending at once, so an observer subscribed later receives <see cref="ActivityStatus.Cancelled"/> before
+    /// the status being handled.
     /// </remarks>
     ValueTask CancelAsync(CancellationToken cancellationToken = default);
 }
