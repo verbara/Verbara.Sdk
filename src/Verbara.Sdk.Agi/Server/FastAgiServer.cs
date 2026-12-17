@@ -339,6 +339,10 @@ public sealed class FastAgiServer : IAgiServer
         FastAgiServerLog.ServerStopped(_logger);
     }
 
+    /// <summary>
+    /// Stops the server if it runs, and releases what it holds. It can be called again, also while another stop or disposal
+    /// is under way, and <see cref="StopAsync"/> can follow it.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         var s = State;

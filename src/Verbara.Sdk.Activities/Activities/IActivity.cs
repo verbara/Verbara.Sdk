@@ -23,6 +23,10 @@ public interface IActivity : IAsyncDisposable
     /// blocked on its start, each waits for the other. A disposal does not wait for an announcement under way, so the
     /// completion can arrive on one thread while the observer still handles the ending on another.
     /// </para>
+    /// <para>
+    /// The sequence completes once. An activity can be disposed again, also while another disposal is under way: that call
+    /// does nothing, and can return before the other one has ended.
+    /// </para>
     /// </remarks>
     IObservable<ActivityStatus> StatusChanges { get; }
 
