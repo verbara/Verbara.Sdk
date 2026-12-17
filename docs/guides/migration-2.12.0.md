@@ -13,6 +13,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [Do not count on the thread that completes an ARI sequence on a disposal](#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal) | behaviour (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
@@ -506,6 +507,16 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
     }
 }
 ```
+
+## ARI
+
+### Do not count on the thread that completes an ARI sequence on a disposal
+
+The completion of an ARI client subscription, of `OnStreamConnected` or of an audio stream's `StateChanges` can arrive on
+the context of the thread that disposes, or off it. With a live connection it now arrives off it; after a
+`DisconnectAsync` or a `StopAsync` it can still arrive on it. If your `OnCompleted` handler touches UI state, post to your
+UI thread from it (`SynchronizationContext.Post`, `Dispatcher.BeginInvoke`). Do not use `Send` or `Dispatcher.Invoke`: if
+the UI thread is blocked on that same disposal, the handler waits for itself.
 
 ## AGI
 

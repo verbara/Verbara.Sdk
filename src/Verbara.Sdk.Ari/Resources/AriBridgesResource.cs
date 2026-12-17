@@ -18,9 +18,9 @@ public sealed class AriBridgesResource : IAriBridgesResource
 
     public async ValueTask<AriBridge[]> ListAsync(CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync("bridges", cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync("bridges", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriBridgeArray) ?? [];
     }
 
@@ -30,40 +30,40 @@ public sealed class AriBridgesResource : IAriBridgesResource
         if (type is not null) query += $"type={Uri.EscapeDataString(type)}&";
         if (name is not null) query += $"name={Uri.EscapeDataString(name)}&";
 
-        var response = await _http.PostAsync($"bridges?{query.TrimEnd('&')}", null, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync($"bridges?{query.TrimEnd('&')}", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriBridge)!;
     }
 
     public async ValueTask<AriBridge> GetAsync(string bridgeId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync($"bridges/{Uri.EscapeDataString(bridgeId)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync($"bridges/{Uri.EscapeDataString(bridgeId)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriBridge)!;
     }
 
     public async ValueTask DestroyAsync(string bridgeId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"bridges/{Uri.EscapeDataString(bridgeId)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+        var response = await _http.DeleteAsync($"bridges/{Uri.EscapeDataString(bridgeId)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask AddChannelAsync(string bridgeId, string channelId, CancellationToken cancellationToken = default)
     {
         var response = await _http.PostAsync(
             $"bridges/{Uri.EscapeDataString(bridgeId)}/addChannel?channel={Uri.EscapeDataString(channelId)}",
-            null, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+            null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask RemoveChannelAsync(string bridgeId, string channelId, CancellationToken cancellationToken = default)
     {
         var response = await _http.PostAsync(
             $"bridges/{Uri.EscapeDataString(bridgeId)}/removeChannel?channel={Uri.EscapeDataString(channelId)}",
-            null, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+            null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriPlayback> PlayAsync(string bridgeId, string media, string? lang = null, int? offsetms = null, int? skipms = null, string? playbackId = null, string? announcerFormat = null, CancellationToken cancellationToken = default)
@@ -76,9 +76,9 @@ public sealed class AriBridgesResource : IAriBridgesResource
         if (announcerFormat is not null) query += $"&announcer_format={Uri.EscapeDataString(announcerFormat)}";
 
         var response = await _http.PostAsync(
-            $"bridges/{Uri.EscapeDataString(bridgeId)}/play?{query}", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            $"bridges/{Uri.EscapeDataString(bridgeId)}/play?{query}", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriPlayback)!;
     }
 
@@ -93,9 +93,9 @@ public sealed class AriBridgesResource : IAriBridgesResource
         if (recorderFormat is not null) query += $"&recorder_format={Uri.EscapeDataString(recorderFormat)}";
 
         var response = await _http.PostAsync(
-            $"bridges/{Uri.EscapeDataString(bridgeId)}/record?{query}", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            $"bridges/{Uri.EscapeDataString(bridgeId)}/record?{query}", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriLiveRecording)!;
     }
 
@@ -105,9 +105,9 @@ public sealed class AriBridgesResource : IAriBridgesResource
         if (type is not null) query += $"type={Uri.EscapeDataString(type)}&";
         if (name is not null) query += $"name={Uri.EscapeDataString(name)}&";
         using var request = new HttpRequestMessage(HttpMethod.Post, $"bridges/{Uri.EscapeDataString(bridgeId)}?{query.TrimEnd('&')}");
-        var response = await _http.SendAsync(request, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriBridge)!;
     }
 
@@ -115,29 +115,29 @@ public sealed class AriBridgesResource : IAriBridgesResource
     {
         var url = $"bridges/{Uri.EscapeDataString(bridgeId)}/videoSource/{Uri.EscapeDataString(channelId)}";
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
-        var response = await _http.SendAsync(request, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+        var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask ClearVideoSourceAsync(string bridgeId, CancellationToken cancellationToken = default)
     {
         var url = $"bridges/{Uri.EscapeDataString(bridgeId)}/videoSource";
-        var response = await _http.DeleteAsync(url, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+        var response = await _http.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask StartMohAsync(string bridgeId, string? mohClass = null, CancellationToken cancellationToken = default)
     {
         var url = $"bridges/{Uri.EscapeDataString(bridgeId)}/moh";
         if (mohClass is not null) url += $"?mohClass={Uri.EscapeDataString(mohClass)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 
     public async ValueTask StopMohAsync(string bridgeId, CancellationToken cancellationToken = default)
     {
         var url = $"bridges/{Uri.EscapeDataString(bridgeId)}/moh";
-        var response = await _http.DeleteAsync(url, cancellationToken);
-        await response.EnsureAriSuccessAsync("bridge", bridgeId);
+        var response = await _http.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("bridge", bridgeId).ConfigureAwait(false);
     }
 }

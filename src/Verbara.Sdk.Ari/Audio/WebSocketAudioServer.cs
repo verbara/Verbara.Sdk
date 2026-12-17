@@ -255,7 +255,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
         {
             try
             {
-                var client = await AcceptAsync(ct);
+                var client = await AcceptAsync(ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
                 // Nothing that can fail for this one connection runs between the accept and the
@@ -350,7 +350,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
             // is ever moved or removed, start the loop with Task.Run first.
             try
             {
-                await Task.Delay(backoff, _timeProvider, ct);
+                await Task.Delay(backoff, _timeProvider, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -498,7 +498,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
     {
         try
         {
-            await ServeConnectionAsync(client, ct);
+            await ServeConnectionAsync(client, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -559,7 +559,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
 
                 // Send HTTP 101 response, selecting the media subprotocol when the upgrade offered it. The offer
                 // is only echoed: it is operator configuration, so it decides nothing about the key.
-                await SendUpgradeResponseAsync(stream, wsKey, offersMedia ? MediaSubprotocol : null, ct);
+                await SendUpgradeResponseAsync(stream, wsKey, offersMedia ? MediaSubprotocol : null, ct).ConfigureAwait(false);
 
                 // Create ManagedWebSocket
                 var webSocket = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
@@ -573,7 +573,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
                 // until it is announced. It runs on the server's own token, never the start's.
                 if (_mediaStartTimeout > TimeSpan.Zero)
                 {
-                    var first = await AwaitFirstFrameAsync(session, ct);
+                    var first = await AwaitFirstFrameAsync(session, ct).ConfigureAwait(false);
                     switch (first?.Kind)
                     {
                         case WebSocketFirstFrameKind.Ended:
@@ -621,7 +621,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
 
                 // The session completes this signal when its ending is published, before any consumer
                 // observer is notified, so the release does not depend on what those observers do.
-                await session.Ended.WaitAsync(ct);
+                await session.Ended.WaitAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -663,8 +663,8 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
                     // at once, possibly while its close waits for the peer's answer. The connection is released
                     // only when that handshake is over, so the `using (client)` never closes it under the answer.
                     var handshake = session.CloseHandshake;
-                    await session.DisposeAsync();
-                    await handshake;
+                    await session.DisposeAsync().ConfigureAwait(false);
+                    await handshake.ConfigureAwait(false);
                 }
             }
         }
@@ -721,7 +721,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
     internal static async Task<(string? wsKey, string? channelId)> ReadUpgradeRequestAsync(
         Stream stream, CancellationToken ct)
     {
-        var (wsKey, channelId, _) = await ReadUpgradeAsync(stream, ct);
+        var (wsKey, channelId, _) = await ReadUpgradeAsync(stream, ct).ConfigureAwait(false);
         return (wsKey, channelId);
     }
 
@@ -738,7 +738,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
         // Read until we get the full HTTP headers (double CRLF)
         while (totalRead < buffer.Length)
         {
-            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalRead), ct);
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalRead), ct).ConfigureAwait(false);
             if (bytesRead == 0) return (null, null, false);
             totalRead += bytesRead;
 
@@ -796,8 +796,8 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
 
         var selected = subProtocol is null ? "" : $"Sec-WebSocket-Protocol: {subProtocol}\r\n";
         var response = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {acceptKey}\r\n{selected}\r\n";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct);
-        await stream.FlushAsync(ct);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -807,6 +807,11 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
     /// <paramref name="cancellationToken"/> ends that wait, and the sessions still registered are then
     /// disposed directly, together, within that same one bound.
     /// </summary>
+    /// <remarks>
+    /// None of the server's own awaits resumes on the caller's <see cref="SynchronizationContext"/>, whether or not the
+    /// server was started from it: a thread that blocks on the stop from a single-threaded context is not needed for it to
+    /// finish.
+    /// </remarks>
     public async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
         // The running flag goes down FIRST, before anything that can abort a pending accept. The
@@ -821,7 +826,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
         _listener?.Stop();
 
         if (_cts is not null)
-            await _cts.CancelAsync();
+            await _cts.CancelAsync().ConfigureAwait(false);
 
         // Both waits below end when the token is cancelled. An OnStreamConnected subscriber that
         // blocks holds its handler, so the handler wait can be the one held; the accept loop cannot,
@@ -850,7 +855,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
         }
 
         if (disposals is not null)
-            await Task.WhenAll(disposals);
+            await Task.WhenAll(disposals).ConfigureAwait(false);
 
         _live.Clear();
         _streams.Clear();
@@ -864,7 +869,7 @@ public sealed class WebSocketAudioServer : IAudioServer, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        if (IsRunning) await StopAsync();
+        if (IsRunning) await StopAsync().ConfigureAwait(false);
         _announcements.Complete();
         _announcements.Dispose();
         _cts?.Dispose();

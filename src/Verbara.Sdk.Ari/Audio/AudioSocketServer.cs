@@ -271,7 +271,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         {
             try
             {
-                var client = await AcceptAsync(ct);
+                var client = await AcceptAsync(ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
                 // Nothing that can fail for this one connection runs between the accept and the
@@ -367,7 +367,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
             // is ever moved or removed, start the loop with Task.Run first.
             try
             {
-                await Task.Delay(backoff, _timeProvider, ct);
+                await Task.Delay(backoff, _timeProvider, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -459,7 +459,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     {
         try
         {
-            await ServeConnectionAsync(client, ct);
+            await ServeConnectionAsync(client, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -491,7 +491,8 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
                 return;
             }
 
-            await using var session = new AudioSocketSession(stream, _options.DefaultFormat, _logger);
+            var session = new AudioSocketSession(stream, _options.DefaultFormat, _logger);
+            await using var sessionRelease = session.ConfigureAwait(false);
             session.Start();
 
             // The id this connection registered under, which the release uses. The session keeps the id
@@ -567,7 +568,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
 
                 // The session completes this signal when its ending is published, before any consumer
                 // observer is notified, so the release does not depend on what those observers do.
-                await session.Ended.WaitAsync(ct);
+                await session.Ended.WaitAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -602,6 +603,16 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stops accepting connections, cancels the connection handlers and disposes every live stream. A stop of a server
+    /// that is not running does nothing.
+    /// </summary>
+    /// <remarks>
+    /// None of the server's own awaits resumes on the caller's <see cref="SynchronizationContext"/>, whether or not the
+    /// server was started from it: a thread that blocks on the stop from a single-threaded context is not needed for it to
+    /// finish.
+    /// </remarks>
+    /// <param name="cancellationToken">Unused: nothing the stop waits for is cut short.</param>
     public async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
         // The running flag goes down FIRST, before anything that can abort a pending accept. The
@@ -615,7 +626,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         _listener?.Stop();
 
         if (_cts is not null)
-            await _cts.CancelAsync();
+            await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_acceptLoop is not null)
             await _acceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -625,7 +636,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         foreach (var (session, entry) in _live)
         {
             if (entry.ClaimForStop())
-                await session.DisposeAsync();
+                await session.DisposeAsync().ConfigureAwait(false);
         }
 
         _live.Clear();
@@ -640,7 +651,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        if (IsRunning) await StopAsync();
+        if (IsRunning) await StopAsync().ConfigureAwait(false);
         _announcements.Complete();
         _announcements.Dispose();
         _cts?.Dispose();

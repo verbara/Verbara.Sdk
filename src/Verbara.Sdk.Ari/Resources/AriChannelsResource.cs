@@ -18,9 +18,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
 
     public async ValueTask<AriChannel[]> ListAsync(CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync("channels", cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync("channels", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannelArray) ?? [];
     }
 
@@ -28,24 +28,24 @@ public sealed class AriChannelsResource : IAriChannelsResource
     {
         var appName = app ?? _options.Application;
         var url = $"channels?endpoint={Uri.EscapeDataString(endpoint)}&app={Uri.EscapeDataString(appName)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
     public async ValueTask<AriChannel> GetAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
     public async ValueTask HangupAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriChannel> OriginateAsync(string endpoint, string? extension = null, string? context = null, CancellationToken cancellationToken = default)
@@ -57,28 +57,28 @@ public sealed class AriChannelsResource : IAriChannelsResource
         else url += $"&extension={Uri.EscapeDataString(extension)}";
         if (context is not null) url += $"&context={Uri.EscapeDataString(context)}";
 
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
     public async ValueTask RingAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/ring", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/ring", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask ProgressAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/progress", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/progress", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask AnswerAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/answer", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/answer", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriChannel> CreateExternalMediaAsync(string app, string externalHost, string format,
@@ -88,9 +88,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
     {
         var url = ExternalMediaUrl(app, externalHost, format, encapsulation, transport, connectionType, direction, data, channelId);
 
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
@@ -115,9 +115,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
 
         // No body without an entry, so the request stays the shipped overload's. The values are never logged.
         using var body = request.Variables is { Count: > 0 } variables ? VariablesBody(variables) : null;
-        var response = await _http.PostAsync(url, body, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, body, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
@@ -150,29 +150,29 @@ public sealed class AriChannelsResource : IAriChannelsResource
 
     public async ValueTask<AriVariable> GetVariableAsync(string channelId, string variable, CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}/variable?variable={Uri.EscapeDataString(variable)}", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}/variable?variable={Uri.EscapeDataString(variable)}", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriVariable)!;
     }
 
     public async ValueTask SetVariableAsync(string channelId, string variable, string value, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/variable?variable={Uri.EscapeDataString(variable)}&value={Uri.EscapeDataString(value)}", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/variable?variable={Uri.EscapeDataString(variable)}&value={Uri.EscapeDataString(value)}", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask HoldAsync(string channelId, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"channels/{Uri.EscapeDataString(channelId)}/hold");
-        var response = await _http.SendAsync(request, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask UnholdAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/hold", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/hold", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask MuteAsync(string channelId, string? direction = null, CancellationToken cancellationToken = default)
@@ -180,16 +180,16 @@ public sealed class AriChannelsResource : IAriChannelsResource
         // Asterisk declares direction optional (default both) but answers 400 without it, so null sends both.
         var url = $"channels/{Uri.EscapeDataString(channelId)}/mute?direction={Uri.EscapeDataString(direction ?? "both")}";
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
-        var response = await _http.SendAsync(request, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask UnmuteAsync(string channelId, string? direction = null, CancellationToken cancellationToken = default)
     {
         // As MuteAsync: Asterisk answers 400 to an unmute without direction, so null sends both.
         var url = $"channels/{Uri.EscapeDataString(channelId)}/mute?direction={Uri.EscapeDataString(direction ?? "both")}";
-        var response = await _http.DeleteAsync(url, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask SendDtmfAsync(string channelId, string dtmf, int? before = null, int? between = null, int? duration = null, int? after = null, CancellationToken cancellationToken = default)
@@ -199,8 +199,8 @@ public sealed class AriChannelsResource : IAriChannelsResource
         if (between is not null) url += $"&between={between}";
         if (duration is not null) url += $"&duration={duration}";
         if (after is not null) url += $"&after={after}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriPlayback> PlayAsync(string channelId, string media, string? lang = null, int? offsetms = null, int? skipms = null, string? playbackId = null, CancellationToken cancellationToken = default)
@@ -210,9 +210,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
         if (offsetms is not null) url += $"&offsetms={offsetms}";
         if (skipms is not null) url += $"&skipms={skipms}";
         if (playbackId is not null) url += $"&playbackId={Uri.EscapeDataString(playbackId)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriPlayback)!;
     }
 
@@ -224,9 +224,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
         if (ifExists is not null) url += $"&ifExists={Uri.EscapeDataString(ifExists)}";
         if (beep is not null) url += $"&beep={beep.Value.ToString().ToLowerInvariant()}";
         if (terminateOn is not null) url += $"&terminateOn={Uri.EscapeDataString(terminateOn)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriLiveRecording)!;
     }
 
@@ -236,16 +236,16 @@ public sealed class AriChannelsResource : IAriChannelsResource
         if (spy is not null) url += $"&spy={Uri.EscapeDataString(spy)}";
         if (whisper is not null) url += $"&whisper={Uri.EscapeDataString(whisper)}";
         if (snoopId is not null) url += $"&snoopId={Uri.EscapeDataString(snoopId)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
     public async ValueTask RedirectAsync(string channelId, string endpoint, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/redirect?endpoint={Uri.EscapeDataString(endpoint)}", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/redirect?endpoint={Uri.EscapeDataString(endpoint)}", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask ContinueAsync(string channelId, string? context = null, string? extension = null, int? priority = null, string? label = null, CancellationToken cancellationToken = default)
@@ -256,8 +256,8 @@ public sealed class AriChannelsResource : IAriChannelsResource
         if (extension is not null) { url += $"{sep}extension={Uri.EscapeDataString(extension)}"; sep = '&'; }
         if (priority is not null) { url += $"{sep}priority={priority}"; sep = '&'; }
         if (label is not null) { url += $"{sep}label={Uri.EscapeDataString(label)}"; }
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriChannel> CreateWithoutDialAsync(string endpoint, string app, string? channelId = null, string? otherChannelId = null, string? originator = null, IReadOnlyDictionary<string, string>? variables = null, CancellationToken cancellationToken = default)
@@ -274,9 +274,9 @@ public sealed class AriChannelsResource : IAriChannelsResource
         // it reads them from a JSON body. No body without an entry, so that request stays the one sent before. The
         // values are never logged.
         using var body = variables is { Count: > 0 } ? VariablesBody(variables) : null;
-        var response = await _http.PostAsync(sb.ToString(), body, cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.PostAsync(sb.ToString(), body, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriChannel)!;
     }
 
@@ -284,8 +284,8 @@ public sealed class AriChannelsResource : IAriChannelsResource
     {
         var url = $"channels/{Uri.EscapeDataString(channelId)}/move?app={Uri.EscapeDataString(app)}";
         if (appArgs is not null) url += $"&appArgs={Uri.EscapeDataString(appArgs)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask DialAsync(string channelId, string? caller = null, int? timeout = null, CancellationToken cancellationToken = default)
@@ -294,47 +294,47 @@ public sealed class AriChannelsResource : IAriChannelsResource
         var sep = '?';
         if (caller is not null) { url += $"{sep}caller={Uri.EscapeDataString(caller)}"; sep = '&'; }
         if (timeout is not null) { url += $"{sep}timeout={timeout}"; }
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask<AriRtpStats> GetRtpStatisticsAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}/rtp_statistics", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync($"channels/{Uri.EscapeDataString(channelId)}/rtp_statistics", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriRtpStats)!;
     }
 
     public async ValueTask SilenceAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/silence", null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync($"channels/{Uri.EscapeDataString(channelId)}/silence", null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask StopSilenceAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/silence", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/silence", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask StartMohAsync(string channelId, string? mohClass = null, CancellationToken cancellationToken = default)
     {
         var url = $"channels/{Uri.EscapeDataString(channelId)}/moh";
         if (mohClass is not null) url += $"?mohClass={Uri.EscapeDataString(mohClass)}";
-        var response = await _http.PostAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.PostAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask StopMohAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/moh", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/moh", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 
     public async ValueTask StopRingAsync(string channelId, CancellationToken cancellationToken = default)
     {
-        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/ring", cancellationToken);
-        await response.EnsureAriSuccessAsync("channel", channelId);
+        var response = await _http.DeleteAsync($"channels/{Uri.EscapeDataString(channelId)}/ring", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("channel", channelId).ConfigureAwait(false);
     }
 }

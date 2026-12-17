@@ -16,32 +16,32 @@ public sealed class AriMailboxesResource : IAriMailboxesResource
 
     public async ValueTask<AriMailbox[]> ListAsync(CancellationToken cancellationToken = default)
     {
-        var response = await _http.GetAsync("mailboxes", cancellationToken);
-        await response.EnsureAriSuccessAsync();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync("mailboxes", cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync().ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriMailboxArray) ?? [];
     }
 
     public async ValueTask<AriMailbox> GetAsync(string mailboxName, CancellationToken cancellationToken = default)
     {
         var url = $"mailboxes/{Uri.EscapeDataString(mailboxName)}";
-        var response = await _http.GetAsync(url, cancellationToken);
-        await response.EnsureAriSuccessAsync("mailbox", mailboxName);
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await _http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("mailbox", mailboxName).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(json, AriJsonContext.Default.AriMailbox)!;
     }
 
     public async ValueTask UpdateAsync(string mailboxName, int oldMessages, int newMessages, CancellationToken cancellationToken = default)
     {
         var url = $"mailboxes/{Uri.EscapeDataString(mailboxName)}?oldMessages={oldMessages}&newMessages={newMessages}";
-        var response = await _http.PutAsync(url, null, cancellationToken);
-        await response.EnsureAriSuccessAsync("mailbox", mailboxName);
+        var response = await _http.PutAsync(url, null, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("mailbox", mailboxName).ConfigureAwait(false);
     }
 
     public async ValueTask DeleteAsync(string mailboxName, CancellationToken cancellationToken = default)
     {
         var url = $"mailboxes/{Uri.EscapeDataString(mailboxName)}";
-        var response = await _http.DeleteAsync(url, cancellationToken);
-        await response.EnsureAriSuccessAsync("mailbox", mailboxName);
+        var response = await _http.DeleteAsync(url, cancellationToken).ConfigureAwait(false);
+        await response.EnsureAriSuccessAsync("mailbox", mailboxName).ConfigureAwait(false);
     }
 }

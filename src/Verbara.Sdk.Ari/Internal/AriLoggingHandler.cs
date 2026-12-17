@@ -34,7 +34,7 @@ internal sealed class AriLoggingHandler(ILogger logger) : DelegatingHandler
         // recorded only for a request that receives a response, whatever its status. Neither depends on the logger.
         AriMetrics.RestRequestsSent.Add(1);
         var sw = Stopwatch.StartNew();
-        var response = await base.SendAsync(request, cancellationToken);
+        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         sw.Stop();
         AriMetrics.RestRoundtripMs.Record(sw.Elapsed.TotalMilliseconds);
 
@@ -47,7 +47,7 @@ internal sealed class AriLoggingHandler(ILogger logger) : DelegatingHandler
         }
         else
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             AriHttpLog.ErrorResponse(logger, method, url, statusCode, body);
         }
 

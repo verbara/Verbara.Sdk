@@ -268,21 +268,21 @@ public sealed class AriOutboundListener : IAriOutboundListener
         var snapshot = _connections.Values.ToArray();
         using var bound = new CancellationTokenSource(StopCloseTimeout, _timeProvider);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct, bound.Token);
-        await Task.WhenAll(snapshot.Select(tracked => tracked.Connection.CloseForStopAsync(wait.Token, bound.Token)));
+        await Task.WhenAll(snapshot.Select(tracked => tracked.Connection.CloseForStopAsync(wait.Token, bound.Token))).ConfigureAwait(false);
 
         if (_cts is not null)
-            await _cts.CancelAsync();
+            await _cts.CancelAsync().ConfigureAwait(false);
         if (_acceptLoop is not null)
             await _acceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         foreach (var tracked in snapshot)
-            await tracked.Connection.ReleaseTransportAsync();
+            await tracked.Connection.ReleaseTransportAsync().ConfigureAwait(false);
         _connections.Clear();
 
         AriOutboundListenerLog.ListenerStopped(_logger);
         _stopTransportEnded.TrySetResult();
         foreach (var tracked in snapshot)
-            await tracked.Connection.DisposeAsync();
+            await tracked.Connection.DisposeAsync().ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -305,7 +305,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
         {
             try
             {
-                var client = await AcceptAsync(ct);
+                var client = await AcceptAsync(ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
                 // Nothing runs between the accept and the hand-off, not even configuring the socket.
@@ -363,7 +363,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
             // and a successful accept above starts it over.
             try
             {
-                await Task.Delay(backoff, _timeProvider, ct);
+                await Task.Delay(backoff, _timeProvider, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -405,7 +405,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
                 client.NoDelay = true;
                 stream = client.GetStream();
 
-                var upgradeRequest = await ReadUpgradeRequestAsync(stream, ct);
+                var upgradeRequest = await ReadUpgradeRequestAsync(stream, ct).ConfigureAwait(false);
                 if (upgradeRequest is null)
                 {
                     AriOutboundListenerLog.UpgradeRejected(_logger, remoteEndpoint, "malformed HTTP upgrade");
@@ -416,11 +416,11 @@ public sealed class AriOutboundListener : IAriOutboundListener
                 if (rejectReason is not null)
                 {
                     AriOutboundListenerLog.UpgradeRejected(_logger, remoteEndpoint, rejectReason);
-                    await SendErrorResponseAsync(stream, rejectReason, ct);
+                    await SendErrorResponseAsync(stream, rejectReason, ct).ConfigureAwait(false);
                     return;
                 }
 
-                await SendUpgradeResponseAsync(stream, upgradeRequest.WebSocketKey!, ct);
+                await SendUpgradeResponseAsync(stream, upgradeRequest.WebSocketKey!, ct).ConfigureAwait(false);
 
                 var webSocket = WebSocket.CreateFromStream(
                     stream,
@@ -454,11 +454,11 @@ public sealed class AriOutboundListener : IAriOutboundListener
                     {
                         _connections.TryRemove(tracked.Id, out _);
                         webSocket.Abort();
-                        await connection.DisposeAsync();
+                        await connection.DisposeAsync().ConfigureAwait(false);
                     }
                 }
 
-                await ReadPumpAsync(tracked, webSocket, subject, ct);
+                await ReadPumpAsync(tracked, webSocket, subject, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -515,7 +515,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
                         ct.ThrowIfCancellationRequested();
                         idleCts.Token.ThrowIfCancellationRequested();
                         var memory = bufferWriter.GetMemory(4096);
-                        result = await webSocket.ReceiveAsync(memory, idleCts.Token);
+                        result = await webSocket.ReceiveAsync(memory, idleCts.Token).ConfigureAwait(false);
                         bufferWriter.Advance(result.Count);
                     }
                     while (!result.EndOfMessage);
@@ -555,7 +555,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
                             await webSocket.CloseOutputAsync(
                                 WebSocketCloseStatus.NormalClosure,
                                 "client closed",
-                                CancellationToken.None);
+                                CancellationToken.None).ConfigureAwait(false);
                         }
                     }
                     catch (WebSocketException) { /* Best effort */ }
@@ -590,7 +590,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
             _connections.TryRemove(tracked.Id, out _);
             AriOutboundListenerLog.ConnectionClosed(_logger, tracked.Connection.RemoteEndpoint, appName);
 
-            try { await tracked.Connection.DisposeAsync(); }
+            try { await tracked.Connection.DisposeAsync().ConfigureAwait(false); }
             catch (ObjectDisposedException) { /* Best effort */ }
         }
     }
@@ -617,7 +617,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
 
         while (totalRead < buffer.Length)
         {
-            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalRead), ct);
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalRead), ct).ConfigureAwait(false);
             if (bytesRead == 0) return null;
             totalRead += bytesRead;
 
@@ -726,8 +726,8 @@ public sealed class AriOutboundListener : IAriOutboundListener
             SHA1.HashData(Encoding.ASCII.GetBytes(wsKey + WebSocketGuid)));
 
         var response = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {acceptKey}\r\n\r\n";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct);
-        await stream.FlushAsync(ct);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
     internal static async Task SendErrorResponseAsync(Stream stream, string reason, CancellationToken ct)
@@ -736,8 +736,8 @@ public sealed class AriOutboundListener : IAriOutboundListener
         var status = reason.Contains("auth", StringComparison.OrdinalIgnoreCase) ? "401 Unauthorized" : "400 Bad Request";
         var body = reason;
         var response = $"HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct);
-        await stream.FlushAsync(ct);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
     private sealed record TrackedConnection(
