@@ -165,6 +165,31 @@ live tables' notifications applied by a load) now runs on a pool thread when an 
 context, as every notification Live raises from AMI events already did; no API documented a thread for these. No
 public API changes.
 
+### Fixed: a caller that blocks on an ARI call from a single-threaded context no longer hangs (#PRNUM)
+
+A thread with a single-threaded `SynchronizationContext`, such as a UI thread, could wait for itself forever when it
+blocked on one of these:
+
+- an ARI client's `ConnectAsync`, `DisconnectAsync`, `DisposeAsync` or `GenerateUserEventAsync`, or
+  `IAriClientFactory.CreateAndConnectAsync`;
+- any REST call;
+- an audio stream's `ReadFrameAsync` or `WriteFrameAsync`, a WebSocket stream's control command, or an AudioSocket
+  stream's `DisposeAsync`;
+- an audio server's `StopAsync` or `DisposeAsync`.
+
+None of the awaits of `Verbara.Sdk.Ari` resumes on the caller's context now, and the build fails on one that would
+(CA2007). What a caller's own `await` resumes on is unchanged, and so is every public signature. Cost: 8 more bytes for
+an AudioSocket frame write that has to wait, 16 for a WebSocket one and 32 for a REST `GET`; a write that completes at
+once allocates what it did.
+
+### Changed: an ARI disposal's completions can arrive off the caller's context (#PRNUM)
+
+The completion of a client's event subscription, of an audio server's `OnStreamConnected` and of an AudioSocket stream's
+`StateChanges` could arrive on the context of the thread that disposed them. With a live connection it now arrives off
+it. When the disposal has nothing left to wait for, as after `DisconnectAsync` or `StopAsync`, it can still arrive on
+it. No API documented a thread for these. See
+[the migration guide](docs/guides/migration-2.12.0.md#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal).
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
