@@ -16,6 +16,7 @@ public abstract class AmiActivityBase : IActivity
     private readonly Lock _lock = new();
     private CancellationTokenSource? _executionCts;
     private volatile bool _cancelRequested;
+    private int _disposed;
     private readonly GuardedStatusStream _statusChanges;
 
     public ActivityStatus Status => _statusSubject.Value;
@@ -115,13 +116,31 @@ public abstract class AmiActivityBase : IActivity
 
     public ValueTask DisposeAsync()
     {
+        // The first disposal does the work. A later one, or one that overlaps it, finds nothing to do: the source and the
+        // subject both throw once disposed.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return ValueTask.CompletedTask;
+
         // Disposing a running activity is a request to stop it; flag before Cancel(), as in CancelAsync.
         _cancelRequested = true;
-        _executionCts?.Cancel();
+        try
+        {
+            _executionCts?.Cancel();
+        }
+        finally
+        {
+            // Whatever a cancellation callback threw: no later disposal comes back for the rest.
+            CompleteAndRelease();
+        }
+
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
+
+    private void CompleteAndRelease()
+    {
         _executionCts?.Dispose();
         _statusSubject.OnCompleted();
         _statusSubject.Dispose();
-        GC.SuppressFinalize(this);
-        return ValueTask.CompletedTask;
     }
 }

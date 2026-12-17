@@ -53,6 +53,7 @@ public sealed class FastAgiServer : IAgiServer
     private readonly ILogger<FastAgiServer> _logger;
     private readonly TimeProvider _timeProvider;
     private TcpListener? _listener;
+    private readonly Lock _ctsLock = new();
     private CancellationTokenSource? _cts;
     private Task? _acceptLoop;
     private int _state = (int)AgiServerState.Stopped;
@@ -327,10 +328,7 @@ public sealed class FastAgiServer : IAgiServer
 
         _listener?.Stop();
 
-        if (_cts is not null)
-        {
-            await _cts.CancelAsync().ConfigureAwait(false);
-        }
+        await CancelOwnTokenAsync().ConfigureAwait(false);
 
         if (_acceptLoop is not null)
         {
@@ -346,6 +344,21 @@ public sealed class FastAgiServer : IAgiServer
         var s = State;
         if (s is AgiServerState.Starting or AgiServerState.Listening or AgiServerState.Stopping)
             await StopAsync().ConfigureAwait(false);
-        _cts?.Dispose();
+
+        lock (_ctsLock)
+        {
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    /// <summary>
+    /// Cancels the token the accept loop and the connection handlers run under, unless a disposal has released it: a stop
+    /// can follow or overlap one, and a disposed source throws. The callbacks run on the thread pool, not under the lock.
+    /// </summary>
+    private Task CancelOwnTokenAsync()
+    {
+        lock (_ctsLock)
+            return _cts?.CancelAsync() ?? Task.CompletedTask;
     }
 }
