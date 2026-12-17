@@ -87,8 +87,8 @@ Every ending the SDK starts on an open WebSocket sends a close frame first, and 
   sends it, then lets the connection go without waiting. A disconnect does not start a reconnect, even with
   `AutoReconnect` on.
 - **A second ending** (another `DisconnectAsync`, or disposing the client while a disconnect is under way) leaves the close
-  to the first and waits for it, and for the event an observer is still handling. The observers' `OnCompleted` always comes
-  after that event, also when the client is disposed from inside it.
+  to the first and waits for it (not for the answer, if its own token is cancelled), and for the event an observer is still
+  handling. The observers' `OnCompleted` always comes after that event, also when the client is disposed from inside it.
 - **A close Asterisk sends** is answered with one close before the socket is released and before any reconnect the
   `AutoReconnect` policy allows. With `AutoReconnect` off the client then reads `Disconnected`.
 - **Disposing the client** while it reconnects (in its backoff, or in a dial the far end holds) ends with

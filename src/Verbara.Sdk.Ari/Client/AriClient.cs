@@ -142,6 +142,9 @@ public sealed class AriClient : IAriClient
 
         /// <summary>Whether its loop is over. Under <c>_connectionGate</c>.</summary>
         public bool Ended { get; set; }
+
+        /// <summary>Whether a later connect took its place and closes it. Under <c>_connectionGate</c>.</summary>
+        public bool Replaced { get; set; }
     }
 
     // The dispatch the current execution context runs in, if any: set for every event the pump hands the observers,
@@ -337,7 +340,10 @@ public sealed class AriClient : IAriClient
                 replacedLoop = _eventLoop;
                 _withdrawnAttempt = attempt - 1;
                 if (replaced is not null)
+                {
+                    replaced.Replaced = true;
                     closing = BeginClosing();
+                }
 
                 SetState(AriConnectionState.Connecting);
                 releasePrevious = !_dialing && _connection is null or { Ended: true };
@@ -352,7 +358,7 @@ public sealed class AriClient : IAriClient
             if (replaced is not null)
             {
                 using var withdrawn = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, loopToken);
-                await CloseAsync(replaced.Source, replaced.Socket, replacedLoop, withdrawn.Token).ConfigureAwait(false);
+                await CloseAsync(replaced.Source, replaced.Socket, replacedLoop, CancellationToken.None, withdrawn.Token).ConfigureAwait(false);
                 closing!.TrySetResult();
             }
 
@@ -853,6 +859,7 @@ public sealed class AriClient : IAriClient
         Task? delivery;
         Task? earlier;
         TaskCompletionSource closing;
+        CancellationToken loopWait;
         long attempt;
         lock (_connectionGate)
         {
@@ -863,6 +870,10 @@ public sealed class AriClient : IAriClient
             source = Volatile.Read(ref _cts);
             socket = Volatile.Read(ref _webSocket);
             loop = _eventLoop;
+            // While a connect dials, the loop can be that of a connection an earlier disconnect is closing. This call neither
+            // cuts that close nor, once its token is cancelled, waits for it. A loop this call ends is always waited for, as
+            // is one whose close belongs to the connect that this call ends.
+            loopWait = _connection is { Replaced: false } other && other.Number != attempt ? cancellationToken : CancellationToken.None;
             pump = Interlocked.Exchange(ref _pump, null);
             delivery = _lastDelivery = pump?.Delivering ?? _lastDelivery;
             closing = BeginClosing();
@@ -877,7 +888,7 @@ public sealed class AriClient : IAriClient
             if (earlier is not null)
                 await JoinAsync(earlier, cancellationToken).ConfigureAwait(false);
 
-            await CloseAsync(source, socket, loop, cancellationToken).ConfigureAwait(false);
+            await CloseAsync(source, socket, loop, loopWait, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -909,8 +920,9 @@ public sealed class AriClient : IAriClient
 
     // Closes one connection: sends the close frame if its socket is open, waits for Asterisk's answer up to CloseTimeout or
     // until the token is cancelled, and ends its events loop. The token never suppresses the frame. Waits for no observer.
+    // `loopWait` ends the last wait, for the loop, and is only for a loop this close does not end.
     private async Task CloseAsync(
-        CancellationTokenSource? source, ClientWebSocket? socket, Task? loop, CancellationToken cancellationToken)
+        CancellationTokenSource? source, ClientWebSocket? socket, Task? loop, CancellationToken loopWait, CancellationToken cancellationToken)
     {
         if (socket?.State == WebSocketState.Open)
         {
@@ -944,7 +956,7 @@ public sealed class AriClient : IAriClient
 
         await CancelQuietlyAsync(source).ConfigureAwait(false);
         if (loop is not null)
-            await loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await loop.WaitAsync(loopWait).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     // Waits for a close another ending began, which is bounded, or until the caller's token ends the wait: the caller then
@@ -976,11 +988,15 @@ public sealed class AriClient : IAriClient
         CancellationTokenSource? source;
         Task closing;
         bool first;
+        bool connected;
         lock (_connectionGate)
         {
             first = Interlocked.Exchange(ref _disposed, 1) == 0;
-            // What another ending is already closing is left to it.
-            source = _attempt > _withdrawnAttempt ? Volatile.Read(ref _cts) : null;
+            // What another ending is already closing is left to it. A connected client is ended by this disposal's own
+            // disconnect, which joins one that lands after this step: a source cancelled here would cut that one's close
+            // before its frame had gone out.
+            connected = IsConnected;
+            source = !connected && _attempt > _withdrawnAttempt ? Volatile.Read(ref _cts) : null;
             closing = _closing;
         }
 
@@ -994,7 +1010,7 @@ public sealed class AriClient : IAriClient
         try
         {
             DisposalRequested?.Invoke();
-            await DisposeOnceAsync(source, closing).ConfigureAwait(false);
+            await DisposeOnceAsync(connected, source, closing).ConfigureAwait(false);
         }
         finally
         {
@@ -1002,13 +1018,13 @@ public sealed class AriClient : IAriClient
         }
     }
 
-    private async Task DisposeOnceAsync(CancellationTokenSource? source, Task closing)
+    private async Task DisposeOnceAsync(bool connected, CancellationTokenSource? source, Task closing)
     {
-        if (IsConnected) await DisconnectAsync().ConfigureAwait(false);
+        if (connected) await DisconnectAsync().ConfigureAwait(false);
 
-        // DisconnectAsync only runs for a connected client. Between connections the reconnect
-        // loop is still waiting on _cts: stop it here, or it dials again after disposal and the
-        // ClientWebSocket it opens is never disposed.
+        // DisconnectAsync only runs for a client that was connected when the disposal was asked for. Between
+        // connections the reconnect loop is still waiting on _cts: stop it here, or it dials again after disposal
+        // and the ClientWebSocket it opens is never disposed.
         await CancelQuietlyAsync(source).ConfigureAwait(false);
         await closing.ConfigureAwait(false);
         if (_eventLoop is not null)
