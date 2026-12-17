@@ -405,6 +405,30 @@ A security fix ships as a patch on the latest minor line and contains only the f
 reaches the previous minor line when that line was superseded less than 30 days ago. Older lines get no backports,
 and each advisory names the first patched version of every line it covers.
 
+### Fixed: a caller that blocks on an SDK hosted service or a batch save from a single-threaded context no longer hangs (#PRNUM)
+
+A thread with a single-threaded `SynchronizationContext`, such as a UI thread, could wait for itself forever when it
+blocked on one of these:
+
+- the start or the stop of the AMI, ARI or ARI outbound hosted service, or the start of the Live server's;
+- the stop of the ARI audio hosted service, with or without a live stream;
+- `SessionStoreBase.SaveBatchAsync` over a store that saves asynchronously;
+- `FakeSpeechSynthesizer.SynthesizeAsync` of `Verbara.Sdk.VoiceAi.Testing`.
+
+They now complete, as long as a connection, client, listener, server or store of your own does not need that thread
+either. The session manager also reports a failed save without waiting for the thread that raised the change. CA2007 is
+now an error for `Verbara.Sdk.Hosting`, `Verbara.Sdk.Sessions` and `Verbara.Sdk.VoiceAi.Testing`. What a caller's own
+`await` resumes on is unchanged. No public API changes.
+
+### Changed: after a save that waited, a batch's later saves start off the caller's context (#PRNUM)
+
+The default `SessionStoreBase.SaveBatchAsync` calls a custom store's `SaveAsync` once per session. The first save still
+starts on the caller's `SynchronizationContext`, or on its `TaskScheduler` if it runs on a custom one, and so does each
+one that follows only saves that completed at once. Once a save has really waited, the later ones start off it. Stores
+that override the method, the Redis and Postgres ones included, are not affected. No document promised a context or a
+scheduler. See [the migration
+guide](docs/guides/migration-2.12.0.md#a-batchs-later-saves-can-start-off-the-callers-context).
+
 ### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
 
 The engine can open a second session for the same `linkedid` on one server (a leg that outlives its ended call opens

@@ -32,6 +32,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 
@@ -1255,6 +1256,23 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 names, since each release publishes only one of them.
 
 ## Session stores
+
+### A batch's later saves can start off the caller's context
+
+**What changed.** The default `SessionStoreBase.SaveBatchAsync` no longer returns to the caller's
+`SynchronizationContext`, or to its `TaskScheduler` when it runs on a custom one, between saves. Once a save has really
+waited, the later ones start off it. They still run one at a time and in order.
+
+**Who is affected.** A custom store that does not override `SaveBatchAsync`, is called from a thread with such a context
+or from a task on such a scheduler, and counts on it in `SaveAsync`: it touches state tied to the context, such as a
+UI-bound collection, or lets an exclusive scheduler keep its work from overlapping with other work. The Redis and
+Postgres stores are not affected.
+
+**What to do.** Post that work to the context yourself, or start it on the scheduler yourself, or protect the shared
+state with a lock of its own. Put `ConfigureAwait(false)` on the store's own awaits: a save that starts on the context
+and awaits without it still hangs a caller that blocks on the batch. The same applies to an `IAmiConnection`,
+`IAriClient`, `IAriOutboundListener` or `IVerbaraServer` of your own, if you block on the hosted service that starts or
+stops it.
 
 ### In Redis, an older session's ending no longer hides the live session with the same `linkedid`
 
