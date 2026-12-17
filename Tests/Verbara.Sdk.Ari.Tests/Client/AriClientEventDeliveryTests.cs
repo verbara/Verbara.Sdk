@@ -998,6 +998,30 @@ public sealed class AriClientEventDeliveryTests
         }
     }
 
+    /// <summary>What a lost connection ran on is released by the connect that follows it, not left to the garbage collector.</summary>
+    [Fact]
+    public async Task ConnectAsync_ShouldReleaseTheLostConnectionsSource_WhenItsLoopIsOver()
+    {
+        await using var farEnd = new AriFarEnd();
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger());
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var lost = (CancellationTokenSource)SourceField.GetValue(sut)!;
+            farEnd.Drop();
+            await sut.EventLoop!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+
+            lost.Invoking(source => source.Token).Should().Throw<ObjectDisposedException>();
+        }
+        finally
+        {
+            await sut.DisposeAsync();
+        }
+    }
+
     /// <summary>
     /// However many endings a caller makes, each returns only once the event being handled has been, and the stream is
     /// completed after it: also when the first ending was called from inside that event and did not wait for it.
