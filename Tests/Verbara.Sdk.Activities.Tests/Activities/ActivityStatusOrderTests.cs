@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reactive.Linq;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using NSubstitute;
@@ -35,6 +36,8 @@ public sealed class ActivityStatusOrderTests
     public static TheoryData<string> ActivityBases => new(Bases);
 
     public static TheoryData<string, bool> BasesAndExits => new MatrixTheoryData<string, bool>(Bases, Either);
+
+    public static TheoryData<string, bool> BasesAndCallers => new MatrixTheoryData<string, bool>(Bases, Either);
 
     public static TheoryData<string, ActivityStatus, bool> StartStatuses => new(
         from activityBase in Bases
@@ -419,6 +422,108 @@ public sealed class ActivityStatusOrderTests
             ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.InProgress, ActivityStatus.InProgress, ActivityStatus.Cancelled);
     }
 
+    /// <summary>
+    /// <c>CancelAsync</c> leaves its <c>Cancelled</c> to the thread that is announcing a status of the derived activity's own.
+    /// What has not been announced yet is decided all the same, so the activity reads <c>Cancelled</c> from then on, also when
+    /// an observer makes that call from inside another status.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndCallers))]
+    public async Task CancelAsync_ShouldLeaveTheActivityCancelled_WhenAnotherThreadIsAnnouncingAStatus(string activityBase, bool insideAnObserver)
+    {
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        await using var activity = OwnStatusActivity.Create(activityBase, async (_, token) => await new TaskCompletionSource().Task.WaitAsync(token));
+        var own = (IOwnStatus)activity;
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        ActivityStatus? whileCancelling = null;
+        ActivityStatus? afterCancelling = null;
+        if (activity is AriWork ari)
+            ari.Cancelling = () => whileCancelling = activity.Status;
+
+        void Cancel()
+        {
+            activity.CancelAsync().AsTask().GetAwaiter().GetResult();
+            afterCancelling = activity.Status;
+        }
+
+        var announced = 0;
+        using var subscription = activity.StatusChanges.Skip(1).Subscribe(_ =>
+        {
+            switch (Interlocked.Increment(ref announced))
+            {
+                case 1:
+                    held.Set();
+                    release.Wait(Bound);
+                    break;
+                case 2 when insideAnObserver:
+                    Cancel();
+                    break;
+            }
+        });
+        var seen = new ConcurrentQueue<ActivityStatus>();
+        using var recording = activity.StatusChanges.Subscribe(seen.Enqueue);
+
+        var announcing = Task.Run(() => own.Write(ActivityStatus.InProgress), TestContext.Current.CancellationToken);
+        held.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+        var cancelling = Task.Run(() =>
+        {
+            if (insideAnObserver)
+                own.Write(ActivityStatus.InProgress);
+            else
+                Cancel();
+        }, TestContext.Current.CancellationToken);
+        var returned = await Record.ExceptionAsync(() => cancelling.WaitAsync(Bound / 2, TestContext.Current.CancellationToken));
+        release.Set();
+        await Task.WhenAll(announcing, cancelling, start).WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        returned.Should().BeNull("CancelAsync does not wait for an observer on another thread");
+        if (activity is AriWork)
+            whileCancelling.Should().Be(ActivityStatus.Cancelled, "the cancellation work runs on a cancelled activity");
+
+        afterCancelling.Should().Be(ActivityStatus.Cancelled, "the activity is cancelled when the call returns");
+        seen.Should().EndWith(ActivityStatus.Cancelled).And.ContainSingle(status => status == ActivityStatus.Cancelled);
+    }
+
+    /// <summary>
+    /// <c>CancelAsync</c> is still cancelling, the execution has answered with a failure of its own, and a disposal comes
+    /// before <c>Cancelled</c> is announced. The activity was running when it was asked to stop, so that is how it ends.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndExits))]
+    public async Task CancelAsync_ShouldEndTheActivityCancelled_WhenADisposalComesBeforeItsAnnouncement(string activityBase, bool throws)
+    {
+        using var release = new ManualResetEventSlim();
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var activity = OwnStatusActivity.Create(activityBase, async (own, token) =>
+        {
+            var parked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = token.Register(() =>
+            {
+                parked.SetResult();
+                release.Wait(Bound);
+            });
+            await parked.Task;
+            own.Write(ActivityStatus.Failed);
+            written.SetResult();
+            if (throws)
+                throw new IOException("the far end went away");
+        });
+        var seen = new ConcurrentQueue<string>();
+        using var subscription = activity.StatusChanges.Subscribe(s => seen.Enqueue(s.ToString()), () => seen.Enqueue("completion"));
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+
+        var cancel = Task.Run(() => activity.CancelAsync().AsTask(), TestContext.Current.CancellationToken);
+        await written.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await Task.Run(() => activity.DisposeAsync().AsTask(), TestContext.Current.CancellationToken)
+            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        release.Set();
+        await Task.WhenAll(start, cancel).WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        seen.Should().Equal("Pending", "Starting", "InProgress", "Failed", "Cancelled", "completion");
+    }
+
     /// <summary>The caller's token reaches only the execution: one that returns normally all the same has done its work.</summary>
     [Theory]
     [MemberData(nameof(ActivityBases))]
@@ -473,7 +578,16 @@ file sealed class AmiWork(Func<IOwnStatus, CancellationToken, ValueTask> execute
 
 file sealed class AriWork(Func<IOwnStatus, CancellationToken, ValueTask> execute) : AriActivityBase(Substitute.For<IAriClient>()), IOwnStatus
 {
+    /// <summary>The activity's cancellation work, which only this base lets a derived activity add.</summary>
+    public Action? Cancelling { get; set; }
+
     public void Write(ActivityStatus status) => SetStatus(status);
+
+    protected override ValueTask OnCancellingAsync(CancellationToken cancellationToken)
+    {
+        Cancelling?.Invoke();
+        return ValueTask.CompletedTask;
+    }
 
     protected override ValueTask ExecuteAsync(CancellationToken cancellationToken) => execute(this, cancellationToken);
 }
