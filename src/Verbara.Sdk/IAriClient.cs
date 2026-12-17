@@ -949,8 +949,9 @@ public interface IAudioStream : IAsyncDisposable
     /// dropped. An exception a subscriber throws on a later notification is logged at Error and does not
     /// stop the other subscribers, the stream's teardown or its release by the server that owns it, which
     /// may already have released the stream when a subscriber is notified that it ended. No thread is promised for a
-    /// notification: what a disposal raises after its first asynchronous step, the sequence's completion included, runs
-    /// off the caller's <see cref="SynchronizationContext"/>, so a subscriber that needs a UI thread posts to it.
+    /// notification, the sequence's completion included: one that a disposal raises can arrive on the caller's
+    /// <see cref="SynchronizationContext"/> or off it, depending on whether the disposal had to wait for something first,
+    /// so a subscriber that needs a UI thread posts to it.
     /// </remarks>
     IObservable<AudioStreamState> StateChanges { get; }
 
