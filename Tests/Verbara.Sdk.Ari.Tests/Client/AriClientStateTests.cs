@@ -1350,7 +1350,8 @@ public sealed class AriClientStateTests
             .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
         second.Should().NotBeNull("premise: the client was disconnected, and connected again, as the first socket opened");
         await second!.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
-        var ended = farEnd.WhenEnded(1);
+        // The far end can record the two in either order; the client reads Connected on one, so the one closed is the other.
+        var ended = Task.WhenAny(farEnd.WhenEnded(1), farEnd.WhenEnded(2));
         var closed = await BoundedWait.WhenAnyAsync(ended, token => Task.Delay(WaitLimit, token)) == ended; // fence-allow: GUARD-TIMEOUT — bounds a wait on a connection that should already have closed
         GC.KeepAlive(dialling); // until here: a collection must not close the connection in the client's place
 
