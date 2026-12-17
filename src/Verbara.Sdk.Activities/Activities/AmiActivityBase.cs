@@ -16,7 +16,8 @@ public abstract class AmiActivityBase : IActivity
     private readonly Lock _lock = new();
     private CancellationTokenSource? _executionCts;
     private volatile bool _cancelRequested;
-    private int _disposed;
+    private readonly ActivityEnding _ending = new();
+    private volatile ActivityDisposal? _disposal;
     private readonly GuardedStatusStream _statusChanges;
 
     public ActivityStatus Status => _statusSubject.Value;
@@ -63,10 +64,17 @@ public abstract class AmiActivityBase : IActivity
 
             await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
 
+            if (_disposal is { IsElsewhere: true } disposal)
+            {
+                await disposal.Announcement.ConfigureAwait(false);
+                return;
+            }
+
             lock (_lock)
             {
+                // A request that came first decides the ending, also when the execution took it as its normal end.
                 if (Status == ActivityStatus.InProgress)
-                    SetStatus(ActivityStatus.Completed);
+                    End(_cancelRequested ? ActivityStatus.Cancelled : ActivityStatus.Completed);
             }
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested || _cancelRequested)
@@ -75,10 +83,15 @@ public abstract class AmiActivityBase : IActivity
             // cancellation whatever the unwind threw. A non-cancellation exception raised while
             // unwinding is dropped on purpose: the requested stop is the ending, and this base
             // holds no logger to record it.
+            if (_disposal is { IsElsewhere: true } disposal)
+            {
+                await disposal.Announcement.ConfigureAwait(false);
+                return;
+            }
+
             lock (_lock)
             {
-                if (Status != ActivityStatus.Cancelled)
-                    SetStatus(ActivityStatus.Cancelled);
+                End(ActivityStatus.Cancelled);
             }
         }
         catch
@@ -87,7 +100,7 @@ public abstract class AmiActivityBase : IActivity
             // from a deadline the caller did not set — is a failure, and the caller sees it.
             lock (_lock)
             {
-                SetStatus(ActivityStatus.Failed);
+                End(ActivityStatus.Failed);
             }
             throw;
         }
@@ -103,8 +116,7 @@ public abstract class AmiActivityBase : IActivity
                 // filter must already see the request.
                 _cancelRequested = true;
                 _executionCts?.Cancel();
-                if (Status != ActivityStatus.Cancelled)
-                    SetStatus(ActivityStatus.Cancelled);
+                End(ActivityStatus.Cancelled);
             }
         }
         return ValueTask.CompletedTask;
@@ -114,11 +126,34 @@ public abstract class AmiActivityBase : IActivity
 
     protected void SetStatus(ActivityStatus status) => _statusSubject.OnNext(status);
 
+    /// <summary>Announces the ending, unless one is announced already, and releases the activity if a disposal left that here.</summary>
+    private void End(ActivityStatus ending)
+    {
+        if (!_ending.TryClaim())
+            return;
+
+        try
+        {
+            if (Status != ending)
+                SetStatus(ending);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Only the subject throws here, a subscriber's failure stays with it: the activity was disposed, and its
+            // statuses have completed.
+        }
+        finally
+        {
+            if (_ending.EndAnnouncement())
+                Release();
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         // The first disposal does the work. A later one, or one that overlaps it, finds nothing to do: the source and the
         // subject both throw once disposed.
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        if (Interlocked.CompareExchange(ref _disposal, new ActivityDisposal(), null) is not null)
             return ValueTask.CompletedTask;
 
         // Disposing a running activity is a request to stop it; flag before Cancel(), as in CancelAsync.
@@ -130,15 +165,28 @@ public abstract class AmiActivityBase : IActivity
         finally
         {
             // Whatever a cancellation callback threw: no later disposal comes back for the rest.
-            CompleteAndRelease();
+            EndAndRelease();
         }
 
         GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
 
-    private void CompleteAndRelease()
+    private void EndAndRelease()
     {
+        // The ending is announced here, not left to the start: the execution can end after the statuses have completed.
+        // The lock is not taken: an observer that waits for this thread, inside an announcement of its own, would then
+        // keep it waiting.
+        if (Status is ActivityStatus.Starting or ActivityStatus.InProgress)
+            End(ActivityStatus.Cancelled);
+
+        if (!_ending.TryLeaveRelease())
+            Release();
+    }
+
+    private void Release()
+    {
+        _disposal?.Announced();
         _executionCts?.Dispose();
         _statusSubject.OnCompleted();
         _statusSubject.Dispose();

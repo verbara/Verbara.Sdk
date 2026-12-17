@@ -45,6 +45,7 @@ dotnet add package Verbara.Sdk.Activities
 - **An activity whose dialplan application does not exist fails** (from 2.12.0): Asterisk replies `-2` to its `EXEC`, and `StartAsync` throws `AgiApplicationNotFoundException` with the status `Failed`. Any other value completes the activity. `DialActivity` and `QueueActivity` read `DIALSTATUS` and `QUEUESTATUS` after a `-1` too, because `-1` is also how an answered call ends when the party who answered hangs up first (`DialStatus` is then `ANSWER`); after a hangup inside the application they still read it, because Asterisk answers the status read with the variable even after the caller hung up (150 of 150 sessions measured). They skip the read, leaving the status `null`, only when `IAgiChannel.HangupNoticeReceived` was already `true` when the application returned. A status Asterisk left unset is `null` too (from 2.12.0; 2.11.x gave `"0"`), as `QueueStatus` is on a queue call a member answered, and `HangupNoticeReceived` does not tell the two apart: the notice can also arrive while the read's reply is awaited.
 - `IActivity` — common interface: `StartAsync()`, `CancelAsync()`, `Status`, `StatusChanges` (`IObservable<ActivityStatus>`)
   - **A `StatusChanges` subscriber that throws stops nothing else** (from 2.11.0): every other subscriber still receives the status and the completion, the activity ends as it would and runs its cancellation work, and nothing is thrown from `Subscribe`, `StartAsync`, `CancelAsync` or `DisposeAsync`. The failure is **counted, not logged** (the activity bases hold no logger): `activities.status.subscriber_faults` on the meter `Verbara.Sdk.Activities` (in `VerbaraTelemetry.MeterNames`), tagged `activity.type` with the activity's type name. A subscriber subscribed directly stays subscribed; one composed through an operator (`Where`, `Select`, …) is ended on its first failure.
+  - **Disposing a running activity ends it `Cancelled`**, announced once and before the completion, and the pending `StartAsync` returns without throwing, whichever thread disposes it and however late the work behind it stops (from 2.12.0; before, that start could throw `ObjectDisposedException` and the `Cancelled` was lost).
   - **Disposing an activity twice is safe** (from 2.12.0), one disposal after the other or both at the same moment: the first does the work, the other does nothing and can return before the first has ended. `Status`, `StartAsync` and `CancelAsync` still throw `ObjectDisposedException` on a disposed activity.
 - Native AOT compatible
 
@@ -56,12 +57,14 @@ call to finish.
 Your own `await` still resumes on your context. An ending the start reaches after its first asynchronous step
 (`Completed`, `Failed` or `Cancelled`) is announced to `StatusChanges` off your context, and so is the completion of
 `StatusChanges` when you dispose an `ExternalMediaActivity` whose audio stream is connected. The `Cancelled` that
-`CancelAsync` itself announces still reaches the observer on the thread that called it.
+`CancelAsync` itself announces, or a disposal that has nothing to wait for, still reaches the observer on the thread that
+called it.
 
-Post to your UI thread from the observer, and do not block on it. The ending is announced inside the activity's lock and
-before the start returns, so an observer that waits for a UI thread that is itself cancelling the same activity, or
-blocked on its `StartAsync`, waits for good. A disposal does not wait for an announcement under way: an observer can
-receive the completion on one thread while it still handles the ending on another.
+Post to your UI thread from the observer, and do not block on it. The ending is announced before the start returns, and
+inside the activity's lock unless a disposal announces it, so an observer that waits for a UI thread that is itself
+cancelling the same activity, or blocked on its `StartAsync`, waits for good. A disposal does not wait for the
+announcement of an ending that is under way: it returns, and the completion follows that ending on the thread that is
+announcing it.
 
 ## Documentation
 
