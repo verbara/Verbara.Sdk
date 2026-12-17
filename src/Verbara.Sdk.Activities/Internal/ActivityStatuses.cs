@@ -32,7 +32,6 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
     private ActivityStatus _last = ActivityStatus.Pending;
     private int _announcements;
     private int _announcer;
-    private bool _endingOnItsWay;
     private bool _cancelled;
     private bool _stopRequestedWhileRunning;
     private bool _cancelledIsLeft;
@@ -62,16 +61,19 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
     /// </summary>
     internal bool IsDisposingElsewhere => _disposal is var disposal && disposal != NotDisposed && disposal != Environment.CurrentManagedThreadId;
 
-    /// <summary>Completes once the ending is announced, or the activity released. Only a disposal guarantees that it does.</summary>
+    /// <summary>
+    /// Completes once the <c>Cancelled</c> of a stop is announced, or the activity released; only a disposal guarantees that it
+    /// does. A <c>Completed</c> or <c>Failed</c> does not complete it: the activity can run again after one.
+    /// </summary>
     internal Task Settled => _settled.Task;
 
-    /// <summary>Completes once the ending that some call has taken is announced; completed when there is none.</summary>
-    internal Task EndingOnItsWay
+    /// <summary>Completes once the <c>Cancelled</c> that some call has taken is announced; completed when there is none.</summary>
+    internal Task CancelledOnItsWay
     {
         get
         {
             lock (_gate)
-                return _endingOnItsWay ? _settled.Task : Task.CompletedTask;
+                return _cancelled ? _settled.Task : Task.CompletedTask;
         }
     }
 
@@ -164,7 +166,6 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
     {
         _cancelled = ending == ActivityStatus.Cancelled;
         _stopRequestedWhileRunning = false;
-        _endingOnItsWay = true;
         if (leaveWhen && _announcements > 0)
         {
             _cancelledIsLeft = true;
@@ -193,20 +194,17 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
         }
         finally
         {
-            GoOn(isEnding);
+            GoOn(cancelledAnnounced: isEnding && status == ActivityStatus.Cancelled);
         }
     }
 
-    private void GoOn(bool endingAnnounced)
+    private void GoOn(bool cancelledAnnounced)
     {
         bool announceCancelled;
         bool release;
         lock (_gate)
         {
             _announcements--;
-            if (endingAnnounced)
-                _endingOnItsWay = false;
-
             announceCancelled = _announcements == 0 && _cancelledIsLeft;
             if (announceCancelled)
             {
@@ -217,7 +215,7 @@ internal sealed class ActivityStatuses(Action releaseActivity) : IDisposable
             release = _announcements == 0 && _releaseIsLeft;
         }
 
-        if (endingAnnounced)
+        if (cancelledAnnounced)
             _settled.TrySetResult();
 
         if (announceCancelled)

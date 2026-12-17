@@ -116,7 +116,7 @@ public abstract class ActivityBase : IActivity
                 ended = _statuses.End(ending);
         }
 
-        await _statuses.EndingOnItsWay.ConfigureAwait(false);
+        await _statuses.CancelledOnItsWay.ConfigureAwait(false);
         return ended;
     }
 
