@@ -182,6 +182,10 @@ public sealed class AriClient : IAriClient
     // backoff on a manual clock; the bounds above stay on TimeProvider, so a test of one never sees the other's timers.
     internal TimeProvider ReconnectDelayTimeProvider { get; set; } = TimeProvider.System;
 
+    // Null in production. Runs on the disposing thread once the first disposal has published its request and before it acts
+    // on it. Set by tests (via InternalsVisibleTo) to hold it there.
+    internal Action? DisposalRequested { get; set; }
+
     // How long a dial of the events socket may take before it counts as failed: the caller's own dial in
     // ConnectAsync, which then faults, and each dial of the reconnect loop, which then counts as a failed
     // attempt. Not an option: one fixed bound governs both dials. Settable by tests (via InternalsVisibleTo);
@@ -989,6 +993,7 @@ public sealed class AriClient : IAriClient
 
         try
         {
+            DisposalRequested?.Invoke();
             await DisposeOnceAsync(source, closing).ConfigureAwait(false);
         }
         finally

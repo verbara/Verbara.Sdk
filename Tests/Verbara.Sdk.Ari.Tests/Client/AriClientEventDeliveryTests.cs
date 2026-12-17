@@ -1169,6 +1169,50 @@ public sealed class AriClientEventDeliveryTests
         }
     }
 
+    /// <summary>
+    /// The same with the calls the other way round: the disposal is asked for first, and the disconnect lands before the
+    /// disposal has acted. The close frame still goes out.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldNotSuppressTheCloseFrame_WhenADisconnectLandsBeforeItActs()
+    {
+        await using var farEnd = new AriFarEnd();
+        var disposing = new ThreadHold();
+        var disconnecting = new ThreadHold();
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { DisposalRequested = () => disposing.Hold(WaitLimit * 3) };
+        var disposal = Task.CompletedTask;
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            await farEnd.WhenUpgraded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var loop = sut.EventLoop!;
+            disposal = Task.Run(() => sut.DisposeAsync().AsTask(), TestContext.Current.CancellationToken);
+            await disposing.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var disconnect = await DisconnectHeldAfterItsRequestAsync(sut, disconnecting);
+
+            disposing.Release();
+            var window = Task.Delay(300, TestContext.Current.CancellationToken); // fence-allow: SETTLE — the negative "the disposal does not end the connection before the disconnect's frame" needs a bounded window; the frame below decides the positive
+            var endedMeanwhile = await Task.WhenAny(loop, disposal, window) != window;
+            disconnecting.Release();
+            await Task.WhenAll(disconnect, disposal).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var closed = await farEnd.WhenEnded(1).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            using (new AssertionScope())
+            {
+                endedMeanwhile.Should().BeFalse("the disconnect has not sent its close frame yet");
+                closed.Should().BeTrue("an ending on an open connection sends a close frame");
+                sut.State.Should().Be(AriConnectionState.Disconnected);
+            }
+        }
+        finally
+        {
+            disposing.Free();
+            disconnecting.Free();
+            await disposal.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await sut.DisposeAsync();
+        }
+    }
+
     /// <summary>A second ending does not cut the wait for Asterisk's answer: both return once it has come.</summary>
     [Theory]
     [InlineData(true)]
@@ -1359,6 +1403,119 @@ public sealed class AriClientEventDeliveryTests
             dialled.Free();
             answer.TrySetResult();
             await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit * 2, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A disconnect whose token is cancelled, made while a newer connect dials, ends that connect and does not wait for the
+    /// answer an earlier disconnect waits for; it does not cut that wait either. Also when a third disconnect already waits.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisconnectAsync_ShouldNotWaitForAnEarlierDisconnectsClose_WhenItsTokenIsCancelledDuringANewerConnect(bool anotherWaits)
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialling = new ThreadHold();
+        await using var farEnd = new AriFarEnd
+        {
+            DialStatus = dial =>
+            {
+                if (dial == 2)
+                    dialling.Hold(WaitLimit * 3);
+                return 101;
+            },
+            BeforeCloseAnswer = _ =>
+            {
+                closing.TrySetResult();
+                return answer.Task;
+            },
+        };
+        // The bound never runs: only the answer ends the first disconnect, and only its token the last one.
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var firstLoop = sut.EventLoop!;
+            var earlier = sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var connect = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await dialling.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var another = anotherWaits ? sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask() : Task.CompletedTask;
+
+            var returned = await CompletesAsync(sut.DisconnectAsync(new CancellationToken(canceled: true)).AsTask());
+            var cut = firstLoop.IsCompleted || earlier.IsCompleted;
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+            answer.SetResult();
+            await Task.WhenAll(earlier, another).WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+            using (new AssertionScope())
+            {
+                returned.Should().BeTrue("a disconnect whose token is cancelled waits for no answer");
+                cut.Should().BeFalse("the first disconnect still waits for its answer");
+                fault.Should().BeAssignableTo<OperationCanceledException>("the disconnect ended the newer connect");
+                sut.State.Should().Be(AriConnectionState.Disconnected);
+            }
+        }
+        finally
+        {
+            dialling.Free();
+            answer.TrySetResult();
+            await sut.DisposeAsync().AsTask().WaitAsync(WaitLimit * 2, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A cancelled token does not make a disconnect leave running what it ends itself: the live connection a connect was
+    /// replacing is over when the call returns.
+    /// </summary>
+    [Fact]
+    public async Task DisconnectAsync_ShouldReturnOnceTheReplacedConnectionIsOver_WhenItsTokenIsCancelledDuringTheReplacement()
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var farEnd = new AriFarEnd
+        {
+            BeforeCloseAnswer = _ =>
+            {
+                closing.TrySetResult();
+                return answer.Task;
+            },
+        };
+        // The bound never runs: only the disconnect can end the wait for the answer.
+        var sut = new AriClient(Options(farEnd.Port), new RecordingLogger()) { TimeProvider = new FakeTimeProvider() };
+        var cutting = new ThreadHold();
+        try
+        {
+            await sut.ConnectAsync(TestContext.Current.CancellationToken);
+            var firstLoop = sut.EventLoop!;
+            var replacedSource = (CancellationTokenSource)SourceField.GetValue(sut)!;
+            var connect = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await closing.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            replacedSource.Token.Register(() => cutting.Hold(WaitLimit * 3)); // runs before the cancellation reaches the read
+
+            var disconnect = sut.DisconnectAsync(new CancellationToken(canceled: true)).AsTask();
+            await cutting.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var window = Task.Delay(300, TestContext.Current.CancellationToken); // fence-allow: SETTLE — the negative "it has not returned while the old connection is still read" needs a bounded window
+            var returnedMeanwhile = await Task.WhenAny(disconnect, window) != window;
+            cutting.Release();
+            await disconnect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var over = firstLoop.IsCompleted;
+            var fault = await Record.ExceptionAsync(() => connect.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+
+            using (new AssertionScope())
+            {
+                returnedMeanwhile.Should().BeFalse("the replaced connection is still being ended");
+                over.Should().BeTrue("the replaced connection's loop is over when the disconnect returns");
+                fault.Should().BeAssignableTo<OperationCanceledException>();
+            }
+        }
+        finally
+        {
+            cutting.Free();
+            answer.TrySetResult();
+            await sut.DisposeAsync();
         }
     }
 
