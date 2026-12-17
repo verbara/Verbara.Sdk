@@ -118,7 +118,9 @@ public sealed class FastAgiServer : IAgiServer
 
         SetState(AgiServerState.Starting);
 
-        _cts = new CancellationTokenSource();
+        // Kept in a local too: a disposal that overlaps the rest of this start clears the field.
+        var cts = new CancellationTokenSource();
+        _cts = cts;
         _listener = new TcpListener(IPAddress.Any, Port);
 
         try
@@ -136,7 +138,7 @@ public sealed class FastAgiServer : IAgiServer
 
         // Not on the caller's thread: an accept that completes at once, as it does for a connection already waiting,
         // would go on there and run on the caller's SynchronizationContext.
-        var token = _cts.Token;
+        var token = cts.Token;
         _acceptLoop = Task.Run(() => AcceptLoopAsync(token), CancellationToken.None);
     }
 
