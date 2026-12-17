@@ -1,4 +1,3 @@
-using System.Reactive.Subjects;
 using Verbara.Sdk;
 using Verbara.Sdk.Activities.Internal;
 
@@ -12,15 +11,13 @@ namespace Verbara.Sdk.Activities.Activities;
 /// </summary>
 public abstract class AmiActivityBase : IActivity
 {
-    private readonly BehaviorSubject<ActivityStatus> _statusSubject = new(ActivityStatus.Pending);
     private readonly Lock _lock = new();
     private CancellationTokenSource? _executionCts;
     private volatile bool _cancelRequested;
-    private readonly ActivityEnding _ending = new();
-    private volatile ActivityDisposal? _disposal;
+    private readonly ActivityStatuses _statuses;
     private readonly GuardedStatusStream _statusChanges;
 
-    public ActivityStatus Status => _statusSubject.Value;
+    public ActivityStatus Status => _statuses.Current;
     /// <summary>The activity's statuses: the current one on subscription, then every change, then the completion at disposal.</summary>
     /// <remarks>
     /// A subscriber that throws (<see cref="OutOfMemoryException"/> excepted) stops nothing else: every other subscriber
@@ -37,7 +34,8 @@ public abstract class AmiActivityBase : IActivity
 
     protected AmiActivityBase(IAmiConnection ami)
     {
-        _statusChanges = new GuardedStatusStream(_statusSubject, GetType().Name);
+        _statuses = new ActivityStatuses(ReleaseExecution);
+        _statusChanges = new GuardedStatusStream(_statuses.Changes, GetType().Name);
         Ami = ami;
     }
 
@@ -48,62 +46,81 @@ public abstract class AmiActivityBase : IActivity
             if (Status != ActivityStatus.Pending)
                 throw new InvalidOperationException(
                     $"Activity cannot be started from {Status} state. Only Pending activities can be started.");
-            SetStatus(ActivityStatus.Starting);
             _executionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (!_statuses.TryAnnounce(ActivityStatus.Starting))
+            {
+                // Disposed since the check above, so nobody else releases the source.
+                ReleaseExecution();
+                throw new ObjectDisposedException(GetType().FullName);
+            }
         }
 
         try
         {
+            bool execute;
             lock (_lock)
             {
-                // A stop requested while starting ends the activity before it executes.
-                if (_cancelRequested)
-                    return;
-                SetStatus(ActivityStatus.InProgress);
+                // A stop requested while starting ends the activity before it executes, and so does a disposal while
+                // InProgress is announced.
+                execute = !StopRequested && _statuses.TryAnnounce(ActivityStatus.InProgress) && !_statuses.IsDisposing;
             }
 
-            await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
+            if (execute)
+                await ExecuteAsync(_executionCts.Token).ConfigureAwait(false);
 
-            if (_disposal is { IsElsewhere: true } disposal)
-            {
-                await disposal.Announcement.ConfigureAwait(false);
-                return;
-            }
-
-            lock (_lock)
-            {
-                // A request that came first decides the ending, also when the execution took it as its normal end.
-                if (Status == ActivityStatus.InProgress)
-                    End(_cancelRequested ? ActivityStatus.Cancelled : ActivityStatus.Completed);
-            }
+            // CancelAsync or a disposal that came first decides the ending, also when the execution took it as its normal
+            // end. The caller's token does not: an execution that returns although it was cancelled has done its work.
+            await EndAsync(StopRequested ? ActivityStatus.Cancelled : ActivityStatus.Completed).ConfigureAwait(false);
         }
-        catch (Exception) when (cancellationToken.IsCancellationRequested || _cancelRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested || StopRequested)
         {
             // The ending was requested (the caller's token, CancelAsync or disposal), so it is a
             // cancellation whatever the unwind threw. A non-cancellation exception raised while
             // unwinding is dropped on purpose: the requested stop is the ending, and this base
             // holds no logger to record it.
-            if (_disposal is { IsElsewhere: true } disposal)
-            {
-                await disposal.Announcement.ConfigureAwait(false);
-                return;
-            }
-
-            lock (_lock)
-            {
-                End(ActivityStatus.Cancelled);
-            }
+            await EndAsync(ActivityStatus.Cancelled).ConfigureAwait(false);
         }
         catch
         {
             // Nobody asked this activity to stop, so whatever ended it — including a cancellation
-            // from a deadline the caller did not set — is a failure, and the caller sees it.
-            lock (_lock)
-            {
-                End(ActivityStatus.Failed);
-            }
-            throw;
+            // from a deadline the caller did not set — is a failure, and the caller sees it, unless
+            // a stop takes the ending in this instant.
+            if (await EndAsync(ActivityStatus.Failed).ConfigureAwait(false))
+                throw;
         }
+    }
+
+    private void ReleaseExecution() => _executionCts?.Dispose();
+
+    private bool StopRequested => _cancelRequested || _statuses.IsDisposing;
+
+    /// <summary>
+    /// Ends the activity for its start, and returns once the ending is announced, whichever call announces it.
+    /// <see langword="false"/> when a stop, or the derived activity itself, decided another ending first.
+    /// </summary>
+    private async ValueTask<bool> EndAsync(ActivityStatus ending)
+    {
+        if (_statuses.IsDisposingElsewhere)
+        {
+            // The disposal announces the ending it asked for, on its own thread.
+            await _statuses.Settled.ConfigureAwait(false);
+            return false;
+        }
+
+        bool ended;
+        if (_statuses.IsDisposing)
+        {
+            // Inside the disposal, which must not wait for the lock: an observer may hold it through CancelAsync.
+            ended = _statuses.End(ending);
+        }
+        else
+        {
+            lock (_lock)
+                ended = _statuses.End(ending);
+        }
+
+        await _statuses.EndingOnItsWay.ConfigureAwait(false);
+        return ended;
     }
 
     public ValueTask CancelAsync(CancellationToken cancellationToken = default)
@@ -116,7 +133,7 @@ public abstract class AmiActivityBase : IActivity
                 // filter must already see the request.
                 _cancelRequested = true;
                 _executionCts?.Cancel();
-                End(ActivityStatus.Cancelled);
+                _statuses.End(ActivityStatus.Cancelled);
             }
         }
         return ValueTask.CompletedTask;
@@ -124,71 +141,33 @@ public abstract class AmiActivityBase : IActivity
 
     protected abstract ValueTask ExecuteAsync(CancellationToken cancellationToken);
 
-    protected void SetStatus(ActivityStatus status) => _statusSubject.OnNext(status);
-
-    /// <summary>Announces the ending, unless one is announced already, and releases the activity if a disposal left that here.</summary>
-    private void End(ActivityStatus ending)
-    {
-        if (!_ending.TryClaim())
-            return;
-
-        try
-        {
-            if (Status != ending)
-                SetStatus(ending);
-        }
-        catch (ObjectDisposedException)
-        {
-            // Only the subject throws here, a subscriber's failure stays with it: the activity was disposed, and its
-            // statuses have completed.
-        }
-        finally
-        {
-            if (_ending.EndAnnouncement())
-                Release();
-        }
-    }
+    /// <summary>Announces a status of the derived activity's own.</summary>
+    /// <remarks>
+    /// Nothing follows the <see cref="ActivityStatus.Cancelled"/> of a requested stop: after it, and on a disposed activity,
+    /// this does nothing.
+    /// </remarks>
+    protected void SetStatus(ActivityStatus status) => _statuses.TryAnnounce(status);
 
     public ValueTask DisposeAsync()
     {
-        // The first disposal does the work. A later one, or one that overlaps it, finds nothing to do: the source and the
-        // subject both throw once disposed.
-        if (Interlocked.CompareExchange(ref _disposal, new ActivityDisposal(), null) is not null)
+        // The first disposal does the work. A later one, or one that overlaps it, finds nothing to do. Once it has begun a
+        // stop is requested, so the flag precedes Cancel(), as in CancelAsync.
+        if (!_statuses.TryBeginDisposal())
             return ValueTask.CompletedTask;
 
-        // Disposing a running activity is a request to stop it; flag before Cancel(), as in CancelAsync.
-        _cancelRequested = true;
         try
         {
             _executionCts?.Cancel();
         }
         finally
         {
-            // Whatever a cancellation callback threw: no later disposal comes back for the rest.
-            EndAndRelease();
+            // Whatever a cancellation callback threw: no later disposal comes back for the rest. The ending is announced
+            // here, not left to the start, whose execution can end much later. The lock is not taken: an observer that waits
+            // for this thread, inside an announcement of its own, would then keep it waiting.
+            _statuses.Dispose();
         }
 
         GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
-    }
-
-    private void EndAndRelease()
-    {
-        // The ending is announced here, not left to the start: the execution can end after the statuses have completed.
-        // The lock is not taken: an observer that waits for this thread, inside an announcement of its own, would then
-        // keep it waiting.
-        if (Status is ActivityStatus.Starting or ActivityStatus.InProgress)
-            End(ActivityStatus.Cancelled);
-
-        if (!_ending.TryLeaveRelease())
-            Release();
-    }
-
-    private void Release()
-    {
-        _disposal?.Announced();
-        _executionCts?.Dispose();
-        _statusSubject.OnCompleted();
-        _statusSubject.Dispose();
     }
 }
