@@ -45,8 +45,9 @@ only disconnected can connect again.
 
 ## Connecting again after a loss
 
-With `AutoReconnect` off nothing reconnects a lost connection, and the events it had already received are still delivered.
-If you call `ConnectAsync` while they are:
+With `AutoReconnect` off nothing reconnects a lost connection: the client reads `Disconnected`, whether Asterisk closed it
+or the network cut it, and the events it had already received are still delivered. If you call `ConnectAsync` while they
+are:
 
 - The connect does not wait for them. It returns once the new connection is up, and the client reads `Connected` then, so
   an observer still handling one of those events can wait for `IsConnected`.
@@ -57,11 +58,21 @@ If you call `ConnectAsync` while they are:
   buffer of its own until its turn comes, so the memory behind an observer that never returns grows with every loss.
 - `DisconnectAsync` and `DisposeAsync` end both: they wait for the event being handled, and no event of either connection
   is delivered after they return. What was left is counted with `reason=caller_ending`. Called from inside an observer's
-  event, they cannot wait for that event, and nothing follows it.
+  event, they cannot wait for that event, and no event follows it.
 
 A connect whose client is disconnected or disposed before it is ready ends with `OperationCanceledException`, and the
-client keeps no buffer, events loop or connection of it. In rare cases a disposal that lands as the dial completes leaves
-the TCP connection open until the garbage collector releases it.
+client keeps no buffer, events loop or connection of it.
+
+## One connection at a time
+
+A client has one live connection, and `ConnectAsync` never leaves another one behind it:
+
+- **While an earlier `ConnectAsync` has not returned** (`State` reads `Connecting`), another one throws
+  `InvalidOperationException` and dials nothing, as an AMI connection's does. The first goes on. Await it, or end it with
+  `DisconnectAsync`. A hosted client is connected by its host: wait for the host to start instead of connecting it yourself.
+- **On a client that reads `Connected` or `Reconnecting`**, `ConnectAsync` takes that connection's place. It closes it with a
+  close frame, waits for Asterisk's answer for at most 5 seconds (or stops the redial), and then dials. The events already
+  received are delivered first. If the new dial fails, the client has no connection and reads `Faulted`.
 
 You can also connect again without waiting for `DisconnectAsync` to return. The new connection's events wait for the one
 still being handled, and what is left of the old connection changes neither the new one nor the state.
@@ -75,6 +86,9 @@ Every ending the SDK starts on an open WebSocket sends a close frame first, and 
   suppresses the frame: a disconnect whose token is already cancelled (a host's stopping token in a `finally`) still
   sends it, then lets the connection go without waiting. A disconnect does not start a reconnect, even with
   `AutoReconnect` on.
+- **A second ending** (another `DisconnectAsync`, or disposing the client while a disconnect is under way) leaves the close
+  to the first and waits for it, and for the event an observer is still handling. The observers' `OnCompleted` always comes
+  after that event, also when the client is disposed from inside it.
 - **A close Asterisk sends** is answered with one close before the socket is released and before any reconnect the
   `AutoReconnect` policy allows. With `AutoReconnect` off the client then reads `Disconnected`.
 - **Disposing the client** while it reconnects (in its backoff, or in a dial the far end holds) ends with
