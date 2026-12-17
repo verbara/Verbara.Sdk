@@ -313,8 +313,10 @@ public sealed class ActivityStatusOrderTests
     [MemberData(nameof(BasesAndExits))]
     public async Task DisposeAsync_ShouldLeaveTheEnding_WhenTheExecutionWroteItBefore(string activityBase, bool throws)
     {
+        IOwnStatus? self = null;
         var activity = OwnStatusActivity.Create(activityBase, async (own, token) =>
         {
+            self = own;
             own.Write(ActivityStatus.Failed);
             var parked = new TaskCompletionSource();
             _ = token.Register(() =>
@@ -333,6 +335,10 @@ public sealed class ActivityStatusOrderTests
         await activity.DisposeAsync();
         await start.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
+        var late = () => self!.Write(ActivityStatus.InProgress);
+
+        using var scope = new AssertionScope();
+        late.Should().NotThrow("a status of a disposed activity reaches nobody");
         seen.Should().Equal("Pending", "Starting", "InProgress", "Failed", "completion");
     }
 

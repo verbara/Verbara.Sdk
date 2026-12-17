@@ -16,14 +16,15 @@ public interface IActivity : IAsyncDisposable
     /// <see cref="SynchronizationContext"/> of its caller, and so is the completion of this sequence when the disposal has
     /// something to wait for, as that of an <see cref="ExternalMediaActivity"/> with a connected audio stream does. The
     /// <see cref="ActivityStatus.Cancelled"/> that <see cref="CancelAsync"/>, or a disposal with nothing to wait for,
-    /// announces itself arrives on the thread that called it.
+    /// announces itself arrives on the thread that called it, unless an observer is handling another status then.
     /// </para>
     /// <para>
-    /// Every status but the <see cref="ActivityStatus.Cancelled"/> of a disposal is announced inside the activity's lock, and
-    /// an ending before the start returns, so post from the observer to the thread that needs it, and do not block on that
+    /// The activity announces its statuses inside its lock, except the <see cref="ActivityStatus.Cancelled"/> of a disposal,
+    /// and an ending before the start returns, so post from the observer to the thread that needs it, and do not block on that
     /// thread: if it is cancelling the same activity, or blocked on its start, each waits for the other. A disposal does not
-    /// wait for the announcement of an ending that is under way: it returns, and the completion follows that ending on the
-    /// thread that is announcing it.
+    /// wait for an observer that is handling a status: it returns, and what the disposal still owes, the
+    /// <see cref="ActivityStatus.Cancelled"/> of a running activity and the completion, follows that status on the thread that
+    /// is announcing it.
     /// </para>
     /// <para>
     /// The sequence completes once. An activity can be disposed again, also while another disposal is under way: that call
@@ -40,6 +41,8 @@ public interface IActivity : IAsyncDisposable
     /// <see cref="CancelAsync"/> was called, or the activity was disposed — the activity ends
     /// <see cref="ActivityStatus.Cancelled"/> and this method returns without throwing, whatever
     /// exception the unwind raised. A cancellation reaches the caller as a status, not as an exception.
+    /// One exception: work that returns normally although <paramref name="cancellationToken"/> was cancelled,
+    /// with neither of the other two requests, ends <see cref="ActivityStatus.Completed"/>.
     /// </para>
     /// <para>
     /// Anything else ends <see cref="ActivityStatus.Failed"/> and the exception is rethrown, including an
@@ -61,6 +64,8 @@ public interface IActivity : IAsyncDisposable
     /// <see cref="ActivityStatus.Cancelled"/>, written once and never followed by another status, and the
     /// pending <see cref="StartAsync"/> returns without throwing — even when the unwind raises a
     /// non-cancellation exception, which is dropped. Disposing the activity mid-run is the same request.
+    /// Called by an observer of <see cref="StatusChanges"/> from inside a status, it announces the ending at once, so an
+    /// observer subscribed later receives <see cref="ActivityStatus.Cancelled"/> before the status being handled.
     /// </remarks>
     ValueTask CancelAsync(CancellationToken cancellationToken = default);
 }
@@ -82,7 +87,7 @@ public enum ActivityStatus
 
     /// <summary>
     /// The activity stopped because someone asked it to: the token passed to
-    /// <see cref="IActivity.StartAsync"/> was cancelled, <see cref="IActivity.CancelAsync"/> was called,
+    /// <see cref="IActivity.StartAsync"/> was cancelled and the work gave up, <see cref="IActivity.CancelAsync"/> was called,
     /// or the activity was disposed. Nothing is thrown, and no other status follows it.
     /// </summary>
     Cancelled
