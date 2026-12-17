@@ -62,6 +62,57 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
         _sut.State.Should().Be(AgiServerState.Stopped);
     }
 
+    [Theory]
+    [InlineData("StopAsync")]
+    [InlineData("DisposeAsync")]
+    public async Task Stop_ShouldNotThrow_WhenTheServerIsAlreadyDisposed(string stop)
+    {
+        _sut = new FastAgiServer(0, Substitute.For<IMappingStrategy>(), NullLogger<FastAgiServer>.Instance);
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
+        await _sut.DisposeAsync();
+
+        var again = async () =>
+        {
+            if (stop == "StopAsync")
+                await _sut.StopAsync(TestContext.Current.CancellationToken);
+            else
+                await _sut.DisposeAsync();
+        };
+
+        await again.Should().NotThrowAsync("a server already disposed has nothing left to stop");
+        _sut.State.Should().Be(AgiServerState.Stopped);
+    }
+
+    /// <summary>
+    /// A disposal that has read the server as running goes on to stop it, while another one ends. Nothing public reaches
+    /// between those two steps, so the row repeats the race: several disposals leave one gate together, many times.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldNotThrow_WhenDisposalsOverlap()
+    {
+        const int Rounds = 300;
+        const int Disposals = 4;
+        var failures = new List<Exception>();
+        for (var round = 0; round < Rounds; round++)
+        {
+            var server = new FastAgiServer(0, Substitute.For<IMappingStrategy>(), NullLogger<FastAgiServer>.Instance);
+            await server.StartAsync(TestContext.Current.CancellationToken);
+            using var gate = new Barrier(Disposals);
+
+            var disposals = Enumerable.Range(0, Disposals).Select(_ => Task.Run(async () =>
+            {
+                gate.SignalAndWait(CleanupBound, TestContext.Current.CancellationToken);
+                await server.DisposeAsync();
+            })).ToArray();
+            await Record.ExceptionAsync(() => Task.WhenAll(disposals).WaitAsync(CleanupBound, TestContext.Current.CancellationToken));
+
+            failures.AddRange(disposals.Where(d => d.Exception is not null).Select(d => d.Exception!.InnerException!));
+            disposals.Should().OnlyContain(d => d.IsCompleted, "no disposal waits for another for good");
+        }
+
+        failures.Should().BeEmpty("each disposal finds the server's own token usable or already released");
+    }
+
     [Fact]
     public async Task StartAsync_ShouldThrow_WhenFaulted()
     {
