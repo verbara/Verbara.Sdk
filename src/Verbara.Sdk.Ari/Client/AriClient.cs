@@ -992,11 +992,10 @@ public sealed class AriClient : IAriClient
         lock (_connectionGate)
         {
             first = Interlocked.Exchange(ref _disposed, 1) == 0;
-            // What another ending is already closing is left to it. A connected client is ended by this disposal's own
-            // disconnect, which joins one that lands after this step: a source cancelled here would cut that one's close
-            // before its frame had gone out.
+            // What another ending is already closing is left to it. Read in this step, with the source: a disconnect that
+            // lands after it is joined by this disposal's own, and not cut by the source before its frame has gone out.
             connected = IsConnected;
-            source = !connected && _attempt > _withdrawnAttempt ? Volatile.Read(ref _cts) : null;
+            source = _attempt > _withdrawnAttempt ? Volatile.Read(ref _cts) : null;
             closing = _closing;
         }
 
