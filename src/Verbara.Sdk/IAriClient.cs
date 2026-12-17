@@ -18,8 +18,12 @@ public interface IAriClient : IAsyncDisposable
     /// <remarks>
     /// <paramref name="cancellationToken"/> bounds the dial of this connect and nothing after it: cancelling it once
     /// the connect has returned does not end the connection, its events or a reconnect. End the connection with
-    /// <see cref="DisconnectAsync"/> or by disposing the client.
+    /// <see cref="DisconnectAsync"/> or by disposing the client. Either one, called while the
+    /// client still reads <see cref="AriConnectionState.Connecting"/>, ends the connect with an
+    /// <see cref="OperationCanceledException"/>. A connect made after a loss does not wait for the events the lost
+    /// connection left buffered: they are delivered before any event of the new connection.
     /// </remarks>
+    /// <exception cref="ObjectDisposedException">The client, one with events, has been disposed.</exception>
     ValueTask ConnectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Disconnect from the ARI WebSocket event stream.</summary>

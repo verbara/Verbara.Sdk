@@ -11,13 +11,18 @@ namespace Verbara.Sdk.Ari.Internal;
 /// The buffer keeps the newest events: when it is full, a new event discards the oldest one buffered, which is
 /// counted in <see cref="DroppedEvents"/> and handed to <see cref="OnEventDropped"/>. Releasing the pump with
 /// <see cref="DisposeAsync"/> waits for the event whose handler is running, if any, and delivers none of the events
-/// still buffered.
+/// still buffered. A pump started behind an earlier one delivers nothing until that one has delivered everything, and
+/// stopping or releasing it stops that one too.
 /// </remarks>
 public sealed class AriEventPump : IAsyncDisposable
 {
     private readonly Channel<AriEvent> _channel;
     private readonly CancellationTokenSource _cts = new();
     private Task? _consumerTask;
+
+    // The earlier pump this one delivers first, if any. Read by the consumer, which lets go of it once it has been
+    // delivered: the consumer lives as long as the connection, and would otherwise hold one buffer per connection lost.
+    private AriEventPump? _earlier;
 
     private long _droppedEvents;
     private long _processedEvents;
@@ -72,6 +77,9 @@ public sealed class AriEventPump : IAsyncDisposable
         OnEventDropped?.Invoke(discarded);
     }
 
+    /// <summary>Ends once this pump, and every earlier one it waits for, will run no further handler.</summary>
+    internal Task? Delivering => _consumerTask;
+
     /// <summary>Start consuming events and dispatching to the handler.</summary>
     public void Start(Func<AriEvent, ValueTask> handler)
     {
@@ -79,8 +87,55 @@ public sealed class AriEventPump : IAsyncDisposable
     }
 
     /// <summary>
+    /// Starts consuming behind what is still being delivered: first <paramref name="release"/>, an earlier pump's release
+    /// still waiting for its handler, then everything <paramref name="earlier"/> has buffered, in order, and only then this
+    /// pump's own events. No two handlers overlap. This pump owns <paramref name="earlier"/> from here on: it completes its
+    /// buffer to new events and releases it, stops it when it is stopped itself, and counts what that left undelivered in
+    /// its own <see cref="DroppedOnDispose"/>.
+    /// </summary>
+    internal void Start(Func<AriEvent, ValueTask> handler, AriEventPump? earlier, Task? release)
+    {
+        _earlier = earlier;
+        earlier?._channel.Writer.TryComplete();
+        // Registered here and not by the consumer, which can start late: a stop must reach the earlier pump at once.
+        var stopEarlier = earlier is null
+            ? default
+            : _cts.Token.UnsafeRegister(static state => ((AriEventPump)state!)._cts.Cancel(), earlier);
+        _consumerTask = Task.Run(() => ConsumeBehindAsync(handler, stopEarlier, release));
+    }
+
+    private async Task ConsumeBehindAsync(
+        Func<AriEvent, ValueTask> handler, CancellationTokenRegistration stopEarlier, Task? release)
+    {
+        await using (stopEarlier.ConfigureAwait(false))
+        {
+            if (release is not null)
+                await release.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            if (_earlier?._consumerTask is { } delivering)
+                await delivering.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        // After the registration, whose disposal waits for a stop being passed on: that must not find the earlier pump released.
+        ReleaseEarlier();
+
+        await ConsumeAsync(handler).ConfigureAwait(false);
+    }
+
+    private void ReleaseEarlier()
+    {
+        if (_earlier is not { } earlier)
+            return;
+
+        earlier.CountUndeliveredAndRelease();
+        Interlocked.Add(ref _droppedOnDispose, earlier.DroppedOnDispose);
+        _earlier = null;
+    }
+
+    /// <summary>
     /// Tells the consumer to stop: the event whose handler is running completes, and no further buffered event is
-    /// dispatched. Nothing is released; <see cref="DisposeAsync"/> does that, and counts what was left.
+    /// dispatched, of this pump or of an earlier one it waits for. Nothing is released; <see cref="DisposeAsync"/> does
+    /// that, and counts what was left.
     /// </summary>
     internal Task StopAsync() => _cts.CancelAsync();
 
@@ -126,23 +181,6 @@ public sealed class AriEventPump : IAsyncDisposable
             return;
 
         await _cts.CancelAsync().ConfigureAwait(false);
-
-        if (_consumerTask is not null)
-        {
-            await _consumerTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-
-        CountUndeliveredAndRelease();
-    }
-
-    /// <summary>
-    /// Completes the buffer to new events, lets the consumer deliver everything buffered, in order, and releases the
-    /// pump. Nothing is discarded unless <see cref="StopAsync"/> was called meanwhile.
-    /// </summary>
-    internal async ValueTask DrainAndDisposeAsync()
-    {
-        if (!_channel.Writer.TryComplete())
-            return;
 
         if (_consumerTask is not null)
         {
