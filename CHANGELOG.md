@@ -165,7 +165,7 @@ live tables' notifications applied by a load) now runs on a pool thread when an 
 context, as every notification Live raises from AMI events already did; no API documented a thread for these. No
 public API changes.
 
-### Fixed: a caller that blocks on an ARI call from a single-threaded context no longer hangs (#PRNUM)
+### Fixed: a caller that blocks on an ARI call from a single-threaded context no longer hangs (#787)
 
 A thread with a single-threaded `SynchronizationContext`, such as a UI thread, could wait for itself forever when it
 blocked on one of these:
@@ -182,7 +182,7 @@ None of the awaits of `Verbara.Sdk.Ari` resumes on the caller's context now, and
 an AudioSocket frame write that has to wait, 16 for a WebSocket one and 32 for a REST `GET`; a write that completes at
 once allocates what it did.
 
-### Changed: an ARI disposal's completions can arrive off the caller's context (#PRNUM)
+### Changed: an ARI disposal's completions can arrive off the caller's context (#787)
 
 The completion of a client's event subscription, of an audio server's `OnStreamConnected` and of an AudioSocket stream's
 `StateChanges` could arrive on the context of the thread that disposed them. With a live connection it now arrives off
