@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Ami.Events;
+using Verbara.Sdk.Ami.Events.Base;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Fixtures;
 using Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 using FluentAssertions;
@@ -39,11 +40,8 @@ public sealed class ParkingTests : FunctionalTestBase
         var originatedChannel = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var subscription = connection.Subscribe(new ParkingObserver(
-            onOriginate: evt =>
-            {
-                if (evt.ActionId == "park-test-01" && evt.Channel is not null)
-                    originatedChannel.TrySetResult(evt.Channel);
-            },
+            "park-test-01",
+            originatedChannel,
             onParked: evt => parkedTcs.TrySetResult(evt)));
 
         // Originate a call to ext 100 (Answer + Wait 5s)
@@ -107,11 +105,8 @@ public sealed class ParkingTests : FunctionalTestBase
         var originatedChannel = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var subscription = connection.Subscribe(new ParkingObserver(
-            onOriginate: evt =>
-            {
-                if (evt.ActionId == "park-test-02" && evt.Channel is not null)
-                    originatedChannel.TrySetResult(evt.Channel);
-            },
+            "park-test-02",
+            originatedChannel,
             onParked: evt => parkedTcs.TrySetResult(evt),
             onUnparked: evt => unparkedTcs.TrySetResult(evt)));
 
@@ -149,12 +144,15 @@ public sealed class ParkingTests : FunctionalTestBase
         parked.ParkingSpace.Should().NotBeNullOrEmpty("ParkedCallEvent must convey the parking space");
         var parkSlot = parked.ParkingSpace!;
 
-        // Step 2: Originate a second call to the parking slot to unpark
+        // Step 2: Originate a second call to the parking slot to unpark. Only its Local/{slot} half dials the slot; the
+        // other half runs ext 100. With both halves dialling the slot, each runs ParkedCall(): one retrieves this call,
+        // and the other reaches the space about half a second later and retrieves whatever is parked there by then,
+        // which is the next test's call.
         await connection.SendActionAsync(new OriginateAction
         {
             Channel = $"Local/{parkSlot}@test-functional",
             Context = "test-functional",
-            Exten = parkSlot,
+            Exten = "100",
             Priority = 1,
             IsAsync = true,
             Timeout = 10000,
@@ -188,11 +186,8 @@ public sealed class ParkingTests : FunctionalTestBase
         var originatedChannel = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var subscription = connection.Subscribe(new ParkingObserver(
-            onOriginate: evt =>
-            {
-                if (evt.ActionId == "park-test-03" && evt.Channel is not null)
-                    originatedChannel.TrySetResult(evt.Channel);
-            },
+            "park-test-03",
+            originatedChannel,
             onParked: evt => parkedTcs.TrySetResult(evt),
             onTimeout: evt => timeoutTcs.TrySetResult(evt)));
 
@@ -253,11 +248,8 @@ public sealed class ParkingTests : FunctionalTestBase
         var originatedChannel = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var subscription = connection.Subscribe(new ParkingObserver(
-            onOriginate: evt =>
-            {
-                if (evt.ActionId == "park-test-04" && evt.Channel is not null)
-                    originatedChannel.TrySetResult(evt.Channel);
-            },
+            "park-test-04",
+            originatedChannel,
             onParked: evt => parkedTcs.TrySetResult(evt),
             onGiveUp: evt => giveUpTcs.TrySetResult(evt)));
 
@@ -318,21 +310,29 @@ public sealed class ParkingTests : FunctionalTestBase
     }
 
     /// <summary>
-    /// Routes parking-related AMI events to the appropriate callbacks.
-    /// Also captures OriginateResponse to extract the channel name.
+    /// Follows one call. The OriginateResponse of <paramref name="originateActionId"/> names its channel, and only the
+    /// parking events of that channel reach the callbacks: the container is shared, and a call an earlier test left
+    /// parked times out, or is retrieved, while the next test is listening.
     /// </summary>
     private sealed class ParkingObserver(
-        Action<OriginateResponseEvent>? onOriginate = null,
+        string originateActionId,
+        TaskCompletionSource<string> originatedChannel,
         Action<ParkedCallEvent>? onParked = null,
         Action<UnparkedCallEvent>? onUnparked = null,
         Action<ParkedCallTimeOutEvent>? onTimeout = null,
         Action<ParkedCallGiveUpEvent>? onGiveUp = null) : IObserver<ManagerEvent>
     {
+        private string? _channel;
+
         public void OnNext(ManagerEvent value)
         {
             switch (value)
             {
-                case OriginateResponseEvent e: onOriginate?.Invoke(e); break;
+                case OriginateResponseEvent e when e.ActionId == originateActionId && e.Channel is not null:
+                    _channel = e.Channel;
+                    originatedChannel.TrySetResult(e.Channel);
+                    break;
+                case ParkingEventBase e when _channel is null || e.Channel != _channel: break;
                 case ParkedCallEvent e: onParked?.Invoke(e); break;
                 case UnparkedCallEvent e: onUnparked?.Invoke(e); break;
                 case ParkedCallTimeOutEvent e: onTimeout?.Invoke(e); break;
