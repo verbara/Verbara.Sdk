@@ -1,9 +1,15 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Verbara.Sdk.Ari.Audio;
+using Verbara.Sdk.Ari.Client;
 using Verbara.Sdk.Ari.Outbound;
+using Verbara.Sdk.Enums;
 
 namespace Verbara.Sdk.Hosting.Tests;
 
@@ -14,7 +20,7 @@ namespace Verbara.Sdk.Hosting.Tests;
 /// still resumes on its own context.
 /// </summary>
 /// <remarks>
-/// What each service starts and stops is a substitute that finishes <see cref="Latency"/> after it was asked to, off every
+/// Unless a row says otherwise, what each service starts and stops is a substitute that finishes <see cref="Latency"/> after it was asked to, off every
 /// context, so the service's await goes asynchronous and no test passes on the defect by luck. Every wait is bounded by
 /// <see cref="Bound"/> and ends on its signal.
 /// </remarks>
@@ -78,6 +84,54 @@ public sealed class BlockedCallerTests
         await client.Received(1).DisconnectAsync(Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// The start of the ARI service over the SDK's own client, whose peer answers the upgrade late: neither the service nor
+    /// the client needs the blocked thread.
+    /// </summary>
+    [Fact]
+    public async Task AriConnectionHostedServiceStartAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithTheSdksClient()
+    {
+        using var asterisk = LateAsterisk(out var baseUrl);
+        var events = ServeEventsAsync(asterisk);
+        await using var client = Client(baseUrl);
+        var sut = new AriConnectionHostedService(client);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, () => sut.StartAsync(CancellationToken.None), Bound);
+
+        using (new AssertionScope())
+        {
+            blocking.Should().Be(CompletedOffTheContext);
+            client.State.Should().Be(AriConnectionState.Connected);
+        }
+
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
+        await events.WaitAsync(Bound, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The stop of the ARI service over the SDK's own connected client, whose peer answers the close late.</summary>
+    [Fact]
+    public async Task AriConnectionHostedServiceStopAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithTheSdksClient()
+    {
+        using var asterisk = LateAsterisk(out var baseUrl);
+        var events = ServeEventsAsync(asterisk);
+        await using var client = Client(baseUrl);
+        var sut = new AriConnectionHostedService(client);
+        await sut.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        client.State.Should().Be(AriConnectionState.Connected, "premise: there is a connection to stop");
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, () => sut.StopAsync(CancellationToken.None), Bound);
+
+        using (new AssertionScope())
+        {
+            blocking.Should().Be(CompletedOffTheContext);
+            client.State.Should().Be(AriConnectionState.Disconnected);
+        }
+
+        await events.WaitAsync(Bound, TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task AriOutboundListenerHostedServiceStartAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnIt()
     {
@@ -138,6 +192,67 @@ public sealed class BlockedCallerTests
             audioSocket.IsRunning.Should().BeTrue("the service started the AudioSocket server");
             webSocket.IsRunning.Should().BeTrue("the service started the WebSocket server");
         }
+    }
+
+    /// <summary>The stop of the audio service while a call streams to it: the stop waits for the stream to end.</summary>
+    [Fact]
+    public async Task AriAudioHostedServiceStopAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithALiveStream()
+    {
+        var options = AudioOptions();
+        options.AudioSocketPort = FreeLoopbackPort();
+        await using var audioSocket = new AudioSocketServer(options, NullLogger<AudioSocketServer>.Instance);
+        var sut = new AriAudioHostedService(audioSocket);
+        var announced = new TaskCompletionSource<IAudioStream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = audioSocket.OnStreamConnected.Subscribe(stream => announced.TrySetResult(stream));
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+        using var call = await IdentifiedCallAsync(options.AudioSocketPort);
+        await announced.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        audioSocket.ActiveStreamCount.Should().Be(1, "premise: the call streams to the server");
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, () => sut.StopAsync(CancellationToken.None), Bound);
+
+        using (new AssertionScope())
+        {
+            blocking.Should().Be(CompletedOffTheContext);
+            audioSocket.ActiveStreamCount.Should().Be(0, "the stop ended the stream");
+        }
+    }
+
+    /// <summary>
+    /// The same stop over a WebSocket stream, whose far end answers the server's close late: the service's wait for the
+    /// WebSocket server goes asynchronous too.
+    /// </summary>
+    [Fact]
+    public async Task AriAudioHostedServiceStopAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithALiveWebSocketStream()
+    {
+        var options = AudioOptions();
+        options.WebSocketPort = FreeLoopbackPort();
+        options.MediaStartTimeout = TimeSpan.Zero;
+        await using var audioSocket = new AudioSocketServer(options, NullLogger<AudioSocketServer>.Instance);
+        await using var webSocket = new WebSocketAudioServer(options, NullLogger<WebSocketAudioServer>.Instance);
+        var sut = new AriAudioHostedService(audioSocket, webSocket);
+        var announced = new TaskCompletionSource<IAudioStream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = webSocket.OnStreamConnected.Subscribe(stream => announced.TrySetResult(stream));
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+        using var call = new ClientWebSocket();
+        await call.ConnectAsync(new Uri($"ws://127.0.0.1:{options.WebSocketPort}/channel-1"), TestContext.Current.CancellationToken);
+        await announced.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        webSocket.ActiveStreamCount.Should().Be(1, "premise: the call streams to the server");
+        var farEnd = AnswerTheCloseLateAsync(call);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, () => sut.StopAsync(CancellationToken.None), Bound);
+
+        using (new AssertionScope())
+        {
+            blocking.Should().Be(CompletedOffTheContext);
+            webSocket.ActiveStreamCount.Should().Be(0, "the stop ended the stream");
+        }
+
+        // A stop that hung is released by the context's disposal, and the far end's read ends with it.
+        context.Dispose();
+        await farEnd.WaitAsync(Bound, TestContext.Current.CancellationToken);
     }
 
     // ── The other side, and the control ─────────────────────────────────────────────────────────────
@@ -229,4 +344,72 @@ public sealed class BlockedCallerTests
         AudioSocketPort = 0,
         WebSocketPort = 0,
     };
+
+    /// <summary>A loopback port nobody listens on at this moment, for a server that does not report the one it bound.</summary>
+    private static int FreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>The Asterisk side of an ARI client, on loopback.</summary>
+    private static HttpListener LateAsterisk(out string baseUrl)
+    {
+        baseUrl = $"http://127.0.0.1:{FreeLoopbackPort()}";
+        var asterisk = new HttpListener();
+        asterisk.Prefixes.Add(baseUrl + "/");
+        asterisk.Start();
+        return asterisk;
+    }
+
+    /// <summary>Answers one events upgrade, and then the close of that connection, each after <see cref="Latency"/>.</summary>
+    private static async Task ServeEventsAsync(HttpListener asterisk)
+    {
+        var request = await asterisk.GetContextAsync().ConfigureAwait(false);
+        await LateAsync().ConfigureAwait(false);
+        var events = await request.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
+        using var socket = events.WebSocket;
+        await AnswerTheCloseLateAsync(socket).ConfigureAwait(false);
+    }
+
+    private static AriClient Client(string baseUrl) =>
+        new(Options.Create(new AriClientOptions
+        {
+            BaseUrl = baseUrl,
+            Username = "u",
+            Password = "p",
+            Application = "test-app",
+            AutoReconnect = false,
+        }), NullLogger<AriClient>.Instance);
+
+    /// <summary>Reads until the server closes or drops the connection, and answers a close after <see cref="Latency"/>.</summary>
+    private static async Task AnswerTheCloseLateAsync(WebSocket call)
+    {
+        var buffer = new byte[1024];
+        try
+        {
+            WebSocketReceiveResult received;
+            do
+                received = await call.ReceiveAsync(buffer, CancellationToken.None).ConfigureAwait(false);
+            while (received.MessageType != WebSocketMessageType.Close);
+
+            await LateAsync().ConfigureAwait(false);
+            await call.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (WebSocketException)
+        {
+            // The server dropped the connection without a close handshake: the call is over all the same.
+        }
+    }
+
+    /// <summary>A call's far end: connects as Asterisk does and sends the identification frame.</summary>
+    private static async Task<TcpClient> IdentifiedCallAsync(int port)
+    {
+        var call = new TcpClient();
+        await call.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
+        byte[] identification = [(byte)AudioFrameType.Uuid, 0, 16, .. Guid.NewGuid().ToByteArray(bigEndian: true)];
+        await call.GetStream().WriteAsync(identification, TestContext.Current.CancellationToken);
+        return call;
+    }
 }
