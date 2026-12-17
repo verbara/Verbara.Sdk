@@ -92,6 +92,44 @@ public sealed class ActivityStatusOrderTests
             ActivityStatus.InProgress, ActivityStatus.Cancelled);
     }
 
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
+    public async Task StartAsync_ShouldAnnounceNoCompleted_WhenTheExecutionWroteItsOwnEndingAndReturns(string activityBase)
+    {
+        await using var activity = OwnStatusActivity.Create(activityBase, (own, _) =>
+        {
+            own.Write(ActivityStatus.Failed);
+            return ValueTask.CompletedTask;
+        });
+        var seen = new ConcurrentQueue<ActivityStatus>();
+        using var subscription = activity.StatusChanges.Subscribe(seen.Enqueue);
+
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        seen.Should().Equal(ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.InProgress, ActivityStatus.Failed);
+    }
+
+    /// <summary>An observer that cancels the activity from inside a status finds it cancelled when that call returns.</summary>
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
+    public async Task CancelAsync_ShouldLeaveTheActivityCancelled_WhenAnObserverCallsItFromInsideAStatus(string activityBase)
+    {
+        await using var activity = OwnStatusActivity.Create(activityBase, async (_, token) => await new TaskCompletionSource().Task.WaitAsync(token));
+        ActivityStatus? afterCancelling = null;
+        using var subscription = activity.StatusChanges.Subscribe(status =>
+        {
+            if (status != ActivityStatus.InProgress)
+                return;
+
+            activity.CancelAsync().AsTask().GetAwaiter().GetResult();
+            afterCancelling = activity.Status;
+        });
+
+        await activity.StartAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        afterCancelling.Should().Be(ActivityStatus.Cancelled);
+    }
+
     /// <summary>
     /// An observer holds <c>Starting</c> or <c>InProgress</c> while the activity is disposed, by another thread or by
     /// itself. A second observer, which has not received that status yet, must not see the ending before it.
