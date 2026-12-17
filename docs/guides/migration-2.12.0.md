@@ -977,7 +977,8 @@ again, create a new activity instead: `StartAsync` now throws `InvalidOperationE
 `Failed`, `SetStatus` still announces the status. When `CancelAsync` stops a starting or running activity, `Status`
 reads `Cancelled` as it returns, even if your observers receive it a moment later because one of them is still handling
 a status of yours. An ending your work wrote itself before anything asked it to stop stays the last status when you
-then dispose the activity; `CancelAsync` does nothing after such an ending, as before.
+then dispose the activity. `CancelAsync` leaves such an ending as it is and announces nothing, as before; an ARI
+activity's `OnCancellingAsync` still runs.
 
 **If an activity's work returns normally when it is stopped.** Work that returns normally after `CancelAsync` or a
 disposal asked it to stop ends `Cancelled`, where it could end `Completed`; after you cancel only the token you passed
@@ -993,8 +994,8 @@ before the first has ended. A disposal does not wait for an observer that is han
 an observer that is still handling the current status it received as it subscribed.
 
 While an observer is still handling a status of the activity's own when the disposal returns, `Status` can still be
-read, `CancelAsync` returns and `StartAsync` throws `InvalidOperationException`; once `StatusChanges` has completed,
-all three throw `ObjectDisposedException`, which up to 2.11.x they did at once.
+read, `CancelAsync` returns and `StartAsync` can throw `InvalidOperationException` instead of `ObjectDisposedException`;
+once `StatusChanges` has completed, all three throw `ObjectDisposedException`, which up to 2.11.x they did at once.
 
 ## Provider replies
 
