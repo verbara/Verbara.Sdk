@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using Verbara.Sdk.Ari.Audio;
 using Verbara.Sdk.Ari.Client;
 using Verbara.Sdk.Ari.Diagnostics;
+using Verbara.Sdk.Ari.Tests.TestSupport;
 using Verbara.Sdk.Enums;
 using FluentAssertions;
 using FluentAssertions.Execution;
@@ -1347,6 +1348,99 @@ public sealed class AriClientStateTests
     }
 
     [Fact]
+    public async Task ConnectAsync_ShouldEndAsWithdrawn_WhenTheClientIsDisposedBeforeTheDialStarts()
+    {
+        // The disposal lands once the attempt has its socket and before the socket dials, so the dial finds it released.
+        await using var peer = new DialPeer(answer: _ => true);
+        var clock = new HookedClock();
+        var sut = new AriClient(CloseOptions(peer.Port), NullLogger<AriClient>.Instance) { TimeProvider = clock };
+        clock.OnNextTimer = () => sut.DisposeAsync().AsTask().Wait(WaitLimit);
+
+        var fault = await Record.ExceptionAsync(() => sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+
+        using (new AssertionScope())
+        {
+            fault.Should().BeAssignableTo<OperationCanceledException>("a disposal withdraws the connect at any point before it is ready");
+            sut.State.Should().Be(AriConnectionState.Disconnected, "an ending the client asked for is not a fault");
+            sut.EventLoop.Should().BeNull("no events loop runs");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConnectAsync_ShouldEndAsWithdrawnAndLeaveNothing_WhenTheClientIsEndedAsItsDialEnds(bool dispose)
+    {
+        // The ending lands, and finishes, once the socket is open and before the connect goes on: too late to end the dial,
+        // and too early to find a buffer or an events loop.
+        await using var peer = new DialPeer(answer: _ => true);
+        var clock = new HookedClock();
+        var sut = new AriClient(CloseOptions(peer.Port), NullLogger<AriClient>.Instance) { TimeProvider = clock };
+        bool? ended = null;
+        clock.OnNextRelease = () => ended = (dispose ? sut.DisposeAsync().AsTask() : sut.DisconnectAsync().AsTask()).Wait(WaitLimit);
+
+        var fault = await Record.ExceptionAsync(() => sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+
+        using (new AssertionScope())
+        {
+            ended.Should().BeTrue("premise: the ending returned before the connect went on");
+            fault.Should().BeAssignableTo<OperationCanceledException>();
+            sut.State.Should().Be(AriConnectionState.Disconnected);
+            (sut.EventLoop?.IsCompleted ?? true).Should().BeTrue("no events loop outlives the ending");
+            AttemptPumpField.GetValue(sut).Should().BeNull("nor a buffer");
+            AttemptSocketField.GetValue(sut).Should().BeNull("nor does its socket");
+            AttemptSourceField.GetValue(sut).Should().BeNull();
+        }
+
+        await sut.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConnectAsync_ShouldLeaveANewerConnectsStateAlone_WhenItEndsAfterThatOneStarted(bool newerIsReady)
+    {
+        // The first connect is withdrawn, and held as its dial ends, until the caller has connected again.
+        await using var peer = new DialPeer(answer: dial => dial == 2 && newerIsReady);
+        var clock = new HookedClock();
+        var sut = new AriClient(CloseOptions(peer.Port), NullLogger<AriClient>.Instance) { TimeProvider = clock };
+        var withdrawing = new ThreadHold();
+        clock.OnNextRelease = () => withdrawing.Hold(WaitLimit * 3);
+        try
+        {
+            var first = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await peer.NextDialAsync();
+            await sut.DisconnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            await withdrawing.Held.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var newer = sut.ConnectAsync(TestContext.Current.CancellationToken).AsTask();
+            await peer.NextDialAsync();
+            if (newerIsReady)
+                await newer.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+            var before = sut.State;
+
+            withdrawing.Release();
+            var fault = await Record.ExceptionAsync(() => first.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+            var after = sut.State;
+            await sut.DisposeAsync();
+            await Record.ExceptionAsync(() => newer.WaitAsync(WaitLimit, TestContext.Current.CancellationToken));
+
+            using (new AssertionScope())
+            {
+                fault.Should().BeAssignableTo<OperationCanceledException>();
+                before.Should().Be(newerIsReady ? AriConnectionState.Connected : AriConnectionState.Connecting);
+                after.Should().Be(before, "the state is the newer connect's by then");
+            }
+        }
+        finally
+        {
+            withdrawing.Free();
+            await sut.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task ConnectAsync_ShouldReleaseEachAttemptsSocketAndSource_WhenItsBoundElapses()
     {
         // Three attempts against a far end that never answers, each run out on the clock. Each attempt's
@@ -1496,6 +1590,9 @@ public sealed class AriClientStateTests
 
     private static readonly FieldInfo AttemptSourceField =
         typeof(AriClient).GetField("_cts", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private static readonly FieldInfo AttemptPumpField =
+        typeof(AriClient).GetField("_pump", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
     private static readonly FieldInfo AttemptSocketField =
         typeof(AriClient).GetField("_webSocket", BindingFlags.NonPublic | BindingFlags.Instance)!;
