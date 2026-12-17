@@ -194,6 +194,34 @@ public sealed class BlockedCallerTests
         }
     }
 
+    /// <summary>
+    /// The stop of the audio service when nobody ever connected: each server still waits for its accept loop to end, so the
+    /// stop is not over at once.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AriAudioHostedServiceStopAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithNoStream(bool withWebSocket)
+    {
+        var options = AudioOptions();
+        await using var audioSocket = new AudioSocketServer(options, NullLogger<AudioSocketServer>.Instance);
+        await using var webSocket = new WebSocketAudioServer(options, NullLogger<WebSocketAudioServer>.Instance);
+        var sut = new AriAudioHostedService(audioSocket, withWebSocket ? webSocket : null);
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+        audioSocket.IsRunning.Should().BeTrue("premise: there is a server to stop");
+        webSocket.IsRunning.Should().Be(withWebSocket, "premise: the service runs the servers it was given");
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(context, () => sut.StopAsync(CancellationToken.None), Bound);
+
+        using (new AssertionScope())
+        {
+            blocking.Should().Be(CompletedOffTheContext);
+            audioSocket.IsRunning.Should().BeFalse("the service stopped the AudioSocket server");
+            webSocket.IsRunning.Should().BeFalse("the service stopped the WebSocket server, if it ran one");
+        }
+    }
+
     /// <summary>The stop of the audio service while a call streams to it: the stop waits for the stream to end.</summary>
     [Fact]
     public async Task AriAudioHostedServiceStopAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItWithALiveStream()

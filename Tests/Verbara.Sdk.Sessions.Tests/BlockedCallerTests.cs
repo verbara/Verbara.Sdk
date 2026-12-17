@@ -62,7 +62,27 @@ public sealed class BlockedCallerTests
         await BlockingCall.AwaiterResumesOnAsync(context, () => store.SaveBatchAsync(Sessions(), CancellationToken.None).AsTask(), Bound);
         context.Close();
 
-        string.Join(", ", store.StartedOnTheContext.Select(on => on ? "on" : "off")).Should().Be(expected);
+        string.Join(", ", store.StartedOnTheCallersSide.Select(on => on ? "on" : "off")).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The same for a caller that has no context and runs on a <see cref="TaskScheduler"/> of its own, which an await
+    /// returns to in the same way: the batch leaves the scheduler once a save has waited.
+    /// </summary>
+    [Theory]
+    [InlineData(100, "on, off, off")]
+    [InlineData(0, "on, on, on")]
+    public async Task SaveBatchAsync_ShouldLeaveTheCallersTaskScheduler_OnceASaveHasWaited(int saveMilliseconds, string expected)
+    {
+        var scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        var store = new CustomStore(context: null, TimeSpan.FromMilliseconds(saveMilliseconds), scheduler);
+
+        var batch = Task.Factory.StartNew(
+            () => store.SaveBatchAsync(Sessions(), CancellationToken.None).AsTask(),
+            TestContext.Current.CancellationToken, TaskCreationOptions.None, scheduler).Unwrap();
+        await batch.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        string.Join(", ", store.StartedOnTheCallersSide.Select(on => on ? "on" : "off")).Should().Be(expected);
     }
 
     /// <summary>
@@ -137,23 +157,28 @@ public sealed class BlockedCallerTests
     private static CallSession[] Sessions() =>
         [.. Enumerable.Range(1, 3).Select(n => new CallSession($"s{n}", $"l{n}", "srv-1", CallDirection.Inbound))];
 
-    /// <summary>A custom store that awaits its own work off every context and records where each save started.</summary>
-    private sealed class CustomStore(SynchronizationContext? context, TimeSpan latency) : SessionStoreBase
+    /// <summary>
+    /// A custom store that awaits its own work off every context and records whether each save started on the caller's
+    /// context or scheduler.
+    /// </summary>
+    private sealed class CustomStore(SynchronizationContext? context, TimeSpan latency, TaskScheduler? scheduler = null) : SessionStoreBase
     {
         private readonly ConcurrentQueue<string> _saved = new();
-        private readonly ConcurrentQueue<bool> _startedOnTheContext = new();
+        private readonly ConcurrentQueue<bool> _startedOnTheCallersSide = new();
         private readonly ConcurrentQueue<int> _runningAtEachStart = new();
         private int _running;
 
         public IReadOnlyList<string> Saved => [.. _saved];
 
-        public IReadOnlyList<bool> StartedOnTheContext => [.. _startedOnTheContext];
+        public IReadOnlyList<bool> StartedOnTheCallersSide => [.. _startedOnTheCallersSide];
 
         public int MostAtOnce => _runningAtEachStart.Max();
 
         public override async ValueTask SaveAsync(CallSession session, CancellationToken ct)
         {
-            _startedOnTheContext.Enqueue(context is not null && SynchronizationContext.Current == context);
+            _startedOnTheCallersSide.Enqueue(
+                (context is not null && SynchronizationContext.Current == context)
+                || (scheduler is not null && TaskScheduler.Current == scheduler));
             _runningAtEachStart.Enqueue(Interlocked.Increment(ref _running));
             if (latency > TimeSpan.Zero)
             {
