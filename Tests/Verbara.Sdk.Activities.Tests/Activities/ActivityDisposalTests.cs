@@ -202,6 +202,9 @@ public sealed class ActivityDisposalTests
         }
     }
 
+    /// <summary>Every base, with an execution that answers its cancellation by throwing and one that returns.</summary>
+    public static TheoryData<string, bool> BasesAndExits => new MatrixTheoryData<string, bool>(Bases, [true, false]);
+
     /// <summary>How the execution of a disposed activity ends.</summary>
     public enum Unwind
     {
@@ -270,11 +273,12 @@ public sealed class ActivityDisposalTests
 
     /// <summary>
     /// The execution ends on another thread while the disposal is held inside its cancellation, before it has announced
-    /// anything. The start waits for that announcement, so whoever awaits it finds the ending announced.
+    /// anything. The disposal announces the ending, on the thread that asked for it, and the start waits for that, so whoever
+    /// awaits it finds the ending announced.
     /// </summary>
     [Theory]
-    [MemberData(nameof(ActivityBases))]
-    public async Task StartAsync_ShouldReturnAfterCancelledIsAnnounced_WhenTheExecutionEndsDuringTheDisposal(string activityBase)
+    [MemberData(nameof(BasesAndExits))]
+    public async Task DisposeAsync_ShouldAnnounceCancelledBeforeTheStartReturns_WhenTheExecutionEndsDuringIt(string activityBase, bool throws)
     {
         var start = Task.CompletedTask;
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -284,7 +288,10 @@ public sealed class ActivityDisposalTests
             // Not disposed by the execution: that would wait for the callback, which holds the disposal.
             _ = token.Register(() =>
             {
-                parked.TrySetCanceled(token);
+                if (throws)
+                    parked.TrySetCanceled(token);
+                else
+                    parked.TrySetResult();
                 // A start that does not wait returns within this window; one that waits uses it up. It bounds how long
                 // the test looks for the defect, and nothing that passes depends on it.
                 _ = ((IAsyncResult)start).AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(250));
@@ -293,19 +300,102 @@ public sealed class ActivityDisposalTests
             await parked.Task;
         });
         bool? returnedFirst = null;
+        int? announcedOn = null;
+        int? disposedOn = null;
         using var subscription = activity.StatusChanges.Subscribe(status =>
         {
-            if (status == ActivityStatus.Cancelled)
-                returnedFirst = start.IsCompleted;
+            if (status != ActivityStatus.Cancelled)
+                return;
+
+            announcedOn = Environment.CurrentManagedThreadId;
+            returnedFirst = start.IsCompleted;
         });
         start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
         await running.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
-        await Task.Run(() => activity.DisposeAsync().AsTask(), TestContext.Current.CancellationToken)
-            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await Task.Run(() =>
+        {
+            disposedOn = Environment.CurrentManagedThreadId;
+            return activity.DisposeAsync().AsTask();
+        }, TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
         await start.WaitAsync(Bound, TestContext.Current.CancellationToken);
 
+        using var scope = new AssertionScope();
+        announcedOn.Should().Be(disposedOn, "the thread that asked for the ending announces it");
         returnedFirst.Should().BeFalse("the ending is announced before the start returns");
+    }
+
+    public static TheoryData<string, ActivityStatus> BasesAndEndings => new MatrixTheoryData<string, ActivityStatus>(
+        Bases, [ActivityStatus.Completed, ActivityStatus.Failed, ActivityStatus.Cancelled]);
+
+    /// <summary>
+    /// An observer holds the announcement of the ending while another thread disposes the activity. The disposal returns
+    /// without waiting for the observer, and the completion still comes after the ending, to every observer.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndEndings))]
+    public async Task DisposeAsync_ShouldLeaveTheCompletionBehindTheEnding_WhenAnotherThreadIsAnnouncingIt(
+        string activityBase, ActivityStatus ending)
+    {
+        var announcing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var caller = new CancellationTokenSource();
+        var activity = Create(activityBase, async token =>
+        {
+            if (ending == ActivityStatus.Failed)
+                throw new IOException("the far end went away");
+            if (ending == ActivityStatus.Cancelled)
+                await new TaskCompletionSource().Task.WaitAsync(token);
+        });
+        using var holding = activity.StatusChanges.Subscribe(status =>
+        {
+            if (status != ending)
+                return;
+
+            announcing.TrySetResult();
+            release.Wait(Bound);
+        });
+        var seen = new ConcurrentQueue<string>();
+        using var subscription = activity.StatusChanges.Subscribe(s => seen.Enqueue(s.ToString()), () => seen.Enqueue("completion"));
+
+        var start = Task.Run(async () =>
+        {
+            var starting = activity.StartAsync(caller.Token).AsTask();
+            if (ending == ActivityStatus.Cancelled)
+                EndInline(caller);
+            await starting;
+        }, TestContext.Current.CancellationToken);
+        await announcing.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var disposal = Task.Run(() => activity.DisposeAsync().AsTask(), TestContext.Current.CancellationToken);
+        var disposing = await Record.ExceptionAsync(() => disposal.WaitAsync(Bound / 2, TestContext.Current.CancellationToken));
+        release.Set();
+        await Record.ExceptionAsync(() => start.WaitAsync(Bound, TestContext.Current.CancellationToken));
+
+        using var scope = new AssertionScope();
+        disposing.Should().BeNull("a disposal does not wait for an observer");
+        seen.Should().Equal("Pending", "Starting", "InProgress", ending.ToString(), "completion");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
+    public async Task DisposeAsync_ShouldLeaveTheCompletionBehindTheEnding_WhenAnObserverCallsItOnTheEnding(string activityBase)
+    {
+        var activity = Create(activityBase, _ => ValueTask.CompletedTask);
+        Task<Exception?>? nested = null;
+        using var disposing = activity.StatusChanges.Subscribe(status =>
+        {
+            if (status == ActivityStatus.Completed)
+                nested = Record.ExceptionAsync(() => activity.DisposeAsync().AsTask()).AsTask();
+        });
+        var seen = new ConcurrentQueue<string>();
+        using var subscription = activity.StatusChanges.Subscribe(s => seen.Enqueue(s.ToString()), () => seen.Enqueue("completion"));
+
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        nested.Should().NotBeNull("the observer disposed the activity");
+        (await nested!).Should().BeNull();
+        seen.Should().Equal("Pending", "Starting", "InProgress", "Completed", "completion");
     }
 
     /// <summary>
@@ -341,6 +431,9 @@ public sealed class ActivityDisposalTests
         starting.Should().BeNull("the disposal asked the activity to stop");
         seen.Should().Equal(ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.InProgress, ActivityStatus.Failed);
     }
+
+    /// <summary>Cancels on this thread, so the execution unwinds inside the call.</summary>
+    private static void EndInline(CancellationTokenSource source) => source.Cancel();
 
     private static async Task EndAsync(Unwind unwind, Task disposed, CancellationToken token)
     {
