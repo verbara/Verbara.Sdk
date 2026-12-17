@@ -5,6 +5,7 @@ using Verbara.Sdk.Agi.Mapping;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Enums;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -113,6 +114,23 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
         failures.Should().BeEmpty("each disposal finds the server's own token usable or already released");
     }
 
+    /// <summary>
+    /// The log line "Server started" is written when the server already listens and its start has not ended, so a disposal
+    /// made from the logger falls in between by construction.
+    /// </summary>
+    [Fact]
+    public async Task StartAsync_ShouldThrowObjectDisposed_WhenTheServerIsDisposedBeforeTheStartEnds()
+    {
+        var logger = new StartedLogger();
+        _sut = new FastAgiServer(0, Substitute.For<IMappingStrategy>(), logger);
+        logger.OnStarted = () => _sut.DisposeAsync().AsTask().WaitAsync(CleanupBound).GetAwaiter().GetResult();
+
+        var starting = async () => await _sut.StartAsync();
+
+        await starting.Should().ThrowExactlyAsync<ObjectDisposedException>("the server was disposed under its start");
+        _sut.State.Should().Be(AgiServerState.Stopped);
+    }
+
     [Fact]
     public async Task StartAsync_ShouldThrow_WhenFaulted()
     {
@@ -134,5 +152,25 @@ public sealed class FastAgiServerStateTests : IAsyncLifetime
         var secondStart = async () => await _sut.StartAsync();
         await secondStart.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Faulted*");
+    }
+
+    /// <summary>Runs an action, once, from the server's first Information line, which is "Server started".</summary>
+    private sealed class StartedLogger : ILogger<FastAgiServer>
+    {
+        public Action? OnStarted { get; set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Information)
+                return;
+
+            var action = OnStarted;
+            OnStarted = null;
+            action?.Invoke();
+        }
     }
 }

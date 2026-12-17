@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using FluentAssertions;
@@ -8,6 +9,7 @@ using Verbara.Sdk;
 using Verbara.Sdk.Activities.Activities;
 using Verbara.Sdk.Ari.Audio;
 using Verbara.Sdk.Tests.Shared.Sockets;
+using Verbara.Sdk.Tests.Shared.Threading;
 
 #pragma warning disable CA2012 // NSubstitute setup requires evaluating the ValueTask
 
@@ -28,6 +30,8 @@ public sealed class ActivityDisposalTests
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
     private static readonly string[] Bases = [nameof(ActivityBase), nameof(AmiActivityBase), nameof(AriActivityBase)];
+
+    private static readonly bool[] OnTheContext = [false, true];
 
     public static TheoryData<string> ActivityBases => new(Bases);
 
@@ -198,6 +202,169 @@ public sealed class ActivityDisposalTests
         }
     }
 
+    /// <summary>How the execution of a disposed activity ends.</summary>
+    public enum Unwind
+    {
+        /// <summary>It throws the cancellation as soon as its token is cancelled.</summary>
+        AtOnce,
+
+        /// <summary>It swallows the cancellation and returns as soon as its token is cancelled.</summary>
+        AtOnceReturning,
+
+        /// <summary>It throws a cancellation once the disposal has returned.</summary>
+        Late,
+
+        /// <summary>It throws something else once the disposal has returned.</summary>
+        LateFailing,
+
+        /// <summary>It returns once the disposal has returned.</summary>
+        LateReturning,
+    }
+
+    public static TheoryData<string, bool, bool, Unwind> RunningDisposals => new(
+        from activityBase in Bases
+        from startOnContext in OnTheContext
+        from disposeOnContext in OnTheContext
+        from unwind in Enum.GetValues<Unwind>()
+        select (activityBase, startOnContext, disposeOnContext, unwind));
+
+    /// <summary>
+    /// The disposal of a running activity is a request to stop it, whichever thread starts it, whichever disposes it, and
+    /// whether its execution ends inside the disposal or after it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RunningDisposals))]
+    public async Task DisposeAsync_ShouldEndTheActivityCancelledOnce_WhenItIsRunning(
+        string activityBase, bool startOnContext, bool disposeOnContext, Unwind unwind)
+    {
+        using var context = new ValvedSingleThreadContext();
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var activity = Create(activityBase, async token =>
+        {
+            running.TrySetResult();
+            await EndAsync(unwind, disposed.Task, token);
+        });
+        var seen = new ConcurrentQueue<string>();
+        using var subscription = activity.StatusChanges.Subscribe(s => seen.Enqueue(s.ToString()), () => seen.Enqueue("completion"));
+        var start = Task.CompletedTask;
+
+        await OnAsync(startOnContext, () =>
+        {
+            start = activity.StartAsync().AsTask();
+            return Task.CompletedTask;
+        });
+        await running.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await OnAsync(disposeOnContext, () => activity.DisposeAsync().AsTask());
+        disposed.SetResult();
+        var starting = await Record.ExceptionAsync(() => start.WaitAsync(Bound, TestContext.Current.CancellationToken));
+
+        using var scope = new AssertionScope();
+        starting.Should().BeNull("a disposal is a request to stop, so the start returns without throwing");
+        seen.Should().Equal(["Pending", "Starting", "InProgress", "Cancelled", "completion"], "the requested ending is announced once, before the completion");
+
+        Task OnAsync(bool onContext, Func<Task> call) => onContext
+            ? BlockingCall.AwaiterResumesOnAsync(context, call, Bound)
+            : Task.Run(call, TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// The execution ends on another thread while the disposal is held inside its cancellation, before it has announced
+    /// anything. The start waits for that announcement, so whoever awaits it finds the ending announced.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
+    public async Task StartAsync_ShouldReturnAfterCancelledIsAnnounced_WhenTheExecutionEndsDuringTheDisposal(string activityBase)
+    {
+        var start = Task.CompletedTask;
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var activity = Create(activityBase, async token =>
+        {
+            var parked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Not disposed by the execution: that would wait for the callback, which holds the disposal.
+            _ = token.Register(() =>
+            {
+                parked.TrySetCanceled(token);
+                // A start that does not wait returns within this window; one that waits uses it up. It bounds how long
+                // the test looks for the defect, and nothing that passes depends on it.
+                _ = ((IAsyncResult)start).AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(250));
+            });
+            running.TrySetResult();
+            await parked.Task;
+        });
+        bool? returnedFirst = null;
+        using var subscription = activity.StatusChanges.Subscribe(status =>
+        {
+            if (status == ActivityStatus.Cancelled)
+                returnedFirst = start.IsCompleted;
+        });
+        start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        await running.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        await Task.Run(() => activity.DisposeAsync().AsTask(), TestContext.Current.CancellationToken)
+            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        await start.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        returnedFirst.Should().BeFalse("the ending is announced before the start returns");
+    }
+
+    /// <summary>
+    /// A status the execution wrote itself is an ending too: the disposal adds none to it, and the execution's later end, on
+    /// the thread that disposed the activity, finds the status stream gone and says nothing.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
+    public async Task DisposeAsync_ShouldAnnounceNoEnding_WhenTheExecutionWroteItsOwn(string activityBase)
+    {
+        var parked = new TaskCompletionSource();
+        IActivity activity = null!;
+        activity = Create(activityBase, async _ =>
+        {
+            ((IOwnStatus)activity).Write(ActivityStatus.Failed);
+            await parked.Task;
+        });
+        var seen = new ConcurrentQueue<ActivityStatus>();
+        using var subscription = activity.StatusChanges.Subscribe(seen.Enqueue);
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+
+        var thread = TestThread.Create(() =>
+        {
+            activity.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            parked.SetException(new IOException("the far end went away"));
+        }, "Disposing thread");
+        thread.Start();
+        thread.Wait(Bound).Should().BeTrue();
+        thread.ThrowIfFaulted();
+        var starting = await Record.ExceptionAsync(() => start.WaitAsync(Bound, TestContext.Current.CancellationToken));
+
+        using var scope = new AssertionScope();
+        starting.Should().BeNull("the disposal asked the activity to stop");
+        seen.Should().Equal(ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.InProgress, ActivityStatus.Failed);
+    }
+
+    private static async Task EndAsync(Unwind unwind, Task disposed, CancellationToken token)
+    {
+        if (unwind is Unwind.AtOnce or Unwind.AtOnceReturning)
+        {
+            try
+            {
+                await new TaskCompletionSource().Task.WaitAsync(token);
+            }
+            catch (OperationCanceledException) when (unwind == Unwind.AtOnceReturning)
+            {
+                // The execution treats the stop as its normal end.
+            }
+
+            return;
+        }
+
+        await disposed;
+        if (unwind == Unwind.Late)
+            token.ThrowIfCancellationRequested();
+        if (unwind == Unwind.LateFailing)
+            throw new IOException("the far end went away");
+    }
+
     private static IActivity Create(string activityBase, Func<CancellationToken, ValueTask> execute) => activityBase switch
     {
         nameof(ActivityBase) => new AgiWork(execute),
@@ -205,18 +372,30 @@ public sealed class ActivityDisposalTests
         _ => new AriWork(execute),
     };
 
-    private sealed class AgiWork(Func<CancellationToken, ValueTask> execute) : ActivityBase(Substitute.For<IAgiChannel>())
+    /// <summary>Lets the test's execution write a status of its own, as a derived activity can.</summary>
+    private interface IOwnStatus
     {
+        void Write(ActivityStatus status);
+    }
+
+    private sealed class AgiWork(Func<CancellationToken, ValueTask> execute) : ActivityBase(Substitute.For<IAgiChannel>()), IOwnStatus
+    {
+        public void Write(ActivityStatus status) => SetStatus(status);
+
         protected override ValueTask ExecuteAsync(CancellationToken cancellationToken) => execute(cancellationToken);
     }
 
-    private sealed class AmiWork(Func<CancellationToken, ValueTask> execute) : AmiActivityBase(Substitute.For<IAmiConnection>())
+    private sealed class AmiWork(Func<CancellationToken, ValueTask> execute) : AmiActivityBase(Substitute.For<IAmiConnection>()), IOwnStatus
     {
+        public void Write(ActivityStatus status) => SetStatus(status);
+
         protected override ValueTask ExecuteAsync(CancellationToken cancellationToken) => execute(cancellationToken);
     }
 
-    private sealed class AriWork(Func<CancellationToken, ValueTask> execute) : AriActivityBase(Substitute.For<IAriClient>())
+    private sealed class AriWork(Func<CancellationToken, ValueTask> execute) : AriActivityBase(Substitute.For<IAriClient>()), IOwnStatus
     {
+        public void Write(ActivityStatus status) => SetStatus(status);
+
         protected override ValueTask ExecuteAsync(CancellationToken cancellationToken) => execute(cancellationToken);
     }
 }
