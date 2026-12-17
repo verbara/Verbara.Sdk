@@ -524,6 +524,54 @@ public sealed class ActivityStatusOrderTests
         seen.Should().Equal("Pending", "Starting", "InProgress", "Failed", "Cancelled", "completion");
     }
 
+    /// <summary>
+    /// An activity that ended <c>Completed</c> and was set back to <c>Pending</c> runs again. The ending of its first run must
+    /// not count as that of the second, whose <c>Cancelled</c> waits behind a status an observer is handling.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndExits))]
+    public async Task StartAsync_ShouldReturnAfterCancelledIsAnnounced_WhenTheActivityRunsASecondTime(string activityBase, bool dispose)
+    {
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var secondRun = false;
+        await using var activity = OwnStatusActivity.Create(activityBase, async (_, token) =>
+        {
+            if (!secondRun)
+                return;
+
+            var parked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var registration = token.Register(() => parked.SetResult());
+            await parked.Task;
+        });
+        var own = (IOwnStatus)activity;
+        await activity.StartAsync(TestContext.Current.CancellationToken);
+        own.Write(ActivityStatus.Pending);
+        secondRun = true;
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        bool? returnedFirst = null;
+        using var subscription = activity.StatusChanges.Skip(1).Subscribe(status =>
+        {
+            if (status == ActivityStatus.Cancelled)
+            {
+                returnedFirst = ((IAsyncResult)start).AsyncWaitHandle.WaitOne(Window);
+                return;
+            }
+
+            held.Set();
+            release.Wait(Bound);
+        });
+
+        var announcing = Task.Run(() => own.Write(ActivityStatus.InProgress), TestContext.Current.CancellationToken);
+        held.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+        await Task.Run(() => dispose ? activity.DisposeAsync().AsTask() : activity.CancelAsync().AsTask(), TestContext.Current.CancellationToken)
+            .WaitAsync(Bound, TestContext.Current.CancellationToken);
+        release.Set();
+        await Task.WhenAll(announcing, start).WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        returnedFirst.Should().BeFalse("the ending is announced before the start returns");
+    }
+
     /// <summary>The caller's token reaches only the execution: one that returns normally all the same has done its work.</summary>
     [Theory]
     [MemberData(nameof(ActivityBases))]
