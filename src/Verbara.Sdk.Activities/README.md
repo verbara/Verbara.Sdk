@@ -64,9 +64,10 @@ called it, unless an observer is handling another status at that moment.
 Post to your UI thread from the observer, and do not block on it. The ending is announced before the start returns, and
 inside the activity's lock unless a disposal or a `SetStatus` of your own announces it, so an observer that waits for a UI
 thread that is itself cancelling the same activity, or blocked on its `StartAsync`, waits for good. An observer that itself
-blocks on the activity's `StartAsync` waits for good too: while it handles `Completed`, `Failed` or `Cancelled`, and while it
-handles a status of your own that `SetStatus` announced, if the activity is stopped meanwhile. `await` the start there
-instead. A disposal does not wait
+blocks on the activity's `StartAsync` waits for good too: while it handles a `Completed`, `Failed` or `Cancelled` that the
+activity announces itself, while it handles a status that your work itself wrote with `SetStatus`, and while it handles a
+status of your own written from outside the work, such as from an event handler or another thread, if the activity is
+stopped meanwhile. `await` the start there instead. A disposal does not wait
 for an observer that is handling a status: it returns, and the `Cancelled` of a running activity and the completion follow
 that status, on the thread that is announcing it. The exception is the current status that an observer receives while it
 subscribes: a disposal, `CancelAsync` and `Status` wait until the observer has handled it.

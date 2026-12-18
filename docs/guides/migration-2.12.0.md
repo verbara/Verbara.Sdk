@@ -981,12 +981,15 @@ then dispose the activity. `CancelAsync` leaves such an ending as it is and anno
 activity's `OnCancellingAsync` still runs.
 
 **If one of your observers blocks on the activity's `StartAsync`.** An observer that waits for the start with `Wait()`,
-`Result` or `GetAwaiter().GetResult()` while it handles a status your activity wrote with `SetStatus` now waits for good
-if the activity is stopped meanwhile, by `CancelAsync`, a disposal or the token you passed. The `Cancelled` follows the
-status your observer is handling, and the start returns after the `Cancelled`. Up to 2.11.x that wait returned, because
-the `Cancelled` overtook the status your observer was still handling. An observer that blocks on the start while it
-handles a `Completed`, `Failed` or `Cancelled` already waited for good in 2.11.x. `await` the start in the observer
-instead, or wait for it outside the observer.
+`Result` or `GetAwaiter().GetResult()` while it handles a status your activity wrote with `SetStatus` from outside its
+work, for example from an event handler or another thread, now waits for good if the activity is stopped meanwhile, by
+`CancelAsync`, a disposal or the token you passed. The `Cancelled` follows the status your observer is handling, and the
+start returns after the `Cancelled`. Up to 2.11.x that wait returned, because the `Cancelled` overtook the status your
+observer was still handling. An observer that blocks on the start while it handles a status the work itself wrote with
+`SetStatus` waits for good whether or not the activity is stopped: the start waits for the work, and the work waits for
+the observer. So does one that blocks while it handles a `Completed`, `Failed` or `Cancelled` that the activity announces
+itself. Both already waited for good in 2.11.x. `await` the start in the observer instead, or wait for it outside the
+observer.
 
 **If an activity's work returns normally when it is stopped.** Work that returns normally after `CancelAsync` or a
 disposal asked it to stop ends `Cancelled`, where it could end `Completed`; after you cancel only the token you passed
