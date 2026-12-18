@@ -196,6 +196,7 @@ public sealed class ComponentStartTokenGuardTests
     [InlineData("await ExecuteAsync(_executionCts.Token)")]
     [InlineData("await ExecuteAsync(this._executionCts.Token)")]
     [InlineData("await ExecuteAsync(_executionCts.Token); await FinishAsync(_executionCts.Token)")]
+    [InlineData("await ExecuteAsync(_executionCts.Token).ConfigureAwait(false)")]
     public void ScanComponents_ShouldPass_WhenTheStartAwaitsTheWorkItLinks(string statements)
     {
         var source =
@@ -219,6 +220,9 @@ public sealed class ComponentStartTokenGuardTests
     [InlineData("_ = Task.Run(() => LoopAsync(_executionCts.Token))")]
     [InlineData("_loop = LoopAsync(_executionCts.Token)")]
     [InlineData("_ = LoopAsync(_executionCts.Token)")]
+    [InlineData("_loop = LoopAsync(_executionCts.Token).ConfigureAwait(false)")]
+    [InlineData("await Started(LoopAsync(_executionCts.Token).ConfigureAwait(false))")]
+    [InlineData("await LoopAsync(_executionCts.Token).Started(false)")]
     [InlineData("_ = Task.Run(async () => await LoopAsync(_executionCts.Token))")]
     [InlineData("_executionCts?.Cancel()")]
     public void ScanComponents_ShouldFlag_WhenTheStartAwaitsInOnePlaceAndHandsOffInAnother(string handOff)
@@ -261,6 +265,7 @@ public sealed class ComponentStartTokenGuardTests
     [InlineData("await Task.WhenAny(_loop = AcceptLoopAsync(_cts.Token), Task.CompletedTask)")]
     [InlineData("await Task.FromResult(_loop = Loop(_cts.Token))")]
     [InlineData("await Task.WhenAll(AcceptLoopAsync(_cts.Token))")]
+    [InlineData("await Task.WhenAll(AcceptLoopAsync(_cts.Token)).ConfigureAwait(false)")]
     public void ScanComponents_ShouldFlag_WhenTheReadIsNestedUnderAnAwaitedCombinator(string statement)
     {
         var source =

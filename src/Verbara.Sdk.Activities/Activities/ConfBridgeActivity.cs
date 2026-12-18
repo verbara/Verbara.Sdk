@@ -33,7 +33,7 @@ public sealed class ConfBridgeActivity(IAgiChannel channel) : ActivityBase(chann
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.RunAsync("ConfBridge", BuildArguments(), cancellationToken);
+        await Channel.RunAsync("ConfBridge", BuildArguments(), cancellationToken).ConfigureAwait(false);
     }
 
     // Trailing unset slots are cut; an inner unset slot is sent empty, which ConfBridge reads as that slot's default.

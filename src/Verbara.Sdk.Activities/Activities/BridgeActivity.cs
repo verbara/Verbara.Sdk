@@ -10,6 +10,6 @@ public sealed class BridgeActivity(IAgiChannel channel) : ActivityBase(channel)
 
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
-        await Channel.RunAsync("Bridge", TargetChannel, cancellationToken);
+        await Channel.RunAsync("Bridge", TargetChannel, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -206,7 +206,7 @@ public sealed class ExternalMediaActivity : AriActivityBase
                 transport: transport,
                 data: data,
                 channelId: channelId,
-                cancellationToken: cancellationToken)
+                cancellationToken: cancellationToken).ConfigureAwait(false)
             : await AriClient.Channels.CreateExternalMediaAsync(
                 new AriExternalMediaRequest
                 {
@@ -220,7 +220,7 @@ public sealed class ExternalMediaActivity : AriActivityBase
                     TransportData = TransportData,
                     Variables = Variables,
                 },
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
 
         // 3. Poll for audio server connection (200ms interval)
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -242,7 +242,7 @@ public sealed class ExternalMediaActivity : AriActivityBase
                     if (_audioStream is not null) break;
                 }
 
-                await Task.Delay(200, timeoutCts.Token);
+                await Task.Delay(200, timeoutCts.Token).ConfigureAwait(false);
             }
 
             if (_audioStream is null)
@@ -257,17 +257,17 @@ public sealed class ExternalMediaActivity : AriActivityBase
     protected override async ValueTask OnCancellingAsync(CancellationToken cancellationToken)
     {
         if (Channel is not null)
-            await AriClient.Channels.HangupAsync(Channel.Id, cancellationToken);
+            await AriClient.Channels.HangupAsync(Channel.Id, cancellationToken).ConfigureAwait(false);
 
         if (_audioStream is not null)
-            await _audioStream.DisposeAsync();
+            await _audioStream.DisposeAsync().ConfigureAwait(false);
     }
 
     public override async ValueTask DisposeAsync()
     {
         if (_audioStream is not null)
-            await _audioStream.DisposeAsync();
+            await _audioStream.DisposeAsync().ConfigureAwait(false);
 
-        await base.DisposeAsync();
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 }

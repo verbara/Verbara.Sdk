@@ -283,6 +283,50 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
+### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#792)
+
+Every `AgiChannel` command, the public AGI reader and writer, the stop and disposal of a `FastAgiServer`, and the
+start, cancellation and disposal of an activity now complete when the caller blocks on them from a single-threaded
+`SynchronizationContext`, such as a UI thread. They used to wait for the very thread that was blocked. The build fails
+on an await that would bring the hang back (CA2007). A script that blocks its thread before its first `await` no longer
+keeps the FastAGI server from accepting other connections, and `FastAgiServer.StopAsync` after a disposal, or
+overlapping disposals of one server, no longer throw `ObjectDisposedException`. What a caller's own `await` resumes on
+is unchanged, and so is every public signature. Cost: 8 more bytes for an AGI command.
+
+### Changed: AGI scripts and an activity's late endings leave the caller's context (#792)
+
+A `FastAgiServer` started on a thread with a `SynchronizationContext`, directly or by a generic host that you start
+from such a thread, now runs `IMappingStrategy.Resolve` and its scripts on the thread pool, not on that context, so two
+scripts can run at the same moment. A `Completed`, `Failed` or `Cancelled` that an activity's `StartAsync` reaches
+after its first asynchronous step is announced to `StatusChanges` off that context, and so is the completion of
+`StatusChanges` when an `ExternalMediaActivity` with a connected audio stream is disposed. See [the migration
+guide](docs/guides/migration-2.12.0.md#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context).
+
+### Changed — BREAKING: nothing follows the `Cancelled` of an activity that was asked to stop (#792)
+
+The documentation already said so, but a late status could still follow. In an activity of your own, `SetStatus` now
+does nothing after that `Cancelled`, or once the activity is disposed; it used to announce the late status, or throw
+`ObjectDisposedException`. An activity that ended `Cancelled` can therefore no longer be started again through
+`SetStatus(ActivityStatus.Pending)`: `StartAsync` throws `InvalidOperationException`. A failure that loses the race
+against `CancelAsync` no longer announces `Failed` after `Cancelled`, nor throws from `StartAsync`. An activity whose
+work returns normally after `CancelAsync` or a disposal asked it to stop ends `Cancelled`; it could end `Completed`, or
+announce both. Cancelling only the token you passed to `StartAsync` does not change: work that returns normally all the
+same ends `Completed`, and the documentation now says so. An observer that blocks on the activity's `StartAsync` while it handles a status written with `SetStatus` from outside
+the activity's work, such as from an event handler or another thread, now waits for good if the activity is stopped
+meanwhile. One that blocks while it handles a status the work itself wrote, or a `Completed`, `Failed` or `Cancelled`
+that the activity announces itself, already did: `await` the start there instead. Nothing reports a compiler error. See [the migration
+guide](docs/guides/migration-2.12.0.md#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop).
+
+### Fixed: an activity can be disposed while it runs, and more than once (#792)
+
+Disposing an activity that is starting or running ends it `Cancelled`, announced once, after any status still being
+announced and before `StatusChanges` completes, and the pending `StartAsync` returns after it without throwing, as
+documented. When the work stopped later than the disposal, as an AGI command that is waiting for its reply does, that
+start threw `ObjectDisposedException` and the `Cancelled` was lost. A second disposal, or two at the same moment, no
+longer throws. `StatusChanges` now also completes when a cancellation callback throws during the disposal. Ordering the
+statuses costs memory once per activity, not per command: 544 bytes over an activity's life, against 280 in 2.11.0. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-activity-can-be-disposed-while-it-runs-and-more-than-once).
+
 ### Fixed: an AGI channel runs one command at a time (#761)
 
 `AgiChannel` (`Verbara.Sdk.Agi`) wrote a command and read the next reply with nothing ordering two callers, so two

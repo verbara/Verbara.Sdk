@@ -34,6 +34,15 @@ var server = new FastAgiServer(new FastAgiServerOptions
 await server.StartAsync(cancellationToken);
 ```
 
+## Blocking on a call
+
+No command of an `AgiChannel`, and no stop of a `FastAgiServer`, resumes on the caller's `SynchronizationContext` (from
+2.12.0). A thread that blocks on one from a single-threaded context, such as a UI thread, is not needed for the call to
+finish. Your own `await` still resumes on your context. A server can be stopped or disposed again, also while another
+stop or disposal is under way. The server runs `IMappingStrategy.Resolve` and the scripts on the thread pool, whatever
+thread started it, also when a generic host that you start from a UI thread starts it. Scripts of different connections
+run at the same moment: protect what they share, and post to your UI thread what must run there.
+
 ## Documentation
 
 - [Asterisk Version Compatibility](../../docs/guides/asterisk-version-compatibility.md)

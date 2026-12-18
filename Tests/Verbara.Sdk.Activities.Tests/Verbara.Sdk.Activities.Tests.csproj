@@ -8,6 +8,9 @@
   <ItemGroup>
     <Compile Include="..\Shared\Sockets\LoopbackServerBind.cs" Link="Shared\Sockets\LoopbackServerBind.cs" />
     <Compile Include="..\Shared\Agi\AgiExecCapture.cs" Link="Shared\Agi\AgiExecCapture.cs" />
+    <Compile Include="..\Shared\Threading\TestThread.cs" Link="Shared\Threading\TestThread.cs" />
+    <Compile Include="..\Shared\Threading\ValvedSingleThreadContext.cs" Link="Shared\Threading\ValvedSingleThreadContext.cs" />
+    <Compile Include="..\Shared\Threading\BlockingCall.cs" Link="Shared\Threading\BlockingCall.cs" />
   </ItemGroup>
 
   <ItemGroup>

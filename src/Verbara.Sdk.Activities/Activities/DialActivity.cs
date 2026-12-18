@@ -35,10 +35,10 @@ public sealed class DialActivity(IAgiChannel channel) : ActivityBase(channel)
 
         // Dial's value does not say whether the channel hung up (-1 also ends an answered call the called party hung up
         // first); Asterisk's HANGUP notice does.
-        await Channel.RunAsync("Dial", args, cancellationToken);
+        await Channel.RunAsync("Dial", args, cancellationToken).ConfigureAwait(false);
         if (Channel.HangupNoticeReceived)
             return;
 
-        DialStatus = await Channel.GetVariableAsync("DIALSTATUS", cancellationToken);
+        DialStatus = await Channel.GetVariableAsync("DIALSTATUS", cancellationToken).ConfigureAwait(false);
     }
 }

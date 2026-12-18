@@ -63,15 +63,15 @@ public sealed class AgiChannel : IAgiChannel
         ThrowIfOutOfStep();
         var cmd = command.BuildCommand();
 
-        await _turn.WaitAsync(cancellationToken);
+        await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             // Checked again under the turn: the command this call waited behind may have left the channel out of step.
             ThrowIfOutOfStep();
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, cmd);
 
-            await _writer.SendCommandAsync(cmd, cancellationToken);
-            var reply = await _reader.ReadReplyAsync(cancellationToken)
+            await _writer.SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
+            var reply = await _reader.ReadReplyAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new AgiException("Connection closed while waiting for reply");
 
             LogReply(cmd, reply);
@@ -121,15 +121,15 @@ public sealed class AgiChannel : IAgiChannel
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(string command, CancellationToken cancellationToken = default)
     {
-        await _turn.WaitAsync(cancellationToken);
+        await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             // Checked under the turn: the command this call waited behind may have left the channel out of step.
             ThrowIfOutOfStep();
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
 
-            await _writer.SendCommandAsync(command, cancellationToken);
-            var reply = await _reader.ReadReplyAsync(cancellationToken)
+            await _writer.SendCommandAsync(command, cancellationToken).ConfigureAwait(false);
+            var reply = await _reader.ReadReplyAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new AgiException("Connection closed while waiting for reply");
 
             LogReply(command, reply);
@@ -210,14 +210,14 @@ public sealed class AgiChannel : IAgiChannel
     /// <inheritdoc />
     public async ValueTask AnswerAsync(CancellationToken cancellationToken = default)
     {
-        var reply = await SendCommandAsync("ANSWER", cancellationToken);
+        var reply = await SendCommandAsync("ANSWER", cancellationToken).ConfigureAwait(false);
         if (!reply.IsSuccess) throw new AgiException($"ANSWER failed: {reply.RawLine}");
     }
 
     /// <inheritdoc />
     public async ValueTask HangupAsync(CancellationToken cancellationToken = default)
     {
-        await SendCommandAsync("HANGUP", cancellationToken);
+        await SendCommandAsync("HANGUP", cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -243,7 +243,7 @@ public sealed class AgiChannel : IAgiChannel
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
-        var reply = await SendCommandAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken);
+        var reply = await SendCommandAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken).ConfigureAwait(false);
         if (!reply.IsSuccess)
             throw new AgiException($"GET VARIABLE {name} failed: {reply.RawLine}");
 
@@ -277,7 +277,7 @@ public sealed class AgiChannel : IAgiChannel
     public async ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default)
     {
         var reply = await SendCommandAsync(
-            $"SET VARIABLE {AgiArgument.Quote(name)} {AgiArgument.Quote(value)}", cancellationToken);
+            $"SET VARIABLE {AgiArgument.Quote(name)} {AgiArgument.Quote(value)}", cancellationToken).ConfigureAwait(false);
 
         if (!reply.RawLine.AsSpan().TrimEnd().SequenceEqual(AcceptedReply))
             throw new AgiException($"SET VARIABLE {name} failed: {reply.RawLine}");
@@ -293,7 +293,7 @@ public sealed class AgiChannel : IAgiChannel
     public async ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default)
     {
         var cmd = $"STREAM FILE {AgiArgument.Quote(file)} {AgiArgument.Quote(escapeDigits)}";
-        var reply = await SendCommandAsync(cmd, cancellationToken);
+        var reply = await SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
         return reply.ResultAsChar;
     }
 
@@ -305,7 +305,7 @@ public sealed class AgiChannel : IAgiChannel
                 ? string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout} {maxDigits}")
                 : string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout}"))
             : $"GET DATA {AgiArgument.Quote(file)}";
-        var reply = await SendCommandAsync(cmd, cancellationToken);
+        var reply = await SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
         return reply.Result;
     }
 
@@ -331,7 +331,7 @@ public sealed class AgiChannel : IAgiChannel
     public async ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default)
     {
         var cmd = AgiArgument.Exec(application, string.IsNullOrEmpty(args) ? null : args);
-        var reply = await SendCommandAsync(cmd, cancellationToken);
+        var reply = await SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
 
         if (!reply.IsSuccess)
             throw new AgiException($"EXEC {application} failed: {reply.RawLine}");

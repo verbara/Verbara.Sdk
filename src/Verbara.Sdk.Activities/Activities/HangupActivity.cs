@@ -11,8 +11,8 @@ public sealed class HangupActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         if (CauseCode.HasValue)
-            await Channel.RunAsync("Hangup", CauseCode.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+            await Channel.RunAsync("Hangup", CauseCode.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
         else
-            await Channel.HangupAsync(cancellationToken);
+            await Channel.HangupAsync(cancellationToken).ConfigureAwait(false);
     }
 }

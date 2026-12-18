@@ -29,7 +29,7 @@ public sealed class FastAgiReader
     /// </summary>
     public async ValueTask<AgiRequest> ReadRequestAsync(CancellationToken ct = default)
     {
-        var (lines, _) = await ReadHeaderLinesAsync(ct);
+        var (lines, _) = await ReadHeaderLinesAsync(ct).ConfigureAwait(false);
         return AgiRequest.Parse(lines);
     }
 
@@ -40,7 +40,7 @@ public sealed class FastAgiReader
     /// </summary>
     internal async ValueTask<AgiRequest?> TryReadRequestAsync(CancellationToken ct = default)
     {
-        var (lines, complete) = await ReadHeaderLinesAsync(ct);
+        var (lines, complete) = await ReadHeaderLinesAsync(ct).ConfigureAwait(false);
         return complete ? AgiRequest.Parse(lines) : null;
     }
 
@@ -50,7 +50,7 @@ public sealed class FastAgiReader
 
         while (true)
         {
-            var line = await ReadLineAsync(ct);
+            var line = await ReadLineAsync(ct).ConfigureAwait(false);
             if (line is null)
             {
                 return (lines, false);
@@ -105,7 +105,7 @@ public sealed class FastAgiReader
     {
         while (true)
         {
-            var line = await ReadLineAsync(ct);
+            var line = await ReadLineAsync(ct).ConfigureAwait(false);
             if (line is null)
                 return null;
 
@@ -119,7 +119,7 @@ public sealed class FastAgiReader
                 continue;
 
             if (line.StartsWith(UsageBlockStart, StringComparison.Ordinal))
-                return await ReadUsageBlockAsync(line, ct);
+                return await ReadUsageBlockAsync(line, ct).ConfigureAwait(false);
 
             return AgiReply.Parse(line);
         }
@@ -138,7 +138,7 @@ public sealed class FastAgiReader
         var block = new StringBuilder(firstLine);
         while (true)
         {
-            var line = await ReadLineAsync(ct);
+            var line = await ReadLineAsync(ct).ConfigureAwait(false);
             if (line is null)
                 return null;
 
@@ -159,7 +159,7 @@ public sealed class FastAgiReader
     {
         while (true)
         {
-            var result = await _reader.ReadAsync(ct);
+            var result = await _reader.ReadAsync(ct).ConfigureAwait(false);
             var buffer = result.Buffer;
 
             if (TryReadLine(ref buffer, out var line))
