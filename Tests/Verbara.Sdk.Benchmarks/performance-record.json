@@ -13,18 +13,18 @@
   },
   "rows": [
     {
-      "operation": "AMI event parse + dispatch",
+      "operation": "AMI event parse alone (bytes to raw message, no typed event or dispatch)",
       "latency": "617.6 ns",
       "throughput": "1.62M events/sec",
       "record_ref": "benchmark-analysis.md:106 (v1.11.1 post-patch, MediumRun), throughput at :112",
-      "note": "README published 653 ns / 1.53M until this change. That is the PRE-patch ShortRun figure from :105; the patch recovered ~35 ns and the record's own 'Throughput final' line says 1.62M. The published claim understated the SDK."
+      "note": "README published 653 ns / 1.53M until this change. That is the PRE-patch ShortRun figure from :105; the patch recovered ~35 ns and the record's own 'Throughput final' line says 1.62M. The published claim understated the SDK. A stand-in, labelled as one: AmiProtocolReaderBenchmark.ParseSingleEvent runs AmiProtocolReader.ReadMessageAsync over a fresh Pipe and returns the raw AmiMessage; the shipped read loop also builds the typed event (GeneratedEventDeserializer), enqueues it on the event pump and dispatches it, none of which this row times. Until 2.12.0 README.md labelled this row AMI event parse + dispatch; the figures are unchanged. No benchmark of the shipped read-to-dispatch path exists yet; when one is written and measured, its figure replaces this row in its own reviewed commit."
     },
     {
       "operation": "ARI JSON deserialize minimal `Channel` (id, name, state only)",
       "latency": "283 ns",
       "throughput": "3.54M ops/sec",
       "record_ref": "benchmark-analysis.md:32",
-      "note": "A stand-in, labelled as one. AriJsonBenchmark.DeserializeChannel deserializes an AriChannel whose fixture sets only Id, Name and State, leaving Caller, Connected, Dialplan and ChannelVars null, so it understates what a live PBX emits. Until 2.12.0 README.md labelled this row ARI JSON deserialize `Channel` with no qualifier, as if it were the cost of a real channel payload; the figures are unchanged. A representative-payload benchmark has not been measured on this record's machine; when it is, its figure replaces this row in its own reviewed commit."
+      "note": "A stand-in, labelled as one. AriJsonBenchmark.DeserializeChannel deserializes an AriChannel whose fixture sets only Id, Name and State, leaving every other member at its default, so it understates what a live PBX emits. Until 2.12.0 README.md labelled this row ARI JSON deserialize `Channel` with no qualifier, as if it were the cost of a real channel payload; the figures are unchanged. No benchmark of a representative channel payload exists yet (the StasisStart row deserializes a fuller channel inside its event); when one is written and measured, its figure replaces this row in its own reviewed commit."
     },
     {
       "operation": "ARI parse `StasisStart` event",
@@ -44,7 +44,7 @@
       "operation": "Observer fan-out loop alone (no-op observers, not `AmiConnection` dispatch)",
       "latency": "~0.21 ns / observer",
       "record_ref": "benchmark-analysis.md:18",
-      "note": "Derived: 20.7 ns for 100 observers. A stand-in, labelled as one: ObserverDispatchBenchmark re-implements the volatile snapshot + foreach loop over no-op observers. AmiConnection's shipped dispatch additionally allocates a dispatch frame, takes a Stopwatch timestamp, wraps each observer in try/catch, records two metrics and runs the OnEvent handlers, so neither this latency nor the zero allocation describes it; README.md says 'loop allocates nothing' for that reason. Until 2.12.0 README.md labelled this row Observer dispatch (copy-on-write array) and called it zero-alloc; the figure is unchanged. Dispatch through the public Subscribe seam has not been measured on this record's machine; when it is, its figure replaces this row in its own reviewed commit. docs/README-technical.md publishes 22.8 ns for the same loop, which matches no committed value."
+      "note": "Derived: 20.7 ns for 100 observers. A stand-in, labelled as one: ObserverDispatchBenchmark re-implements the volatile snapshot + foreach loop over no-op observers. AmiConnection's shipped dispatch additionally allocates a dispatch frame, takes a Stopwatch timestamp, wraps each observer in try/catch, records two metrics and runs the OnEvent handlers, so neither this latency nor the zero allocation describes it; README.md says 'loop allocates nothing' for that reason. Until 2.12.0 README.md labelled this row Observer dispatch (copy-on-write array) and called it zero-alloc; the figure is unchanged. No benchmark of dispatch through the public Subscribe seam exists yet; when one is written and measured, its figure replaces this row in its own reviewed commit. docs/README-technical.md publishes 22.8 ns for the same loop, which matches no committed value."
     },
     {
       "operation": "Session store Redis `SaveAsync`",
