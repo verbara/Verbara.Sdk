@@ -17,7 +17,8 @@ public static class NpgsqlExecutor
     public static async Task<int> ExecuteAsync(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
@@ -37,7 +38,8 @@ public static class NpgsqlExecutor
     public static async Task<T?> ExecuteScalarAsync<T>(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
         var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return result is null or DBNull ? default : (T)result;
@@ -52,9 +54,11 @@ public static class NpgsqlExecutor
     public static async Task<T?> QuerySingleOrDefaultAsync<T>(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using var readerRelease = reader.ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return default;
         var result = map(reader);
         if (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -69,9 +73,11 @@ public static class NpgsqlExecutor
     public static async Task<List<T>> QueryListAsync<T>(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using var readerRelease = reader.ConfigureAwait(false);
         var results = new List<T>();
         while (await reader.ReadAsync(ct).ConfigureAwait(false)) results.Add(map(reader));
         return results;
@@ -86,9 +92,11 @@ public static class NpgsqlExecutor
     public static async Task<T> QuerySingleAsync<T>(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using var readerRelease = reader.ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false))
             throw new InvalidOperationException("Sequence contains no elements.");
         var result = map(reader);
@@ -106,9 +114,11 @@ public static class NpgsqlExecutor
     public static async Task<T?> QueryFirstOrDefaultAsync<T>(this NpgsqlDataSource dataSource, string sql,
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
-        await using var cmd = dataSource.CreateCommand(sql);
+        var cmd = dataSource.CreateCommand(sql);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using var readerRelease = reader.ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false))
             return default;
         return map(reader);
@@ -121,8 +131,14 @@ public static class NpgsqlExecutor
     public static async Task<int> ExecuteAsync(this NpgsqlConnection connection, string sql,
         Action<NpgsqlParameterCollection> bind, NpgsqlTransaction? transaction, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
+        var cmd = NewCommand(sql, connection, transaction);
+        await using var cmdRelease = cmd.ConfigureAwait(false);
         bind(cmd.Parameters);
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
+
+    // A factory, so static analysis sees the command handed to the caller, which disposes it through its
+    // ConfigureAwait(false) wrapper.
+    private static NpgsqlCommand NewCommand(string sql, NpgsqlConnection connection, NpgsqlTransaction? transaction) =>
+        new(sql, connection, transaction);
 }

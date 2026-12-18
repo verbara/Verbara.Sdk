@@ -98,7 +98,8 @@ public sealed class AzureTtsSpeechSynthesizer : SpeechSynthesizer
             ProviderName, _http, req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         await ProviderHttpStatus.EnsureSuccessAsync(ProviderName, resp, _options.ApiKey, ct).ConfigureAwait(false);
 
-        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var streamRelease = stream.ConfigureAwait(false);
         var buf = new byte[_chunkSize];
         int read;
         while ((read = await ProviderHttpStatus.ReadBodyAsync(ProviderName, stream, buf.AsMemory(), ct).ConfigureAwait(false)) > 0)
