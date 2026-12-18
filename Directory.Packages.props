@@ -94,7 +94,7 @@
 
   <!-- SourceLink — debuggable NuGet packages -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 
   <!-- Analyzers — Layer 1: API Protection -->
@@ -108,7 +108,7 @@
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="IDisposableAnalyzers" Version="4.0.8" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
-    <PackageVersion Include="xunit.analyzers" Version="2.3.0" />
+    <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
     <PackageVersion Include="NSubstitute.Analyzers.CSharp" Version="1.0.17" />
   </ItemGroup>
 
@@ -134,7 +134,7 @@
          deliberate over WireMock.Net.Minimal: "Minimal" pulls OpenApiParser/NSwag and resolves
          Newtonsoft.Json 9.0.1 and System.Text.Encodings.Web 4.7.1, both carrying advisories that
          would trip dependency-review's fail-on-severity: high. -->
-    <PackageVersion Include="WireMock.Net" Version="2.35.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.36.0" />
   </ItemGroup>
 
   <!-- Benchmark dependencies -->

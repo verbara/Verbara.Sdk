@@ -11,6 +11,6 @@ public sealed class HoldActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var args = MusicOnHoldClass ?? "default";
-        await Channel.RunAsync("MusicOnHold", args, cancellationToken);
+        await Channel.RunAsync("MusicOnHold", args, cancellationToken).ConfigureAwait(false);
     }
 }

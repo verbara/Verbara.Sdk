@@ -120,8 +120,19 @@ dotnet_diagnostic.CA2007.severity = error
 [src/Verbara.Sdk.Ami/**.cs]
 dotnet_diagnostic.CA2007.severity = error
 
+# Agi and Activities packages — the same rule for every AGI command, server stop and activity call; it also
+# keeps an AGI script and an activity's ending off the context of the thread that started them.
+[src/Verbara.Sdk.{Agi,Activities}/**.cs]
+dotnet_diagnostic.CA2007.severity = error
+
 # Live package — the same rule for every server and pool awaitable: a caller that blocks on a
 # start, load, reconcile, originate, add, removal or disposal from a single-threaded context
 # would otherwise wait for itself.
 [src/Verbara.Sdk.Live/**.cs]
+dotnet_diagnostic.CA2007.severity = error
+
+# Hosting, Sessions and the Voice AI test doubles — the same rule: a caller that blocks on a hosted service's
+# start or stop, on a batch save or on a fake from a single-threaded context would otherwise wait for itself.
+# The rule does not see `await Task.Yield()`, which posts to the caller's context too: use ForceYielding.
+[src/Verbara.Sdk.{Hosting,Sessions,VoiceAi.Testing}/**.cs]
 dotnet_diagnostic.CA2007.severity = error

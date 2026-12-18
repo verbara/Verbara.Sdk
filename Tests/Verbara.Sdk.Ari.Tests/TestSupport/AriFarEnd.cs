@@ -20,6 +20,8 @@ internal sealed class AriFarEnd : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly List<TaskCompletionSource> _upgraded = [];
     private readonly List<string> _requests = [];
+    private readonly List<Upgraded> _connections = [];
+    private readonly List<TaskCompletionSource<bool>> _ended = [];
     private readonly Task _run;
     private Upgraded? _current;
     private int _dials;
@@ -63,8 +65,26 @@ internal sealed class AriFarEnd : IAsyncDisposable
     /// </summary>
     public TimeSpan AnswerLatency { get; init; }
 
+    /// <summary>
+    /// The status an events dial is answered with, by the number of its TCP connection from 1. 101, the default, upgrades it;
+    /// any other refuses it.
+    /// </summary>
+    public Func<int, int> DialStatus { get; init; } = _ => 101;
+
+    /// <summary>
+    /// What this far end waits for before it answers the close of an events connection, by the connection's number from 1.
+    /// The default answers at once.
+    /// </summary>
+    public Func<int, Task> BeforeCloseAnswer { get; init; } = _ => Task.CompletedTask;
+
     /// <summary>Completes once <paramref name="count"/> upgrades have been answered. The caller bounds the wait.</summary>
     public Task WhenUpgraded(int count) => UpgradeSignal(count - 1).Task;
+
+    /// <summary>
+    /// Completes once the client has ended the events connection <paramref name="connection"/>, from 1: true when it sent a
+    /// close frame, false when the connection ended without one. The caller bounds the wait.
+    /// </summary>
+    public Task<bool> WhenEnded(int connection) => EndSignal(connection - 1).Task;
 
     /// <summary>
     /// Sends one event of type <paramref name="type"/> on the current events connection. It first waits for the first
@@ -74,16 +94,27 @@ internal sealed class AriFarEnd : IAsyncDisposable
     public async Task SendAsync(string type)
     {
         await UpgradeSignal(0).Task.WaitAsync(FirstUpgradeLimit, _stop.Token);
-        var json = Encoding.UTF8.GetBytes($$"""{"type":"{{type}}","application":"test-app"}""");
-        await Current().Socket.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, _stop.Token);
+        await Current().Socket.SendAsync(EventJson(type), WebSocketMessageType.Text, endOfMessage: true, _stop.Token);
+    }
+
+    /// <summary>The same on the events connection <paramref name="connection"/>, from 1, whether or not a newer one exists.</summary>
+    public async Task SendAsync(string type, int connection)
+    {
+        await UpgradeSignal(connection - 1).Task.WaitAsync(FirstUpgradeLimit, _stop.Token);
+        WebSocket socket;
+        lock (_gate)
+            socket = _connections[connection - 1].Socket;
+        await socket.SendAsync(EventJson(type), WebSocketMessageType.Text, endOfMessage: true, _stop.Token);
     }
 
     /// <summary>Resets the current events connection, with no close frame.</summary>
-    public void Drop()
+    public void Drop() => Reset(Current());
+
+    /// <summary>The same for the events connection <paramref name="connection"/>, from 1.</summary>
+    public void Drop(int connection)
     {
-        var current = Current();
-        current.Tcp.Client.LingerState = new LingerOption(true, 0);
-        current.Tcp.Close();
+        lock (_gate)
+            Reset(_connections[connection - 1]);
     }
 
     public async ValueTask DisposeAsync()
@@ -92,6 +123,15 @@ internal sealed class AriFarEnd : IAsyncDisposable
         _server.Stop();
         await _run.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         _stop.Dispose();
+    }
+
+    private static byte[] EventJson(string type) =>
+        Encoding.UTF8.GetBytes($$"""{"type":"{{type}}","application":"test-app"}""");
+
+    private static void Reset(Upgraded connection)
+    {
+        connection.Tcp.Client.LingerState = new LingerOption(true, 0);
+        connection.Tcp.Close();
     }
 
     private Upgraded Current() =>
@@ -107,6 +147,16 @@ internal sealed class AriFarEnd : IAsyncDisposable
         }
     }
 
+    private TaskCompletionSource<bool> EndSignal(int index)
+    {
+        lock (_gate)
+        {
+            while (_ended.Count <= index)
+                _ended.Add(new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
+            return _ended[index];
+        }
+    }
+
     private async Task RunAsync()
     {
         var ct = _stop.Token;
@@ -116,8 +166,8 @@ internal sealed class AriFarEnd : IAsyncDisposable
             while (!ct.IsCancellationRequested)
             {
                 var connection = await _server.AcceptTcpClientAsync(ct);
-                Interlocked.Increment(ref _dials);
-                serving.Add(Task.Run(() => ServeAsync(connection, ct), CancellationToken.None));
+                var dial = Interlocked.Increment(ref _dials);
+                serving.Add(Task.Run(() => ServeAsync(connection, dial, ct), CancellationToken.None));
             }
         }
         catch (OperationCanceledException)
@@ -133,7 +183,7 @@ internal sealed class AriFarEnd : IAsyncDisposable
             await task.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private async Task ServeAsync(TcpClient connection, CancellationToken ct)
+    private async Task ServeAsync(TcpClient connection, int dial, CancellationToken ct)
     {
         using var held = connection;
         var stream = connection.GetStream();
@@ -152,12 +202,27 @@ internal sealed class AriFarEnd : IAsyncDisposable
         }
 
         await WaitToAnswerAsync(ct);
+        if (DialStatus(dial) is var status and not 101)
+        {
+            var refusal = string.Create(
+                CultureInfo.InvariantCulture, $"HTTP/1.1 {status} Status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(refusal), ct);
+            return;
+        }
+
         await WebSocketAudioServer.SendUpgradeResponseAsync(stream, key, ct);
         using var socket = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
-        Volatile.Write(ref _current, new Upgraded(connection, socket));
-        var answered = Interlocked.Increment(ref _upgrades);
+        var upgraded = new Upgraded(connection, socket);
+        int answered;
+        lock (_gate)
+        {
+            _connections.Add(upgraded);
+            answered = Interlocked.Increment(ref _upgrades);
+        }
+
+        Volatile.Write(ref _current, upgraded);
         UpgradeSignal(answered - 1).TrySetResult();
-        await AnswerCloseAsync(socket, ct);
+        await AnswerCloseAsync(socket, answered, ct);
     }
 
     private async Task AnswerRestAsync(Stream stream, string requestLine, CancellationToken ct)
@@ -198,7 +263,7 @@ internal sealed class AriFarEnd : IAsyncDisposable
         await stream.ReadExactlyAsync(new byte[length], ct);
     }
 
-    private async Task AnswerCloseAsync(WebSocket socket, CancellationToken ct)
+    private async Task AnswerCloseAsync(WebSocket socket, int connection, CancellationToken ct)
     {
         var buffer = new byte[256];
         try
@@ -208,7 +273,9 @@ internal sealed class AriFarEnd : IAsyncDisposable
                 var result = await socket.ReceiveAsync(buffer.AsMemory(), ct);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
+                    EndSignal(connection - 1).TrySetResult(true);
                     await WaitToAnswerAsync(ct);
+                    await BeforeCloseAnswer(connection).WaitAsync(ct);
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
                     return;
                 }
@@ -225,6 +292,10 @@ internal sealed class AriFarEnd : IAsyncDisposable
         catch (ObjectDisposedException)
         {
             // Dropped under the receive.
+        }
+        finally
+        {
+            EndSignal(connection - 1).TrySetResult(false);
         }
     }
 

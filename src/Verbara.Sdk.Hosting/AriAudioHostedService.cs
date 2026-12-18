@@ -13,15 +13,15 @@ public sealed class AriAudioHostedService(
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await audioSocketServer.StartAsync(cancellationToken);
+        await audioSocketServer.StartAsync(cancellationToken).ConfigureAwait(false);
         if (webSocketAudioServer is not null)
-            await webSocketAudioServer.StartAsync(cancellationToken);
+            await webSocketAudioServer.StartAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         if (webSocketAudioServer is not null)
-            await webSocketAudioServer.StopAsync(cancellationToken);
-        await audioSocketServer.StopAsync(cancellationToken);
+            await webSocketAudioServer.StopAsync(cancellationToken).ConfigureAwait(false);
+        await audioSocketServer.StopAsync(cancellationToken).ConfigureAwait(false);
     }
 }

@@ -11,6 +11,6 @@ public sealed class ParkActivity(IAgiChannel channel) : ActivityBase(channel)
     protected override async ValueTask ExecuteAsync(CancellationToken cancellationToken)
     {
         var args = ParkingLot ?? string.Empty;
-        await Channel.RunAsync("Park", args, cancellationToken);
+        await Channel.RunAsync("Park", args, cancellationToken).ConfigureAwait(false);
     }
 }

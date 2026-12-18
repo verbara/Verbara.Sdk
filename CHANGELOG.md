@@ -190,6 +190,77 @@ it. When the disposal has nothing left to wait for, as after `DisconnectAsync` o
 it. No API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal).
 
+### Changed — BREAKING: an ARI connect made after a lost connection no longer waits for that connection's events (#790)
+
+With `AutoReconnect` off, `AriClient.ConnectAsync` (`Verbara.Sdk.Ari`) called after a loss used to return only once the
+observers had handled every event the lost connection had buffered. It now returns when the new connection is up. The lost
+connection's events are still delivered first, in order and never two at once, but awaiting `ConnectAsync` no longer means
+they have been handled. Meanwhile the new connection's events wait in a 20,000-event buffer of their own, where they used to
+wait in the socket. If it fills, each new event discards the oldest, counted on `ari.events.dropped` with
+`reason=buffer_full`. Each connection lost behind the same unfinished event keeps its own buffer. Nothing fails to compile.
+See [the migration guide](docs/guides/migration-2.12.0.md#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events).
+
+### Changed — BREAKING: an ARI client has one connection at a time (#790)
+
+Two overlapping `AriClient.ConnectAsync` calls both returned, and one of the two connections stayed open with nobody to close
+it. A `ConnectAsync` made while an earlier one has not returned (`State` reads `Connecting`) now throws
+`InvalidOperationException` and dials nothing, as `AmiConnection` does; the earlier one goes on. A `ConnectAsync` made while
+the client reads `Connected` or `Reconnecting` still succeeds, but takes that connection's place: it closes it first, waiting
+at most 5 seconds for Asterisk's answer, or stops its redial, and delivers the events it had received before any new one. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-ari-client-has-one-connection-at-a-time).
+
+### Changed: `AriClient.ConnectAsync` on a disposed client throws `ObjectDisposedException` (#790)
+
+It used to open a connection that delivered no events and that a second disposal did not close. It now throws and dials
+nothing. A client that was only disconnected can still connect again, and one with `EventsEnabled = false` still returns. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client).
+
+### Changed: every ending of an ARI client waits for the event being handled (#790)
+
+A `DisconnectAsync` or `DisposeAsync` called while an earlier one was still waiting for an observer returned at once, and a
+disposal could call `OnCompleted` while that observer's `OnNext` was still running. Each ending now returns once that event has
+been handled, and `OnCompleted` comes after it. It also waits for a close already under way, unless it is a `DisconnectAsync`
+whose token is cancelled. A disposal no longer suppresses the close frame of a disconnect it overlaps, whichever of the two was
+called first. Called from inside the event, an ending does not wait for it; a disposal called there
+completes the stream once the event has returned. See
+[the migration guide](docs/guides/migration-2.12.0.md#every-ending-of-an-ari-client-waits-for-the-event-being-handled).
+
+### Fixed: ending an ARI client while it connects leaves nothing running (#790)
+
+`AriClient` read `Connected` before its events buffer and events loop existed. A `DisconnectAsync` or `DisposeAsync` that
+landed in that window could leave the buffer behind, leave the client reading `Connected`, or make `ConnectAsync` throw
+`ObjectDisposedException`. A disposal that landed just as the socket opened could also leave the TCP connection open until the
+garbage collector released it. The client now reads `Connected` only once the whole connection exists. A connect whose client is
+ended before that throws `OperationCanceledException`, leaves the client `Disconnected` and closes the connection it had opened.
+
+### Fixed: an ARI client reads `Disconnected` after losing its connection without a close frame (#790)
+
+With `AutoReconnect` off, a connection that was reset or cut left `State` reading `Connected`; only one that Asterisk closed
+left it `Disconnected`.
+
+### Fixed: an ARI client connected again without waiting for `DisconnectAsync` keeps its new connection (#790)
+
+The connection being closed could still act on the client. With `AutoReconnect` on it could dial again, close the new
+connection, and make the new `ConnectAsync` throw `ObjectDisposedException` on a client nobody had disposed. With it off, the
+client could read `Disconnected` while connected. A connect ended by `DisconnectAsync` could also overwrite a newer connect's
+state. From the disconnect's request on, the old connection no longer dials, reads the new connection's socket or writes the
+state.
+
+### Fixed: `AriClient.DisconnectAsync` with a cancelled token does not wait for an earlier disconnect's close (#790)
+
+Called while a new connect was dialling, with an earlier `DisconnectAsync` still waiting for Asterisk's answer, it waited for
+that answer too, up to 5 seconds. It now ends the new connect and returns, and the earlier disconnect goes on waiting.
+
+### Fixed: an ARI observer never gets two events at once, nor a lost connection's events after an ending (#790)
+
+Connecting again while `DisconnectAsync` was still under way, or from inside an observer's `OnNext`, could deliver the new
+connection's events during an event still being handled. Events left by a lost connection could also arrive after
+`DisconnectAsync` had returned. Connections are now delivered one after the other, and an ending stops all of them.
+
+### Fixed: an ARI observer that blocks on `ConnectAsync` while handling a lost connection's event no longer deadlocks (#790)
+
+The connect waited for that event, and the event for the connect.
+
 ### Changed — BREAKING: a ConfBridge participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup` (#726)
 
 When a SIP phone takes over a ConfBridge participant's call with an `INVITE` with `Replaces`, Asterisk sends no
@@ -211,6 +282,50 @@ leave in 120 of 120 reliefs and in 0 of 1,080 exits of 18 other kinds; a listing
 listed the successor in 180 of 180 reliefs, 60 of them under load. A conference join and leave allocate the same bytes
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
+
+### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#792)
+
+Every `AgiChannel` command, the public AGI reader and writer, the stop and disposal of a `FastAgiServer`, and the
+start, cancellation and disposal of an activity now complete when the caller blocks on them from a single-threaded
+`SynchronizationContext`, such as a UI thread. They used to wait for the very thread that was blocked. The build fails
+on an await that would bring the hang back (CA2007). A script that blocks its thread before its first `await` no longer
+keeps the FastAGI server from accepting other connections, and `FastAgiServer.StopAsync` after a disposal, or
+overlapping disposals of one server, no longer throw `ObjectDisposedException`. What a caller's own `await` resumes on
+is unchanged, and so is every public signature. Cost: 8 more bytes for an AGI command.
+
+### Changed: AGI scripts and an activity's late endings leave the caller's context (#792)
+
+A `FastAgiServer` started on a thread with a `SynchronizationContext`, directly or by a generic host that you start
+from such a thread, now runs `IMappingStrategy.Resolve` and its scripts on the thread pool, not on that context, so two
+scripts can run at the same moment. A `Completed`, `Failed` or `Cancelled` that an activity's `StartAsync` reaches
+after its first asynchronous step is announced to `StatusChanges` off that context, and so is the completion of
+`StatusChanges` when an `ExternalMediaActivity` with a connected audio stream is disposed. See [the migration
+guide](docs/guides/migration-2.12.0.md#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context).
+
+### Changed — BREAKING: nothing follows the `Cancelled` of an activity that was asked to stop (#792)
+
+The documentation already said so, but a late status could still follow. In an activity of your own, `SetStatus` now
+does nothing after that `Cancelled`, or once the activity is disposed; it used to announce the late status, or throw
+`ObjectDisposedException`. An activity that ended `Cancelled` can therefore no longer be started again through
+`SetStatus(ActivityStatus.Pending)`: `StartAsync` throws `InvalidOperationException`. A failure that loses the race
+against `CancelAsync` no longer announces `Failed` after `Cancelled`, nor throws from `StartAsync`. An activity whose
+work returns normally after `CancelAsync` or a disposal asked it to stop ends `Cancelled`; it could end `Completed`, or
+announce both. Cancelling only the token you passed to `StartAsync` does not change: work that returns normally all the
+same ends `Completed`, and the documentation now says so. An observer that blocks on the activity's `StartAsync` while it handles a status written with `SetStatus` from outside
+the activity's work, such as from an event handler or another thread, now waits for good if the activity is stopped
+meanwhile. One that blocks while it handles a status the work itself wrote, or a `Completed`, `Failed` or `Cancelled`
+that the activity announces itself, already did: `await` the start there instead. Nothing reports a compiler error. See [the migration
+guide](docs/guides/migration-2.12.0.md#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop).
+
+### Fixed: an activity can be disposed while it runs, and more than once (#792)
+
+Disposing an activity that is starting or running ends it `Cancelled`, announced once, after any status still being
+announced and before `StatusChanges` completes, and the pending `StartAsync` returns after it without throwing, as
+documented. When the work stopped later than the disposal, as an AGI command that is waiting for its reply does, that
+start threw `ObjectDisposedException` and the `Cancelled` was lost. A second disposal, or two at the same moment, no
+longer throws. `StatusChanges` now also completes when a cancellation callback throws during the disposal. Ordering the
+statuses costs memory once per activity, not per command: 544 bytes over an activity's life, against 280 in 2.11.0. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-activity-can-be-disposed-while-it-runs-and-more-than-once).
 
 ### Fixed: an AGI channel runs one command at a time (#761)
 
@@ -404,6 +519,30 @@ Every other outcome is what 2.11.x does. The closed path, every call on a health
 A security fix ships as a patch on the latest minor line and contains only the fix. A High or Critical fix also
 reaches the previous minor line when that line was superseded less than 30 days ago. Older lines get no backports,
 and each advisory names the first patched version of every line it covers.
+
+### Fixed: a caller that blocks on an SDK hosted service or a batch save from a single-threaded context no longer hangs (#791)
+
+A thread with a single-threaded `SynchronizationContext`, such as a UI thread, could wait for itself forever when it
+blocked on one of these:
+
+- the start or the stop of the AMI, ARI or ARI outbound hosted service, or the start of the Live server's;
+- the stop of the ARI audio hosted service, with or without a live stream;
+- `SessionStoreBase.SaveBatchAsync` over a store that saves asynchronously;
+- `FakeSpeechSynthesizer.SynthesizeAsync` of `Verbara.Sdk.VoiceAi.Testing`.
+
+They now complete, as long as a connection, client, listener, server or store of your own does not need that thread
+either. The session manager also reports a failed save without waiting for the thread that raised the change. CA2007 is
+now an error for `Verbara.Sdk.Hosting`, `Verbara.Sdk.Sessions` and `Verbara.Sdk.VoiceAi.Testing`. What a caller's own
+`await` resumes on is unchanged. No public API changes.
+
+### Changed: after a save that waited, a batch's later saves start off the caller's context (#791)
+
+The default `SessionStoreBase.SaveBatchAsync` calls a custom store's `SaveAsync` once per session. The first save still
+starts on the caller's `SynchronizationContext`, or on its `TaskScheduler` if it runs on a custom one, and so does each
+one that follows only saves that completed at once. Once a save has really waited, the later ones start off it. Stores
+that override the method, the Redis and Postgres ones included, are not affected. No document promised a context or a
+scheduler. See [the migration
+guide](docs/guides/migration-2.12.0.md#a-batchs-later-saves-can-start-off-the-callers-context).
 
 ### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
 

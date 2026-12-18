@@ -8,5 +8,9 @@ namespace Verbara.Sdk.Agi.Mapping;
 public interface IMappingStrategy
 {
     /// <summary>Determine which AGI script should handle the given request.</summary>
+    /// <remarks>
+    /// <c>FastAgiServer</c> calls it on the thread pool, whatever thread started the server, and for several connections
+    /// at the same moment.
+    /// </remarks>
     IAgiScript? Resolve(IAgiRequest request);
 }

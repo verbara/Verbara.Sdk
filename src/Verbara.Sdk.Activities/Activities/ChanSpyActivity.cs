@@ -63,6 +63,6 @@ public sealed class ChanSpyActivity(IAgiChannel channel) : ActivityBase(channel)
             _ => $"{TargetChannel},{combined}",
         };
 
-        await Channel.RunAsync("ChanSpy", args, cancellationToken);
+        await Channel.RunAsync("ChanSpy", args, cancellationToken).ConfigureAwait(false);
     }
 }

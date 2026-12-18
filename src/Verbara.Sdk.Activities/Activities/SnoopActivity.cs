@@ -54,7 +54,7 @@ public sealed class SnoopActivity(IAriClient ariClient) : AriActivityBase(ariCli
             spy: ToDirectionString(Spy),
             whisper: ToDirectionString(Whisper),
             snoopId: SnoopId,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private static string? ToDirectionString(SnoopDirection direction) => direction switch

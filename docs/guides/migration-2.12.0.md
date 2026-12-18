@@ -13,6 +13,10 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An ARI connect after a loss does not wait for the lost connection's events](#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events) | behaviour, timing, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [An ARI client has one connection at a time](#an-ari-client-has-one-connection-at-a-time) | new exception, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Ari` | [A connect you end early throws, and so does one on a disposed ARI client](#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client) | exception type, behaviour (no compiler error) |
+| `Verbara.Sdk.Ari` | [Every ending of an ARI client waits for the event being handled](#every-ending-of-an-ari-client-waits-for-the-event-being-handled) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.Ari` | [Do not count on the thread that completes an ARI sequence on a disposal](#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal) | behaviour (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
@@ -22,6 +26,9 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
@@ -32,6 +39,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
 
@@ -510,6 +518,55 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
 
 ## ARI
 
+### An ARI connect after a loss does not wait for the lost connection's events
+
+**Who it reaches:** code with `AutoReconnect` off that calls `ConnectAsync` again after a lost connection.
+
+- **Returning no longer means the old events are done.** Up to 2.11.x, `ConnectAsync` returned once your observers had handled
+  everything the lost connection had buffered. Now it returns when the new connection is up, and those events may still be
+  arriving. They come before any event of the new connection, in order and one at a time. If you reset or rebuild state after
+  the connect, do it from your observer, or wait for the last event you need.
+- **Events can be discarded where they used to wait.** While the old events are delivered, the new connection's wait in a buffer
+  of 20,000. If an observer is slow enough to fill it, the oldest are discarded and counted on `ari.events.dropped` with
+  `reason=buffer_full`. Watch that counter, and move slow work out of `OnNext`.
+- **An observer that never returns costs memory.** Each connection lost meanwhile keeps its own buffer until its turn comes.
+
+To drop the old events instead, await `DisconnectAsync` before you connect again. It waits for the event being handled and
+delivers none of the rest.
+
+### An ARI client has one connection at a time
+
+**Who it reaches:** code that calls `ConnectAsync` from more than one place, or on a client its host already connects.
+
+- **While an earlier `ConnectAsync` has not returned**, another one throws `InvalidOperationException` and the first goes on. Up
+  to 2.11.x both returned, and one connection stayed open with nobody to close it. Share one connect task between callers, or
+  end the first with `DisconnectAsync`. If a host connects the client, wait for the host to start and drop your own call.
+- **On a client that reads `Connected` or `Reconnecting`**, `ConnectAsync` closes that connection, or stops its redial, and then
+  makes the new one. The close waits at most 5 seconds for Asterisk, so the call can take that much longer. If the new dial
+  fails, the client is left without a connection. Call it only when you want a new connection.
+- **A connection lost without a close frame reads `Disconnected`** with `AutoReconnect` off, where it went on reading
+  `Connected`. If you worked around that, for example with a timer, reading `State` is enough.
+
+### A connect you end early throws, and so does one on a disposed ARI client
+
+- If you disconnect or dispose an `AriClient` while its `ConnectAsync` is still running, expect `OperationCanceledException`
+  from the connect at any point before the client reads `Connected`.
+- Calling `ConnectAsync` on a client you have already disposed throws `ObjectDisposedException` and opens no connection. Create a
+  new client instead. A client you only disconnected can connect again, and one with `EventsEnabled = false` is unaffected.
+
+### Every ending of an ARI client waits for the event being handled
+
+**Who it reaches:** code that disconnects or disposes the same client from more than one place.
+
+Up to 2.11.x only the first `DisconnectAsync` or `DisposeAsync` waited for the event an observer was handling, and for Asterisk's
+answer to the close; a second one returned at once. Now each of them waits. A `DisconnectAsync` whose token is cancelled still
+does not wait for Asterisk's answer, only for the event. Two things to check:
+
+- An ending called from inside `OnNext`, or from work `OnNext` started, does not wait for that `OnNext`. One made elsewhere
+  does. An observer that blocks until another thread's ending has returned therefore waits for itself, as it already did when
+  that ending was the first.
+- `OnCompleted` now always comes after the last `OnNext` has returned. A disposal called from inside `OnNext` returns before it.
+
 ### Do not count on the thread that completes an ARI sequence on a disposal
 
 The completion of an ARI client subscription, of `OnStreamConnected` or of an audio stream's `StateChanges` can arrive on
@@ -893,6 +950,64 @@ After:
 await channel.ExecAsync("Set", "GREETING=hello world", cancellationToken);
 ```
 
+### AGI scripts and an activity's late endings leave the caller's context
+
+**If you start a FastAGI server from a UI thread or another thread with a `SynchronizationContext`.** Up to 2.11.x its
+scripts and its `IMappingStrategy` ran on that context, so the parts of two scripts that ran on it never ran at the
+same moment. From 2.12.0 they run on the thread pool and can overlap. This includes a server that a .NET generic host
+starts, through `AddVerbara` too, when you call the host's `StartAsync` from such a thread, as a WPF or WinForms
+application does. Protect what your scripts share, and post to your UI thread what must run there. A host started from
+a thread with no `SynchronizationContext` (a console application, a worker service, ASP.NET Core) does not change.
+
+**If you await an activity from such a thread.** A `Completed`, `Failed` or `Cancelled` that the start reaches after
+its first asynchronous step now arrives at `StatusChanges` off that thread, and so does the completion of
+`StatusChanges` when you dispose an `ExternalMediaActivity` whose audio stream is connected. The `Cancelled` that
+`CancelAsync` itself announces, or a disposal that has nothing to wait for, still arrives on the thread that called it,
+unless an observer is handling another status at that moment. Post to your UI thread from the observer, and do not
+block on it: the ending is announced before the start returns, and inside the activity's lock unless a disposal or a
+`SetStatus` of your own announces it, so a UI thread that is cancelling the same activity, or is blocked on its
+`StartAsync`, would wait for your observer while your observer waits for it.
+
+### Nothing follows the `Cancelled` of an activity that was asked to stop
+
+**If you derive your own activity and call `SetStatus`.** Once the activity has ended `Cancelled` because it was asked
+to stop, or has been disposed, `SetStatus` does nothing; up to 2.11.x the late status reached your observers, or the
+call threw `ObjectDisposedException`. If you used `SetStatus(ActivityStatus.Pending)` to start a cancelled activity
+again, create a new activity instead: `StartAsync` now throws `InvalidOperationException` there. After `Completed` or
+`Failed`, `SetStatus` still announces the status. When `CancelAsync` stops a starting or running activity, `Status`
+reads `Cancelled` as it returns, even if your observers receive it a moment later because one of them is still handling
+a status of yours. An ending your work wrote itself before anything asked it to stop stays the last status when you
+then dispose the activity. `CancelAsync` leaves such an ending as it is and announces nothing, as before; an ARI
+activity's `OnCancellingAsync` still runs.
+
+**If one of your observers blocks on the activity's `StartAsync`.** An observer that waits for the start with `Wait()`,
+`Result` or `GetAwaiter().GetResult()` while it handles a status your activity wrote with `SetStatus` from outside its
+work, for example from an event handler or another thread, now waits for good if the activity is stopped meanwhile, by
+`CancelAsync`, a disposal or the token you passed. The `Cancelled` follows the status your observer is handling, and the
+start returns after the `Cancelled`. Up to 2.11.x that wait returned, because the `Cancelled` overtook the status your
+observer was still handling. An observer that blocks on the start while it handles a status the work itself wrote with
+`SetStatus` waits for good whether or not the activity is stopped: the start waits for the work, and the work waits for
+the observer. So does one that blocks while it handles a `Completed`, `Failed` or `Cancelled` that the activity announces
+itself. Both already waited for good in 2.11.x. `await` the start in the observer instead, or wait for it outside the
+observer.
+
+**If an activity's work returns normally when it is stopped.** Work that returns normally after `CancelAsync` or a
+disposal asked it to stop ends `Cancelled`, where it could end `Completed`; after you cancel only the token you passed
+to `StartAsync`, it still ends `Completed`.
+
+### An activity can be disposed while it runs, and more than once
+
+**If you dispose an activity while it runs.** It now ends `Cancelled`, and the pending `StartAsync` returns without
+throwing; up to 2.11.x that start could throw `ObjectDisposedException` instead, so a `catch` you wrote for it is no
+longer needed. You can dispose an activity more than once; a second call made while the first is under way can return
+before the first has ended. A disposal does not wait for an observer that is handling a status: it returns, and the
+`Cancelled` of a running activity and the completion of `StatusChanges` follow that status. As before, it does wait for
+an observer that is still handling the current status it received as it subscribed.
+
+While an observer is still handling a status of the activity's own when the disposal returns, `Status` can still be
+read, `CancelAsync` returns and `StartAsync` can throw `InvalidOperationException` instead of `ObjectDisposedException`;
+once `StatusChanges` has completed, all three throw `ObjectDisposedException`, which up to 2.11.x they did at once.
+
 ## Provider replies
 
 ### An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`
@@ -1255,6 +1370,23 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 names, since each release publishes only one of them.
 
 ## Session stores
+
+### A batch's later saves can start off the caller's context
+
+**What changed.** The default `SessionStoreBase.SaveBatchAsync` no longer returns to the caller's
+`SynchronizationContext`, or to its `TaskScheduler` when it runs on a custom one, between saves. Once a save has really
+waited, the later ones start off it. They still run one at a time and in order.
+
+**Who is affected.** A custom store that does not override `SaveBatchAsync`, is called from a thread with such a context
+or from a task on such a scheduler, and counts on it in `SaveAsync`: it touches state tied to the context, such as a
+UI-bound collection, or lets an exclusive scheduler keep its work from overlapping with other work. The Redis and
+Postgres stores are not affected.
+
+**What to do.** Post that work to the context yourself, or start it on the scheduler yourself, or protect the shared
+state with a lock of its own. Put `ConfigureAwait(false)` on the store's own awaits: a save that starts on the context
+and awaits without it still hangs a caller that blocks on the batch. The same applies to an `IAmiConnection`,
+`IAriClient`, `IAriOutboundListener` or `IVerbaraServer` of your own, if you block on the hosted service that starts or
+stops it.
 
 ### In Redis, an older session's ending no longer hides the live session with the same `linkedid`
 

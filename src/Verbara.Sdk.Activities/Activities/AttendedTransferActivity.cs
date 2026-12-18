@@ -50,7 +50,7 @@ public sealed class AttendedTransferActivity(IAmiConnection ami) : AmiActivityBa
             Exten = Destination.Extension,
             Priority = Priority,
         };
-        var response = await Ami.SendActionAsync(action, cancellationToken);
+        var response = await Ami.SendActionAsync(action, cancellationToken).ConfigureAwait(false);
         // Asterisk answers this action with Success (queued) or Error (refused); a refusal is an
         // ending nobody asked for, so it fails the activity like any other error.
         if (response is not null && string.Equals(response.Response, "Error", StringComparison.OrdinalIgnoreCase))

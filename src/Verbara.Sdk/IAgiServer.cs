@@ -33,6 +33,10 @@ public interface IAgiServer : IAsyncDisposable
 public interface IAgiScript
 {
     /// <summary>Execute the AGI script logic.</summary>
+    /// <remarks>
+    /// <c>FastAgiServer</c> calls it on the thread pool, whatever thread started the server, and runs the scripts of
+    /// different connections at the same moment: protect the state they share.
+    /// </remarks>
     ValueTask ExecuteAsync(IAgiChannel channel, IAgiRequest request, CancellationToken cancellationToken = default);
 }
 

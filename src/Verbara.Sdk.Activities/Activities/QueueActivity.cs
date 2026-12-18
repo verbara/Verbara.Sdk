@@ -43,10 +43,10 @@ public sealed class QueueActivity(IAgiChannel channel) : ActivityBase(channel)
 
         // Queue's value does not say whether the channel hung up (-1 also ends a call the member who answered hung up
         // first); Asterisk's HANGUP notice does.
-        await Channel.RunAsync("Queue", args, cancellationToken);
+        await Channel.RunAsync("Queue", args, cancellationToken).ConfigureAwait(false);
         if (Channel.HangupNoticeReceived)
             return;
 
-        QueueStatus = await Channel.GetVariableAsync("QUEUESTATUS", cancellationToken);
+        QueueStatus = await Channel.GetVariableAsync("QUEUESTATUS", cancellationToken).ConfigureAwait(false);
     }
 }

@@ -14,6 +14,6 @@ public sealed class VoicemailActivity(IAgiChannel channel) : ActivityBase(channe
     {
         var target = Context is not null ? $"{Mailbox}@{Context}" : Mailbox;
         var options = Urgent ? "u" : "";
-        await Channel.RunAsync("VoiceMail", $"{target},{options}", cancellationToken);
+        await Channel.RunAsync("VoiceMail", $"{target},{options}", cancellationToken).ConfigureAwait(false);
     }
 }

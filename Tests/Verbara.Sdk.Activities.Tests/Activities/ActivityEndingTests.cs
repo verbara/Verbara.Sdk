@@ -97,6 +97,36 @@ public sealed class ActivityEndingTests
 
     [Theory]
     [MemberData(nameof(ActivityBases))]
+    public async Task StartAsync_ShouldEndCancelledOnly_WhenTheExecutionReturnsNormallyAfterCancelAsync(string activityBase)
+    {
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var activity = EndingActivities.Create(activityBase, async ct =>
+        {
+            running.TrySetResult();
+            try
+            {
+                await new TaskCompletionSource().Task.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // The execution treats the stop as its normal end.
+            }
+        });
+        var statuses = new List<ActivityStatus>();
+        using var subscription = activity.StatusChanges.Subscribe(statuses.Add);
+
+        var start = activity.StartAsync(TestContext.Current.CancellationToken).AsTask();
+        await running.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await activity.CancelAsync(TestContext.Current.CancellationToken);
+        await start.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+
+        statuses.Should().Equal(
+            [ActivityStatus.Pending, ActivityStatus.Starting, ActivityStatus.InProgress, ActivityStatus.Cancelled],
+            "the request came first, so it is the one ending, whether or not the execution reports it");
+    }
+
+    [Theory]
+    [MemberData(nameof(ActivityBases))]
     public async Task StartAsync_ShouldStayCancelledWithoutThrowing_WhenTheUnwindThrowsAfterTheCallerCancels(string activityBase)
     {
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

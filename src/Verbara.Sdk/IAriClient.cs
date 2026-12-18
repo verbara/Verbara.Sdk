@@ -18,8 +18,18 @@ public interface IAriClient : IAsyncDisposable
     /// <remarks>
     /// <paramref name="cancellationToken"/> bounds the dial of this connect and nothing after it: cancelling it once
     /// the connect has returned does not end the connection, its events or a reconnect. End the connection with
-    /// <see cref="DisconnectAsync"/> or by disposing the client.
+    /// <see cref="DisconnectAsync"/> or by disposing the client. Either one, called while the
+    /// client still reads <see cref="AriConnectionState.Connecting"/>, ends the connect with an
+    /// <see cref="OperationCanceledException"/>. A connect made after a loss does not wait for the events the lost
+    /// connection left buffered: they are delivered before any event of the new connection. A call made while the client
+    /// reads <see cref="AriConnectionState.Connected"/> or <see cref="AriConnectionState.Reconnecting"/> closes that
+    /// connection, waiting at most 5 s for Asterisk's answer, and takes its place.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// An earlier call has not returned yet: <see cref="State"/> reads <see cref="AriConnectionState.Connecting"/>. Nothing
+    /// is dialled and the earlier connect goes on.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The client, one with events, has been disposed.</exception>
     ValueTask ConnectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Disconnect from the ARI WebSocket event stream.</summary>
@@ -27,6 +37,8 @@ public interface IAriClient : IAsyncDisposable
     /// Waits at most 5 s for Asterisk's answering close, or until the caller's token is cancelled.
     /// The close frame is sent before that token ends the wait. The close is best effort: an Asterisk that
     /// never answers it does not hold the call past that bound, and the connection is let go either way.
+    /// It also waits for the event an observer is still handling, if any, also when an earlier disconnect is already
+    /// waiting for it. Called from inside that event, it does not.
     /// </remarks>
     ValueTask DisconnectAsync(CancellationToken cancellationToken = default);
 

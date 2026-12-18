@@ -10,8 +10,8 @@ namespace Verbara.Sdk.Hosting;
 public sealed class AriOutboundListenerHostedService(IAriOutboundListener listener) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken) =>
-        await listener.StartAsync(cancellationToken);
+        await listener.StartAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task StopAsync(CancellationToken cancellationToken) =>
-        await listener.StopAsync(cancellationToken);
+        await listener.StopAsync(cancellationToken).ConfigureAwait(false);
 }

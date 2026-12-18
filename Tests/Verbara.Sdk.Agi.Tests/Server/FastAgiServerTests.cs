@@ -195,8 +195,10 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         try
         {
             // Act — the third attempt can only happen after the loop survived the first failure and
-            // then finished serving the second accept, so this one wait orders the whole sequence.
+            // then handed the second accept over. The handler runs on its own work item, so the third
+            // attempt says nothing about it, and the test waits for what it reports as well.
             var keptAccepting = await ReachedAsync(thirdAttempt.Task);
+            await ReachedAsync(logger.ConnectionAccepted);
 
             // Assert
             keptAccepting.Should().BeTrue(
@@ -288,10 +290,11 @@ public sealed class FastAgiServerTests : IAsyncLifetime
 
         var time = new FakeTimeProvider();
         var strategy = Substitute.For<IMappingStrategy>();
+        var logger = new CapturingLogger();
         var server = new FastAgiServer(
             0,
             strategy,
-            NullLogger<FastAgiServer>.Instance,
+            logger,
             time);
         var attempts = 0;
         server.AcceptOverride = token => Interlocked.Increment(ref attempts) switch
@@ -315,6 +318,8 @@ public sealed class FastAgiServerTests : IAsyncLifetime
                 FastAgiServer.InitialAcceptBackoff,
                 "a successful accept starts the run over, so the next failure waits the initial " +
                 "backoff again rather than the doubled one");
+            (await ReachedAsync(logger.ConnectionAccepted)).Should().BeTrue(
+                "the handler, which runs on its own work item, has the connection before the test disposes it");
         }
         finally
         {
@@ -414,8 +419,12 @@ public sealed class FastAgiServerTests : IAsyncLifetime
     private sealed class CapturingLogger : ILogger<FastAgiServer>
     {
         private readonly ConcurrentQueue<LogEntry> _entries = new();
+        private readonly TaskCompletionSource _connectionAccepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyCollection<LogEntry> Entries => _entries.ToArray();
+
+        /// <summary>Completes when a handler has reported the connection it was given.</summary>
+        public Task ConnectionAccepted => _connectionAccepted.Task;
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -426,8 +435,12 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
+            Func<TState, Exception?, string> formatter)
+        {
             _entries.Enqueue(new LogEntry(logLevel, eventId.Name, exception?.GetType().Name));
+            if (eventId.Name == "ConnectionAccepted")
+                _connectionAccepted.TrySetResult();
+        }
     }
 
     /// <summary>A script that reports it ran and returns, so the connection is served and released.</summary>

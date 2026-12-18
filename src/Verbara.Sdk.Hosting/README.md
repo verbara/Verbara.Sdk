@@ -68,6 +68,14 @@ var server = host.Services.GetRequiredService<VerbaraServer>();   // Live API ag
 var ari = host.Services.GetRequiredService<IAriClient>();
 ```
 
+## Blocking on a start or a stop
+
+None of the awaits of the SDK's hosted services resumes on the caller's `SynchronizationContext`. A thread that blocks on
+the `StartAsync` or the `StopAsync` of the AMI, ARI, ARI outbound, ARI audio or Live server service from a single-threaded
+context, such as a UI thread, is not needed for the call to finish. If you register your own `IAmiConnection`,
+`IAriClient`, `IAriOutboundListener` or `IVerbaraServer`, that holds as long as yours does not need that thread either: put
+`ConfigureAwait(false)` on its awaits. Your own `await` still resumes on your context.
+
 ## ARI-only hosts
 
 `AddVerbara` always registers the AMI connection, and its hosted service dials AMI when the host starts: a failed dial

@@ -13,7 +13,11 @@ public enum AriConnectionState
     Reconnecting,
     /// <summary>Disconnect requested, cleanup in progress.</summary>
     Disconnecting,
-    /// <summary>Cleanly disconnected.</summary>
+    /// <summary>
+    /// Not connected, and nothing reconnects it: its caller ended it or withdrew its connect, or the connection was lost
+    /// with <c>AutoReconnect</c> off, whether Asterisk closed it or not. <c>ConnectAsync</c> connects it again unless it was
+    /// disposed.
+    /// </summary>
     Disconnected,
     /// <summary>Unrecoverable error (auth failure, DNS, max retries).</summary>
     Faulted,

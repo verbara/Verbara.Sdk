@@ -54,17 +54,15 @@ public sealed class FastAgiConnectionWindowTests
         // accept failure asks it for a backoff timer, and that timer is the signal the test ends on
         // in that case. Otherwise the next accept is.
         //
-        // Ordered by construction: the loop starts the handler inline, and this failure comes before
-        // the handler's first await, so the handler is done with the connection before the loop asks
-        // for its next accept. The premise is checked below, because a release that came after the
-        // next accept could also come after the assertions.
+        // The handler runs on its own work item, so the next accept says nothing about it. Releasing the
+        // client is the last thing it does with the connection, after reporting the failure, so the test
+        // also waits for that release; a handler that leaks the connection ends that wait on its bound.
         using var counters = new AgiCounters();
         var time = new FakeTimeProvider();
         var logger = new CapturingLogger();
         using var accepted = AcceptedClients.UdpBacked();
         using var client = new ReleaseSignallingClient(accepted.Socket);
         var attempts = 0;
-        var releasedAtNextAccept = false;
         var secondAttempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = CreateServer(Substitute.For<IMappingStrategy>(), logger, time);
         server.AcceptOverride = token =>
@@ -72,7 +70,6 @@ public sealed class FastAgiConnectionWindowTests
             if (Interlocked.Increment(ref attempts) == 1)
                 return ValueTask.FromResult<TcpClient>(client);
 
-            releasedAtNextAccept = client.Released.IsCompleted;
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
@@ -83,13 +80,11 @@ public sealed class FastAgiConnectionWindowTests
         {
             // Act
             await Task.WhenAny(secondAttempt.Task, backoffRequested).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await ReleasedOrBoundAsync(client);
 
             // Assert
             using (new AssertionScope())
             {
-                (client.Released.IsCompleted && !releasedAtNextAccept).Should().BeFalse(
-                    "the premise of this test is a handler that is done with the connection before the " +
-                    "loop accepts again; a release after that could also come after these assertions");
                 accepted.IsSocketClosed.Should().BeTrue(
                     "a connection the loop accepted and could not configure is closed, not leaked; the " +
                     "server logged [{0}]",
@@ -165,6 +160,7 @@ public sealed class FastAgiConnectionWindowTests
                 backoffRequested.IsCompleted.Should().BeFalse(
                     "one connection's failure costs the next one no wait; backoff timer requested = {0}",
                     requested);
+                await ReleasedOrBoundAsync(client);
                 logger.Entries.Should().NotContain(
                     entry => entry.EventName == "AcceptLoopFailed",
                     "no accept failed");
@@ -238,6 +234,7 @@ public sealed class FastAgiConnectionWindowTests
                     "a peer that connects after one connection's failure is still served: its script " +
                     "is reached");
                 server.IsRunning.Should().BeTrue("the server is still bound and still accepting");
+                await ReleasedOrBoundAsync(client);
                 logger.Entries.Should().ContainSingle(
                     entry => entry.Level == LogLevel.Error
                         && entry.EventName == "ConnectionError"
@@ -267,18 +264,17 @@ public sealed class FastAgiConnectionWindowTests
         // InvalidOperationException). The handler owns the connection by then, so it has to close it
         // and report the failure itself: nothing observes the task the loop discards.
         //
-        // Ordered by construction: the loop starts the handler inline, and this failure comes before
-        // the handler's first await, so the handler's task has completed before the loop asks for its
-        // next accept. That next accept is the signal. The premise is checked below, because the
-        // unobserved-exception witness reads nothing from a task that had not completed when the
-        // collection ran.
+        // The handler runs on its own work item, so the next accept says nothing about it. Releasing the
+        // client is the last thing it does with the connection, after reporting the failure, so the test
+        // waits for that release before it collects. A failure that escapes the handler releases nothing:
+        // the wait then ends on its bound, long after the faulted task completed, so the
+        // unobserved-exception witness sees it.
         using var counters = new AgiCounters();
         var logger = new CapturingLogger();
         using var accepted = AcceptedClients.NeverConnected();
         using var client = new ReleaseSignallingClient(accepted.Socket);
         using var unobserved = new UnobservedServerFaults(nameof(FastAgiServer));
         var attempts = 0;
-        var releasedAtNextAccept = false;
         var secondAttempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = CreateServer(Substitute.For<IMappingStrategy>(), logger, new FakeTimeProvider());
         server.AcceptOverride = token =>
@@ -286,7 +282,6 @@ public sealed class FastAgiConnectionWindowTests
             if (Interlocked.Increment(ref attempts) == 1)
                 return ValueTask.FromResult<TcpClient>(client);
 
-            releasedAtNextAccept = client.Released.IsCompleted;
             secondAttempt.TrySetResult();
             return AcceptedClients.ParkUntilCancelledAsync(token);
         };
@@ -296,15 +291,12 @@ public sealed class FastAgiConnectionWindowTests
         {
             // Act
             await secondAttempt.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+            await ReleasedOrBoundAsync(client);
             UnobservedServerFaults.CollectDiscardedTasks();
 
             // Assert
             using (new AssertionScope())
             {
-                (client.Released.IsCompleted && !releasedAtNextAccept).Should().BeFalse(
-                    "the premise of this test is a handler that is done with the connection before the " +
-                    "loop accepts again; a release after that means the collection above may have run " +
-                    "before the handler's task completed");
                 accepted.IsSocketClosed.Should().BeTrue(
                     "the handler owns the connection, so it closes it when it cannot serve it; the " +
                     "server logged [{0}]",
@@ -398,6 +390,13 @@ public sealed class FastAgiConnectionWindowTests
     }
 
     // ------------------------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// Waits for the handler to release <paramref name="client"/>, or for the bound when it never does: what that leaves
+    /// behind is for the test's own assertions to say.
+    /// </summary>
+    private static async Task ReleasedOrBoundAsync(ReleaseSignallingClient client) =>
+        await Task.WhenAny(client.Released, Task.Delay(SignalTimeout, TestContext.Current.CancellationToken)); // fence-allow: GUARD-TIMEOUT — ends on the release
 
     /// <summary>
     /// A server on port 0 whose accepts the test supplies through <c>AcceptOverride</c>: its own
