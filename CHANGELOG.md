@@ -165,14 +165,14 @@ live tables' notifications applied by a load) now runs on a pool thread when an 
 context, as every notification Live raises from AMI events already did; no API documented a thread for these. No
 public API changes.
 
-### Changed: the Postgres packages need Npgsql 10.0.4 or later (#PRNUM)
+### Changed: the Postgres packages need Npgsql 10.0.4 or later (#799)
 
 `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and `Verbara.Sdk.Sessions.Postgres` declare `Npgsql >= 10.0.4`;
 2.11.0 declared `>= 10.0.3`. An application that pins Npgsql 10.0.3 centrally fails restore with NU1109 until it moves
 to 10.0.4. 10.0.4 is a patch release of the same library: no public API change, and it carries fixes for opening a
 connection. See [the migration guide](docs/guides/migration-2.12.0.md#npgsql-1004-or-later).
 
-### Fixed: README performance rows name what they time (#PRNUM)
+### Fixed: README performance rows name what they time (#799)
 
 Three rows of the README Performance table timed a narrower piece than the shipped path, under a label that read as the
 shipped path. They are relabelled, with no figure changed. "AMI event parse + dispatch" is now "AMI event parse alone
