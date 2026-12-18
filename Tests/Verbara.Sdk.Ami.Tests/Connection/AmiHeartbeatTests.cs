@@ -266,7 +266,7 @@ public sealed class AmiHeartbeatTests
         await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(ended)).Should().BeTrue("the heartbeat timeout ends the connection");
         // The second session must stay up until the asserts below have read it. With the 250 ms timeout, a peer
-        // starved for longer than that ends it too, and State reads Disconnecting. The heartbeat reads the
+        // starved for longer than that ends it too, and State no longer reads Connected. The heartbeat reads the
         // timeout on every Ping, so the second session waits the hang bound instead.
         options.HeartbeatTimeout = Bound;
         // The second socket's peer answers every Ping, so its heartbeat keeps the connection up.
