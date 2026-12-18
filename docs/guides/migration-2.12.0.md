@@ -42,6 +42,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
+| `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error NU1109 on 10.0.3) |
 
 ## Before you start: move every package at once
 
@@ -1409,6 +1410,19 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+## Dependencies
+
+### Npgsql 10.0.4 or later
+
+**What changed.** `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and `Verbara.Sdk.Sessions.Postgres` declare
+`Npgsql >= 10.0.4`. 2.11.0 declared `>= 10.0.3`.
+
+**Who it reaches.** An application that pins `Npgsql` to 10.0.3, for example in a central `Directory.Packages.props`.
+Restore fails with NU1109, which names the package and both versions. An application that does not pin Npgsql, or pins
+10.0.4 or later, sees nothing.
+
+**What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
 ## Database schema
 
