@@ -1,7 +1,8 @@
 name: .NET 11 Canary
 
-# Does this tree build, run and publish Native AOT on .NET 11 today? The answer feeds the decision on a
-# `net11.0` target, which is taken when 2.12.0 is scoped; until then the packages stay on `net10.0`.
+# Does this tree build, run and publish Native AOT on .NET 11 today? The packages stay on `net10.0`
+# (verbara-meta ADR-0032: no `net11.0` target, the exit is 10 -> 12); this canary keeps the tree measured
+# against the next SDK and runtime so a forced move (a trigger of that ADR) does not start blind.
 # Three lanes, each its own job so one red does not hide the other two:
 #
 #   build    SDK 11, the tree as it is (net10.0, TreatWarningsAsErrors, the repository's analyzers).
