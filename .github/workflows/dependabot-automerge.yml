@@ -2,7 +2,10 @@ name: Dependabot Auto-merge
 
 # Enables auto-merge ONLY for low-risk Dependabot PRs:
 #   * any github-actions bump (patch/minor)
-#   * the "analyzers" NuGet group (patch/minor)
+#   * a single NuGet analyzer package (patch/minor): its name contains
+#     "analyzer" (case-insensitive) and the PR carries no group. The analyzers
+#     are deliberately ungrouped in dependabot.yml, so a group name never
+#     matches them.
 # Majors are always excluded and require manual review. The merge still
 # waits for the required status checks defined in main's branch protection.
 on: pull_request
@@ -26,7 +29,12 @@ jobs:
           steps.meta.outputs.update-type != 'version-update:semver-major' &&
           (
             steps.meta.outputs.package-ecosystem == 'github_actions' ||
-            steps.meta.outputs.dependency-group == 'analyzers'
+            (
+              steps.meta.outputs.package-ecosystem == 'nuget' &&
+              steps.meta.outputs.dependency-group == '' &&
+              !contains(steps.meta.outputs.dependency-names, ',') &&
+              contains(steps.meta.outputs.dependency-names, 'analyzer')
+            )
           )
         # No merge-method flag: with the merge queue active on main, the queue
         # ruleset dictates the strategy (SQUASH). Passing --squash here is rejected
