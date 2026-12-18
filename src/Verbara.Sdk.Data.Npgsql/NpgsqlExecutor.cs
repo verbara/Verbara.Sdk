@@ -137,7 +137,8 @@ public static class NpgsqlExecutor
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    // The caller disposes the command through its ConfigureAwait(false) wrapper.
+    // A factory, so static analysis sees the command handed to the caller, which disposes it through its
+    // ConfigureAwait(false) wrapper.
     private static NpgsqlCommand NewCommand(string sql, NpgsqlConnection connection, NpgsqlTransaction? transaction) =>
         new(sql, connection, transaction);
 }
