@@ -283,7 +283,7 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
-### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#PRNUM)
+### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#792)
 
 Every `AgiChannel` command, the public AGI reader and writer, the stop and disposal of a `FastAgiServer`, and the
 start, cancellation and disposal of an activity now complete when the caller blocks on them from a single-threaded
@@ -293,7 +293,7 @@ keeps the FastAGI server from accepting other connections, and `FastAgiServer.St
 overlapping disposals of one server, no longer throw `ObjectDisposedException`. What a caller's own `await` resumes on
 is unchanged, and so is every public signature. Cost: 8 more bytes for an AGI command.
 
-### Changed: AGI scripts and an activity's late endings leave the caller's context (#PRNUM)
+### Changed: AGI scripts and an activity's late endings leave the caller's context (#792)
 
 A `FastAgiServer` started on a thread with a `SynchronizationContext`, directly or by a generic host that you start
 from such a thread, now runs `IMappingStrategy.Resolve` and its scripts on the thread pool, not on that context, so two
@@ -302,7 +302,7 @@ after its first asynchronous step is announced to `StatusChanges` off that conte
 `StatusChanges` when an `ExternalMediaActivity` with a connected audio stream is disposed. See [the migration
 guide](docs/guides/migration-2.12.0.md#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context).
 
-### Changed — BREAKING: nothing follows the `Cancelled` of an activity that was asked to stop (#PRNUM)
+### Changed — BREAKING: nothing follows the `Cancelled` of an activity that was asked to stop (#792)
 
 The documentation already said so, but a late status could still follow. In an activity of your own, `SetStatus` now
 does nothing after that `Cancelled`, or once the activity is disposed; it used to announce the late status, or throw
@@ -317,7 +317,7 @@ meanwhile. One that blocks while it handles a status the work itself wrote, or a
 that the activity announces itself, already did: `await` the start there instead. Nothing reports a compiler error. See [the migration
 guide](docs/guides/migration-2.12.0.md#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop).
 
-### Fixed: an activity can be disposed while it runs, and more than once (#PRNUM)
+### Fixed: an activity can be disposed while it runs, and more than once (#792)
 
 Disposing an activity that is starting or running ends it `Cancelled`, announced once, after any status still being
 announced and before `StatusChanges` completes, and the pending `StartAsync` returns after it without throwing, as
