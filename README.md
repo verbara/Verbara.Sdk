@@ -91,14 +91,14 @@ Benchmarked on AMD Ryzen 9 9900X (12C/24T), .NET 10.0.5, BenchmarkDotNet v0.14.0
 | Operation | Throughput / Latency |
 |-----------|----------------------|
 | AMI event parse + dispatch | **1.62M events/sec** (617.6 ns) |
-| ARI JSON deserialize `Channel` | **3.54M ops/sec** (283 ns) |
+| ARI JSON deserialize minimal `Channel` (id, name, state only) | **3.54M ops/sec** (283 ns) |
 | ARI parse `StasisStart` event | **595K events/sec** (1.68 µs) — *2.7× faster than v1.0* |
 | `ChannelManager.GetByUniqueId` (primary index) | **163.9M lookups/sec** (6.1 ns) |
-| Observer dispatch (copy-on-write array) | **~0.21 ns / observer** (zero-alloc) |
+| Observer fan-out loop alone (no-op observers, not `AmiConnection` dispatch) | **~0.21 ns / observer** (loop allocates nothing) |
 | Session store Redis `SaveAsync` | **~33.3K saves/sec** (p50 30 µs) / batch 91,021 sess/sec |
 | Session store Postgres `SaveAsync` | **~500 saves/sec** (p50 1.97 ms) / batch 13,489 sess/sec |
 
-The machine-readable record behind every figure in this table is [Tests/Verbara.Sdk.Benchmarks/performance-record.json](Tests/Verbara.Sdk.Benchmarks/performance-record.json); the harness and measurement conditions are in [Tests/Verbara.Sdk.Benchmarks/README.md](Tests/Verbara.Sdk.Benchmarks/README.md). Raw BenchmarkDotNet reports are under `BenchmarkDotNet.Artifacts/results/`. Reproduce: `dotnet run -c Release --project Tests/Verbara.Sdk.Benchmarks/`. **Session-store rows:** re-measured 2026-09-12 on .NET 10.0.12 (same machine model) with an xunit `Fact` + `Stopwatch` against local Docker (loopback, no TLS) — PostgreSQL 18.4, Redis 7.4.8 — not BenchmarkDotNet, median of five runs; the run-by-run figures are in the record. Postgres single-save latency is the measuring machine's WAL flush (one fsync per commit), not SDK code.
+The machine-readable record behind every figure in this table is [Tests/Verbara.Sdk.Benchmarks/performance-record.json](Tests/Verbara.Sdk.Benchmarks/performance-record.json); the harness and measurement conditions are in [Tests/Verbara.Sdk.Benchmarks/README.md](Tests/Verbara.Sdk.Benchmarks/README.md). Raw BenchmarkDotNet reports are under `BenchmarkDotNet.Artifacts/results/`. Reproduce: `dotnet run -c Release --project Tests/Verbara.Sdk.Benchmarks/`. **Session-store rows:** re-measured 2026-09-12 on .NET 10.0.12 (same machine model) with an xunit `Fact` + `Stopwatch` against local Docker (loopback, no TLS) — PostgreSQL 18.4, Redis 7.4.8 — not BenchmarkDotNet, median of five runs; the run-by-run figures are in the record. Postgres single-save latency is the measuring machine's WAL flush (one fsync per commit), not SDK code. **Stand-in rows:** two rows time a stand-in, not the shipped path, and are named for what they time. The ARI `Channel` row deserializes a payload with only `id`, `name` and `state` set; a live PBX also sends `caller`, `connected`, `dialplan` and channel variables, so it understates a real payload. The observer row times a snapshot-and-`foreach` loop over no-op observers that the benchmark re-implements; `AmiConnection`'s dispatch also allocates a dispatch frame, takes a timestamp, wraps each observer in `try`/`catch`, records two metrics and runs the event handlers, so neither its cost nor its allocations are this row's. Neither figure is a cost of the shipped path; benchmarks of the representative payload and of dispatch through `Subscribe` are not yet measured on this machine.
 
 ---
 
