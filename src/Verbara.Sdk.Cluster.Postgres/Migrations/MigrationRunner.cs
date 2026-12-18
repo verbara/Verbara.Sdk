@@ -54,10 +54,13 @@ public static partial class MigrationRunner
         // run CREATE TABLE IF NOT EXISTS at once on a fresh database race in the catalog and the loser
         // fails with 23505 on pg_type_typname_nsp_index. The lock is released at COMMIT or ROLLBACK; the
         // cluster lock itself stays a row with an expiry.
-        await using var connection = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var connection = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var connectionRelease = connection.ConfigureAwait(false);
+        var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var transactionRelease = transaction.ConfigureAwait(false);
 
-        await using (var serialize = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key)", connection, transaction))
+        var serialize = NewCommand("SELECT pg_advisory_xact_lock(@key)", connection, transaction);
+        await using (serialize.ConfigureAwait(false))
         {
             serialize.Parameters.Add(new NpgsqlParameter("key", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = SchemaLockKey });
             await serialize.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -65,7 +68,8 @@ public static partial class MigrationRunner
 
         foreach (var resourceName in MigrationResourceNames)
         {
-            await using var cmd = new NpgsqlCommand(LoadEmbeddedMigrationSql(resourceName), connection, transaction);
+            var cmd = NewCommand(LoadEmbeddedMigrationSql(resourceName), connection, transaction);
+            await using var cmdRelease = cmd.ConfigureAwait(false);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
@@ -73,6 +77,10 @@ public static partial class MigrationRunner
 
         LogSchemaEnsured(logger);
     }
+
+    // The caller disposes the command through its ConfigureAwait(false) wrapper.
+    private static NpgsqlCommand NewCommand(string sql, NpgsqlConnection connection, NpgsqlTransaction transaction) =>
+        new(sql, connection, transaction);
 
     private static string LoadEmbeddedMigrationSql(string resourceName)
     {

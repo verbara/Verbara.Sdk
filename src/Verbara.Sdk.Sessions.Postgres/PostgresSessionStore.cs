@@ -440,8 +440,10 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var recovers = numberedAt is not null && owner is not null;
         var upsert = recovers ? _recoverOwnedSql : UpsertSql(owner);
         var recoveryTtl = recovers ? _options.ActiveRecordTtl : null;
-        await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var connRelease = conn.ConfigureAwait(false);
+        var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var txRelease = tx.ConfigureAwait(false);
         try
         {
             foreach (var session in sessions)
