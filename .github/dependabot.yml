@@ -40,9 +40,17 @@ updates:
       # and its security pull request.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      # .NET 10 is the LTS line this repo targets (net10.0). A new .NET major (11.0.x is
-      # STS) is planned by hand; patches and minors of the 10.x line still come through.
+      # The repo stays on the .NET 10 band (net10.0) and the exit is 10 -> 12, skipping 11
+      # (verbara-meta ADR-0032): a new major of a band package is a hand-made cascade across
+      # Sdk, Pro and Platform. Patches and minors of the 10.x line still come through, and
+      # these update-types ignores do not hold back security updates.
       - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      # Npgsql 11 requires Microsoft.Extensions.* >= 11.0.0 even on net10.0 (NU1109 against
+      # the 10.x pins), so its major is the same cascade.
+      - dependency-name: "Npgsql*"
         update-types: ["version-update:semver-major"]
       # The AMI source generator compiles against Microsoft.CodeAnalysis.CSharp, and the
       # compiler refuses a generator built for a newer compiler than itself (CS9057).
