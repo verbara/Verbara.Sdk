@@ -258,12 +258,17 @@ public sealed class AmiHeartbeatTests
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var factory = new PipedSocketFactory();
         var logger = new SignalingLogger<AmiConnection>();
-        var connection = Create(factory, HeartbeatOptions(autoReconnect: false), logger);
+        var options = HeartbeatOptions(autoReconnect: false);
+        var connection = Create(factory, options, logger);
         var ended = logger.Logged("[AMI] Disconnected");
 
         _ = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
         await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(ended)).Should().BeTrue("the heartbeat timeout ends the connection");
+        // The second session must stay up until the asserts below have read it. With the 250 ms timeout, a peer
+        // starved for longer than that ends it too, and State no longer reads Connected. The heartbeat reads the
+        // timeout on every Ping, so the second session waits the hang bound instead.
+        options.HeartbeatTimeout = Bound;
         // The second socket's peer answers every Ping, so its heartbeat keeps the connection up.
         var secondPeer = Task.Run(async () =>
         {
