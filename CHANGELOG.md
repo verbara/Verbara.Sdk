@@ -283,6 +283,15 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
+### Fixed: no await of a shipped package needs the caller's thread (#PRNUM)
+
+`Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` and `Verbara.Sdk.VoiceAi.Tts`
+disposed commands, readers, connections, transactions and the Azure response stream with an `await using` that kept the
+caller's `SynchronizationContext`. None of them hung a blocked caller, because each disposal came after an await that had
+already left that context. They now use `ConfigureAwait(false)`, and the build fails with CA2007 on such an await in
+every shipped package, not only in the eight that earlier entries name. What a caller's own `await` resumes on is
+unchanged, and so is every public signature.
+
 ### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#792)
 
 Every `AgiChannel` command, the public AGI reader and writer, the stop and disposal of a `FastAgiServer`, and the
