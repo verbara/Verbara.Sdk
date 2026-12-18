@@ -6,7 +6,7 @@ Micro-benchmarks for the SDK's hot paths, driven by [BenchmarkDotNet](https://be
 
 | Benchmark class | Target |
 |-----------------|--------|
-| `AmiProtocolReaderBenchmark` | AMI event parse (bytes → `ManagerEvent`) |
+| `AmiProtocolReaderBenchmark` | AMI message parse (bytes → raw `AmiMessage`; no typed event or dispatch) |
 | `AmiProtocolWriterBenchmark` | AMI action serialize (`AmiAction` → bytes) |
 | `ActionCorrelationBenchmark` | Request/response correlation via `ConcurrentDictionary<string, TCS>` |
 | `AsyncEventPumpBenchmark` | Channel-based event pump throughput |
@@ -19,7 +19,7 @@ Micro-benchmarks for the SDK's hot paths, driven by [BenchmarkDotNet](https://be
 | `AgentManagerBenchmark` | `AgentManager` per-event cost of a pause change and of an answered queue call (`AgentStateChanged` then `AgentConnected`), with and without one subscriber |
 | `BridgeManagerBenchmark` | `BridgeManager` per-event cost of a channel entering and leaving a bridge and of a blind transfer, with and without one subscriber |
 | `CircuitBreakerBenchmark` | `CircuitBreakerState` per-call cost and allocation of the closed path (`ShouldAllow` + `RecordSuccess`) and of one trip, probe and close cycle |
-| `ObserverDispatchBenchmark` | Copy-on-write volatile array observer dispatch |
+| `ObserverDispatchBenchmark` | Observer fan-out loop re-implemented over no-op observers (not `AmiConnection` dispatch) |
 | `ConcurrentThroughputBenchmark` | AMI end-to-end on a single connection |
 | `AriJsonBenchmark` | ARI source-generated JSON deserialization |
 | `AriParseEventBenchmark` | ARI WebSocket event parse |

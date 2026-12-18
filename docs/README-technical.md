@@ -283,7 +283,7 @@ Hosting   (-> all core + Push; registers `VerbaraTelemetry` and all HealthChecks
 
 **Observable state machines.** Live and Activities layers use `System.Reactive` (`IObservable<T>`, `BehaviorSubject<T>`) for state transitions. Subscribers receive real-time updates on channel, queue, and agent state changes.
 
-**Thread-safe state management.** `ConcurrentDictionary` for all entity collections. Per-entity `Lock` for atomic property updates on `AsteriskAgent`, `AsteriskChannel`, `AsteriskQueue`. Copy-on-write volatile arrays for observer dispatch (zero-alloc, lock-free hot path).
+**Thread-safe state management.** `ConcurrentDictionary` for all entity collections. Per-entity `Lock` for atomic property updates on `AsteriskAgent`, `AsteriskChannel`, `AsteriskQueue`. Copy-on-write volatile arrays for observer dispatch (lock-free snapshot, no lock on the hot path).
 
 **AMI request/response correlation.** Outbound actions are tracked via `ConcurrentDictionary<string, TaskCompletionSource<AmiMessage>>`. Responses are matched by `ActionId` and complete the corresponding `TaskCompletionSource`.
 
@@ -329,9 +329,9 @@ Benchmarks run with BenchmarkDotNet v0.14.0 on .NET 10.0.5, AMD Ryzen 9 9900X (1
 | Parse `VarSet` (5 fields) | 407 ns | 1.30 KB |
 | Parse `QueueParams` (11 fields) | 712 ns | 1.97 KB |
 
-### Observer Dispatch (lock-free copy-on-write volatile array)
+### Observer fan-out loop alone (no-op observers, not `AmiConnection` dispatch)
 
-Zero allocation on the hot path regardless of subscriber count.
+The benchmark re-implements the volatile snapshot + `foreach` over no-op observers; that loop allocates nothing at any subscriber count. `AmiConnection`'s dispatch is not measured here and allocates a dispatch frame per event.
 
 | Benchmark | Mean | Allocated |
 |-----------|-----:|----------:|
@@ -377,7 +377,7 @@ Zero allocation on the hot path regardless of subscriber count.
 | Benchmark | Mean | Allocated |
 |-----------|-----:|----------:|
 | Serialize `AriChannel` | 159 ns | 424 B |
-| Deserialize `AriChannel` | 299 ns | 232 B |
+| Deserialize minimal `AriChannel` (id, name, state only) | 299 ns | 232 B |
 | Serialize `AriBridge` | 117 ns | 280 B |
 | Deserialize `AriBridge` | 249 ns | 832 B |
 | Deserialize 100 channels | 27.6 µs | 24.5 KB |
@@ -394,9 +394,9 @@ Zero allocation on the hot path regardless of subscriber count.
 ### Key takeaways
 
 - **Sub-microsecond lookups.** Channel lookup by UniqueId or Name is ~6–7 ns via `ConcurrentDictionary` secondary indices — no linear scan.
-- **Zero-alloc observer dispatch.** The AMI event hot path dispatches to N subscribers with zero heap allocations (volatile read + `foreach` over array snapshot).
+- **Allocation-free fan-out loop.** The volatile read + `foreach` over the observer snapshot allocates nothing for N subscribers; `AmiConnection`'s full dispatch adds a dispatch frame per event and is not benchmarked.
 - **Zero-alloc audio parsing.** AudioSocket frame parsing allocates nothing, critical for real-time PCM streams at 50 frames/sec per call.
-- **Source-generated JSON.** ARI serialization uses `System.Text.Json` source generation: `SerializeChannel` in 159 ns, `DeserializeChannel` in 299 ns, no reflection.
+- **Source-generated JSON.** ARI serialization uses `System.Text.Json` source generation: `SerializeChannel` in 159 ns, `DeserializeChannel` in 299 ns for the minimal three-field fixture, no reflection.
 - **Throughput.** 100 mixed AMI messages parsed in 25.8 µs → ~3.9 million messages/sec theoretical throughput on this hardware.
 
 ### Reproduce
