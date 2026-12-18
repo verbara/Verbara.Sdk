@@ -311,9 +311,10 @@ does nothing after that `Cancelled`, or once the activity is disposed; it used t
 against `CancelAsync` no longer announces `Failed` after `Cancelled`, nor throws from `StartAsync`. An activity whose
 work returns normally after `CancelAsync` or a disposal asked it to stop ends `Cancelled`; it could end `Completed`, or
 announce both. Cancelling only the token you passed to `StartAsync` does not change: work that returns normally all the
-same ends `Completed`, and the documentation now says so. An observer that blocks on the activity's `StartAsync` while it handles a status written with `SetStatus` now waits
-for good if the activity is stopped meanwhile, as one that blocks while it handles `Completed`, `Failed` or `Cancelled`
-already did: `await` the start there instead. Nothing reports a compiler error. See [the migration
+same ends `Completed`, and the documentation now says so. An observer that blocks on the activity's `StartAsync` while it handles a status written with `SetStatus` from outside
+the activity's work, such as from an event handler or another thread, now waits for good if the activity is stopped
+meanwhile. One that blocks while it handles a status the work itself wrote, or a `Completed`, `Failed` or `Cancelled`
+that the activity announces itself, already did: `await` the start there instead. Nothing reports a compiler error. See [the migration
 guide](docs/guides/migration-2.12.0.md#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop).
 
 ### Fixed: an activity can be disposed while it runs, and more than once (#PRNUM)
