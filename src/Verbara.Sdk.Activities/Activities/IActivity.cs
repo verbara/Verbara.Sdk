@@ -22,7 +22,9 @@ public interface IActivity : IAsyncDisposable
     /// The activity announces its statuses inside its lock, except the <see cref="ActivityStatus.Cancelled"/> of a disposal, a
     /// status that a derived activity writes itself and a <see cref="ActivityStatus.Cancelled"/> that follows one of those. It
     /// announces an ending before the start returns. So post from the observer to the thread that needs it, and do not block on
-    /// that thread: if it is cancelling the same activity, or blocked on its start, each waits for the other.
+    /// that thread: if it is cancelling the same activity, or blocked on its start, each waits for the other. Do not block on
+    /// the start from inside an observer either: the ending it waits for can be the status that observer is handling, or the
+    /// <see cref="ActivityStatus.Cancelled"/> of a stop, which follows that status. <c>await</c> the start there instead.
     /// </para>
     /// <para>
     /// A disposal does not wait for an observer that is handling a status: it returns, and what the disposal still owes, the

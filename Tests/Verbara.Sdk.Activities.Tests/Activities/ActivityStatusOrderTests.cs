@@ -33,11 +33,16 @@ public sealed class ActivityStatusOrderTests
 
     private static readonly bool[] Either = [false, true];
 
+    /// <summary>The three requests to stop: <c>CancelAsync</c>, a disposal, and the token passed to the start.</summary>
+    private static readonly string[] Stops = [nameof(IActivity.CancelAsync), nameof(IAsyncDisposable.DisposeAsync), "token"];
+
     public static TheoryData<string> ActivityBases => new(Bases);
 
     public static TheoryData<string, bool> BasesAndExits => new MatrixTheoryData<string, bool>(Bases, Either);
 
     public static TheoryData<string, bool> BasesAndCallers => new MatrixTheoryData<string, bool>(Bases, Either);
+
+    public static TheoryData<string, string> BasesAndStops => new MatrixTheoryData<string, string>(Bases, Stops);
 
     public static TheoryData<string, ActivityStatus, bool> StartStatuses => new(
         from activityBase in Bases
@@ -590,6 +595,118 @@ public sealed class ActivityStatusOrderTests
 
         activity.Status.Should().Be(ActivityStatus.Completed);
     }
+
+    /// <summary>
+    /// An observer that awaits the start from inside a status the derived activity wrote itself, while another observer is
+    /// still handling that status and another thread stops the activity. The start returns once <c>Cancelled</c> is
+    /// announced, so the await resumes after the other observer has received it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndStops))]
+    public async Task StartAsync_ShouldReturnAfterCancelled_WhenAnObserverAwaitsItInsideAnOwnStatus(string activityBase, string stop)
+    {
+        using var caller = new CancellationTokenSource();
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        await using var activity = OwnStatusActivity.Create(activityBase, async (_, token) => await new TaskCompletionSource().Task.WaitAsync(token));
+        var own = (IOwnStatus)activity;
+        var start = activity.StartAsync(caller.Token).AsTask();
+        var seen = new ConcurrentQueue<ActivityStatus>();
+        Task<bool>? awaited = null;
+
+        async Task<bool> AwaitStart()
+        {
+            await start;
+            return seen.Contains(ActivityStatus.Cancelled);
+        }
+
+        using var awaiting = activity.StatusChanges.Skip(1).Subscribe(_ => awaited ??= AwaitStart());
+        using var holding = activity.StatusChanges.Skip(1).Subscribe(status =>
+        {
+            seen.Enqueue(status);
+            if (held.IsSet)
+                return;
+
+            held.Set();
+            release.Wait(Bound);
+        });
+
+        var announcing = Task.Run(() => own.Write(ActivityStatus.InProgress), TestContext.Current.CancellationToken);
+        try
+        {
+            held.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+            await Stop(activity, stop, caller).WaitAsync(Bound / 2, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await Task.WhenAll(announcing, start).WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        awaited.Should().NotBeNull("the observer received the status");
+        var cancelledFirst = await awaited!.WaitAsync(Bound, TestContext.Current.CancellationToken);
+        using var scope = new AssertionScope();
+        cancelledFirst.Should().BeTrue("the start returns after Cancelled is announced");
+        seen.Should().Equal(ActivityStatus.InProgress, ActivityStatus.Cancelled);
+    }
+
+    /// <summary>
+    /// An observer that blocks on the start from inside a status the derived activity wrote itself, when another thread stops
+    /// the activity. <c>Cancelled</c> follows that status and the start follows <c>Cancelled</c>, so while the observer blocks
+    /// neither comes: it waits for good unless its wait is bounded, as here. Once it returns, both do.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BasesAndStops))]
+    public async Task StartAsync_ShouldReturnOnceTheObserverReturns_WhenThatObserverBlockedOnItInsideAnOwnStatus(string activityBase, string stop)
+    {
+        using var caller = new CancellationTokenSource();
+        using var held = new ManualResetEventSlim();
+        using var stopped = new ManualResetEventSlim();
+        await using var activity = OwnStatusActivity.Create(activityBase, async (_, token) => await new TaskCompletionSource().Task.WaitAsync(token));
+        var own = (IOwnStatus)activity;
+        var start = activity.StartAsync(caller.Token).AsTask();
+        var seen = new ConcurrentQueue<ActivityStatus>();
+        bool? returnedWhileBlocked = null;
+        bool? cancelledWhileBlocked = null;
+        using var blocking = activity.StatusChanges.Skip(1).Subscribe(_ =>
+        {
+            if (held.IsSet)
+                return;
+
+            held.Set();
+            stopped.Wait(Bound);
+            returnedWhileBlocked = ((IAsyncResult)start).AsyncWaitHandle.WaitOne(Window);
+            cancelledWhileBlocked = seen.Contains(ActivityStatus.Cancelled);
+        });
+        using var recording = activity.StatusChanges.Subscribe(seen.Enqueue);
+
+        var announcing = Task.Run(() => own.Write(ActivityStatus.InProgress), TestContext.Current.CancellationToken);
+        try
+        {
+            held.Wait(Bound, TestContext.Current.CancellationToken).Should().BeTrue();
+            await Stop(activity, stop, caller).WaitAsync(Bound / 2, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            stopped.Set();
+        }
+
+        await Task.WhenAll(announcing, start).WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        using var scope = new AssertionScope();
+        returnedWhileBlocked.Should().BeFalse("the start returns after Cancelled, which waits for the observer");
+        cancelledWhileBlocked.Should().BeFalse("Cancelled follows the status the observer is handling");
+        seen.Should().Equal(ActivityStatus.InProgress, ActivityStatus.InProgress, ActivityStatus.Cancelled);
+    }
+
+    /// <summary>Stops the activity from another thread, the way the test names it.</summary>
+    private static Task Stop(IActivity activity, string stop, CancellationTokenSource caller) => stop switch
+    {
+        nameof(IActivity.CancelAsync) => Task.Run(() => activity.CancelAsync().AsTask()),
+        nameof(IAsyncDisposable.DisposeAsync) => Task.Run(() => activity.DisposeAsync().AsTask()),
+        _ => Task.Run(() => CancelInline(caller)),
+    };
 
     private static void CancelInline(CancellationTokenSource source) => source.Cancel();
 }
