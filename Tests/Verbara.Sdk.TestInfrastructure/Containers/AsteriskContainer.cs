@@ -71,11 +71,15 @@ public sealed class AsteriskContainer : IAsyncDisposable
             .WithNetworkAliases(networkAlias)
             .WithWaitStrategy(
                 Wait.ForUnixContainer()
-                    // Step 1: Asterisk core process is running.
-                    .UntilCommandIsCompleted("asterisk", "-rx", "core show uptime")
+                    // Step 1: Asterisk has finished starting. `core waitfullybooted` exits 1 while the remote console
+                    // is not up yet and blocks until the boot ends, then exits 0. The AMI port alone is not enough:
+                    // Asterisk accepts and answers AMI logins before it has loaded its modules, and an Originate into
+                    // the dialplan sent in that window is answered "Extension does not exist" because pbx_config has
+                    // not loaded extensions.conf yet. This holds after a StopAsync/StartAsync restart cycle too, which
+                    // re-applies this strategy, so the test that runs next to a reconnection test dials a loaded
+                    // dialplan.
+                    .UntilCommandIsCompleted("asterisk", "-rx", "core waitfullybooted")
                     // Step 2: AMI TCP port is accepting connections from inside the container.
-                    // This ensures the manager.so module is fully loaded before StartAsync returns,
-                    // including after a StopAsync/StartAsync restart cycle in reconnection tests.
                     .UntilInternalTcpPortIsAvailable(5038))
             .Build();
     }

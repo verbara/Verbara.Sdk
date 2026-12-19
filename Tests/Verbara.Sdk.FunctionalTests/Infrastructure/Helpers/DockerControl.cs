@@ -37,8 +37,8 @@ public static class DockerControl
         if (Container is not null && name is null)
         {
             // Testcontainers StartAsync re-applies the full wait strategy after restart
-            // (CLI check + port check via UntilPortIsAvailable), ensuring Asterisk AND
-            // the AMI module are both ready before returning.
+            // (fully-booted check + port check), ensuring Asterisk has loaded its modules,
+            // the dialplan included, AND the AMI port listens before returning.
             await Container.StartAsync().ConfigureAwait(false);
             // Refresh env vars — mapped host ports may be reassigned after a stop/start cycle.
             Environment.SetEnvironmentVariable("ASTERISK_HOST", Container.Host);
@@ -71,7 +71,7 @@ public static class DockerControl
     public static async Task WaitForHealthyAsync(string? name = null, TimeSpan? timeout = null)
     {
         // When Container is set, StartContainerAsync already invoked Container.StartAsync()
-        // which re-applied the full Testcontainers wait strategy (CLI + UntilPortIsAvailable).
+        // which re-applied the full Testcontainers wait strategy (fully booted + AMI port).
         // Both checks passed before StartAsync returned, so there is nothing more to poll.
         if (Container is not null && name is null)
             return;
@@ -94,12 +94,14 @@ public static class DockerControl
         {
             try
             {
-                // Step 1: verify Asterisk CLI is responsive (core process running).
-                // Uses ArgumentList so "core show uptime" is passed as a single argument
+                // Step 1: verify Asterisk has finished starting. "core waitfullybooted" blocks until the boot ends
+                // and then prints "Asterisk has fully booted."; while the remote console is not up it prints
+                // "Unable to connect". The AMI port opens before the modules load, so a dialplan Originate sent
+                // between the two is refused. Uses ArgumentList so the command is passed as a single argument
                 // to asterisk -rx — required by the Asterisk CLI argument parser.
-                var result = await ExecInContainerAsync(containerName, "asterisk", "-rx", "core show uptime")
+                var result = await ExecInContainerAsync(containerName, "asterisk", "-rx", "core waitfullybooted")
                     .ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(result) || result.Contains("Unable to connect", StringComparison.Ordinal))
+                if (!result.Contains("fully booted", StringComparison.Ordinal))
                 {
                     await Task.Delay(1000).ConfigureAwait(false);
                     continue;
