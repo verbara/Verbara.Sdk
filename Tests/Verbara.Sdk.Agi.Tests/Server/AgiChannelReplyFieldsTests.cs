@@ -135,6 +135,19 @@ public sealed class AgiChannelReplyFieldsTests
         (await replay.Channel.GetDataAsync("f", cancellationToken: ct)).Should().Be(new AgiDigitsResult("0", false));
     }
 
+    [Theory]
+    [InlineData("200 result=1*2", "1*2")]
+    [InlineData("200 result=*#0 (timeout)", "*#0")]
+    [InlineData("200 result=ABCD", "ABCD")]
+    public async Task GetDataAsync_ShouldReturnStarAndLetterKeysAsDigits_WhenTheReplyCarriesThem(string line, string digits)
+    {
+        // Written for the test, not captured: the keys measured were 1 to 4 and #; * and A-D are DTMF keys too.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(line + "\n", ct);
+
+        (await replay.Channel.GetDataAsync("f", cancellationToken: ct)).Digits.Should().Be(digits);
+    }
+
     [Fact]
     public async Task GetDataAsync_ShouldThrowAgiHangupException_WhenAsteriskRepliesWithStatus511()
     {
@@ -293,6 +306,17 @@ public sealed class AgiChannelReplyFieldsTests
         var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
 
         (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain(line);
+    }
+
+    [Fact]
+    public async Task DatabaseGetAsync_ShouldThrowAgiHangupException_WhenAsteriskRepliesWithStatus511()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("511 Command Not Permitted on a dead channel or intercept routine\n", ct);
+
+        var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
+
+        await act.Should().ThrowExactlyAsync<AgiHangupException>("a 511 reply is a hang-up for every command");
     }
 
     [Fact]
