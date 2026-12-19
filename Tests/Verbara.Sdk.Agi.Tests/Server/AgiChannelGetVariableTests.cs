@@ -108,14 +108,14 @@ public sealed class AgiChannelGetVariableTests
     /// <c>0123456789abcdef</c> followed by one character: a two-byte one after 1022 bytes (the cut leaves its first
     /// byte), and a three-byte one after 1021 bytes (the cut leaves two bytes) and after 1022 bytes (it leaves one).
     /// </summary>
-    public static TheoryData<string, string, int> CutCharacterKindsByVersion()
+    public static TheoryData<string, string, int, string> CutCharacterKindsByVersion()
     {
-        var data = new TheoryData<string, string, int>();
+        var data = new TheoryData<string, string, int, string>();
         foreach (var version in AgiExecCapture.Versions)
         {
-            data.Add("cut-two-byte-character", version, 1022);
-            data.Add("cut-three-byte-character-after-two-bytes", version, 1021);
-            data.Add("cut-three-byte-character-after-one-byte", version, 1022);
+            data.Add("cut-two-byte-character", version, 1022, "V_U2");
+            data.Add("cut-three-byte-character-after-two-bytes", version, 1021, "V_U3A");
+            data.Add("cut-three-byte-character-after-one-byte", version, 1022, "V_U3B");
         }
 
         return data;
@@ -124,7 +124,7 @@ public sealed class AgiChannelGetVariableTests
     [Theory]
     [MemberData(nameof(CutCharacterKindsByVersion))]
     public async Task GetVariableAsync_ShouldReadTheCutCharacterAsOneReplacementCharacterAndStayInStep_WhenThe1023ByteCutSplitsAUtf8Character(
-        string kind, string version, int bytesBeforeTheCharacter)
+        string kind, string version, int bytesBeforeTheCharacter, string name)
     {
         // A documented limit, not a wanted outcome: Asterisk cuts the value to its first 1023 bytes without regard to
         // characters, so the reply ends in one to two bytes of a character before the closing parenthesis. The reader
@@ -135,12 +135,12 @@ public sealed class AgiChannelGetVariableTests
         // The run the dialplan built the value from: the hex digits 0 to f, repeated.
         var run = string.Concat(Enumerable.Range(0, 1024).Select(i => (i % 16).ToString("x", CultureInfo.InvariantCulture)));
 
-        var value = await replay.Channel.GetVariableAsync("V_U", ct);
+        var value = await replay.Channel.GetVariableAsync(name, ct);
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
 
         value.Should().Be(run[..bytesBeforeTheCharacter] + "\ufffd", "the partial character reads as one replacement character");
         next.Should().Be("alive", "the cut value ends on its line, so the channel stays in step");
-        (await replay.SentCommandsAsync()).Should().Equal(["GET VARIABLE \"V_U\"", "GET VARIABLE \"CELLMARK\""]);
+        (await replay.SentCommandsAsync()).Should().Equal([$"GET VARIABLE \"{name}\"", "GET VARIABLE \"CELLMARK\""]);
     }
 
     /// <summary>

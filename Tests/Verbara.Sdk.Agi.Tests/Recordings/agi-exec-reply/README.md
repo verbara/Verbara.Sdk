@@ -224,10 +224,10 @@ variable as set (3, 4, 18 and 18 bytes).
 
 The first two cases are from a capture run (2026-12-09, same base digests) whose server read 16 variables per session,
 one per command, in a shuffled order about 300 ms apart, ten sessions per version; the last three are from a second
-capture run (2026-12-09, same base digests) whose server sent `GET VARIABLE MARK` after every command, ten sessions per
-version. Every session on every version got the same bytes for each case. Each file holds the request header of the
+capture run (2026-12-09, same base digests) whose server sent `GET VARIABLE CELLMARK` after every command, ten sessions
+per version. Every session on every version got the same bytes for each case. Each file holds the request header of the
 session with the lowest id and, after it, the one reply line Asterisk sent to that `GET VARIABLE`, byte for byte; in
-the last three cases the reply to `GET VARIABLE MARK`, `200 result=1 (alive)`, follows. In every session a dialplan
+the last three cases the reply to `GET VARIABLE CELLMARK`, `200 result=1 (alive)`, follows. In every session a dialplan
 event reported the length in bytes of each variable as set (7, 7, 1024, 1024 and 1025). `AgiChannelGetVariableTests`
 replays them.
 
