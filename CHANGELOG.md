@@ -58,7 +58,7 @@ one exception is a line feed written into the variable by someone else between t
 peer that scripts one reply to `GET VARIABLE` sees two more commands for a 1023-byte value. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
-### Changed — BREAKING: AGI `GetDataAsync` returns the digits and whether the read timed out (#PRNUM)
+### Changed — BREAKING: AGI `GetDataAsync` returns the digits and whether the read timed out (#805)
 
 `IAgiChannel.GetDataAsync` and `AgiChannel.GetDataAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) return
 `ValueTask<AgiDigitsResult>` instead of `ValueTask<string>`: `Digits`, the keys typed without a terminating `#`, and
@@ -73,7 +73,7 @@ honours; 2.11.x dropped it. A `MaxDigits` of zero or less with no `Timeout` stil
 that uses the result as a string gets `CS0029` or `CS0019`, and an `IAgiChannel` of your own gets `CS0738`. See
 [the migration guide](docs/guides/migration-2.12.0.md#getdataasync-returns-the-digits-and-whether-the-read-timed-out).
 
-### Added: AGI `DatabaseGetAsync`, and `AgiReply` reads a `RECORD FILE` reply's reason and end position (#PRNUM)
+### Added: AGI `DatabaseGetAsync`, and `AgiReply` reads a `RECORD FILE` reply's reason and end position (#805)
 
 `IAgiChannel.DatabaseGetAsync` and `AgiChannel.DatabaseGetAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
 `DATABASE GET` with the family and key quoted and escaped, and return the value whole, up to the reply line's last
@@ -85,7 +85,7 @@ reassembled, with the limits of `GetVariableAsync`. The interface member has a d
 reason (`timeout`, `dtmf`, `hangup`, `writefile`, `randomerror`) and its `endpos=`, which `Extra` loses or cuts. A
 silence stop and a timeout both send `(timeout)`, and the `result=` of a `(timeout)` reply is not a code.
 
-### Fixed: AGI `ReceiveTextCommand` sends a timeout Asterisk accepts (#PRNUM)
+### Fixed: AGI `ReceiveTextCommand` sends a timeout Asterisk accepts (#805)
 
 `ReceiveTextCommand` (`Verbara.Sdk.Agi`) always sends a timeout: `RECEIVE TEXT 0` when `Timeout` is not set, where
 2.11.x sent the bare `RECEIVE TEXT`, which Asterisk refuses with a `520` usage reply. With `0` Asterisk does not wait
