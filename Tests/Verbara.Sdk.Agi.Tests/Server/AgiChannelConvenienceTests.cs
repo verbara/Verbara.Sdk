@@ -171,7 +171,7 @@ public class AgiChannelConvenienceTests
 
         var sent = await ReadSentCommand(cmdPipe);
         sent.Should().Be("GET DATA \"enter-pin\"");
-        result.Should().Be("12345");
+        result.Should().Be(new AgiDigitsResult("12345", false));
     }
 
     [Fact]

@@ -595,3 +595,119 @@ and a variable changed between the count and the second read.
 | `getvar-lf-past-parenthesis-cut-asterisk-22.12.0.raw` | 1557 | `da2e5a37981f4fc6743f2cc72eb10b01339219eed1155ecd969ae269e1a2b50d` |
 | `getvar-lf-past-parenthesis-cut-asterisk-23.6.0.raw` | 1556 | `ba402ba5a276fe511b693e3b4b1a694ca44f894f3aabf627f29d203b4b13c1dd` |
 | `getvar-lf-past-parenthesis-cut-asterisk-24.0.0.raw` | 1556 | `d45b77a254b54e26d2cb91e9c7dca123dc69e7331ce3c0367c43e25aaedf8ea1` |
+
+## Digits, recordings, database reads and text
+
+The replies to `GET DATA`, `RECORD FILE`, `DATABASE GET` and `RECEIVE TEXT`, from a capture run of 2026-12-19 (same
+base digests). The server sent each command on an empty connection, about 300 ms after a `VERBOSE` marker, and
+`GET VARIABLE CELLMARK` after it; keys reached the call as DTMF while the command ran. Ten sessions per case and version.
+Each file holds the request header of the session with the lowest id and the reply Asterisk sent to that one command,
+byte for byte. For the two hang-up cases the call was hung up 500 ms into the command, and the file also holds the
+`HANGUP` notice that came after the reply and the reply to the `GET VARIABLE CELLMARK` sent next, `200 result=1 (alive)`.
+`AgiChannelReplyFieldsTests` replays them.
+
+| Case | Command sent | What happened | Reply |
+|---|---|---|---|
+| `getdata-timeout-no-digits` | `GET DATA` of a tone, unquoted, timeout 300, maximum 1 | no key | `200 result= (timeout)` |
+| `getdata-timeout-after-digits` | `GET DATA "<tone>" 3000 4` | `1`, `2`, then nothing | `200 result=12 (timeout)` |
+| `getdata-max-digits` | the same | `1 2 3 4` | `200 result=1234` |
+| `getdata-hash-after-digits` | the same | `1 2 #` | `200 result=12` |
+| `getdata-hash-alone` | the same | `#` alone | `200 result=` |
+| `getdata-max-digits-no-timeout` | `GET DATA "<tone>" 0 2` | `1 2 3` | `200 result=12` |
+| `getdata-missing-file` | `GET DATA` of a file that does not exist, 300 1 | — | `200 result=-1` |
+| `getdata-hangup` | `GET DATA "<tone>" 5000 4` | the call hung up | `200 result=-1`, then `HANGUP` |
+| `recordfile-no-sound` | `RECORD FILE` in `ulaw`, unquoted, escape `#`, timeout 300 | silence | `200 result=0 (timeout) endpos=0` |
+| `recordfile-sound-until-timeout` | `RECORD FILE "<file>" "ulaw" "#" 1000` | a tone played into the channel | `200 result=<0 or 1> (timeout) endpos=<8000 or 8160>` |
+| `recordfile-dtmf` | the same, timeout 3000 | `#` at 500 ms | `200 result=35 (dtmf) endpos=0` |
+| `recordfile-hangup` | the same, timeout 5000 | the call hung up | `200 result=-1 (hangup) endpos=0`, then `HANGUP` |
+| `recordfile-no-format` | the same, in a format Asterisk does not have, timeout 300 | — | `200 result=-1 (writefile)` |
+| `recordfile-silence` | the same, timeout 3000, `0 BEEP s=1` | silence after the beep | `200 result=<1990-1997> (timeout) endpos=8160` |
+| `recordfile-key-during-beep` | the same, timeout 3000, `0 BEEP` | `#` during the beep | `200 result=35 (randomerror) endpos=0` |
+| `dbget-missing-key` | `DATABASE GET "cellf" "nokey"` | the key does not exist | `200 result=0` |
+| `dbget-empty` | `DATABASE GET "cellf" "e"` | set to nothing | `200 result=1 ()` |
+| `dbget-zero` | `DATABASE GET "cellf" "z"` | set to `0` | `200 result=1 (0)` |
+| `dbget-closing-parenthesis` | `DATABASE GET "cellf" "p"` | set to `a)b` | `200 result=1 (a)b)` |
+| `dbget-4096-bytes` | `DATABASE GET "cellf" "l"` | set to 4096 bytes of `0123456789abcdef` repeated | `200 result=1 (` the 4096 bytes `)` |
+| `receivetext-no-timeout` | `RECEIVE TEXT` | — | a three-line `520` usage block |
+| `receivetext-nothing-sent` | `RECEIVE TEXT 1000` | nothing | `200 result=-1`, 1000 ms later |
+| `receivetext-sip-message` | `RECEIVE TEXT 3000` | a SIP `MESSAGE` carrying `a)b` reached the channel and was answered `202` | `200 result=-1`, 3000 ms later |
+
+Every case got the same reply in all ten sessions on every version, except the values the table marks as ranges:
+with a tone recorded until the timeout, `result=` was `1` in 21 sessions and `0` in 9, and `endpos=` `8160` in 29 and
+`8000` in one; after a silence stop `result=` ran from 1990 to 1997, at 1260 to 1282 ms. Those values are the session's
+own, so they differ between the three files of a case. The `HANGUP` notice never came before the reply; in 6 of 30
+sessions of each hang-up case it came in the same read of the connection. A silence stop and a timeout send the same
+`(timeout)`. What these captures do not show: a `RECORD FILE` reply with no parenthesis, a `DATABASE GET` reply
+`200 result=-1`, a `GET DATA` key other than `1`-`4` and `#`, and a text received by `RECEIVE TEXT`.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getdata-timeout-no-digits-asterisk-22.12.0.raw` | 502 | `b5c00acbd1eca9a9e450a3c0088aca2d61f9146c675976c375588f87b1529969` |
+| `getdata-timeout-no-digits-asterisk-23.6.0.raw` | 501 | `b69ccc8b33768cd3fab76e7476eee7c6c3faedc215f9801235a3ae40c467d3fb` |
+| `getdata-timeout-no-digits-asterisk-24.0.0.raw` | 501 | `f9b49df7c6f057b2e0cb6fb807676f16611318e08096392a70a430b29ffff1c4` |
+| `getdata-timeout-after-digits-asterisk-22.12.0.raw` | 504 | `d40735abef443033676f11b9a6124ec4489b4add968c4c71bd297f676b2f8315` |
+| `getdata-timeout-after-digits-asterisk-23.6.0.raw` | 503 | `1e2574c4def4cd0f961192f75f5e7dd44e9307488becf0a82369e89b64d8f335` |
+| `getdata-timeout-after-digits-asterisk-24.0.0.raw` | 503 | `353e0c8b3683efc0ee3f770de0fdae731578755c39f494b23c7df659dc32eaec` |
+| `getdata-max-digits-asterisk-22.12.0.raw` | 496 | `e7a80d09d618895947c03d64eef9ab06eb43ac9377f9fc42be24f29520f14083` |
+| `getdata-max-digits-asterisk-23.6.0.raw` | 495 | `008f2c7ed544330c6e6bf1f8f4645256bfe00990e5215fc2ebdbd6882433a19a` |
+| `getdata-max-digits-asterisk-24.0.0.raw` | 495 | `1e7b33f9960b6fda7769de3692f07aeeea08f8f62354f6fb4f448b9da2fe5a28` |
+| `getdata-hash-after-digits-asterisk-22.12.0.raw` | 494 | `e6b8ac2f70ed06930907c61efcee37365310cdca9eccc5f39b78d5aabb27437f` |
+| `getdata-hash-after-digits-asterisk-23.6.0.raw` | 493 | `756f0f6a78bd6d430595cd22d597b7e490b62816c315257a00123122b490cc28` |
+| `getdata-hash-after-digits-asterisk-24.0.0.raw` | 493 | `1cd966d36ada2a63a1124cbaf12a553388a719ef782767a298571a92b360ed62` |
+| `getdata-hash-alone-asterisk-22.12.0.raw` | 492 | `c0b427d66623487168b94b991f6f9804241e865d25d33d3bafad85084926c62b` |
+| `getdata-hash-alone-asterisk-23.6.0.raw` | 491 | `12d962096028ae5a7b6ccdcb127add3fbe47cdf0ecdb77704ecd83f7505f9b6c` |
+| `getdata-hash-alone-asterisk-24.0.0.raw` | 491 | `6f79020ca9ab4368d092071862726809ac577dfadf54920dc2a4e2e59f0a3094` |
+| `getdata-max-digits-no-timeout-asterisk-22.12.0.raw` | 494 | `e6b8ac2f70ed06930907c61efcee37365310cdca9eccc5f39b78d5aabb27437f` |
+| `getdata-max-digits-no-timeout-asterisk-23.6.0.raw` | 493 | `756f0f6a78bd6d430595cd22d597b7e490b62816c315257a00123122b490cc28` |
+| `getdata-max-digits-no-timeout-asterisk-24.0.0.raw` | 493 | `1cd966d36ada2a63a1124cbaf12a553388a719ef782767a298571a92b360ed62` |
+| `getdata-missing-file-asterisk-22.12.0.raw` | 494 | `9c87d234cae11e34d3ae0b54aa66e492d83a5008a126f423678de4d77cd9a335` |
+| `getdata-missing-file-asterisk-23.6.0.raw` | 493 | `8742c60e3720d2d05ad676cbcb3490812cb2a14aaf053274703a404b29f61aaa` |
+| `getdata-missing-file-asterisk-24.0.0.raw` | 493 | `18c4ae6e411f4a5b7cb5faa0dd148f761d025645868bcea954119cec9f4ec804` |
+| `getdata-hangup-asterisk-22.12.0.raw` | 522 | `393441f11d5e7ef6c6f67c90b44e9f68242f1d10900022cb05f41caeb7e6db7b` |
+| `getdata-hangup-asterisk-23.6.0.raw` | 521 | `aaf6cd3b2e5c340cee32eddee1e2cb68ba8452cc7139d23ceb113fef543f1c3b` |
+| `getdata-hangup-asterisk-24.0.0.raw` | 521 | `eb112fe7632105efb982e20b907f7537692b26899c3fa651cf8db6517980ddbe` |
+| `recordfile-no-sound-asterisk-22.12.0.raw` | 512 | `e4c3eb40f53cc0d23322a22d13b4beb01e9ffa21ad59c2d69fb04da236c9c1f8` |
+| `recordfile-no-sound-asterisk-23.6.0.raw` | 511 | `23e2b9922d333395bdf298d71eefc9e84abb15690991a331779c2e908bbbf624` |
+| `recordfile-no-sound-asterisk-24.0.0.raw` | 511 | `9934a296ee4b32eb65e35b80b1cc915cbd93606b55350218b926ef0030e5025f` |
+| `recordfile-sound-until-timeout-asterisk-22.12.0.raw` | 515 | `09a28fa5a7e70d4874fbbab9a8d06f3507f39db15ef0295bceafc7d444cd3540` |
+| `recordfile-sound-until-timeout-asterisk-23.6.0.raw` | 514 | `d4f3bef58a660371d16bf45d16a576ad05d0f3824870339d903df0dbad1b0ca1` |
+| `recordfile-sound-until-timeout-asterisk-24.0.0.raw` | 514 | `d9afca3261791b7258698a35d1bfbed96650a7fe0fb6f0c703b1fd6f85e266f1` |
+| `recordfile-dtmf-asterisk-22.12.0.raw` | 510 | `286780207750687a651d5a2da47d9492d221c3f0623ed2d12c6d778f10d061f7` |
+| `recordfile-dtmf-asterisk-23.6.0.raw` | 509 | `927d650366a7daef94d593679db52169a1e49ebfad5f5f9dbddd0fa17b626e0d` |
+| `recordfile-dtmf-asterisk-24.0.0.raw` | 509 | `cab3e42a5f55cba7dd9b5ad99ef7c8e31b3d2c51d102fe8b94c128f236ad13ba` |
+| `recordfile-hangup-asterisk-22.12.0.raw` | 540 | `7e472e5a80a88c64abe0f41a88ad6b9a4a801c64215739cbc6eb61120ebc484f` |
+| `recordfile-hangup-asterisk-23.6.0.raw` | 539 | `9c63fdd9f50fd68b363efff1e21e8f236e709400d4015476a2ac0e4400d55b22` |
+| `recordfile-hangup-asterisk-24.0.0.raw` | 539 | `ef397eb17e3c73fcbfeeec05f71e232c0979f24c6731b6324f086b4f38307d90` |
+| `recordfile-no-format-asterisk-22.12.0.raw` | 506 | `efc69c419b67df20d742f3c045df870422df26fed17b80afb3acd9836518fd72` |
+| `recordfile-no-format-asterisk-23.6.0.raw` | 505 | `f7e2a73e3daed806576bf0eece63bdcc7ad93e47380461ff93958cb163f56722` |
+| `recordfile-no-format-asterisk-24.0.0.raw` | 505 | `8837007928ef932721409f81c9e40db2dd63504fbbd1d52ffcd74c1693e9f115` |
+| `recordfile-silence-asterisk-22.12.0.raw` | 518 | `e83ff259ad5d29a1521865136a32d479ebd974ab040c45126f1e87475cf870b7` |
+| `recordfile-silence-asterisk-23.6.0.raw` | 517 | `f71ea1ba1cc9545286a90affd4827d2c2795a1bb745da29accfa29af9846861b` |
+| `recordfile-silence-asterisk-24.0.0.raw` | 517 | `860be421cea36d03c3f069f4893c49ebde1e596ffdae62af9d57f496f66bba38` |
+| `recordfile-key-during-beep-asterisk-22.12.0.raw` | 517 | `85915eecb075799cc668d55bfbff05ae742d29b7b74ed9c290f91e3175f41d00` |
+| `recordfile-key-during-beep-asterisk-23.6.0.raw` | 516 | `985c289fbd5af8d4a36b07b2de6a7d61a737c7c710fe557d8723863fe3812ec5` |
+| `recordfile-key-during-beep-asterisk-24.0.0.raw` | 516 | `97ad93dfbe9201998743867bf50e69426ca2b00255a9281ad39882cc5584789b` |
+| `dbget-missing-key-asterisk-22.12.0.raw` | 493 | `5a2737a2ac09e1c337188c66e3d8166c7d36bcbb2249f57e040871042c646ce3` |
+| `dbget-missing-key-asterisk-23.6.0.raw` | 492 | `966b1d947213b5c22a4a8a69ba543a0888b452a02e24a13c35dabac37cb6f31b` |
+| `dbget-missing-key-asterisk-24.0.0.raw` | 492 | `17285b64b52d9b9e97db1f80be6ae391a1846636a2acec50cf239db0f04a8b62` |
+| `dbget-empty-asterisk-22.12.0.raw` | 496 | `7774de29e30cbec970148721e05e84a3131cc61c976c6b1909c7973ea06cb34a` |
+| `dbget-empty-asterisk-23.6.0.raw` | 495 | `45bf0693dece397ec460eb7ea16e8f0c22aaba6d43b2622ab17ccf367afc3010` |
+| `dbget-empty-asterisk-24.0.0.raw` | 495 | `1c2d9c3a6ce639fdd5f0b1871001885a1ffadb3222e9f47e221b9c77063b530b` |
+| `dbget-zero-asterisk-22.12.0.raw` | 497 | `8e38e4227fd92ef2ed4cfdc2fa6571c16cc7c39cfe81ec2cc1999b582eb804b9` |
+| `dbget-zero-asterisk-23.6.0.raw` | 496 | `8a408e2056fb2ac7a0c1a3fca79e2408f2d16a05850f8892edc1970afc211edd` |
+| `dbget-zero-asterisk-24.0.0.raw` | 496 | `1ec4b463929e0745a799bdd631d40915be8f076fb52cb2ac2d4eaabfe5e107b2` |
+| `dbget-closing-parenthesis-asterisk-22.12.0.raw` | 499 | `d224c74062bc02c1f8fb00372a9ede60929b241def5138a2cafd51c4a08731e6` |
+| `dbget-closing-parenthesis-asterisk-23.6.0.raw` | 498 | `e84bcb022634b723ab83eaec6ab7394e090726f3c1fc644d934c54387112b4d4` |
+| `dbget-closing-parenthesis-asterisk-24.0.0.raw` | 498 | `b586c2718db3d70834492568cce54d13ac70c8237fa37b2740bf8c395734dfa5` |
+| `dbget-4096-bytes-asterisk-22.12.0.raw` | 4592 | `61f7d73bf069a4d5e642fa4540fd15d5f50c31a727cae2e3142e323c2cbcedd5` |
+| `dbget-4096-bytes-asterisk-23.6.0.raw` | 4591 | `785b581d43cae5a6aebdfce703c97a640ca1699401d38b9ffdbb33da7336fb9e` |
+| `dbget-4096-bytes-asterisk-24.0.0.raw` | 4591 | `612f6e5f12dcbcfd0ac0446dad79b4e30c777b3656a0ce392dbbcf064cd1f21d` |
+| `receivetext-no-timeout-asterisk-22.12.0.raw` | 758 | `cadfb2374aa8499cc3c4cbac7b9834023d615a66a0f3fc73b7a2a44b935fe4ce` |
+| `receivetext-no-timeout-asterisk-23.6.0.raw` | 757 | `9f4b46929b9a54f05cad2f0ee5eedfc1283f97d9007f20ebecd60b5c4504ab4b` |
+| `receivetext-no-timeout-asterisk-24.0.0.raw` | 757 | `3bb73babd445da44db713cac8fc0140a06ba76ba7508a5d7152c48eb38ef88de` |
+| `receivetext-nothing-sent-asterisk-22.12.0.raw` | 494 | `9c87d234cae11e34d3ae0b54aa66e492d83a5008a126f423678de4d77cd9a335` |
+| `receivetext-nothing-sent-asterisk-23.6.0.raw` | 493 | `8742c60e3720d2d05ad676cbcb3490812cb2a14aaf053274703a404b29f61aaa` |
+| `receivetext-nothing-sent-asterisk-24.0.0.raw` | 493 | `18c4ae6e411f4a5b7cb5faa0dd148f761d025645868bcea954119cec9f4ec804` |
+| `receivetext-sip-message-asterisk-22.12.0.raw` | 494 | `9c87d234cae11e34d3ae0b54aa66e492d83a5008a126f423678de4d77cd9a335` |
+| `receivetext-sip-message-asterisk-23.6.0.raw` | 493 | `8742c60e3720d2d05ad676cbcb3490812cb2a14aaf053274703a404b29f61aaa` |
+| `receivetext-sip-message-asterisk-24.0.0.raw` | 493 | `18c4ae6e411f4a5b7cb5faa0dd148f761d025645868bcea954119cec9f4ec804` |
