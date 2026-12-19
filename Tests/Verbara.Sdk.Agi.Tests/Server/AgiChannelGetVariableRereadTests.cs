@@ -50,10 +50,11 @@ public sealed class AgiChannelGetVariableRereadTests
 
     /// <summary>
     /// Names that are not a plain variable name: a function (it ends in <c>)</c>, and reading it runs it again) and
-    /// names holding a character that <c>${…}</c> would read as syntax rather than as part of the name.
+    /// names holding a character that <c>${…}</c> would read as syntax rather than as part of the name. Each of
+    /// <c>}</c> and <c>)</c> also appears alone: <c>${V}2K}</c> would expand <c>V</c> and append <c>2K}</c>.
     /// </summary>
     public static TheoryData<string> NamesNotReadTwice() =>
-        new("CUT(V_2K,-,1)", "CHANNEL(state)", "V_2K:0:5", "${V_2K}", "V{2K}", "V$2K", "V(2K");
+        new("CUT(V_2K,-,1)", "CHANNEL(state)", "V_2K:0:5", "${V_2K}", "V{2K}", "V$2K", "V(2K", "V}2K", "V)2K");
 
     [Theory]
     [MemberData(nameof(NamesNotReadTwice))]
@@ -162,6 +163,65 @@ public sealed class AgiChannelGetVariableRereadTests
         var act = async () => await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowExactlyAsync<AgiHangupException>();
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldReadAgain_WhenThe1023ByteReplyLineSpansSeveralBufferSegments()
+    {
+        // Written for the test, not captured: on a socket the reply line can arrive across buffer segments, and its
+        // length that counts is all of its bytes, not those of its first segment. 16-byte segments split it in many.
+        var commands = new Pipe();
+        var replies = new Pipe(new PipeOptions(minimumSegmentSize: 16));
+        var channel = new AgiChannel(new FastAgiWriter(commands.Writer), new FastAgiReader(replies.Reader));
+        await WriteAsync(replies.Writer, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 ({HexRun(1500)})\n"));
+
+        var value = await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
+
+        value.Should().Be(HexRun(1500), "the split line is still a 1023-byte value, so it is read again");
+        await commands.Writer.CompleteAsync();
+        var sent = await commands.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        Encoding.UTF8.GetString(sent.Buffer).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Should().Equal(["GET VARIABLE \"V\"", "GET FULL VARIABLE \"${V}\""]);
+    }
+
+    // Pinned as the behaviour today, pending a decision that may change it: a value longer than 1023 bytes whose line
+    // feed sits past its first 1023 bytes is cut before the line feed by GET VARIABLE, so its first read looks like a
+    // cut value with no line feed; the second read, GET FULL VARIABLE, sends the whole value and splits it at the line
+    // feed, which the line-feed rule then handles. A release that returned the value cut never sent the second read.
+    // Written for the test, not captured: the split of a value past 1023 bytes is assumed from the measured split of a
+    // short value holding a line feed.
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldThrowAndRefuseLaterCommands_WhenALineFeedPastTheFirst1023BytesSplitsTheSecondRead()
+    {
+        var (channel, replies, sent) = Open();
+        await WriteAsync(replies, Encoding.UTF8.GetBytes(
+            $"200 result=1 ({HexRun(1023)})\n200 result=1 ({HexRun(1100)}\ntail)\n200 result=1 (alive)\n"));
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = async () => await channel.GetVariableAsync("V", ct);
+        var next = async () => await channel.GetVariableAsync("CELLMARK", ct);
+
+        await first.Should().ThrowExactlyAsync<AgiException>()
+            .WithMessage("GET FULL VARIABLE \"${V}\": the reply's value does not end on its line*");
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("The AGI channel is out of step*");
+        (await sent()).Should().Equal(["GET VARIABLE \"V\"", "GET FULL VARIABLE \"${V}\""], "the later command is refused before it is sent");
+    }
+
+    [Fact]
+    public async Task GetVariableAsync_ShouldReturnTheTextBeforeTheLineFeed_WhenItEndsInAParenthesisPastTheFirst1023Bytes()
+    {
+        var (channel, replies, sent) = Open();
+        await WriteAsync(replies, Encoding.UTF8.GetBytes(
+            $"200 result=1 ({HexRun(1023)})\n200 result=1 ({HexRun(1100)})\ntail)\n200 result=1 (alive)\n"));
+        var ct = TestContext.Current.CancellationToken;
+
+        var value = await channel.GetVariableAsync("V", ct);
+        var next = async () => await channel.GetVariableAsync("CELLMARK", ct);
+
+        value.Should().Be(HexRun(1100), "the first line of the second read closes on the value's own ')'");
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("GET VARIABLE CELLMARK failed: tail)");
+        (await sent()).Should().Equal(["GET VARIABLE \"V\"", "GET FULL VARIABLE \"${V}\"", "GET VARIABLE \"CELLMARK\""]);
     }
 
     private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";

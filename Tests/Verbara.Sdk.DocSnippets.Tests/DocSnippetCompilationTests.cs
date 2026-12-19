@@ -233,7 +233,7 @@ public sealed class DocSnippetCompilationTests
             }
             """);
 
-        errors.Should().BeEmpty("the member is a default interface member, so an implementation written against 2.12.0 still compiles");
+        errors.Should().BeEmpty("the member is a default interface member, so an implementation that does not declare it still compiles");
     }
 
     [Fact]

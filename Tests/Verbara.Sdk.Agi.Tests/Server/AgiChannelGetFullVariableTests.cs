@@ -70,10 +70,14 @@ public sealed class AgiChannelGetFullVariableTests
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenFullVariableAsync(kind, version, ct);
 
-        var value = await replay.Channel.GetFullVariableAsync("${V_4K}", cancellationToken: ct);
+        // The captured command: as many copies of the 4096-byte variable as make up the value's length.
+        var expression = string.Concat(Enumerable.Repeat("${V_4K}", length / 4096));
+
+        var value = await replay.Channel.GetFullVariableAsync(expression, cancellationToken: ct);
 
         // The dialplan built the value from the hex digits 0 to f, repeated.
         value.Should().HaveLength(length).And.Be(HexRun(length));
+        (await replay.SentCommandsAsync()).Should().Equal([$"GET FULL VARIABLE \"{expression}\""]);
     }
 
     public static TheoryData<string, string, string> OtherChannelsByVersion()

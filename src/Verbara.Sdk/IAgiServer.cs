@@ -161,7 +161,7 @@ public interface IAgiChannel
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
-    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation written against 2.12.0 still
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
     /// compiles.
     /// </para>
     /// </remarks>
