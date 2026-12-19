@@ -19,8 +19,9 @@ public sealed class AgiReply
     public string Result { get; init; } = string.Empty;
 
     /// <summary>
-    /// The text between the first <c>(</c> after <c>result=</c> and the first <c>)</c> after it, or <see langword="null"/>
-    /// when the reply has no parenthesis.
+    /// The text between the first <c>(</c> after <c>result=</c> and the first <c>)</c> after it; the rest of the line when
+    /// there is a <c>(</c> but no <c>)</c>; <see langword="null"/> when the reply has no <c>(</c> after <c>result=</c>, or
+    /// no <c>result=</c>.
     /// </summary>
     /// <remarks>
     /// The cut at the first <c>)</c> is kept for every command. It loses what follows: a value holding <c>)</c>, which

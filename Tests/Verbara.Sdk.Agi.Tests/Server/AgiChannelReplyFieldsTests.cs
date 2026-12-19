@@ -102,7 +102,7 @@ public sealed class AgiChannelReplyFieldsTests
 
         var act = async () => await replay.Channel.GetDataAsync(Tone, 5000, 4, ct);
 
-        await act.Should().ThrowExactlyAsync<AgiException>();
+        (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("200 result=-1");
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the notice is not read as the next reply");
         replay.Channel.HangupNoticeReceived.Should().BeTrue();
     }

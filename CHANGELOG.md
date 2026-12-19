@@ -36,8 +36,8 @@ sent. A channel Asterisk does not have throws the new `AgiChannelNotFoundExcepti
 `Channel`. The interface member has a default implementation that throws `NotSupportedException`, so an
 `IAgiChannel` of your own that does not declare it still compiles. The read cuts nothing, so a line feed anywhere in
 the value splits the reply across lines: the call then throws and the channel refuses every later command, or, when
-the text before the line feed ends in `)`, it returns the part before it with no error and the next command reads the
-rest. Do not use it on a value that may hold a line feed. To check first,
+the text before the line feed contains a `)`, it returns the text up to that line's last `)` with no error, drops the
+rest of that line, and the next command reads the text after the line feed. Do not use it on a value that may hold a line feed. To check first,
 `${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}` reads `=1` for a set variable with none; without the
 `func_uri` module the answer carries no `=`, so only `=1` means no line feed.
 
@@ -57,6 +57,40 @@ breaking: every value 2.11.x returned is returned the same, or longer and whole,
 one exception is a line feed written into the variable by someone else between the count and the second read. A test
 peer that scripts one reply to `GET VARIABLE` sees two more commands for a 1023-byte value. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
+
+### Changed — BREAKING: AGI `GetDataAsync` returns the digits and whether the read timed out (#PRNUM)
+
+`IAgiChannel.GetDataAsync` and `AgiChannel.GetDataAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) return
+`ValueTask<AgiDigitsResult>` instead of `ValueTask<string>`: `Digits`, the keys typed without a terminating `#`, and
+`TimedOut`. On Asterisk 22.12.0, 23.6.0 and 24.0.0 `GET DATA` answers `200 result=12 (timeout)` after `1 2` and nothing
+more, `200 result=1234` when the maximum is reached, `200 result=12` after `1 2 #`, `200 result=` after `#` alone and
+`200 result= (timeout)` when no key came; 2.11.x returned the same string for several of them. `200 result=-1`, which
+Asterisk sends for a file it cannot play and for a hang-up during the read, now throws `AgiException` where 2.11.x
+returned `"-1"`; a reply of any other shape throws `AgiException` with the reply line, and `511` still throws
+`AgiHangupException`. `GetDataAsync(file, 0, maxDigits)` with `maxDigits` above zero, and a `GetDataCommand` with a
+positive `MaxDigits` and no `Timeout`, now send the maximum with timeout `0` (`GET DATA "file" 0 N`), which Asterisk
+honours; 2.11.x dropped it. A `MaxDigits` of zero or less with no `Timeout` still sends `GET DATA "file"`. A caller
+that uses the result as a string gets `CS0029` or `CS0019`, and an `IAgiChannel` of your own gets `CS0738`. See
+[the migration guide](docs/guides/migration-2.12.0.md#getdataasync-returns-the-digits-and-whether-the-read-timed-out).
+
+### Added: AGI `DatabaseGetAsync`, and `AgiReply` reads a `RECORD FILE` reply's reason and end position (#PRNUM)
+
+`IAgiChannel.DatabaseGetAsync` and `AgiChannel.DatabaseGetAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
+`DATABASE GET` with the family and key quoted and escaped, and return the value whole, up to the reply line's last
+`)`, so a value holding `)` is no longer cut; a 4096-byte value was measured arriving whole on Asterisk 22, 23 and 24.
+A key that does not exist returns `null`, and `200 result=-1` throws `AgiException`. A value holding a line feed is not
+reassembled, with the limits of `GetVariableAsync`. The interface member has a default implementation that throws
+`NotSupportedException`, so an `IAgiChannel` of your own that does not declare it still compiles.
+`AgiReply.RecordFileReason` and `AgiReply.RecordFileEndPosition` (`Verbara.Sdk.Agi`) read a `RECORD FILE` reply's
+reason (`timeout`, `dtmf`, `hangup`, `writefile`, `randomerror`) and its `endpos=`, which `Extra` loses or cuts. A
+silence stop and a timeout both send `(timeout)`, and the `result=` of a `(timeout)` reply is not a code.
+
+### Fixed: AGI `ReceiveTextCommand` sends a timeout Asterisk accepts (#PRNUM)
+
+`ReceiveTextCommand` (`Verbara.Sdk.Agi`) always sends a timeout: `RECEIVE TEXT 0` when `Timeout` is not set, where
+2.11.x sent the bare `RECEIVE TEXT`, which Asterisk refuses with a `520` usage reply. With `0` Asterisk does not wait
+and replies `-1` at once (read from Asterisk's source, not measured); set `Timeout` to wait for a text. Over PJSIP,
+`RECEIVE TEXT` was measured returning `-1` even when a SIP `MESSAGE` reached the channel.
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
 
@@ -482,8 +516,9 @@ to the next command. Up to 2.11.x `AgiChannel.SendCommandAsync` (`Verbara.Sdk.Ag
 `Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, now throw `AgiException`, with the
 command and the reply line, when a `200` reply's value in parentheses has no `)` after it on the line. From then on the
 channel is out of step: every later call throws `AgiException` with nothing sent, and the script should end so the
-server closes the connection. A value whose text before the line feed ends in `)` cannot be told from a whole reply,
-so the line after it is still read as the next reply; the `IAgiChannel` documentation states that limit, the
+server closes the connection. A value whose text before the line feed contains a `)` cannot be told from a whole
+reply: the text up to that line's last `)` is returned, the rest of the line is dropped, and the line after it is still
+read as the next reply; the `IAgiChannel` documentation states that limit, the
 1023-byte cut that can fall inside a UTF-8 character, and that a trailing carriage return is not kept. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No signature changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
