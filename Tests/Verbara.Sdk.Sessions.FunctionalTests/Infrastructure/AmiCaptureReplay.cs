@@ -170,6 +170,32 @@ internal static class AmiCaptureReplay
     ];
 
     /// <summary>
+    /// The dial-and-transfer-ids captures, one per image (22.12.0, 23.6.0, 24.0.0): three AMI originates (to an endpoint
+    /// that answers, <c>o1-1</c>; to a <c>Local</c> channel whose half runs <c>Answer()</c>, <c>o2-1</c>; to an
+    /// application, <c>o3-1</c>), an agent's blind transfer of an inbound caller (<c>t1-1</c>) and an agent's attended
+    /// transfer of an inbound caller (<c>t2-1</c>), read with the <c>dialplan</c> class (the folder's README,
+    /// <i>The dial-and-transfer-ids captures</i>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> DialAndTransferIdCaptures =
+    [
+        "dial-and-transfer-ids-asterisk-22.12.0.raw",
+        "dial-and-transfer-ids-asterisk-23.6.0.raw",
+        "dial-and-transfer-ids-asterisk-24.0.0.raw",
+    ];
+
+    /// <summary>
+    /// The caller-attended-transfer captures, one per image (22.12.0, 23.6.0, 24.0.0): an inbound caller who completes
+    /// an attended transfer of the agent it talked to by hanging up (step <c>tx1-1</c>; the folder's README,
+    /// <i>The dial-and-transfer-ids captures</i>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> CallerAttendedTransferCaptures =
+    [
+        "caller-attended-transfer-asterisk-22.12.0.raw",
+        "caller-attended-transfer-asterisk-23.6.0.raw",
+        "caller-attended-transfer-asterisk-24.0.0.raw",
+    ];
+
+    /// <summary>
     /// The connected-signal-matrix capture of two queue visits that end unanswered, on 22.12.0: a call answered by a
     /// plain dial, then queued in <c>q-tmo</c>, whose timeout releases it to the dialplan, which puts it on hold (step
     /// <c>aq-timeout-hold-01</c>); and a call that waits in <c>q-tmo</c> first, times out, and is answered by an overflow

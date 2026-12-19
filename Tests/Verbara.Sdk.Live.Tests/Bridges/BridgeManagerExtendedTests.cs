@@ -99,6 +99,79 @@ public sealed class BridgeManagerExtendedTests
         fired.SecondBridgeId.Should().Be("bridge-2");
         fired.DestType.Should().Be("Bridge");
         fired.Result.Should().Be("Success");
+        fired.TransfererUniqueId.Should().BeNull("this entry takes no channel ids");
+        fired.SecondTransfererUniqueId.Should().BeNull();
+        fired.TransfereeUniqueId.Should().BeNull();
+    }
+
+    [Fact]
+    public void OnAttendedTransfer_ShouldCarryTheChannelIds_WhenTheyAreGiven()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1");
+
+        fired.Should().Be(new BridgeTransferInfo("bridge-1", "Attended", null, "bridge-2", "Bridge", "Success")
+        {
+            TransfererUniqueId = "agent.1",
+            SecondTransfererUniqueId = "agent.2",
+            TransfereeUniqueId = "caller.1",
+        });
+        var (bridgeId, transferType, targetChannel, secondBridgeId, destType, result) = fired!;
+        string[] positional = [bridgeId, transferType, targetChannel ?? "-", secondBridgeId ?? "-", destType ?? "-", result ?? "-"];
+        positional.Should().Equal(["bridge-1", "Attended", "-", "bridge-2", "Bridge", "Success"],
+            "the positional shape is unchanged");
+    }
+
+    [Fact]
+    public void OnBlindTransfer_ShouldCarryTheChannelIds_WhenTheyAreGiven()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnBlindTransfer("bridge-1", "PJSIP/200-00000001", "300", "default", "agent.1", "caller.1");
+
+        fired.Should().Be(new BridgeTransferInfo("bridge-1", "Blind", "PJSIP/200-00000001", null, null, null)
+        {
+            TransfererUniqueId = "agent.1",
+            TransfereeUniqueId = "caller.1",
+        });
+        fired!.SecondTransfererUniqueId.Should().BeNull("a blind transfer has no second bridge");
+    }
+
+    [Fact]
+    public void OnBlindTransfer_ShouldCarryNoChannelIds_WhenTheEntryTakesNone()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnBlindTransfer("bridge-1", "PJSIP/200-00000001", "300", "default");
+
+        fired!.TransfererUniqueId.Should().BeNull();
+        fired.TransfereeUniqueId.Should().BeNull();
+    }
+
+    [Fact]
+    public void TransferEntries_ShouldAllocateNothing_WhenNoOneIsSubscribed()
+    {
+        for (var i = 0; i < 3; i++)
+            RaiseTransfers();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        RaiseTransfers();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0, "a transfer no one hears builds no notification");
+
+        void RaiseTransfers()
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                _sut.OnBlindTransfer("bridge-1", "PJSIP/200-00000001", "300", "default", "agent.1", "caller.1");
+                _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1");
+            }
+        }
     }
 
     // ── BridgeDestroyed event ──

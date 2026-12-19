@@ -3676,24 +3676,17 @@ public sealed class VerbaraServer : IVerbaraServer
                     server.Bridges.OnBridgeDestroyed(bde.BridgeUniqueid!);
                     break;
 
-                // Dial events. For an AMI Originate, Asterisk's DialBegin and DialEnd name only the
-                // dialed side (DestChannel/DestUniqueid) and carry no Uniqueid: there is no calling
-                // channel to attribute the dial to, so the event is skipped. It is the ordinary shape
-                // of every originate, not an anomaly, so it is neither logged nor counted.
+                // Dial events. For an AMI Originate, Asterisk's DialBegin and DialEnd name only the dialed side
+                // (DestChannel/DestUniqueid) and carry no Uniqueid: there is no calling channel to attribute the dial
+                // to, so it raises no ChannelDialBegin or ChannelDialEnd. It is the ordinary shape of every originate,
+                // not an anomaly, so it is neither logged nor counted. Every dial that names a destination, that one
+                // included, is passed on with both ids as reported (DialBegan, DialEnded).
                 case DialBeginEvent dbe:
-                    if (dbe.UniqueId is null)
-                        break;
-                    server.Channels.OnDialBegin(
-                        dbe.UniqueId,
-                        dbe.DestUniqueid!,
-                        dbe.DestChannel!,
-                        dbe.DialString);
+                    server.Channels.OnDialBeginReported(dbe.UniqueId, dbe.DestUniqueid, dbe.DestChannel);
                     break;
 
                 case DialEndEvent dee:
-                    if (dee.UniqueId is null)
-                        break;
-                    server.Channels.OnDialEnd(dee.UniqueId, dee.DialStatus);
+                    server.Channels.OnDialEndReported(dee.UniqueId, dee.DestUniqueid, dee.DialStatus);
                     break;
 
                 // Hold events
@@ -3711,7 +3704,9 @@ public sealed class VerbaraServer : IVerbaraServer
                         bte.BridgeUniqueid!,
                         bte.TransfereeChannel,
                         bte.Extension,
-                        bte.TransfereeContext);
+                        bte.TransfereeContext,
+                        bte.TransfererUniqueId,
+                        bte.TransfereeUniqueId);
                     break;
 
                 case AttendedTransferEvent ate:
@@ -3719,7 +3714,10 @@ public sealed class VerbaraServer : IVerbaraServer
                         ate.OrigBridgeUniqueid!,
                         ate.SecondBridgeUniqueid,
                         ate.DestType,
-                        ate.Result);
+                        ate.Result,
+                        ate.OrigTransfererUniqueid,
+                        ate.SecondTransfererUniqueid,
+                        ate.TransfereeUniqueid);
                     break;
             }
         }

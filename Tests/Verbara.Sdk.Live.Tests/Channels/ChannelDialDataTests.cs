@@ -1,0 +1,231 @@
+using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Verbara.Sdk.Enums;
+using Verbara.Sdk.Live.Channels;
+
+namespace Verbara.Sdk.Live.Tests.Channels;
+
+/// <summary>
+/// The dial notifications that name both channels of a dial (<see cref="ChannelManager.DialBegan"/>,
+/// <see cref="ChannelManager.DialEnded"/>) and the dialplan-step notification
+/// (<see cref="ChannelManager.ChannelDialplanStep"/>), driven through the entries the server's observer calls.
+/// </summary>
+public sealed class ChannelDialDataTests
+{
+    private const int Channels = 1_000;
+    private const int WarmUpRounds = 3;
+
+    private static readonly string[] UniqueIds = Enumerable.Range(0, Channels)
+        .Select(i => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{i}.1"))
+        .ToArray();
+
+    private readonly ChannelManager _sut = new(NullLogger.Instance);
+
+    [Fact]
+    public void DialBegan_ShouldNameOnlyTheDestination_WhenTheDialNamesNoDialingChannel()
+    {
+        _sut.OnNewChannel("x.1", "PJSIP/agent1-00000001", ChannelState.Down);
+        var began = new List<ChannelDialInfo>();
+        var legacy = new List<string>();
+        _sut.DialBegan += began.Add;
+        _sut.ChannelDialBegin += c => legacy.Add(c.UniqueId);
+
+        _sut.OnDialBeginReported(uniqueId: null, destUniqueId: "x.1", destChannel: "PJSIP/agent1-00000001");
+
+        began.Should().Equal(new ChannelDialInfo(null, "x.1", null));
+        legacy.Should().BeEmpty("a dial with no dialing channel is attributed to no channel, as before");
+        _sut.GetByUniqueId("x.1")!.DialedChannel.Should().BeNull("the destination's own state does not move");
+    }
+
+    [Fact]
+    public void DialEnded_ShouldCarryTheStatus_WhenTheDialNamesNoDialingChannel()
+    {
+        var ended = new List<ChannelDialInfo>();
+        var legacy = 0;
+        _sut.DialEnded += ended.Add;
+        _sut.ChannelDialEnd += _ => legacy++;
+
+        _sut.OnDialEndReported(uniqueId: null, destUniqueId: "x.1", dialStatus: "ANSWER");
+
+        ended.Should().Equal(new ChannelDialInfo(null, "x.1", "ANSWER"));
+        legacy.Should().Be(0);
+    }
+
+    [Fact]
+    public void DialNotifications_ShouldFollowTheDialingChannelNotification_WhenTheDialingChannelIsHeld()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var order = new List<string>();
+        _sut.ChannelDialBegin += c => order.Add($"ChannelDialBegin {c.UniqueId} {c.DialedChannel}");
+        _sut.DialBegan += d => order.Add($"DialBegan {d.CallerUniqueId}>{d.DestinationUniqueId}");
+        _sut.ChannelDialEnd += c => order.Add($"ChannelDialEnd {c.UniqueId} {c.DialStatus}");
+        _sut.DialEnded += d => order.Add($"DialEnded {d.CallerUniqueId}>{d.DestinationUniqueId} {d.DialStatus}");
+
+        _sut.OnDialBeginReported("a.1", "b.1", "PJSIP/agent1-00000002");
+        _sut.OnDialBeginReported("a.1", "c.1", "PJSIP/agent2-00000003");
+        _sut.OnDialEndReported("a.1", "c.1", "ANSWER");
+        _sut.OnDialEndReported("a.1", "b.1", "CANCEL");
+
+        order.Should().Equal(
+            "ChannelDialBegin a.1 PJSIP/agent1-00000002", "DialBegan a.1>b.1",
+            "ChannelDialBegin a.1 PJSIP/agent2-00000003", "DialBegan a.1>c.1",
+            "ChannelDialEnd a.1 ANSWER", "DialEnded a.1>c.1 ANSWER",
+            "ChannelDialEnd a.1 CANCEL", "DialEnded a.1>b.1 CANCEL");
+    }
+
+    [Fact]
+    public void DialNotifications_ShouldStillNameBothIds_WhenTheTableDoesNotHoldTheDialingChannel()
+    {
+        var began = new List<ChannelDialInfo>();
+        var ended = new List<ChannelDialInfo>();
+        var legacy = 0;
+        _sut.DialBegan += began.Add;
+        _sut.DialEnded += ended.Add;
+        _sut.ChannelDialBegin += _ => legacy++;
+        _sut.ChannelDialEnd += _ => legacy++;
+
+        _sut.OnDialBeginReported("gone.1", "b.1", "PJSIP/agent1-00000002");
+        _sut.OnDialEndReported("gone.1", "b.1", "NOANSWER");
+
+        began.Should().Equal(new ChannelDialInfo("gone.1", "b.1", null));
+        ended.Should().Equal(new ChannelDialInfo("gone.1", "b.1", "NOANSWER"));
+        legacy.Should().Be(0, "the dialing-channel notifications still need a held dialing channel");
+    }
+
+    [Fact]
+    public void DialNotifications_ShouldNotBeRaised_WhenTheDialNamesNoDestination()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var raised = 0;
+        var legacy = 0;
+        _sut.DialBegan += _ => raised++;
+        _sut.DialEnded += _ => raised++;
+        _sut.ChannelDialBegin += _ => legacy++;
+        _sut.ChannelDialEnd += _ => legacy++;
+
+        _sut.OnDialBeginReported("a.1", destUniqueId: null, destChannel: null);
+        _sut.OnDialEndReported("a.1", destUniqueId: null, "ANSWER");
+        _sut.OnDialBeginReported(uniqueId: null, destUniqueId: null, destChannel: null);
+        _sut.OnDialEndReported(uniqueId: null, destUniqueId: null, "ANSWER");
+
+        raised.Should().Be(0, "a dial is named by its two ids; one with no destination names nothing");
+        legacy.Should().Be(2, "the held dialing channel's own notifications are raised as before");
+    }
+
+    [Fact]
+    public void PublicDialEntries_ShouldRaiseTheDialNotifications_WhenTheyNameADestination()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var began = new List<ChannelDialInfo>();
+        var ended = new List<ChannelDialInfo>();
+        _sut.DialBegan += began.Add;
+        _sut.DialEnded += ended.Add;
+
+        _sut.OnDialBegin("a.1", "b.1", "PJSIP/agent1-00000002", dialString: "agent1");
+        _sut.OnDialEnd("a.1", "ANSWER");
+
+        began.Should().Equal(new ChannelDialInfo("a.1", "b.1", null));
+        ended.Should().BeEmpty("that entry carries no destination id, so it names no dial");
+        _sut.GetByUniqueId("a.1")!.DialStatus.Should().Be("ANSWER");
+    }
+
+    [Fact]
+    public void DialBegan_ShouldReachLaterSubscribers_WhenAnEarlierOneThrows()
+    {
+        var reached = new List<ChannelDialInfo>();
+        _sut.DialBegan += _ => throw new InvalidOperationException("subscriber fault");
+        _sut.DialBegan += reached.Add;
+        _sut.DialEnded += _ => throw new InvalidOperationException("subscriber fault");
+        _sut.DialEnded += reached.Add;
+
+        var act = () =>
+        {
+            _sut.OnDialBeginReported(null, "x.1", "PJSIP/agent1-00000001");
+            _sut.OnDialEndReported(null, "x.1", "ANSWER");
+        };
+
+        act.Should().NotThrow("nothing a subscriber throws leaves the table");
+        reached.Should().Equal(new ChannelDialInfo(null, "x.1", null), new ChannelDialInfo(null, "x.1", "ANSWER"));
+    }
+
+    [Fact]
+    public void DialEntries_ShouldAllocateNothing_WhenNoDialSubscriberIsSubscribed()
+    {
+        var manager = Preloaded();
+        manager.ChannelAdded += _ => { };
+
+        var allocated = Measure(() =>
+        {
+            foreach (var id in UniqueIds)
+            {
+                manager.OnDialBeginReported(uniqueId: null, destUniqueId: id, destChannel: "PJSIP/dest");
+                manager.OnDialEndReported(uniqueId: null, destUniqueId: id, dialStatus: "ANSWER");
+                manager.OnDialBeginReported(id, "dest", "PJSIP/dest");
+                manager.OnDialEndReported(id, "dest", "ANSWER");
+            }
+        });
+
+        allocated.Should().Be(0, "a dial nobody hears, with or without a dialing channel, queues nothing");
+    }
+
+    [Fact]
+    public void ChannelDialplanStep_ShouldBeRaisedAfterTheLocationMoves_WhenANewextenIsApplied()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring, context: "from-trunk", exten: "s");
+        var steps = new List<string>();
+        _sut.ChannelDialplanStep += c => steps.Add($"{c.UniqueId} {c.Context},{c.Extension},{c.Priority} {c.ExtensionHistory.Count}");
+
+        _sut.OnNewExten("a.1", "ivr", "s", 1);
+        _sut.OnNewExten("a.1", "ivr", "s", 2);
+
+        steps.Should().Equal("a.1 ivr,s,1 1", "a.1 ivr,s,2 2");
+    }
+
+    [Fact]
+    public void ChannelDialplanStep_ShouldNotBeRaised_WhenTheReportIsIgnored()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var steps = 0;
+        _sut.ChannelDialplanStep += _ => steps++;
+
+        _sut.OnNewExten("unknown.1", "ivr", "s", 1);
+        _sut.OnNewExten("a.1", null, "s", 1);
+        _sut.OnNewExten("a.1", "ivr", "", 1);
+        _sut.OnNewExten("a.1", "ivr", "s", null);
+
+        steps.Should().Be(0, "a report the table ignores is no step");
+    }
+
+    [Fact]
+    public void ChannelDialplanStep_ShouldReachLaterSubscribers_WhenAnEarlierOneThrows()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var reached = 0;
+        _sut.ChannelDialplanStep += _ => throw new InvalidOperationException("subscriber fault");
+        _sut.ChannelDialplanStep += _ => reached++;
+
+        var act = () => _sut.OnNewExten("a.1", "ivr", "s", 1);
+
+        act.Should().NotThrow();
+        reached.Should().Be(1);
+        _sut.GetByUniqueId("a.1")!.Priority.Should().Be(1);
+    }
+
+    private static ChannelManager Preloaded()
+    {
+        var manager = new ChannelManager(NullLogger.Instance);
+        foreach (var id in UniqueIds)
+            manager.OnNewChannel(id, "PJSIP/" + id, ChannelState.Ring);
+        return manager;
+    }
+
+    private static long Measure(Action round) => AllocationReadings.OnEmptyExecutionContext(() =>
+    {
+        for (var i = 0; i < WarmUpRounds; i++)
+            round();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        round();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
+}

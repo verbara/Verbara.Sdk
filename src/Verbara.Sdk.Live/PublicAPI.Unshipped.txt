@@ -1,1 +1,28 @@
 #nullable enable
+Verbara.Sdk.Live.Bridges.BridgeManager.OnAttendedTransfer(string! origBridgeId, string? secondBridgeId, string? destType, string? result, string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId) -> void
+Verbara.Sdk.Live.Bridges.BridgeManager.OnBlindTransfer(string! bridgeId, string? targetChannel, string? extension, string? context, string? transfererUniqueId, string? transfereeUniqueId) -> void
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.SecondTransfererUniqueId.get -> string?
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.SecondTransfererUniqueId.init -> void
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.TransfereeUniqueId.get -> string?
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.TransfereeUniqueId.init -> void
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.TransfererUniqueId.get -> string?
+Verbara.Sdk.Live.Bridges.BridgeTransferInfo.TransfererUniqueId.init -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo
+Verbara.Sdk.Live.Channels.ChannelDialInfo.CallerUniqueId.get -> string?
+Verbara.Sdk.Live.Channels.ChannelDialInfo.CallerUniqueId.init -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.ChannelDialInfo() -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.ChannelDialInfo(string? CallerUniqueId, string! DestinationUniqueId, string? DialStatus) -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.Deconstruct(out string? CallerUniqueId, out string! DestinationUniqueId, out string? DialStatus) -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.DestinationUniqueId.get -> string!
+Verbara.Sdk.Live.Channels.ChannelDialInfo.DestinationUniqueId.init -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.DialStatus.get -> string?
+Verbara.Sdk.Live.Channels.ChannelDialInfo.DialStatus.init -> void
+Verbara.Sdk.Live.Channels.ChannelDialInfo.Equals(Verbara.Sdk.Live.Channels.ChannelDialInfo other) -> bool
+Verbara.Sdk.Live.Channels.ChannelManager.ChannelDialplanStep -> System.Action<Verbara.Sdk.Live.Channels.AsteriskChannel!>?
+Verbara.Sdk.Live.Channels.ChannelManager.DialBegan -> System.Action<Verbara.Sdk.Live.Channels.ChannelDialInfo>?
+Verbara.Sdk.Live.Channels.ChannelManager.DialEnded -> System.Action<Verbara.Sdk.Live.Channels.ChannelDialInfo>?
+override Verbara.Sdk.Live.Channels.ChannelDialInfo.GetHashCode() -> int
+static Verbara.Sdk.Live.Channels.ChannelDialInfo.operator !=(Verbara.Sdk.Live.Channels.ChannelDialInfo left, Verbara.Sdk.Live.Channels.ChannelDialInfo right) -> bool
+static Verbara.Sdk.Live.Channels.ChannelDialInfo.operator ==(Verbara.Sdk.Live.Channels.ChannelDialInfo left, Verbara.Sdk.Live.Channels.ChannelDialInfo right) -> bool
+~override Verbara.Sdk.Live.Channels.ChannelDialInfo.Equals(object obj) -> bool
+~override Verbara.Sdk.Live.Channels.ChannelDialInfo.ToString() -> string

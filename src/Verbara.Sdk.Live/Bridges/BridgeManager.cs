@@ -307,21 +307,62 @@ public sealed class BridgeManager
         }
     }
 
-    /// <summary>Called when Asterisk fires a BlindTransfer event.</summary>
-    public void OnBlindTransfer(string bridgeId, string? targetChannel, string? extension, string? context)
+    /// <summary>
+    /// Called when Asterisk fires a BlindTransfer event. The notification carries no channel ids; the overload that
+    /// takes them is the one the server's own dispatch calls.
+    /// </summary>
+    public void OnBlindTransfer(string bridgeId, string? targetChannel, string? extension, string? context) =>
+        OnBlindTransfer(bridgeId, targetChannel, extension, context, transfererUniqueId: null, transfereeUniqueId: null);
+
+    /// <summary>
+    /// Called when Asterisk fires a BlindTransfer event: raises <see cref="TransferOccurred"/> with
+    /// <see cref="BridgeTransferInfo.TransfererUniqueId"/> and <see cref="BridgeTransferInfo.TransfereeUniqueId"/> set
+    /// from the event's <c>TransfererUniqueid</c> and <c>TransfereeUniqueid</c>, as reported (<see langword="null"/> when
+    /// the event carried none).
+    /// </summary>
+    public void OnBlindTransfer(string bridgeId, string? targetChannel, string? extension, string? context,
+        string? transfererUniqueId, string? transfereeUniqueId)
     {
-        var info = new BridgeTransferInfo(bridgeId, "Blind", targetChannel, null, null, null);
-        // Checked here: the guarded raise is a call of its own, which a transfer no one hears should not pay for.
-        if (TransferOccurred is { } handlers)
-            RaiseTransfer(handlers, info, targetChannel);
+        // Checked first: a transfer no one hears allocates nothing and makes no call.
+        if (TransferOccurred is not { } handlers)
+            return;
+
+        var info = new BridgeTransferInfo(bridgeId, "Blind", targetChannel, null, null, null)
+        {
+            TransfererUniqueId = transfererUniqueId,
+            TransfereeUniqueId = transfereeUniqueId,
+        };
+        RaiseTransfer(handlers, info, targetChannel);
     }
 
-    /// <summary>Called when Asterisk fires an AttendedTransfer event.</summary>
-    public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result)
+    /// <summary>
+    /// Called when Asterisk fires an AttendedTransfer event. The notification carries no channel ids; the overload that
+    /// takes them is the one the server's own dispatch calls.
+    /// </summary>
+    public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result) =>
+        OnAttendedTransfer(origBridgeId, secondBridgeId, destType, result, transfererUniqueId: null,
+            secondTransfererUniqueId: null, transfereeUniqueId: null);
+
+    /// <summary>
+    /// Called when Asterisk fires an AttendedTransfer event: raises <see cref="TransferOccurred"/> with
+    /// <see cref="BridgeTransferInfo.TransfererUniqueId"/>, <see cref="BridgeTransferInfo.SecondTransfererUniqueId"/> and
+    /// <see cref="BridgeTransferInfo.TransfereeUniqueId"/> set from the event's <c>OrigTransfererUniqueid</c>,
+    /// <c>SecondTransfererUniqueid</c> and <c>TransfereeUniqueid</c>, as reported (<see langword="null"/> when the event
+    /// carried none).
+    /// </summary>
+    public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result,
+        string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId)
     {
-        var info = new BridgeTransferInfo(origBridgeId, "Attended", null, secondBridgeId, destType, result);
-        if (TransferOccurred is { } handlers)
-            RaiseTransfer(handlers, info, null);
+        if (TransferOccurred is not { } handlers)
+            return;
+
+        var info = new BridgeTransferInfo(origBridgeId, "Attended", null, secondBridgeId, destType, result)
+        {
+            TransfererUniqueId = transfererUniqueId,
+            SecondTransfererUniqueId = secondTransfererUniqueId,
+            TransfereeUniqueId = transfereeUniqueId,
+        };
+        RaiseTransfer(handlers, info, null);
     }
 
     /// <summary>
