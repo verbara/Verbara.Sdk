@@ -63,7 +63,7 @@ public sealed class SendFlashTests : FunctionalTestBase
             onFlash: e => flashed.TrySetResult(e)));
 
         // Ext 100 answers and waits 30 s; the ;2 half runs it.
-        await connection.SendActionAsync(new OriginateAction
+        var originated = await connection.SendActionAsync(new OriginateAction
         {
             Channel = "Local/100@test-functional",
             Context = "test-functional",
@@ -72,6 +72,9 @@ public sealed class SendFlashTests : FunctionalTestBase
             IsAsync = true,
             Timeout = 15000
         }, TestContext.Current.CancellationToken);
+        // A refused Originate raises no channel event, so without this the wait below only times out. Asterisk refuses
+        // it with "Extension does not exist" while it is still loading its modules.
+        originated.Response.Should().Be("Success", "Asterisk must accept the Originate (it said: {0})", originated.Message);
         var channel = await channelUp.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
         var response = await connection.SendActionAsync(new SendFlashAction { Channel = channel }, TestContext.Current.CancellationToken);
