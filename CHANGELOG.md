@@ -79,8 +79,9 @@ text, and `520 End of proper usage.`. `FastAgiReader.ReadReplyAsync` (`Verbara.S
 `StatusCode` `-1`, and left the rest for the next commands, so each later command read part of the block or the reply
 meant for the one before it. The reader now reads the whole block as one reply: `StatusCode` is `520` and `RawLine`
 holds every line of the block joined by a line feed. `AnswerAsync`, `GetVariableAsync`, `SetVariableAsync` and
-`ExecAsync` throw `AgiException` carrying the whole usage text; the other helpers return as before, and the next command reads its own
-reply. A consumer that checked `StatusCode == -1` for this reply now sees `520`. A one-line `520` reply is read as
+`ExecAsync` throw `AgiException` carrying the whole usage text (since #764 an empty application name no longer reaches
+Asterisk as bad syntax: `ExecAsync` throws `AgiApplicationNotFoundException`); the other helpers return as before, and
+the next command reads its own reply. A consumer that checked `StatusCode == -1` for this reply now sees `520`. A one-line `520` reply is read as
 before, and a connection that closes inside a block throws the usual "Connection closed while waiting for reply".
 The reader's documentation now also states that a cancelled read leaves the channel out of step. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No public API changes.
@@ -134,6 +135,15 @@ error response; code that handled that response now gets the exception. To recov
 for example fewer variables per `Originate`. No signature changes. See [the migration
 guide](docs/guides/migration-2.12.0.md#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent).
 
+### Fixed: no SDK call needs the caller's thread (#775, #784, #787, #791, #792, #797)
+
+A thread with a single-threaded `SynchronizationContext` (desktop UI, legacy ASP.NET, a test harness) that blocks on an
+SDK call with `.GetAwaiter().GetResult()`, `.Result` or `.Wait()` no longer waits for itself, in every shipped package,
+and the build fails with CA2007 on an await that would bring the hang back. The entries below give each package's
+details and what it changes: AMI (#775), Live (#784), ARI (#787), the hosted services and session stores (#791), AGI
+and activities (#792), and the Postgres and Azure TTS disposals (#797). What a caller's own `await` resumes on is
+unchanged.
+
 ### Changed — BREAKING: an AMI connect to a peer that is not AMI fails at its first line, and a blocked caller no longer hangs (#775)
 
 `ConnectAsync` now identifies the peer by the first non-blank line it sends (`Asterisk Call Manager/<version>`, alone
@@ -159,20 +169,33 @@ with `.GetAwaiter().GetResult()`, `.Result` or `.Wait()` therefore hung for good
 `RequestInitialStateAsync`, `ReconcileChannelsAsync`, `ReconcileQueuesAsync` and `OriginateAsync`, and
 `VerbaraServerPool.AddServerAsync`, `RemoveServerAsync` and `DisposeAsync`, never completed. They now complete, and
 CA2007 is an error for the package so no new await can bring the hang back. Disposing a server also releases an
-attached ARI client off the caller's context. What a caller's own `await` resumes on is unchanged. One visible side
-effect: what an entry point raises after its first asynchronous step (the pool's `ServerAdded` and `ServerRemoved`, the
-live tables' notifications applied by a load) now runs on a pool thread when an async caller awaits from such a
-context, as every notification Live raises from AMI events already did; no API documented a thread for these. No
-public API changes.
+attached ARI client off the caller's context. What a caller's own `await` resumes on is unchanged; the next entry has
+the one visible side effect. No public API changes.
 
-### Changed: the Postgres packages need Npgsql 10.0.4 or later (#799)
+### Changed: a Live load's notifications can arrive off the caller's context (#784)
 
-`Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and `Verbara.Sdk.Sessions.Postgres` declare `Npgsql >= 10.0.4`;
-2.11.0 declared `>= 10.0.3`. An application that pins Npgsql 10.0.3 centrally fails restore with NU1109 until it moves
-to 10.0.4. 10.0.4 is a patch release of the same library: no public API change, and it carries fixes for opening a
-connection. See [the migration guide](docs/guides/migration-2.12.0.md#npgsql-1004-or-later).
+What a `VerbaraServer` or `VerbaraServerPool` entry point raises after its first asynchronous step (the pool's
+`ServerAdded` and `ServerRemoved`, the live tables' notifications applied by a load) now runs on a pool thread when an
+async caller awaits from a single-threaded context, as every notification Live raises from AMI events already did. No
+API documented a thread for these. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-live-loads-notifications-can-arrive-off-the-callers-context).
 
-### Fixed: README performance rows name what they time (#799)
+### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754)
+
+Three dependency floors rose since 2.11.0:
+
+- **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
+  `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
+  change.
+- **StackExchange.Redis 3.5.0 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
+  release.
+- **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2.
+
+An application that references one of these libraries itself at the older version fails restore with NU1605, and one
+that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that does not pin them sees nothing. See
+[the migration guide](docs/guides/migration-2.12.0.md#dependencies).
+
+### Documentation: the README performance rows name what they time (#799)
 
 Three rows of the README Performance table timed a narrower piece than the shipped path, under a label that read as the
 shipped path. They are relabelled, with no figure changed. "AMI event parse + dispatch" is now "AMI event parse alone
@@ -289,7 +312,8 @@ room alone (`ConfbridgeList`, asked once more if the first listing shows no new 
 relief with exactly one new channel raises the new `ConferenceManager.UserReplaced(room, relieved, successor)` instead
 of `UserLeft` plus `UserJoined`. Two or more reliefs with at least one new channel, or two or more new channels, raise
 `UserReplaced` with a `null` successor for each relieved participant, because nothing in the listing pairs them; a
-relief signed while another relief's listing is in flight makes the room be listed again, and both resolve together. A
+relief whose `Hangup` arrives while another relief's listing is in flight makes the room be listed again, and both
+resolve together. A
 relief whose listing shows no new channel, or does not complete, raises `UserLeft`. A channel the room already holds is
 never new: when a reload admitted the successor first, the relief raises `UserLeft` and the successor stays, with no
 `UserJoined`. A `Hangup` with any other cause, or none, removes no participant, as before. A roster kept from
@@ -300,14 +324,14 @@ listed the successor in 180 of 180 reliefs, 60 of them under load. A conference 
 as in 2.11.0 and take about 1.2 times as long. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup).
 
-### Fixed: no await of a shipped package needs the caller's thread (#797)
+### Changed: CA2007 is an error in every shipped package (#797)
 
 `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` and `Verbara.Sdk.VoiceAi.Tts`
 disposed commands, readers, connections, transactions and the Azure response stream with an `await using` that kept the
-caller's `SynchronizationContext`. None of them hung a blocked caller, because each disposal came after an await that had
-already left that context. They now use `ConfigureAwait(false)`, and the build fails with CA2007 on such an await in
-every shipped package, not only in the eight that earlier entries name. What a caller's own `await` resumes on is
-unchanged, and so is every public signature.
+caller's `SynchronizationContext`; no hang from them is known. They now use `ConfigureAwait(false)`, and the build fails
+with CA2007 on such an await in every shipped package. Until now that held for eight: AMI, ARI, AGI, Activities, Live,
+Hosting, Sessions and the Voice AI test doubles. What a caller's own `await` resumes on is unchanged, and so is every
+public signature.
 
 ### Fixed: a caller that blocks on an AGI or activity call from a single-threaded context no longer hangs (#792)
 
@@ -497,8 +521,8 @@ benchmark's spread and measured up to 7 % slower (about 5 % and 7 % over two rou
 
 ### Changed: an AudioSocket session nobody serves is hung up (#709)
 
-Up to 2.11.x, an AudioSocket session that no code ever read or wrote stayed open until the caller hung up, and
-Asterisk's `AudioSocket()` never returned. Both AudioSocket servers now hang such a session up after a deadline: they
+Up to 2.11.x, an AudioSocket session that no code ever read or wrote stayed open until Asterisk's write failed or
+the caller hung up; `AudioSocket()` did not return while the caller kept sending audio. Both AudioSocket servers now hang such a session up after a deadline: they
 write one hangup frame and close the connection, so `AudioSocket()` returns and the dialplan continues. Each expiry logs
 one Warning that names the channel and counts once on a new counter. A session that ends any other way first is not
 counted.
@@ -538,7 +562,7 @@ no public signature changes and nothing reports a compiler error:
 
 Every other outcome is what 2.11.x does. The closed path, every call on a healthy circuit, takes about 4 ns instead of
 15 ns and still allocates nothing; one open-close cycle allocates 120 bytes. The
-[2.12.0 migration guide](docs/guides/migration-2.12.0.md#circuit-breaker) has both tables.
+[2.12.0 migration guide](docs/guides/migration-2.12.0.md#circuit-breaker) covers both races.
 
 ### Documentation: `SECURITY.md` states which release lines receive security fixes (#700)
 
@@ -573,14 +597,15 @@ guide](docs/guides/migration-2.12.0.md#a-batchs-later-saves-can-start-off-the-ca
 ### Fixed: in Redis, ending an older session no longer hides the newer live session with the same linkedid (#699)
 
 The engine can open a second session for the same `linkedid` on one server (a leg that outlives its ended call opens
-its own). When the older session's ending was saved after the newer session's live save (a script resent after Redis
+its own). When the older session's ending was saved after the newer session's live save (a save resent after Redis
 restarted, a store that wraps the SDK's and waits before writing, or two processes watching one server), it overwrote
 the server's entry in the `linkedid` index, so `GetByLinkedIdAsync` returned the ended session in place of the live
 one until the live session was saved again. An ended save now leaves another session's live entry alone, with or
 without `ActiveRecordTtl`; it still writes its own record, and `GetAsync` finds it. If the live session's process died
 without ending it, the `linkedid` lookups answer `null` with `ActiveRecordTtl` set, and keep answering the dead live
-session without it, as they did before for a session nobody ended. Each node needs 2.12.0: a 2.11.x node still writes
-the entry when it ends a session. No public API changes; the save costs the same against 2.11.0.
+session without it, as they did before for a session nobody ended. Each process needs 2.12.0: a 2.11.x process still
+writes the entry when it ends a session. No public API changes; the save costs the same against 2.11.0. See
+[the migration guide](docs/guides/migration-2.12.0.md#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid).
 
 ### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#698)
 
@@ -599,13 +624,16 @@ call or an empty error message as if the provider had sent it.
   values. An `error` event without `error` or `error.message` publishes a `RealtimeErrorEvent` carrying the raw frame.
 
 Fields a provider adds, values that were already nullable and other messages on the same connection are unchanged. No
-public API changes. Watch the unparseable counters: a rising count means a provider changed its message format.
+public API changes. Watch the unparseable counters: a rising count means replies are missing a required key, from a
+provider format change or from a proxy or test double that drops it. Most fields are still unchecked (below), so a
+steady count does not prove the format is unchanged.
 
 Only these twelve fields are checked. The other 61 reply fields the SDK reads (35 speech-to-text, 20 text-to-speech, 6
 Realtime) still take their default when a key is absent, renamed or recased, because either the vendor publishes no
 required set for them or the field belongs to a message whose type is decided first. A rename there still passes
 unnoticed when the reply is read. AssemblyAI, Cartesia, ElevenLabs and LMNT have no openly licensed machine-readable
-contract to check against, so none of their fields is checked.
+contract to check against, so none of their fields is checked. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-reply-missing-a-field-its-contract-requires-is-rejected).
 
 ### Changed — BREAKING: an unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException` (#698)
 
@@ -680,29 +708,31 @@ is `false`, also when the overlapping read was that load's own; once the load en
 load covered the loss. A caller that retries should read it again once no load runs. The text now says so, and a test
 pins the behaviour. No behaviour or public API changes.
 
-### Changed — BREAKING: the MeetMe names and the live.server span tag deprecated for 2.12.0 are removed (#683)
+### Changed — BREAKING: the MeetMe names and the `live.server` span tag are removed, and `ConferenceManager` is sealed (#683)
 
 The `Verbara.Sdk.Live` surface whose 2.11.0 warning said "Removed in Verbara.Sdk 2.12.0." is gone, and its id
-`VSDK0008` is retired. The [2.12.0 migration guide](docs/guides/migration-2.12.0.md) has the details and the
-replacement for each.
+`VSDK0008` is retired. The [2.12.0 migration guide](docs/guides/migration-2.12.0.md#deprecated-surface-removed) has the
+details and the replacement for each.
 
 - **`MeetMeManager`, `MeetMeRoom`, `MeetMeUser`, `MeetMeUserState` and `VerbaraServer.MeetMe`** (`VSDK0008`). Use
   `ConferenceManager`, `ConferenceRoom`, `ConferenceUser`, `ConferenceUserState` and `VerbaraServer.Conferences`,
-  which track the same rooms, participants and events. Code that still names the old types reports `CS0246`.
+  which track the same rooms, participants and events. Code that still names the old types reports `CS0246`,
+  `CS0234` when it qualifies them, and `CS1061` for `server.MeetMe`.
 - **`ConferenceManager` is sealed.** A class that derives from it reports `CS0509`; a binary built against 2.11.x
   that derives from it fails to load. Wrap the manager or add extension methods instead. `ConferenceRoom` and
   `ConferenceUser` are sealed too (#735); neither has a public or protected constructor, so no class outside the SDK
   could derive from them, and such a class now reports `CS0509` instead of `CS1729`.
-- **The `live.server` span tag.** Live activities carry `server.id` only. A dashboard or trace query that filters on
-  `live.server` matches nothing until it filters on `server.id`. The meter `live.server.subscriber_faults` keeps its
-  name.
+- **The `live.server` span tag.** No Live span carries it. A server in a `VerbaraServerPool` tags `server.id`, its
+  pool id; a standalone server's spans carry neither tag. A dashboard or trace query that filters on `live.server`
+  matches nothing until it filters on `server.id`. The counter `live.server.subscriber_faults` keeps its name. See
+  [the migration guide](docs/guides/migration-2.12.0.md#the-liveserver-span-tag-is-removed).
 
 Bytes allocated and time per event of the conference paths are unchanged against 2.11.0. The conference benchmark is
 renamed `ConferenceManagerBenchmark` and runs without a band until it has its own baseline.
 
 ### Changed — BREAKING: AGI `ExecAsync` returns Asterisk's reply, a missing application throws, and the `HANGUP` notice is no longer read as a reply (#737)
 
-`IAgiChannel.ExecAsync` and `AgiChannel.ExecAsync` (`Verbara.Sdk.Agi`) return `ValueTask<int>`: the integer of Asterisk's
+`IAgiChannel.ExecAsync` and `AgiChannel.ExecAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) return `ValueTask<int>`: the integer of Asterisk's
 `200 result=` reply to `EXEC`, which is the dialplan application's own value. Up to 2.11.x the reply was read and
 dropped, so an `EXEC` of an application Asterisk does not have looked like a success. `200 result=-2` (no such
 application; nothing ran) now throws the new `AgiApplicationNotFoundException`, an `AgiException` whose `Application`
@@ -743,15 +773,18 @@ sent as ConfBridge's second argument, which ConfBridge reads as a bridge profile
 The Live counter of conference subscribers that throw was published in 2.11.0 as `live.meetme.subscriber_faults`. It
 is renamed in one step, with no release that emits both names, so a sum over every `.subscriber_faults` instrument
 counts each fault once. An alert or dashboard on the old name reads 0 until it moves to the new one; nothing fails to
-compile. The number of instruments is unchanged.
+compile. The number of instruments is unchanged. See
+[the migration guide](docs/guides/migration-2.12.0.md#the-conference-subscriber-fault-counter-is-renamed).
 
-### Changed: Dependabot no longer proposes Microsoft.Extensions version updates (#686, #739)
+### Changed: Dependabot no longer proposes Microsoft.Extensions version updates (#686, #739, #796)
 
 The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
 it can never write, because shipped packages declare that band through a floor property, and spent 25 to 38 minutes on
 it. #686 removed the group, and #739 stops version updates for those packages: the band is raised by hand in
 `Directory.Packages.props`. Security updates still come through. The remaining `System.*` and
-`Microsoft.CodeAnalysis.*` group is renamed `runtime-band`. No package changes.
+`Microsoft.CodeAnalysis.*` group is renamed `runtime-band`. #796 stops major updates of Npgsql and the
+`Microsoft.Bcl.*` packages, as for `Microsoft.AspNetCore.*`: a new major of those is planned by hand, while their
+patches, minors and security updates still come through. No package changes.
 
 ### Fixed: disposing the session reconciliation service cancels the sweep in flight (#681)
 
