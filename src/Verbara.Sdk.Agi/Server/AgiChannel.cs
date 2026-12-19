@@ -17,7 +17,7 @@ internal static partial class AgiChannelLog
     public static partial void CommandFailed(ILogger logger, string command, int statusCode, string rawLine);
 
     // Carries the variable's name and the field count only: never any part of the value.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] GET VARIABLE {Name} returned 1023 bytes, the most Asterisk sends back, and is not read again: line_feed_fields={Fields} (-1: no count); the value may be cut")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] GET VARIABLE {Name} returned 1023 bytes, the most Asterisk sends back, and is not read again: line_feed_fields={Fields} (-1: no marked count); the value may be cut")]
     public static partial void LongValueReturnedCut(ILogger logger, string name, int fields);
 }
 
@@ -235,31 +235,33 @@ public sealed class AgiChannel : IAgiChannel
     /// <para>
     /// A value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back, may be a longer one cut. When
     /// <paramref name="name"/> is a plain variable name, this method first asks how many line-feed-separated fields the
-    /// whole value has, with <c>GET FULL VARIABLE "${FIELDQTY(name,${URIDECODE(%0A)})}"</c>. Only on the reply
-    /// <c>200 result=1 (1)</c>, a value with no line feed, does it read the value again with
-    /// <c>GET FULL VARIABLE "${name}"</c> and return that reply, whole. On any other reply (two or more fields, a reply
-    /// with no count, <c>result=0</c>, a failure status) it returns the 1023 bytes, as releases up to 2.11.x did, and
-    /// logs one warning that names the variable and carries no part of its value: a second read of a value holding a
-    /// line feed would split across reply lines. A long read so costs two more commands than a short one.
+    /// whole value has, marked with a leading <c>=</c>, with
+    /// <c>GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"</c>. Only on the exact reply
+    /// <c>200 result=1 (=1)</c>, a value with no line feed, does it read the value again with
+    /// <c>GET FULL VARIABLE "${name}"</c> and return that reply, whole. On any other reply (two or more fields, a count
+    /// with no <c>=</c>, a reply with no count, <c>result=0</c>, a failure status) it returns the 1023 bytes, as releases
+    /// up to 2.11.x did, and logs one warning that names the variable and carries no part of its value: a second read of
+    /// a value holding a line feed would split across reply lines. A long read so costs two more commands than a short
+    /// one.
     /// </para>
     /// <para>
-    /// A name is plain when it is not empty and holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
-    /// <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space and a tab: a function (a name ending in <c>)</c>) is never
-    /// run twice, and the other characters would read as syntax inside <c>${…}</c>, or would split, escape or nest
-    /// <c>FIELDQTY</c>'s arguments (Asterisk does not split arguments at a comma that follows an unmatched <c>[</c>, so
-    /// the count would read one field whatever the value holds). Those values are returned as <c>GET VARIABLE</c> sent
+    /// A name is plain when it is not empty, holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
+    /// <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space and a tab, and is at most 8122 bytes in UTF-8, so the
+    /// count's command line fits in the 8191 bytes Asterisk reads as one command: a function (a name ending in <c>)</c>)
+    /// is never run twice, and the other characters would read as syntax inside <c>${…}</c>, or would split, escape or
+    /// nest <c>FIELDQTY</c>'s arguments (Asterisk does not split arguments at a comma that follows an unmatched <c>[</c>,
+    /// so the count would read one field whatever the value holds). Those values are returned as <c>GET VARIABLE</c> sent
     /// them, with no further command.
     /// </para>
     /// <para>
     /// The three commands are not atomic: another caller's command, or the dialplan, can change the variable between
     /// them. A line feed written into the value after the count was read reaches the second read, which then follows the
     /// line-feed rule of <see cref="GetFullVariableAsync"/>. The count relies on Asterisk's <c>func_strings</c> and
-    /// <c>func_uri</c> modules. Without <c>func_strings</c>, Asterisk was measured replying <c>200 result=1 ()</c>, and the
-    /// cut is returned. Without <c>func_uri</c>, <c>URIDECODE</c> expands to nothing and the count reads <c>1</c> for any
-    /// value that is not empty, line feed or not, so a value with a line feed past its first 1023 bytes is read again
-    /// and that second read follows the line-feed rule of <see cref="GetFullVariableAsync"/>: it throws and the channel
-    /// refuses every later command, or, when the text before the line feed ends in <c>)</c>, it returns that text and
-    /// the rest is read as the next command's reply. Do not read such a value from a server without <c>func_uri</c>.
+    /// <c>func_uri</c> modules, and the <c>=</c> comes from <c>func_uri</c> like the line feed, so a count that reads
+    /// <c>=1</c> was taken with the line feed as its delimiter. Measured on Asterisk 22, 23 and 24: with
+    /// <c>func_strings</c> unloaded the count reads <c>200 result=1 (=)</c>, and with <c>func_uri</c> not loaded it reads
+    /// <c>200 result=1 (1)</c> for a value that is not empty, a line feed in it or not, and <c>200 result=1 (0)</c> for an
+    /// empty one. Neither is the marked one field, so the 1023 bytes are returned, in step, as 2.11.x returned them.
     /// </para>
     /// <para>
     /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line does not close
@@ -302,19 +304,43 @@ public sealed class AgiChannel : IAgiChannel
 
     /// <summary>
     /// Asks Asterisk how many line-feed-separated fields the whole value of the plain variable <paramref name="name"/>
-    /// has: the count, or <c>-1</c> when the reply carries none (a failure status, <c>result=0</c>, an empty or
-    /// non-numeric value). <c>${URIDECODE(%0A)}</c> spells the line feed with no backslash, which AGI's argument parser
-    /// would otherwise consume.
+    /// has, marked with a leading <c>=</c>: the count, <c>1</c> only for the exact reply <c>200 result=1 (=1)</c>, or
+    /// <c>-1</c> when the reply carries no marked count (a failure status, <c>result=0</c>, a value with no leading
+    /// <c>=</c> or no digits after it). <c>${URIDECODE(%0A)}</c> spells the line feed with no backslash, which AGI's
+    /// argument parser would otherwise consume; <c>${URIDECODE(%3D)}</c>, the <c>=</c>, comes from the same module, so a
+    /// server without <c>func_uri</c>, where the line feed expands to nothing and every non-empty value counts one field,
+    /// replies with no <c>=</c>.
     /// </summary>
     private async ValueTask<int> CountLineFeedFieldsAsync(string name, CancellationToken cancellationToken)
     {
-        var expression = string.Concat("${FIELDQTY(", name, ",${URIDECODE(%0A)})}");
+        var expression = string.Concat(CountPrefix, name, CountSuffix);
         var reply = await SendCommandAsync($"GET FULL VARIABLE {AgiArgument.Quote(expression)}", cancellationToken).ConfigureAwait(false);
-        if (!reply.IsSuccess || !TryReadValue(reply, out var count, out _))
+        if (string.Equals(reply.RawLine, MarkedOneFieldReply, StringComparison.Ordinal))
+            return 1;
+
+        if (!reply.IsSuccess || !TryReadValue(reply, out var count, out _) || !count.StartsWith('='))
             return -1;
 
-        return int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var fields) ? fields : -1;
+        // Any other count is only logged: a value with no line feed is read again on the exact reply alone.
+        return int.TryParse(count.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var fields) && fields != 1 ? fields : -1;
     }
+
+    /// <summary>The count's expression up to the variable name: the <c>=</c> marker, then <c>FIELDQTY(</c>.</summary>
+    private const string CountPrefix = "${URIDECODE(%3D)}${FIELDQTY(";
+
+    /// <summary>The count's expression after the variable name: the line feed as <c>FIELDQTY</c>'s delimiter.</summary>
+    private const string CountSuffix = ",${URIDECODE(%0A)})}";
+
+    /// <summary>Asterisk's reply to the count of a value with no line feed, on a server with <c>func_strings</c> and <c>func_uri</c>.</summary>
+    private const string MarkedOneFieldReply = "200 result=1 (=1)";
+
+    /// <summary>
+    /// The longest plain name, in UTF-8 bytes, whose count command fits in one line Asterisk reads whole:
+    /// <c>GET FULL VARIABLE "</c>, the expression, <c>"</c> and the line feed, at most 8191 bytes. A plain name holds no
+    /// <c>\</c> or <c>"</c>, so quoting adds nothing to it.
+    /// </summary>
+    private static readonly int MaxCountedNameBytes =
+        FastAgiWriter.MaxLineBytes - ("GET FULL VARIABLE \"\"\n".Length + CountPrefix.Length + CountSuffix.Length);
 
     /// <summary>The most bytes of a value Asterisk sends back to <c>GET VARIABLE</c>; a longer value arrives cut to them, unmarked.</summary>
     private const int GetVariableMaxValueBytes = 1023;
@@ -323,10 +349,11 @@ public sealed class AgiChannel : IAgiChannel
     /// Whether <paramref name="name"/> reads inside <c>${…}</c>, and as the first argument of <c>FIELDQTY</c>, as the same
     /// variable name: not a function (it would end in <c>)</c>) and holding no character that <c>${…}</c> reads as
     /// syntax or that splits, escapes or nests a function argument (<c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>),
-    /// and no space or tab.
+    /// and no space or tab; and short enough that the count's command line is not refused as longer than Asterisk reads.
     /// </summary>
     private static bool IsPlainVariableName(string name) =>
-        name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0;
+        name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0
+        && System.Text.Encoding.UTF8.GetByteCount(name) <= MaxCountedNameBytes;
 
     private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():,\\\"[] \t");
 

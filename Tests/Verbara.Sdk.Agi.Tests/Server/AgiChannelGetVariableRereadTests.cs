@@ -11,7 +11,8 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// <summary>
 /// <see cref="AgiChannel.GetVariableAsync"/> on a value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back:
 /// the reply cannot tell a whole value of that length from a longer one cut to it, so for a plain variable name the
-/// channel asks how many line-feed-separated fields the whole value has, and only on exactly one reads it again with
+/// channel asks how many line-feed-separated fields the whole value has, marked with a leading <c>=</c>, and only on the
+/// exact reply <c>200 result=1 (=1)</c> reads it again with
 /// <c>GET FULL VARIABLE</c>, which returns it whole (Recordings/agi-exec-reply/README.md, "Reading a 1023-byte value
 /// again" and "Counting a long value's line feeds first"). On any other answer it returns the 1023 bytes, as 2.11.x did,
 /// and logs one warning. A function is never read twice.
@@ -126,7 +127,7 @@ public sealed class AgiChannelGetVariableRereadTests
     {
         // Written for the test, not captured: the CR the reader drops before the line feed is not a byte of the value.
         var (channel, replies, sent) = Open();
-        await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\r\n200 result=1 (1)\r\n200 result=1 ({HexRun(1500)})\r\n"));
+        await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\r\n200 result=1 (=1)\r\n200 result=1 ({HexRun(1500)})\r\n"));
 
         var value = await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
 
@@ -154,7 +155,7 @@ public sealed class AgiChannelGetVariableRereadTests
         // Written for the test, not captured: GET FULL VARIABLE of the script's own channel was never seen replying
         // 200 result=0.
         var (channel, replies, _) = Open();
-        await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 (1)\n200 result=0\n"));
+        await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 (=1)\n200 result=0\n"));
 
         var act = async () => await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
 
@@ -168,7 +169,7 @@ public sealed class AgiChannelGetVariableRereadTests
         // Written for the test, not captured.
         var (channel, replies, _) = Open();
         await WriteAsync(replies, Encoding.UTF8.GetBytes(
-            $"200 result=1 ({HexRun(1023)})\n200 result=1 (1)\n511 Command Not Permitted on a dead channel or intercept routine\n"));
+            $"200 result=1 ({HexRun(1023)})\n200 result=1 (=1)\n511 Command Not Permitted on a dead channel or intercept routine\n"));
 
         var act = async () => await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
 
@@ -197,7 +198,7 @@ public sealed class AgiChannelGetVariableRereadTests
         var commands = new Pipe();
         var replies = new Pipe(new PipeOptions(minimumSegmentSize: 16));
         var channel = new AgiChannel(new FastAgiWriter(commands.Writer), new FastAgiReader(replies.Reader));
-        await WriteAsync(replies.Writer, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 (1)\n200 result=1 ({HexRun(1500)})\n"));
+        await WriteAsync(replies.Writer, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 (=1)\n200 result=1 ({HexRun(1500)})\n"));
 
         var value = await channel.GetVariableAsync("V", TestContext.Current.CancellationToken);
 
@@ -210,15 +211,17 @@ public sealed class AgiChannelGetVariableRereadTests
 
     // A value longer than 1023 bytes whose line feed sits past its first 1023 bytes: GET VARIABLE cuts it before the line
     // feed, so its first read looks like a cut value with no line feed, and a second read, GET FULL VARIABLE, would send
-    // the whole value split at the line feed (measured: two reply lines, 30 of 30). The count finds two fields, so no
-    // second read is sent, and the cut is returned as 2.11.x returned it, with the channel in step.
+    // the whole value split at the line feed (measured: two reply lines, 30 of 30, with and without func_uri). The count
+    // finds two fields (=2), or, with func_uri not loaded, reads 1 with no marker, so no second read is sent, and the cut
+    // is returned as 2.11.x returned it, with the channel in step. Each replay joins the captured GET VARIABLE reply of
+    // the value (getvar-lf-past-cut) and the count and the GET VARIABLE CELLMARK reply captured after it in a later run.
 
     [Theory]
     [MemberData(nameof(Versions))]
     public async Task GetVariableAsync_ShouldReturnTheCutAndStayInStep_WhenALineFeedSitsPastTheFirst1023Bytes(string version)
     {
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OpenGetVariableAsync("lf-past-cut", version, ct);
+        var replay = await AgiExecCapture.OpenGetVariableFirstReplyWithCountAsync("lf-past-cut", "lf-past-count", version, ct);
 
         var value = await replay.Channel.GetVariableAsync("V_LFPAST", ct);
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
@@ -236,7 +239,7 @@ public sealed class AgiChannelGetVariableRereadTests
         // V_LFPAST_RP's first 1023 bytes are V_LFPAST's (both start with the same 1040 bytes), so the GET VARIABLE reply
         // is the one captured for V_LFPAST; the count is V_LFPAST_RP's own.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OpenGetVariableAsync("lf-past-parenthesis-cut", version, ct);
+        var replay = await AgiExecCapture.OpenGetVariableFirstReplyWithCountAsync("lf-past-parenthesis-cut", "lf-past-parenthesis-count", version, ct);
 
         var value = await replay.Channel.GetVariableAsync("V_LFPAST_RP", ct);
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
@@ -247,17 +250,51 @@ public sealed class AgiChannelGetVariableRereadTests
             ["GET VARIABLE \"V_LFPAST_RP\"", Probe("V_LFPAST_RP"), "GET VARIABLE \"CELLMARK\""]);
     }
 
+    public static TheoryData<string, string, string, string> LineFeedPastTheCutWithoutFuncUri()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var version in AgiExecCapture.Versions)
+        {
+            data.Add("V_LFPAST", "lf-past-cut", "lf-past-count-without-func-uri", version);
+            data.Add("V_LFPAST_RP", "lf-past-parenthesis-cut", "lf-past-parenthesis-count-without-func-uri", version);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(LineFeedPastTheCutWithoutFuncUri))]
+    public async Task GetVariableAsync_ShouldReturnTheCutAndStayInStep_WhenFuncUriIsNotLoaded(
+        string name, string kind, string countKind, string version)
+    {
+        // Captured with func_uri not loaded: URIDECODE expands to nothing, so FIELDQTY gets an empty delimiter and counts
+        // one field for a value holding a line feed, and the marker is missing too: the count reads 200 result=1 (1).
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenGetVariableFirstReplyWithCountAsync(kind, countKind, version, ct);
+
+        var value = await replay.Channel.GetVariableAsync(name, ct);
+        var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        value.Should().Be(HexRun(1023), "a count with no '=' is not the marked one field, so the cut is returned as in 2.11.x");
+        next.Should().Be("alive", "no second read split the value across reply lines");
+        (await replay.SentCommandsAsync()).Should().Equal(
+            [$"GET VARIABLE \"{name}\"", Probe(name), "GET VARIABLE \"CELLMARK\""], "no GET FULL VARIABLE of the value is sent");
+    }
+
     /// <summary>
-    /// The captured replies to the count other than one field: two fields (a line feed past byte 1023, and in a
-    /// 65000-byte value at byte 64995), four, none (a variable set to nothing, and one never set), the reply of an
-    /// Asterisk with <c>func_strings</c> unloaded (<c>200 result=1 ()</c>), and that Asterisk's <c>200 result=0</c>
-    /// to the same count sent as <c>GET VARIABLE "FIELDQTY(V_LFPAST,\\n)"</c>.
+    /// The captured replies to the count other than the marked one field: two fields (a line feed past byte 1023, and
+    /// in a 65000-byte value at byte 64995), four, none (a variable set to nothing, and one never set), the reply of an
+    /// Asterisk with <c>func_strings</c> unloaded (<c>200 result=1 (=)</c>), the replies of an Asterisk with
+    /// <c>func_uri</c> not loaded (<c>200 result=1 (1)</c> for a value that is not empty, <c>200 result=1 (0)</c> for an
+    /// empty one), and, from an earlier run, the <c>200 result=0</c> of an Asterisk with <c>func_strings</c> unloaded to
+    /// the count sent as <c>GET VARIABLE "FIELDQTY(V_LFPAST,\\n)"</c>.
     /// </summary>
     public static TheoryData<string, string> CountsNotReadAgain()
     {
         var data = new TheoryData<string, string>();
         foreach (var kind in new[] { "probe-two-fields", "probe-65000-bytes", "probe-four-fields", "probe-empty", "probe-unset",
-                     "probe-without-func-strings", "probe-get-variable-form-without-func-strings" })
+                     "probe-without-func-strings", "probe-without-func-uri", "probe-without-func-uri-empty",
+                     "probe-get-variable-form-without-func-strings" })
         {
             foreach (var version in AgiExecCapture.Versions)
                 data.Add(kind, version);
@@ -280,13 +317,15 @@ public sealed class AgiChannelGetVariableRereadTests
     }
 
     public static TheoryData<string> WrittenRepliesWithNoCount() => new(
-        "200 result=1 (x)", "200 result=1 (1 )", "200 result=1 (-1)", "200 result=1", "510 Invalid or unknown command");
+        "200 result=1 (x)", "200 result=1 (1 )", "200 result=1 (-1)", "200 result=1", "510 Invalid or unknown command",
+        "200 result=1 (=01)", "200 result=1 (=1 )", "200 result=1 (= 1)", "200 result=1 (=1) ", "200 result=1 (=1)(=1)");
 
     [Theory]
     [MemberData(nameof(WrittenRepliesWithNoCount))]
     public async Task GetVariableAsync_ShouldReturnThe1023Bytes_WhenTheCountsReplyCarriesNoCount(string countReply)
     {
-        // Written for the test, not captured: replies Asterisk was not seen sending to the count.
+        // Written for the test, not captured: replies Asterisk was not seen sending to the count, among them near
+        // misses of the marked one field, which only the exact reply 200 result=1 (=1) is.
         var (channel, replies, sent) = Open();
         await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n{countReply}\n"));
 
@@ -302,7 +341,8 @@ public sealed class AgiChannelGetVariableRereadTests
     {
         var ct = TestContext.Current.CancellationToken;
         var logger = new CapturingLogger();
-        var replay = await OpenWithLoggerAsync(AgiExecCapture.GetVariablePathOf("lf-past-cut", version), logger, ct);
+        var replay = await OpenWithLoggerAsync(
+            await AgiExecCapture.GetVariableFirstReplyWithCountBytesAsync("lf-past-cut", "lf-past-count", version, ct), logger, ct);
 
         await replay.Channel.GetVariableAsync("V_LFPAST", ct);
         await replay.Channel.GetVariableAsync("CELLMARK", ct);
@@ -311,6 +351,43 @@ public sealed class AgiChannelGetVariableRereadTests
         warnings.Should().ContainSingle("one warning per cut returned, none for the short read after it")
             .Which.Should().Contain("V_LFPAST").And.Contain("line_feed_fields=2")
             .And.NotContain("0123456789", "the warning carries no part of the value");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task GetVariableAsync_ShouldLogAWarningWithNoCount_WhenFuncUriIsNotLoaded(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logger = new CapturingLogger();
+        var replay = await OpenWithLoggerAsync(
+            await AgiExecCapture.GetVariableFirstReplyWithCountBytesAsync("lf-past-cut", "lf-past-count-without-func-uri", version, ct),
+            logger, ct);
+
+        await replay.Channel.GetVariableAsync("V_LFPAST", ct);
+
+        logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message).Should().ContainSingle()
+            .Which.Should().Contain("V_LFPAST").And.Contain("line_feed_fields=-1", "a count with no '=' is no marked count");
+    }
+
+    public static TheoryData<int, bool> NameLengthsAroundTheCountLine() => new() { { 8122, true }, { 8123, false } };
+
+    [Theory]
+    [MemberData(nameof(NameLengthsAroundTheCountLine))]
+    public async Task GetVariableAsync_ShouldCountOnlyANameWhoseCountLineFits_WhenTheValueIs1023Bytes(int nameBytes, bool counted)
+    {
+        // Written for the test, not captured: the count's line is 69 bytes plus the name, and Asterisk reads at most 8191
+        // bytes as one command, so a longer name is not counted and its cut is returned, as from 2.11.x, instead of the
+        // writer refusing the count after the first read went out.
+        var name = new string('V', nameBytes);
+        var (channel, replies, sent) = Open();
+        await WriteAsync(replies, Encoding.UTF8.GetBytes($"200 result=1 ({HexRun(1023)})\n200 result=1 (=1)\n200 result=1 ({HexRun(1500)})\n"));
+
+        var value = await channel.GetVariableAsync(name, TestContext.Current.CancellationToken);
+
+        value.Should().Be(counted ? HexRun(1500) : HexRun(1023));
+        (await sent()).Should().Equal(counted
+            ? [$"GET VARIABLE \"{name}\"", Probe(name), $"GET FULL VARIABLE \"${{{name}}}\""]
+            : [$"GET VARIABLE \"{name}\""]);
     }
 
     [Theory]
@@ -328,17 +405,17 @@ public sealed class AgiChannelGetVariableRereadTests
         logger.Entries.Should().NotContain(e => e.Level == LogLevel.Warning);
     }
 
-    /// <summary>The line-feed field count the channel sends before reading a 1023-byte value again.</summary>
-    private static string Probe(string name) => $"GET FULL VARIABLE \"${{FIELDQTY({name},${{URIDECODE(%0A)}})}}\"";
+    /// <summary>The marked line-feed field count the channel sends before reading a 1023-byte value again.</summary>
+    private static string Probe(string name) => $"GET FULL VARIABLE \"${{URIDECODE(%3D)}}${{FIELDQTY({name},${{URIDECODE(%0A)}})}}\"";
 
     /// <summary>The reply to the count of a value with no line feed, as captured (Recordings, <c>getvar-probe-one-field</c>).</summary>
-    private static readonly byte[] OneField = "200 result=1 (1)\n"u8.ToArray();
+    private static readonly byte[] OneField = "200 result=1 (=1)\n"u8.ToArray();
 
-    private static async Task<AgiExecCapture.Replay> OpenWithLoggerAsync(string file, ILogger logger, CancellationToken ct)
+    private static async Task<AgiExecCapture.Replay> OpenWithLoggerAsync(byte[] capture, ILogger logger, CancellationToken ct)
     {
         var commands = new Pipe();
         var replies = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
-        await replies.Writer.WriteAsync(await File.ReadAllBytesAsync(file, ct), ct);
+        await replies.Writer.WriteAsync(capture, ct);
         await replies.Writer.CompleteAsync();
         var reader = new FastAgiReader(replies.Reader);
         await reader.ReadRequestAsync(ct);

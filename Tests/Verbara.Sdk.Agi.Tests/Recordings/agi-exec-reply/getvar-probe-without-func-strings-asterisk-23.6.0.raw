@@ -1,10 +1,10 @@
 agi_network: yes
 agi_network_script: 96001
-agi_request: agi://172.17.0.1:39641/96001
+agi_request: agi://172.17.0.1:45125/96001
 agi_channel: PJSIP/loop-00000003
 agi_language: en
 agi_type: PJSIP
-agi_uniqueid: 1797668452.3
+agi_uniqueid: 1797675608.3
 agi_version: 23.6.0
 agi_callerid: 96001
 agi_calleridname: Agi
@@ -19,6 +19,6 @@ agi_extension: 96001
 agi_priority: 39
 agi_enhanced: 0.0
 agi_accountcode: 
-agi_threadid: 140670845155008
+agi_threadid: 140098801006272
 
-200 result=1 ()
+200 result=1 (=)
