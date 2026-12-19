@@ -3681,12 +3681,16 @@ public sealed class VerbaraServer : IVerbaraServer
                 // to, so it raises no ChannelDialBegin or ChannelDialEnd. It is the ordinary shape of every originate,
                 // not an anomaly, so it is neither logged nor counted. Every dial that names a destination, that one
                 // included, is passed on with both ids as reported (DialBegan, DialEnded).
+                // A dial with no calling channel that no one hears ends here, as it did before it was passed on: it is
+                // the shape of every originate, so it costs no call into the table.
                 case DialBeginEvent dbe:
-                    server.Channels.OnDialBeginReported(dbe.UniqueId, dbe.DestUniqueid, dbe.DestChannel);
+                    if (dbe.UniqueId is not null || server.Channels.HasDialBeganSubscriber)
+                        server.Channels.OnDialBeginReported(dbe.UniqueId, dbe.DestUniqueid, dbe.DestChannel);
                     break;
 
                 case DialEndEvent dee:
-                    server.Channels.OnDialEndReported(dee.UniqueId, dee.DestUniqueid, dee.DialStatus);
+                    if (dee.UniqueId is not null || server.Channels.HasDialEndedSubscriber)
+                        server.Channels.OnDialEndReported(dee.UniqueId, dee.DestUniqueid, dee.DialStatus);
                     break;
 
                 // Hold events

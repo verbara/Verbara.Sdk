@@ -696,6 +696,12 @@ public sealed class ChannelManager
     /// </summary>
     public event Action<AsteriskChannel>? ChannelDialplanStep;
 
+    /// <summary>Whether anyone subscribes to <see cref="DialBegan"/>: the server's test before a dial with no caller.</summary>
+    internal bool HasDialBeganSubscriber => DialBegan is not null;
+
+    /// <summary>Whether anyone subscribes to <see cref="DialEnded"/>: the server's test before a dial with no caller.</summary>
+    internal bool HasDialEndedSubscriber => DialEnded is not null;
+
     public void OnDialBegin(string uniqueId, string destUniqueId, string destChannel, string? dialString) =>
         OnDialBeginReported(uniqueId, destUniqueId, destChannel);
 
