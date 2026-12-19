@@ -193,6 +193,29 @@ internal static class AgiExecCapture
         return await OpenBytesAsync([.. exec, .. read.AsSpan(headerEnd + 2)], PathOf(execKind, version), cancellationToken);
     }
 
+    /// <summary>
+    /// Replays a <see cref="GetVariablePathOf"/> capture with one line written for the test, not captured, after its
+    /// first reply: the reply to a second command the capture holds none for. Every other line is Asterisk's, in its
+    /// order.
+    /// </summary>
+    public static async Task<Replay> OpenGetVariableWithWrittenReplyAsync(
+        string kind, string version, string writtenReply, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
+        if (firstReplyEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
+
+        var split = headerEnd + 2 + firstReplyEnd + 1;
+        return await OpenBytesAsync(
+            [.. bytes.AsSpan(0, split), .. Encoding.UTF8.GetBytes(writtenReply + "\n"), .. bytes.AsSpan(split)], file, cancellationToken);
+    }
+
     private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
         await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
 

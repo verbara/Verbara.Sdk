@@ -243,8 +243,10 @@ replays them.
 Asterisk sends a value's bytes as they are: spaces at its edges are kept, and UTF-8 text arrives as its UTF-8 bytes.
 It sends back only the first 1023 bytes of a value, and the cut does not respect characters, so a character that
 straddles it arrives as its first one or two bytes; the reply still closes on its line. The SDK reads each reply line
-as UTF-8, so those bytes read as one U+FFFD replacement character and nothing marks the cut. What these captures do
-not show: `GET FULL VARIABLE` of these values (its replies are not kept here), and a cut that leaves three bytes of a
+as UTF-8, so those bytes read as one U+FFFD replacement character. Since the cut reply is 1023 bytes long, the SDK
+reads a plain variable name again with `GET FULL VARIABLE` (see "Reading a 1023-byte value again"); those capture runs
+did not send it for these variables, so the tests write its reply, the value as set, and replay every other line as
+captured. What these captures do not show: `GET FULL VARIABLE` of these values, and a cut that leaves three bytes of a
 four-byte character.
 
 | File | Bytes | sha256 |
