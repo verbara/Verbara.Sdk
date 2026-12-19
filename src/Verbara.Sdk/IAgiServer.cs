@@ -115,12 +115,14 @@ public interface IAgiChannel
     /// the script must end so the connection closes.
     /// </description></item>
     /// <item><description>
-    /// When the text before the line feed ends in <c>)</c>, the first line looks complete and cannot be told from a
-    /// whole reply: <c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c> is read as the next command's reply. A value can
-    /// even hold a line that is itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as
-    /// <c>200 result=1 (a)</c> and <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the
-    /// next command. Do not read over AGI a value that may hold a line feed; remove or encode line breaks where the
-    /// value is set (for example with the dialplan function <c>URIENCODE</c>).
+    /// When the text before the line feed contains a <c>)</c>, the first line looks complete and cannot be told from a
+    /// whole reply: the text up to that line's last <c>)</c> is returned, the rest of the line is dropped, and the text
+    /// after the line feed is read as the next command's reply (<c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c>
+    /// is the next command's reply; <c>a)x</c> LF <c>b</c> also returns <c>a</c>). A value can even hold a line that is
+    /// itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as <c>200 result=1 (a)</c> and
+    /// <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the next command. Do not read
+    /// over AGI a value that may hold a line feed; remove or encode line breaks where the value is set (for example
+    /// with the dialplan function <c>URIENCODE</c>).
     /// </description></item>
     /// <item><description>
     /// Each reply line is read without the CR characters that end it, so a CR right before a line feed in the value
@@ -167,13 +169,14 @@ public interface IAgiChannel
     /// </para>
     /// <para>
     /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines, which this
-    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not close
-    /// the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when the text
-    /// before the line feed ends in <c>)</c>, the part before it is returned with no error and the rest is read as the
-    /// next command's reply. Do not read a value that may hold a line feed with this method; to check first,
-    /// <c>${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>=1</c> for a set variable with no line feed.
-    /// Without the <c>func_uri</c> module its answer carries no <c>=</c> (measured: <c>1</c> for any value that is not
-    /// empty), so only <c>=1</c> means no line feed.
+    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not
+    /// close the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when
+    /// the text before the line feed contains a <c>)</c>, the text up to that line's last <c>)</c> is returned with no
+    /// error, the rest of the line is dropped, and the text after the line feed is read as the next command's reply. Do
+    /// not read a value that may hold a line feed with this method; to check first,
+    /// <c>${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>=1</c> for a set variable with no line
+    /// feed. Without the <c>func_uri</c> module its answer carries no <c>=</c> (measured: <c>1</c> for any value that
+    /// is not empty), so only <c>=1</c> means no line feed.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
@@ -242,11 +245,30 @@ public interface IAgiChannel
     /// </exception>
     ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default);
 
-    /// <summary>Send GET DATA and return the digits received.</summary>
+    /// <summary>
+    /// Send GET DATA: play <paramref name="file"/>, read the keys the caller types, and return them with whether the
+    /// read ended on its timeout.
+    /// </summary>
     /// <remarks>
+    /// <para>
     /// <paramref name="file"/> is sent in double quotes, with every <c>\</c> written as <c>\\</c> and every <c>"</c> as
     /// <c>\"</c>, so Asterisk plays the file named as given, a space or a quote included. Pass the name itself, without
     /// quotes or escapes of your own.
+    /// </para>
+    /// <para>
+    /// <paramref name="timeout"/> (milliseconds) is sent when positive. <paramref name="maxDigits"/> is sent when
+    /// positive, with a timeout of <c>0</c> when <paramref name="timeout"/> is not positive: Asterisk stops at the maximum
+    /// then too. With neither, the command is <c>GET DATA "file"</c>.
+    /// </para>
+    /// <para>
+    /// The result tells the three endings apart (<see cref="AgiDigitsResult"/>): the timeout ran out, with or without
+    /// digits (<see cref="AgiDigitsResult.TimedOut"/> is <see langword="true"/>); the maximum was reached; or <c>#</c> was
+    /// pressed, which is not returned, so <c>#</c> alone reads as no digits and no timeout. Asterisk replies
+    /// <c>200 result=-1</c> when it cannot play the file and when the channel hangs up during the read (its
+    /// <c>HANGUP</c> notice follows): that reply carries no digits, and <c>AgiChannel</c> throws <c>AgiException</c>.
+    /// Up to 2.11.x this method returned <c>ValueTask&lt;string&gt;</c>, the text after <c>result=</c>, so a timeout read
+    /// like typed digits and an error read as <c>"-1"</c>.
+    /// </para>
     /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> contains a line break (CR or LF), which would split the command into
@@ -254,7 +276,40 @@ public interface IAgiChannel
     /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
     /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
-    ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
+    ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Send DATABASE GET and return the value stored under <paramref name="family"/> and <paramref name="key"/> in
+    /// Asterisk's database, or <see langword="null"/> when there is none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="family"/> and <paramref name="key"/> are each sent in double quotes, with every <c>\</c> written as
+    /// <c>\\</c> and every <c>"</c> as <c>\"</c>. Asterisk replies <c>200 result=0</c> for a key that does not exist
+    /// (<see langword="null"/>) and <c>200 result=1 (value)</c> otherwise. The value is read up to the reply line's last
+    /// closing parenthesis, because Asterisk sends it unescaped (<c>a)b</c> arrives as <c>200 result=1 (a)b)</c>), so an
+    /// empty value reads <c>""</c> and a value holding <c>)</c> reads whole. A 4096-byte value was measured arriving
+    /// whole, on Asterisk 22.12.0, 23.6.0 and 24.0.0. A value that holds a line feed is not reassembled, with the
+    /// limits of <see cref="GetVariableAsync"/>: the channel goes out of step when the reply line holds no <c>)</c>
+    /// after the opening one, and otherwise the text up to that line's last <c>)</c> is returned, the rest of the line
+    /// is dropped, and the text after the line feed is read as the next command's reply.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="family"/> or <paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="System.ArgumentException">
+    /// <paramref name="family"/> or <paramref name="key"/> contains a line break (CR or LF) or a NUL character, or the
+    /// command line (UTF-8, with the line feed, measured after quoting and escaping) is longer than 8191 bytes. Nothing is
+    /// sent.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<string?> DatabaseGetAsync(string family, string key, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "DatabaseGetAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
 
     /// <summary>Send EXEC to run a dialplan application, and return the value the application returned.</summary>
     /// <remarks>

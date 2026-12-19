@@ -185,12 +185,96 @@ public sealed class DocSnippetCompilationTests
                 public ValueTask<string> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
                 public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
                 public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
-                public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
                 public ValueTask ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
             }
             """);
 
         errors.Should().Equal("CS0738");
+    }
+
+    [Fact]
+    public void GetDataAsync_ShouldNotCompile_WhenAConsumerChannelStillReturnsAString()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            _ = typeof(OldChannel);
+
+            sealed class OldChannel : IAgiChannel
+            {
+                public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask HangupAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
+                public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
+                public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
+                public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
+            }
+            """);
+
+        errors.Should().Equal("CS0738");
+    }
+
+    [Fact]
+    public void GetDataAsync_ShouldNotCompile_WhenACallerReadsTheResultAsAString()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = null!;
+            string digits = await channel.GetDataAsync("menu", 5000, 1);
+            if (await channel.GetDataAsync("menu") == "1") { }
+            """);
+
+        errors.Should().Equal("CS0029", "CS0019");
+    }
+
+    [Fact]
+    public void GetDataAsync_ShouldCompile_WhenACallerDeconstructsTheResult()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = null!;
+            var (digits, timedOut) = await channel.GetDataAsync("menu", 5000, 1);
+            _ = digits.Length + (timedOut ? 1 : 0);
+            _ = (await channel.GetDataAsync("menu")).Digits;
+            """);
+
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DatabaseGetAsync_ShouldCompile_WhenAConsumerChannelDoesNotDeclareIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = new ChannelWithoutDatabaseRead();
+            _ = channel.DatabaseGetAsync("family", "key");
+
+            sealed class ChannelWithoutDatabaseRead : IAgiChannel
+            {
+                public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask HangupAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
+                public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
+                public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
+                public ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
+            }
+            """);
+
+        errors.Should().BeEmpty("the member is a default interface member, so an implementation that does not declare it still compiles");
     }
 
     [Fact]
@@ -228,7 +312,7 @@ public sealed class DocSnippetCompilationTests
                 public ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
                 public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
                 public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
-                public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
                 public ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
             }
             """);

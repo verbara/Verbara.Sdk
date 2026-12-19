@@ -39,6 +39,7 @@ public sealed class AgiChannelBlockedCallerTests
         ["SetVariableAsync"] = (c => c.SetVariableAsync("v", "1").AsTask(), "SET VARIABLE \"v\" \"1\""),
         ["StreamFileAsync"] = (c => c.StreamFileAsync("f").AsTask(), "STREAM FILE \"f\" \"\""),
         ["GetDataAsync"] = (c => c.GetDataAsync("f").AsTask(), "GET DATA \"f\""),
+        ["DatabaseGetAsync"] = (c => c.DatabaseGetAsync("f", "k").AsTask(), "DATABASE GET \"f\" \"k\""),
         ["ExecAsync"] = (c => c.ExecAsync("NoOp", "x").AsTask(), "EXEC \"NoOp\" \"x\""),
         [ByText] = (c => c.SendCommandAsync("NOOP").AsTask(), "NOOP"),
         [ByObject] = (c => c.SendCommandAsync(new AnswerCommand()).AsTask(), "ANSWER"),
@@ -202,6 +203,7 @@ public sealed class AgiChannelBlockedCallerTests
 
     private static string Reply(string command) =>
         command.StartsWith("GET VARIABLE", StringComparison.Ordinal) || command.StartsWith("GET FULL VARIABLE", StringComparison.Ordinal)
+            || command.StartsWith("DATABASE GET", StringComparison.Ordinal)
             ? "200 result=1 (value)"
             : "200 result=1";
 

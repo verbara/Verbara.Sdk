@@ -169,6 +169,19 @@ internal static class AgiExecCapture
     public static Task<Replay> OpenNoDigitAsync(string kind, string version, CancellationToken cancellationToken) =>
         OpenPathAsync(NoDigitPathOf(kind, version), cancellationToken);
 
+    /// <summary>
+    /// The replies to <c>GET DATA</c>, <c>RECORD FILE</c>, <c>DATABASE GET</c> and <c>RECEIVE TEXT</c>, each saved as the
+    /// session's request header and the reply to that one command (for a hang-up, the reply, Asterisk's <c>HANGUP</c>
+    /// notice and the reply to the <c>GET VARIABLE CELLMARK</c> sent next). <paramref name="kind"/> carries the
+    /// command's prefix, for example <c>getdata-hash-alone</c>.
+    /// </summary>
+    public static string ReplyPathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays a <see cref="ReplyPathOf"/> capture.</summary>
+    public static Task<Replay> OpenReplyAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(ReplyPathOf(kind, version), cancellationToken);
+
     public static Task<Replay> OpenAsync(string kind, string version, CancellationToken cancellationToken) =>
         OpenPathAsync(PathOf(kind, version), cancellationToken);
 

@@ -264,9 +264,11 @@ public sealed class AgiChannel : IAgiChannel
     /// empty one. Neither is the marked one field, so the 1023 bytes are returned, in step, as 2.11.x returned them.
     /// </para>
     /// <para>
-    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line does not close
-    /// the value, this method throws and the channel refuses every later command, and when it does (the text before the
-    /// line feed ends in <c>)</c>), the rest of the value is read as the next command's reply.
+    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line holds no
+    /// <c>)</c> after the opening one, this method throws and the channel refuses every later command; when it holds
+    /// one (the text before the line feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned
+    /// with no exception, the rest of that line is dropped, and the text after the line feed is read as the next
+    /// command's reply.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">
@@ -402,8 +404,9 @@ public sealed class AgiChannel : IAgiChannel
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
     /// <c>result=0</c> above), or the connection closed before it arrived; or the value does not end on the reply line
     /// (it holds a line feed anywhere: nothing is cut), which leaves the channel out of step, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed ends in
-    /// <c>)</c>, nothing is thrown: the part before it is returned and the rest is read as the next command's reply.
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed contains a
+    /// <c>)</c>, nothing is thrown: the text up to the line's last <c>)</c> is returned, the rest of that line is
+    /// dropped, and the text after the line feed is read as the next command's reply.
     /// </exception>
     public async ValueTask<string> GetFullVariableAsync(
         string expression, string? channel = null, CancellationToken cancellationToken = default)
@@ -461,15 +464,96 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <inheritdoc />
-    public async ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)
+    /// <remarks>
+    /// The reply is read from <see cref="AgiReply.RawLine"/>: <c>200 result=</c>, then the digits (<c>0</c>-<c>9</c>,
+    /// <c>*</c>, <c>#</c>, <c>A</c>-<c>D</c>, possibly none), then nothing or <c> (timeout)</c>. Any other line is not
+    /// guessed at and throws.
+    /// </remarks>
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiException">
+    /// Asterisk replied <c>200 result=-1</c>, which it sends when it cannot play <paramref name="file"/> and when the
+    /// channel hangs up during the read; or the reply is not a <c>200</c> success, carries anything but digits and an
+    /// optional <c>(timeout)</c>, or the connection closed before it arrived. The message carries the reply line.
+    /// </exception>
+    public async ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)
     {
-        var cmd = timeout > 0
-            ? (maxDigits > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout} {maxDigits}")
-                : string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout}"))
-            : $"GET DATA {AgiArgument.Quote(file)}";
+        var cmd = (timeout > 0, maxDigits > 0) switch
+        {
+            (true, true) => string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout} {maxDigits}"),
+            (true, false) => string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} {timeout}"),
+            // Asterisk honours the maximum with timeout 0, so the maximum is not dropped when no timeout is given.
+            (false, true) => string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(file)} 0 {maxDigits}"),
+            (false, false) => $"GET DATA {AgiArgument.Quote(file)}",
+        };
         var reply = await SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
-        return reply.Result;
+        if (!reply.IsSuccess)
+            throw new AgiException($"GET DATA {file} failed: {reply.RawLine}");
+
+        var line = reply.RawLine.AsSpan().TrimEnd();
+        if (!line.StartsWith(GetDataReplyStart, StringComparison.Ordinal))
+            throw new AgiException($"GET DATA {file}: the reply carries no digits: {reply.RawLine}");
+
+        var rest = line[GetDataReplyStart.Length..];
+        var timedOut = rest.EndsWith(TimeoutSuffix, StringComparison.Ordinal);
+        var digits = timedOut ? rest[..^TimeoutSuffix.Length] : rest;
+
+        if (digits.SequenceEqual("-1"))
+            throw new AgiException($"GET DATA {file} failed: Asterisk could not play the file, or the channel hung up: {reply.RawLine}");
+
+        if (digits.ContainsAnyExcept(DigitKeys))
+            throw new AgiException($"GET DATA {file}: the reply carries no digits: {reply.RawLine}");
+
+        return new AgiDigitsResult(digits.ToString(), timedOut);
+    }
+
+    private const string GetDataReplyStart = "200 result=";
+
+    /// <summary>What Asterisk sends after the digits when <c>GET DATA</c> ended on its timeout.</summary>
+    private const string TimeoutSuffix = " (timeout)";
+
+    /// <summary>The keys a <c>GET DATA</c> reply can carry as digits.</summary>
+    private static readonly System.Buffers.SearchValues<char> DigitKeys = System.Buffers.SearchValues.Create("0123456789*#ABCD");
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Sends <c>DATABASE GET "family" "key"</c>, each part in double quotes with every <c>\</c> written as <c>\\</c> and
+    /// every <c>"</c> as <c>\"</c>, and reads the value from the reply line up to its last closing parenthesis, as
+    /// <see cref="GetVariableAsync"/> does. <see cref="AgiReply.Extra"/> keeps its cut at the first closing parenthesis, so
+    /// a <c>DATABASE GET</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/> reads <c>a</c> for
+    /// <c>a)b</c> there.
+    /// <para>
+    /// A value that contains a line feed is not reassembled: when the reply line holds no <c>)</c> after the opening
+    /// one, this method throws and the channel refuses every later command; when it holds one (the text before the line
+    /// feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned with no exception, the rest of
+    /// that line is dropped, and the text after the line feed is read as the next command's reply: <c>a)x</c> LF
+    /// <c>b)</c> returns <c>a</c>, and <c>b)</c> is the next command's reply.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiException">
+    /// Asterisk replied <c>200 result=-1</c> (it could not allocate room for the value), or the reply is not a
+    /// <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or the connection
+    /// closed before it arrived; or the value holds a line feed and the reply line holds no <c>)</c> after the opening
+    /// one to close it, which leaves the channel out of step, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. The message carries the reply line.
+    /// </exception>
+    public async ValueTask<string?> DatabaseGetAsync(string family, string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(family);
+        ArgumentNullException.ThrowIfNull(key);
+
+        var reply = await SendCommandAsync(
+            $"DATABASE GET {AgiArgument.Quote(family)} {AgiArgument.Quote(key)}", cancellationToken).ConfigureAwait(false);
+        if (!reply.IsSuccess)
+            throw new AgiException($"DATABASE GET {family} {key} failed: {reply.RawLine}");
+
+        if (reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
+            return null;
+
+        if (TryReadValue(reply, out var value, out _))
+            return value;
+
+        throw new AgiException($"DATABASE GET {family} {key}: the reply carries no value form: {reply.RawLine}");
     }
 
     /// <inheritdoc />

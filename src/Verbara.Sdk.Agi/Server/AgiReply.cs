@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Verbara.Sdk.Agi.Server;
 
 /// <summary>
@@ -16,7 +18,18 @@ public sealed class AgiReply
     /// <summary>The result value after "result=".</summary>
     public string Result { get; init; } = string.Empty;
 
-    /// <summary>Extra data in parentheses, if any.</summary>
+    /// <summary>
+    /// The text between the first <c>(</c> after <c>result=</c> and the first <c>)</c> after it; the rest of the line when
+    /// there is a <c>(</c> but no <c>)</c>; <see langword="null"/> when the reply has no <c>(</c> after <c>result=</c>, or
+    /// no <c>result=</c>.
+    /// </summary>
+    /// <remarks>
+    /// The cut at the first <c>)</c> is kept for every command. It loses what follows: a value holding <c>)</c>, which
+    /// Asterisk sends unescaped (<c>a)b</c> arrives as <c>200 result=1 (a)b)</c> and reads <c>a</c> here), and the fields
+    /// after the parenthesis (<c>endpos=</c>). Those are in <see cref="RawLine"/>, and these readers take them from it:
+    /// <c>AgiChannel.GetVariableAsync</c>, <c>GetFullVariableAsync</c> and <c>DatabaseGetAsync</c> for a whole value, and
+    /// <see cref="RecordFileReason"/> and <see cref="RecordFileEndPosition"/> for a <c>RECORD FILE</c> reply.
+    /// </remarks>
     public string? Extra { get; init; }
 
     /// <summary>
@@ -44,6 +57,111 @@ public sealed class AgiReply
     /// <c>0</c>. <c>GET DATA</c> sends the digits typed as text; read them from <see cref="Result"/>.
     /// </remarks>
     public char ResultAsChar => ResultAsInt is > 0 and <= char.MaxValue ? (char)ResultAsInt : '\0';
+
+    /// <summary>
+    /// For a <c>RECORD FILE</c> reply: why the recording stopped, the word in parentheses after the <c>result=</c> integer
+    /// (<c>timeout</c>, <c>dtmf</c>, <c>hangup</c>, <c>writefile</c>, <c>randomerror</c>), or <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read from <see cref="RawLine"/> when it has the shape <c>200 result=&lt;integer&gt;</c>, then optionally
+    /// <c> (&lt;word&gt;)</c>, then optionally <c> endpos=&lt;integer&gt;</c>, and nothing else; any other line reads
+    /// <see langword="null"/> here and in <see cref="RecordFileEndPosition"/>. A reply with no parenthesis reads
+    /// <see langword="null"/>. Meant for the reply to a <c>RECORD FILE</c> sent through <c>AgiChannel.SendCommandAsync</c>;
+    /// another command's reply of the same shape is read the same way.
+    /// </para>
+    /// <para>
+    /// Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// <c>timeout</c>: the timeout ran out, or the silence detector (<c>s=</c>) stopped the recording. The two send the
+    /// same reply and cannot be told apart. The <c>result=</c> of a <c>(timeout)</c> reply is not a code: it was <c>0</c>
+    /// or <c>1</c> with sound recorded, <c>0</c> with none, and <c>1990</c> to <c>1997</c> after a silence stop.
+    /// </description></item>
+    /// <item><description>
+    /// <c>dtmf</c>: one of the escape digits stopped it; <c>result=</c> is the key's character code (<c>35</c> for
+    /// <c>#</c>).
+    /// </description></item>
+    /// <item><description>
+    /// <c>randomerror</c>: a key was pressed during the beep; <c>result=</c> is the key's character code.
+    /// </description></item>
+    /// <item><description>
+    /// <c>hangup</c>: the channel hung up (<c>result=-1</c>); Asterisk's <c>HANGUP</c> notice follows the reply.
+    /// </description></item>
+    /// <item><description>
+    /// <c>writefile</c>: Asterisk could not open the file to write, for example in a format it does not have
+    /// (<c>result=-1</c>, no <c>endpos=</c>).
+    /// </description></item>
+    /// </list>
+    /// </remarks>
+    public string? RecordFileReason => TryReadRecordFile(RawLine, out var reason, out _) ? reason : null;
+
+    /// <summary>
+    /// For a <c>RECORD FILE</c> reply: the integer of its <c>endpos=</c> field, the position in samples where the
+    /// recording ended, or <see langword="null"/> when the reply has none.
+    /// </summary>
+    /// <remarks>
+    /// Read from the same shape as <see cref="RecordFileReason"/>; any other line reads <see langword="null"/>. Asterisk
+    /// sends no <c>endpos=</c> with <c>(writefile)</c>. Measured: <c>0</c> when nothing was recorded or a key or a
+    /// hang-up stopped it at once, <c>8000</c> or <c>8160</c> after one second of sound in <c>ulaw</c>.
+    /// </remarks>
+    public long? RecordFileEndPosition => TryReadRecordFile(RawLine, out _, out var endPosition) ? endPosition : null;
+
+    private const string RecordFileReplyStart = "200 result=";
+    private const string EndPositionField = " endpos=";
+
+    /// <summary>
+    /// Reads <c>200 result=&lt;integer&gt;[ (&lt;word&gt;)][ endpos=&lt;integer&gt;]</c>, and nothing else, from
+    /// <paramref name="raw"/>.
+    /// </summary>
+    private static bool TryReadRecordFile(string raw, out string? reason, out long? endPosition)
+    {
+        reason = null;
+        endPosition = null;
+        var line = raw.AsSpan().TrimEnd();
+        if (!line.StartsWith(RecordFileReplyStart, StringComparison.Ordinal))
+            return false;
+
+        var rest = line[RecordFileReplyStart.Length..];
+        var resultEnd = rest.IndexOf(' ');
+        var result = resultEnd < 0 ? rest : rest[..resultEnd];
+        if (!long.TryParse(result, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
+            return false;
+
+        rest = resultEnd < 0 ? [] : rest[resultEnd..];
+        string? word = null;
+        if (rest.StartsWith(" (", StringComparison.Ordinal))
+        {
+            var close = rest.IndexOf(')');
+            if (close < 3)
+                return false;
+
+            var inner = rest[2..close];
+            if (inner.ContainsAnyExceptInRange('a', 'z'))
+                return false;
+
+            word = inner.ToString();
+            rest = rest[(close + 1)..];
+        }
+
+        long? position = null;
+        if (rest.StartsWith(EndPositionField, StringComparison.Ordinal))
+        {
+            if (!long.TryParse(rest[EndPositionField.Length..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
+                return false;
+
+            position = value;
+            rest = [];
+        }
+
+        if (!rest.IsEmpty)
+            return false;
+
+        reason = word;
+        endPosition = position;
+        return true;
+    }
 
     /// <summary>
     /// The length in bytes of <see cref="RawLine"/> as Asterisk sent it, or <c>-1</c> when not known (a reply parsed

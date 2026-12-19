@@ -57,7 +57,7 @@ sealed class MainIvrScript : IAgiScript
         for (var attempt = 0; attempt < 3; attempt++)
         {
             // Play menu and collect 1 digit (timeout 5 seconds)
-            var digits = await channel.GetDataAsync("ivr-menu", timeout: 5000, maxDigits: 1, cancellationToken: cancellationToken);
+            var (digits, _) = await channel.GetDataAsync("ivr-menu", timeout: 5000, maxDigits: 1, cancellationToken: cancellationToken);
 
             switch (digits)
             {

@@ -8,4 +8,11 @@
     <Right>lib/net10.0/Verbara.Sdk.Agi.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Verbara.Sdk.Agi.Server.AgiChannel.GetDataAsync(System.String,System.Int32,System.Int32,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Verbara.Sdk.Agi.dll</Left>
+    <Right>lib/net10.0/Verbara.Sdk.Agi.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

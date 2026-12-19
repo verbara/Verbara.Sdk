@@ -23,6 +23,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`GetDataAsync` returns the digits and whether the read timed out](#getdataasync-returns-the-digits-and-whether-the-read-timed-out) | return type, new exception, behaviour, BREAKING |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
@@ -702,8 +703,9 @@ cut value, and the next command read `b)` as its own reply, so every later reply
 line, when a `200` reply's value in parentheses does not end on its line. After that the channel is out of step: every
 later call throws `AgiException` with nothing sent. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 
-One case cannot be detected: when the text before the line feed itself ends in `)`, the first line looks like a whole
-reply, and the line after it is still read as the next reply. A value can therefore forge the reply to the next
+One case cannot be detected: when the text before the line feed contains a `)`, the first line looks like a whole
+reply: the text up to its last `)` is returned, the rest of that line is dropped, and the line after it is still read
+as the next reply. A value can therefore forge the reply to the next
 command. Values that can hold a line feed are best not read over AGI.
 
 **Who is affected.**
@@ -765,7 +767,7 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0:
 - Code that compared the key with `'0'` to find out that nobody pressed a key: that branch no longer runs.
 - Code that read `ResultAsChar` from a `GET OPTION`, `CONTROL STREAM FILE`, `WAIT FOR DIGIT`, `SAY` or `RECEIVE CHAR`
   reply sent through `SendCommandAsync`: the same reading applies.
-- `GetDataAsync` is unchanged: `GET DATA` sends the digits as text.
+- `GetDataAsync` changed too; see the next section.
 - No signature changes, so nothing reports at compile time.
 
 **What to do.** Test for `'\0'` where you tested for `'0'` as no key. `'\0'` does not tell no key from an error; when
@@ -784,6 +786,58 @@ After:
 var key = await channel.StreamFileAsync("menu", "123", cancellationToken);
 if (key == '\0') await PlayMenuAgainAsync();
 ```
+
+### `GetDataAsync` returns the digits and whether the read timed out
+
+**What changed.** `IAgiChannel.GetDataAsync` and `AgiChannel.GetDataAsync` return `ValueTask<AgiDigitsResult>` instead
+of `ValueTask<string>`. `AgiDigitsResult` carries `Digits`, the keys typed without a terminating `#`, and `TimedOut`.
+Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
+
+| Asterisk replies | When | 2.11.x returned | 2.12.0 returns |
+|---|---|---|---|
+| `200 result= (timeout)` | no key before the timeout | `""` | `("", true)` |
+| `200 result=12 (timeout)` | `1 2`, then nothing until the timeout | `"12"` | `("12", true)` |
+| `200 result=1234` | the maximum of 4 reached | `"1234"` | `("1234", false)` |
+| `200 result=12` | `1 2 #` | `"12"` | `("12", false)` |
+| `200 result=` | `#` alone | `""` | `("", false)` |
+| `200 result=-1` | the file cannot be played, or the channel hung up | `"-1"` | throws `AgiException` |
+
+**Who is affected.**
+
+- Code that calls `GetDataAsync` and uses the result as a string: the compiler reports `CS0029`
+  (`string d = await …`) or `CS0019` (`await … == "1"`).
+- Code that implements `IAgiChannel`: `CS0738` until its `GetDataAsync` returns `ValueTask<AgiDigitsResult>`.
+- Code that compared the result with `"-1"`: that reply now throws.
+- A test peer that answered `GET DATA` with a line Asterisk does not send for it (for example
+  `200 result=0 endpos=800`): `GetDataAsync` now throws. `200 result=0` still reads as the digit `0`.
+- Code that passed `maxDigits` with `timeout: 0`: the maximum is now sent (`GET DATA "file" 0 N`) and Asterisk stops
+  there, where 2.11.x let the caller type on.
+
+**What to do.** Take the digits from the result, and catch `AgiException` where you tested for `"-1"`. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+var digits = await channel.GetDataAsync("menu", timeout: 5000, maxDigits: 1, cancellationToken);
+if (digits == "-1") return;
+if (digits.Length == 0) await PlayMenuAgainAsync(); // also ran when the caller pressed # alone
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+try
+{
+    var (digits, timedOut) = await channel.GetDataAsync("menu", timeout: 5000, maxDigits: 1, cancellationToken);
+    if (timedOut && digits.Length == 0) await PlayMenuAgainAsync();
+}
+catch (AgiException) { return; } // the file could not be played, or the caller hung up
+```
+
+An `IAgiChannel` of your own changes its signature to
+`ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)`.
+It may also implement `DatabaseGetAsync`, a default interface member: leaving it out still compiles, and the default
+throws `NotSupportedException`.
 
 ### `GetVariableAsync` returns `null` for a variable with no value
 
