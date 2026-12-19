@@ -40,9 +40,9 @@ updates:
       # and its security pull request.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      # The repo stays on the .NET 10 band (net10.0) and the exit is 10 -> 12, skipping 11
-      # (verbara-meta ADR-0032): a new major of a band package is a hand-made cascade across
-      # Sdk, Pro and Platform. Patches and minors of the 10.x line still come through, and
+      # The repo stays on the .NET 10 band (net10.0) and the exit is 10 -> 12, skipping 11:
+      # a new major of a band package is planned by hand, together with the projects that
+      # consume these packages. Patches and minors of the 10.x line still come through, and
       # these update-types ignores do not hold back security updates.
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
