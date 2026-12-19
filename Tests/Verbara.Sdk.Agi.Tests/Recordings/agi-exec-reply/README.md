@@ -149,9 +149,9 @@ Asterisk neither escapes nor balances the parentheses of a value: the value is e
 three different replies. A function that ran and found nothing replies `()`; one that does not exist or failed
 replies `result=0`.
 
-What these captures do not show: a value holding a line break (see the next section), a long or non-ASCII value, a
-value with leading or trailing spaces, and a name holding a space (unquoted, it gets a usage error: see the last
-section).
+What these captures do not show: a value holding a line break (see the next section), a long or non-ASCII value and a
+value with leading or trailing spaces (see "Spaces, UTF-8 text and the 1023-byte cut" below), and a name holding a
+space (unquoted, it gets a usage error: see the last section).
 
 | File | Bytes | sha256 |
 |---|---|---|
@@ -219,6 +219,50 @@ variable as set (3, 4, 18 and 18 bytes).
 | `getvar-parenthesis-line-feed-then-reply-line-asterisk-22.12.0.raw` | 535 | `15d1465c5cd4cdfa80a5df0b547443490ee05852e16081ee1aa31deb09fc380a` |
 | `getvar-parenthesis-line-feed-then-reply-line-asterisk-23.6.0.raw` | 534 | `c0daa4990400a6b42eb199d102bb5790e44d540b02ee757e131c0768e6863c9f` |
 | `getvar-parenthesis-line-feed-then-reply-line-asterisk-24.0.0.raw` | 534 | `bc23e7597c811c8cfadd4c6eb8d547ea75fd4fc62ec4c2acdc584fb98427d08d` |
+
+## Spaces, UTF-8 text and the 1023-byte cut
+
+The first two cases are from a capture run (2026-12-09, same base digests) whose server read 16 variables per session,
+one per command, in a shuffled order about 300 ms apart, ten sessions per version; the last three are from a second
+capture run (2026-12-09, same base digests) whose server sent `GET VARIABLE MARK` after every command, ten sessions per
+version. Every session on every version got the same bytes for each case. Each file holds the request header of the
+session with the lowest id and, after it, the one reply line Asterisk sent to that `GET VARIABLE`, byte for byte; in
+the last three cases the reply to `GET VARIABLE MARK`, `200 result=1 (alive)`, follows. In every session a dialplan
+event reported the length in bytes of each variable as set (7, 7, 1024, 1024 and 1025). `AgiChannelGetVariableTests`
+replays them.
+
+| Case | `GET VARIABLE` of a variable set to | Reply |
+|---|---|---|
+| `space-edged` | two spaces, `a b`, two spaces | `200 result=1 (  a b  )` |
+| `non-ascii` | `ñandú` (UTF-8 bytes `c3 b1 61 6e 64 c3 ba`) | `200 result=1 (ñandú)`, the same seven bytes |
+| `cut-two-byte-character` | 1022 bytes of `0123456789abcdef` repeated, then `ñ` (`c3 b1`) | the 1022 bytes and `c3`, then `)` |
+| `cut-three-byte-character-after-two-bytes` | 1021 bytes of the same run, then `€` (`e2 82 ac`) | the 1021 bytes and `e2 82`, then `)` |
+| `cut-three-byte-character-after-one-byte` | 1022 bytes of the same run, then `€` | the 1022 bytes and `e2`, then `)` |
+
+Asterisk sends a value's bytes as they are: spaces at its edges are kept, and UTF-8 text arrives as its UTF-8 bytes.
+It sends back only the first 1023 bytes of a value, and the cut does not respect characters, so a character that
+straddles it arrives as its first one or two bytes; the reply still closes on its line. The SDK reads each reply line
+as UTF-8, so those bytes read as one U+FFFD replacement character and nothing marks the cut. What these captures do
+not show: `GET FULL VARIABLE` of these values (its replies are not kept here), and a cut that leaves three bytes of a
+four-byte character.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-space-edged-asterisk-22.12.0.raw` | 503 | `4e0d407b680a12426a667c2c18e1401e1eef4a40ef6fc29deb63775a6a480294` |
+| `getvar-space-edged-asterisk-23.6.0.raw` | 502 | `a7829353dc255af5201caf80c5151b2681b76e20f9a2028fb23db25b82d740a5` |
+| `getvar-space-edged-asterisk-24.0.0.raw` | 502 | `0fcc606b28d0f5949e682ad9400187df92d5de2576bec8c22e7c34ceb8bce23b` |
+| `getvar-non-ascii-asterisk-22.12.0.raw` | 503 | `5804b42cecbe57338ae4a98cbd6f2fa4ee4979d99fae8172f6e7e74575ae9406` |
+| `getvar-non-ascii-asterisk-23.6.0.raw` | 502 | `8958ba66d23f2df5a9523af6e98d0c5067a87ebae5397420db5f8e29d1d568cf` |
+| `getvar-non-ascii-asterisk-24.0.0.raw` | 502 | `951dcdcd3755e55bba1ac23e5dd4b7c43a9081d5f0b5440a9ddd376d8a9702f1` |
+| `getvar-cut-two-byte-character-asterisk-22.12.0.raw` | 1540 | `90145769e460e6fa5169e5be62a7b23124cc3bd482a41ba2b4d350da7cc9f0d3` |
+| `getvar-cut-two-byte-character-asterisk-23.6.0.raw` | 1539 | `e4814d5f7b87fec895072112a898e86693f21c01611916b449b4518450b0e237` |
+| `getvar-cut-two-byte-character-asterisk-24.0.0.raw` | 1539 | `56e0846da8253eb38d249d50a326146cf9928f0ec1e719d232273f909c3f8783` |
+| `getvar-cut-three-byte-character-after-two-bytes-asterisk-22.12.0.raw` | 1540 | `dd7d1a0b9864985ce36b41af72380d8b048430b658d45f21246bd0c00a518ad2` |
+| `getvar-cut-three-byte-character-after-two-bytes-asterisk-23.6.0.raw` | 1539 | `dea20c7362377fc33ba94a11e754eb90d9630ffc6de0041dc71d032a6283669f` |
+| `getvar-cut-three-byte-character-after-two-bytes-asterisk-24.0.0.raw` | 1539 | `1f7ea68def2aabae5fdee6cd27b988b86dc0ce243bb33ebf34d6101ce46a62f5` |
+| `getvar-cut-three-byte-character-after-one-byte-asterisk-22.12.0.raw` | 1540 | `8bff262af0c4b8d43093001ae8a534c892a7fb8e12703ecd815fb9e0853c248a` |
+| `getvar-cut-three-byte-character-after-one-byte-asterisk-23.6.0.raw` | 1539 | `970508790fc8a7eb124ea1279aa6ed057363406e6492a19b05e28076d0f61091` |
+| `getvar-cut-three-byte-character-after-one-byte-asterisk-24.0.0.raw` | 1539 | `fa585c0f906f3a6fafe8658bbc652b0d28b6963c634337510baaad470c4c8488` |
 
 ## Usage errors
 
