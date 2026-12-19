@@ -440,14 +440,20 @@ public sealed class AgiChannel : IAgiChannel
     /// <see cref="GetVariableAsync"/> does. <see cref="AgiReply.Extra"/> keeps its cut at the first closing parenthesis, so
     /// a <c>DATABASE GET</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/> reads <c>a</c> for
     /// <c>a)b</c> there.
+    /// <para>
+    /// A value that contains a line feed is not reassembled: when the reply line does not close the value, this method
+    /// throws and the channel refuses every later command, and when it does (the text before the line feed holds a
+    /// <c>)</c>), the text up to its last <c>)</c> is returned with no exception and the rest of the value is read as
+    /// the next command's reply.
+    /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
     /// <exception cref="AgiException">
     /// Asterisk replied <c>200 result=-1</c> (it could not allocate room for the value), or the reply is not a
     /// <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or the connection
-    /// closed before it arrived; or the value does not end on the reply line (it holds a line feed), which leaves the
-    /// channel out of step, as for <see cref="SendCommandAsync(string, CancellationToken)"/>. The message carries the
-    /// reply line.
+    /// closed before it arrived; or the value holds a line feed and the reply line holds no <c>)</c> after the opening
+    /// one to close it, which leaves the channel out of step, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. The message carries the reply line.
     /// </exception>
     public async ValueTask<string?> DatabaseGetAsync(string family, string key, CancellationToken cancellationToken = default)
     {

@@ -532,7 +532,7 @@ with a tone recorded until the timeout, `result=` was `1` in 21 sessions and `0`
 own, so they differ between the three files of a case. The `HANGUP` notice never came before the reply; in 6 of 30
 sessions of each hang-up case it came in the same read of the connection. A silence stop and a timeout send the same
 `(timeout)`. What these captures do not show: a `RECORD FILE` reply with no parenthesis, a `DATABASE GET` reply
-`200 result=-1`, a `GET DATA` key other than `0`-`9` and `#`, and a text received by `RECEIVE TEXT`.
+`200 result=-1`, a `GET DATA` key other than `1`-`4` and `#`, and a text received by `RECEIVE TEXT`.
 
 | File | Bytes | sha256 |
 |---|---|---|

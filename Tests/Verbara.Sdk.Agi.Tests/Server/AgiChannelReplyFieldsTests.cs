@@ -20,8 +20,8 @@ public sealed class AgiChannelReplyFieldsTests
     // ── GET DATA ────────────────────────────────────────────────────
 
     /// <summary>
-    /// Each captured <c>GET DATA</c> reply, the arguments the cell sent and what it reads as: the keys typed, and whether
-    /// the read ended on its timeout.
+    /// Each captured <c>GET DATA</c> reply, the arguments the capture run sent and what it reads as: the keys typed,
+    /// and whether the read ended on its timeout.
     /// </summary>
     public static TheoryData<string, string, int, int, string, bool> DigitReadsByVersion()
     {
@@ -162,6 +162,8 @@ public sealed class AgiChannelReplyFieldsTests
     [Theory]
     [InlineData(null, 2, "GET DATA \"f\" 0 2")]
     [InlineData(null, null, "GET DATA \"f\"")]
+    [InlineData(null, 0, "GET DATA \"f\"")]
+    [InlineData(null, -1, "GET DATA \"f\"")]
     [InlineData(3000L, null, "GET DATA \"f\" 3000")]
     [InlineData(3000L, 4, "GET DATA \"f\" 3000 4")]
     public void GetDataCommand_ShouldSendTheMaximum_WhenOnlyTheMaximumIsSet(long? timeout, int? maxDigits, string expected)
@@ -173,8 +175,9 @@ public sealed class AgiChannelReplyFieldsTests
 
     /// <summary>
     /// Each captured <c>RECORD FILE</c> reply and the reason and end position read from it. The session each file was
-    /// taken from fixes the values that varied between sessions: RF1's <c>endpos</c> (8160 in 29 of 30 sessions, 8000 in
-    /// one) and the <c>result=</c> of a <c>(timeout)</c>, which is not a code.
+    /// taken from fixes the values that varied between sessions: the <c>endpos</c> with a tone recorded until the
+    /// timeout (8160 in 29 of 30 sessions, 8000 in one) and the <c>result=</c> of a <c>(timeout)</c>, which is not a
+    /// code.
     /// </summary>
     public static TheoryData<string, string, string, string?, long?> RecordingsByVersion()
     {
@@ -389,6 +392,21 @@ public sealed class AgiChannelReplyFieldsTests
 
         reply.ResultAsInt.Should().Be(-1);
         reply.Extra.Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task ReceiveTextCommand_ShouldReadMinusOne_WhenNoTextArrivesBeforeTheTimeout(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // Nothing was sent to the channel during a 1000 ms wait; the reply came when the wait ran out.
+        var replay = await AgiExecCapture.OpenReplyAsync("receivetext-nothing-sent", version, ct);
+
+        var reply = await replay.Channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 1000 }, ct);
+
+        reply.ResultAsInt.Should().Be(-1);
+        reply.Extra.Should().BeNull();
+        (await replay.SentCommandsAsync()).Should().Equal(["RECEIVE TEXT 1000"]);
     }
 
     private sealed class ChannelWithoutDatabaseRead : IAgiChannel

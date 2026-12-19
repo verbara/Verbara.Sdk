@@ -4,10 +4,12 @@ namespace Verbara.Sdk.Agi.Commands;
 
 /// <summary>AGI command: GET DATA file [timeout [maxdigits]]</summary>
 /// <remarks>
-/// <see cref="MaxDigits"/> set without <see cref="Timeout"/> sends <c>0</c> as the timeout, so the maximum reaches
-/// Asterisk (up to 2.11.x it was dropped). The reply is <c>200 result=&lt;digits&gt;</c>, followed by <c> (timeout)</c>
-/// when the timeout ran out, or <c>200 result=-1</c> when the file cannot be played or the channel hangs up;
-/// <c>AgiChannel.GetDataAsync</c> reads it.
+/// A positive <see cref="MaxDigits"/> set without <see cref="Timeout"/> sends <c>0</c> as the timeout, so the maximum
+/// reaches Asterisk (up to 2.11.x it was dropped). A <see cref="MaxDigits"/> of zero or less without
+/// <see cref="Timeout"/> is not sent, as in 2.11.x, because Asterisk reads no key for a maximum of <c>0</c>. The reply
+/// is <c>200 result=&lt;digits&gt;</c>, followed by <c> (timeout)</c> when the timeout ran out, or
+/// <c>200 result=-1</c> when the file cannot be played or the channel hangs up; <c>AgiChannel.GetDataAsync</c> reads
+/// it.
 /// </remarks>
 public sealed class GetDataCommand : AgiCommandBase
 {
@@ -19,8 +21,8 @@ public sealed class GetDataCommand : AgiCommandBase
     {
         if (!Timeout.HasValue)
         {
-            // Asterisk honours the maximum with timeout 0, so a maximum set without a timeout is not dropped.
-            return MaxDigits.HasValue
+            // Asterisk honours the maximum with timeout 0, so a positive maximum set without a timeout is not dropped.
+            return MaxDigits is > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(File)} 0 {MaxDigits.Value}")
                 : $"GET DATA {AgiArgument.Quote(File)}";
         }
