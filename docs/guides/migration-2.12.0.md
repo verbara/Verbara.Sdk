@@ -1451,8 +1451,8 @@ restore names the package and both versions:
 **What changed.** `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and `Verbara.Sdk.Sessions.Postgres` declare
 `Npgsql >= 10.0.4`. 2.11.0 declared `>= 10.0.3`.
 
-**Who is affected.** An application that references or pins `Npgsql` 10.0.3, as above. An application that does not
-pin Npgsql, or pins 10.0.4 or later, sees nothing.
+**Who is affected.** An application that references or pins `Npgsql` 10.0.3, as above. An application that neither
+references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
@@ -1472,7 +1472,8 @@ the library directly.
 
 **Who is affected.** An application that references or pins `NATS.Client.Core` below 3.4.1, as above.
 
-**What to do.** Move the pin to 3.4.1 or later.
+**What to do.** Move the pin to 3.4.1 or later. It is a minor release: read its release notes if your own code uses
+the library directly.
 
 ## Database schema
 

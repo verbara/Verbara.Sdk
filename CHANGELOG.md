@@ -189,10 +189,11 @@ Three dependency floors rose since 2.11.0:
   change.
 - **StackExchange.Redis 3.5.0 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
   release.
-- **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2.
+- **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
-An application that references one of these libraries itself at the older version fails restore with NU1605, and one
-that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that does not pin them sees nothing. See
+An application that references one of these libraries itself below the new floor fails restore with NU1605, and one
+that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that
+does not pin them sees nothing. See
 [the migration guide](docs/guides/migration-2.12.0.md#dependencies).
 
 ### Documentation: the README performance rows name what they time (#799)
@@ -776,7 +777,7 @@ counts each fault once. An alert or dashboard on the old name reads 0 until it m
 compile. The number of instruments is unchanged. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-conference-subscriber-fault-counter-is-renamed).
 
-### Changed: Dependabot no longer proposes Microsoft.Extensions version updates (#686, #739, #796)
+### Changed: Dependabot no longer proposes Microsoft.Extensions version updates, or Npgsql and Microsoft.Bcl majors (#686, #739, #796)
 
 The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
 it can never write, because shipped packages declare that band through a floor property, and spent 25 to 38 minutes on
