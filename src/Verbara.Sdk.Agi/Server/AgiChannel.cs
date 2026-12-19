@@ -229,17 +229,25 @@ public sealed class AgiChannel : IAgiChannel
     /// reads <c>a</c> there.
     /// </para>
     /// <para>
-    /// The known limits of <see cref="IAgiChannel.GetVariableAsync"/> apply: a value longer than 1023 bytes comes back
-    /// cut, unmarked, to its first 1023 bytes, and a value that contains a line feed is not reassembled: when the reply
-    /// line does not close the value, this method throws and the channel refuses every later command, and when it does
-    /// (the text before the line feed ends in <c>)</c>), the rest of the value is read as the next command's reply.
+    /// A value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back, is read again with
+    /// <c>GET FULL VARIABLE "${name}"</c> when <paramref name="name"/> is a plain variable name, and that reply is
+    /// returned: a sent value of that length may be a longer one cut. The two reads are two commands, so another
+    /// caller's command can run between them. A name that ends in <c>)</c> is a function, which is not run twice, and a
+    /// name holding <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c> or <c>:</c> would read as syntax inside <c>${…}</c>:
+    /// those values are returned as <c>GET VARIABLE</c> sent them.
+    /// </para>
+    /// <para>
+    /// A value that contains a line feed is not reassembled: when the reply line does not close the value, this method
+    /// throws and the channel refuses every later command, and when it does (the text before the line feed ends in
+    /// <c>)</c>), the rest of the value is read as the next command's reply.
     /// </para>
     /// </remarks>
-    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, to either read, as for every command.</exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or
     /// the connection closed before it arrived; or the value does not end on the reply line (it holds a line feed), which
-    /// leaves the channel out of step, as for <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// leaves the channel out of step, as for <see cref="SendCommandAsync(string, CancellationToken)"/>. The reply to the
+    /// second read of a 1023-byte value is held to the rule of <see cref="GetFullVariableAsync"/>.
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -251,15 +259,49 @@ public sealed class AgiChannel : IAgiChannel
         if (line.SequenceEqual(NoValueReply))
             return null;
 
-        if (line.StartsWith(ValueReplyStart, StringComparison.Ordinal))
-        {
-            // Asterisk neither escapes nor balances the value's parentheses: the value ends at the line's last ')'.
-            var end = line.LastIndexOf(')');
-            if (end >= ValueReplyStart.Length)
-                return line[ValueReplyStart.Length..end].ToString();
-        }
+        if (!TryReadValue(reply, out var value, out var valueBytes))
+            throw new AgiException($"GET VARIABLE {name}: the reply carries no value form: {reply.RawLine}");
 
-        throw new AgiException($"GET VARIABLE {name}: the reply carries no value form: {reply.RawLine}");
+        if (valueBytes != GetVariableMaxValueBytes || !IsPlainVariableName(name))
+            return value;
+
+        return await GetFullVariableAsync(string.Concat("${", name, "}"), channel: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The most bytes of a value Asterisk sends back to <c>GET VARIABLE</c>; a longer value arrives cut to them, unmarked.</summary>
+    private const int GetVariableMaxValueBytes = 1023;
+
+    /// <summary>
+    /// Whether <paramref name="name"/> reads inside <c>${…}</c> as the same variable name: not a function (it would end
+    /// in <c>)</c>) and holding no character that <c>${…}</c> reads as syntax.
+    /// </summary>
+    private static bool IsPlainVariableName(string name) =>
+        name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0;
+
+    private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():");
+
+    /// <summary>
+    /// Reads the value of a <c>200 result=1 (…)</c> reply, from the <c>(</c> after <c>result=1 </c> to the line's last
+    /// <c>)</c>, and its length in bytes as received (<c>-1</c> when the reply does not carry it).
+    /// </summary>
+    private static bool TryReadValue(AgiReply reply, out string value, out int valueBytes)
+    {
+        var raw = reply.RawLine;
+        var line = raw.AsSpan().TrimEnd();
+        value = string.Empty;
+        valueBytes = -1;
+        if (!line.StartsWith(ValueReplyStart, StringComparison.Ordinal))
+            return false;
+
+        // Asterisk neither escapes nor balances the value's parentheses: the value ends at the line's last ')'.
+        var end = line.LastIndexOf(')');
+        if (end < ValueReplyStart.Length)
+            return false;
+
+        value = line[ValueReplyStart.Length..end].ToString();
+        if (reply.RawLineByteCount >= 0)
+            valueBytes = reply.RawLineByteCount - ValueReplyStart.Length - System.Text.Encoding.UTF8.GetByteCount(raw.AsSpan(end));
+        return true;
     }
 
     /// <summary>Asterisk's reply to <c>GET VARIABLE</c> when the variable has no value, or the function does not exist or failed.</summary>
@@ -267,6 +309,49 @@ public sealed class AgiChannel : IAgiChannel
 
     /// <summary>The start of Asterisk's reply to <c>GET VARIABLE</c> when it has a value, which follows in parentheses.</summary>
     private const string ValueReplyStart = "200 result=1 (";
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Sends <c>GET FULL VARIABLE "expression"</c>, or <c>GET FULL VARIABLE "expression" "channel"</c>, each part in
+    /// double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as <c>\"</c>, and reads the value
+    /// from the reply line up to its last closing parenthesis, as <see cref="GetVariableAsync"/> does.
+    /// </remarks>
+    /// <exception cref="AgiChannelNotFoundException">
+    /// <paramref name="channel"/> was given and Asterisk replied <c>200 result=0</c>: it has no channel by that name or
+    /// uniqueid.
+    /// </exception>
+    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiException">
+    /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
+    /// <c>result=0</c> above), or the connection closed before it arrived; or the value does not end on the reply line
+    /// (it holds a line feed), which leaves the channel out of step, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// </exception>
+    public async ValueTask<string> GetFullVariableAsync(
+        string expression, string? channel = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        if (channel is not null && string.IsNullOrWhiteSpace(channel))
+            throw new ArgumentException(
+                "The channel is empty or blank, which names no channel; pass null to read the script's own channel.", nameof(channel));
+
+        var command = channel is null
+            ? $"GET FULL VARIABLE {AgiArgument.Quote(expression)}"
+            : $"GET FULL VARIABLE {AgiArgument.Quote(expression)} {AgiArgument.Quote(channel)}";
+        var reply = await SendCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        if (!reply.IsSuccess)
+            throw new AgiException($"GET FULL VARIABLE {expression} failed: {reply.RawLine}");
+
+        if (TryReadValue(reply, out var value, out _))
+            return value;
+
+        // Asterisk sends result=0 to GET FULL VARIABLE only when the channel named does not exist (res_agi); the
+        // script's own channel always does.
+        if (channel is not null && reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
+            throw new AgiChannelNotFoundException(channel);
+
+        throw new AgiException($"GET FULL VARIABLE {expression}: the reply carries no value form: {reply.RawLine}");
+    }
 
     /// <inheritdoc />
     /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>

@@ -35,6 +35,7 @@ public sealed class AgiChannelBlockedCallerTests
         ["AnswerAsync"] = (c => c.AnswerAsync().AsTask(), "ANSWER"),
         ["HangupAsync"] = (c => c.HangupAsync().AsTask(), "HANGUP"),
         ["GetVariableAsync"] = (c => c.GetVariableAsync("v").AsTask(), "GET VARIABLE \"v\""),
+        ["GetFullVariableAsync"] = (c => c.GetFullVariableAsync("${v}").AsTask(), "GET FULL VARIABLE \"${v}\""),
         ["SetVariableAsync"] = (c => c.SetVariableAsync("v", "1").AsTask(), "SET VARIABLE \"v\" \"1\""),
         ["StreamFileAsync"] = (c => c.StreamFileAsync("f").AsTask(), "STREAM FILE \"f\" \"\""),
         ["GetDataAsync"] = (c => c.GetDataAsync("f").AsTask(), "GET DATA \"f\""),
@@ -200,7 +201,9 @@ public sealed class AgiChannelBlockedCallerTests
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
 
     private static string Reply(string command) =>
-        command.StartsWith("GET VARIABLE", StringComparison.Ordinal) ? "200 result=1 (value)" : "200 result=1";
+        command.StartsWith("GET VARIABLE", StringComparison.Ordinal) || command.StartsWith("GET FULL VARIABLE", StringComparison.Ordinal)
+            ? "200 result=1 (value)"
+            : "200 result=1";
 
     private static async Task WriteAsync(Pipe wire, string text) =>
         await wire.Writer.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text));

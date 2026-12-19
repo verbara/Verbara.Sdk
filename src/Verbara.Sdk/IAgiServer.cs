@@ -89,10 +89,14 @@ public interface IAgiChannel
     /// </para>
     /// <list type="bullet">
     /// <item><description>
-    /// A value longer than 1023 bytes comes back cut to its first 1023 bytes, and nothing in the reply marks the cut:
-    /// the line looks complete. The cut counts bytes, so it can fall inside a multi-byte UTF-8 character: the part of
-    /// that character that arrives reads as U+FFFD, the replacement character. Asterisk's <c>GET FULL VARIABLE</c> command returned values of 4096 and
-    /// 8192 bytes whole.
+    /// <c>GET VARIABLE</c> sends back at most the first 1023 bytes of a value, and nothing in the reply marks the cut:
+    /// the line looks complete. The cut counts bytes, so it can fall inside a multi-byte UTF-8 character. When the value
+    /// that arrives is exactly 1023 bytes and <paramref name="name"/> is a plain variable name, <c>AgiChannel</c> reads it
+    /// again with <c>GET FULL VARIABLE</c> (<see cref="GetFullVariableAsync"/>), which returns the value whole, and
+    /// returns that. A function (a name ending in <c>)</c>) is not read twice, nor is a name holding <c>$</c>,
+    /// <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c> or <c>:</c>: their values still come back cut, and the part of a cut
+    /// character that arrives reads as U+FFFD, the replacement character. Up to 2.11.x every value longer than 1023 bytes
+    /// came back cut.
     /// </description></item>
     /// <item><description>
     /// A value that contains a line feed arrives split across reply lines, which this method does not reassemble. When
@@ -122,6 +126,57 @@ public interface IAgiChannel
     /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Send GET FULL VARIABLE: have Asterisk expand <paramref name="expression"/> on this channel, or on the channel
+    /// <paramref name="channel"/> names, and return the result whole.
+    /// </summary>
+    /// <param name="expression">
+    /// Dialplan text Asterisk expands as it would in the dialplan, sent in double quotes with every <c>\</c> written as
+    /// <c>\\</c> and every <c>"</c> as <c>\"</c>: write <c>${NAME}</c> to read a variable, <c>${FUNC(args)}</c> to run a
+    /// function. Text outside <c>${…}</c> comes back as it is, so <c>NAME</c> alone returns the text <c>NAME</c>. Spaces and
+    /// commas are part of the expression.
+    /// </param>
+    /// <param name="channel">
+    /// The channel to read on, by its name or its uniqueid; <see langword="null"/> reads this channel.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the wait, as for every command.</param>
+    /// <returns>
+    /// The expanded text, whole: measured on Asterisk 22, 23 and 24 up to 65536 bytes, a closing parenthesis inside it
+    /// included. An empty string when the expansion is empty, which it is both for a variable never set and for one set
+    /// to nothing, and for a function that ran and found nothing: this read cannot tell those apart.
+    /// <see cref="GetVariableAsync"/> can: it returns <see langword="null"/> for a variable with no value.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// When <paramref name="channel"/> names a channel Asterisk does not have, it replies <c>200 result=0</c>, and
+    /// <c>AgiChannel</c> throws <c>AgiChannelNotFoundException</c>, an <c>AgiException</c>. Any other reply that is not
+    /// <c>200 result=1 (…)</c> throws <c>AgiException</c>, whose message carries the reply line; a <c>511</c> reply throws
+    /// <c>AgiHangupException</c>, as for every command.
+    /// </para>
+    /// <para>
+    /// A value that contains a line feed arrives split across reply lines, as for <see cref="GetVariableAsync"/>, with the
+    /// same limits: when the first line does not close the value, <c>AgiChannel</c> throws <c>AgiException</c> and the
+    /// channel refuses every later command.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation written against 2.12.0 still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentException">
+    /// <paramref name="channel"/> is empty or only white space, which names no channel: nothing is sent. Also thrown,
+    /// before anything is sent, when <paramref name="expression"/> or <paramref name="channel"/> contains a line break
+    /// (CR or LF) or a NUL character, or the command line (UTF-8, with the line feed, measured after quoting and
+    /// escaping) is longer than 8191 bytes, the longest line Asterisk reads as one command.
+    /// </exception>
+    /// <exception cref="System.ArgumentNullException"><paramref name="expression"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<string> GetFullVariableAsync(
+        string expression, string? channel = null, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "GetFullVariableAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
 
     /// <summary>Send SET VARIABLE and check that Asterisk accepted the write.</summary>
     /// <remarks>

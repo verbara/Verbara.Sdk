@@ -45,14 +45,27 @@ public sealed class AgiReply
     /// </remarks>
     public char ResultAsChar => ResultAsInt is > 0 and <= char.MaxValue ? (char)ResultAsInt : '\0';
 
+    /// <summary>
+    /// The length in bytes of <see cref="RawLine"/> as Asterisk sent it, or <c>-1</c> when not known (a reply parsed
+    /// from text, or a usage-error block). A line that ends inside a UTF-8 character decodes that part to U+FFFD, so its
+    /// length cannot be read back from the text.
+    /// </summary>
+    internal int RawLineByteCount { get; init; } = -1;
+
     /// <summary>Parse a raw AGI reply line.</summary>
-    public static AgiReply Parse(string line)
+    public static AgiReply Parse(string line) => Parse(line, -1);
+
+    /// <summary>
+    /// Parse a reply line read from the connection, whose length in bytes as received is <paramref name="byteCount"/>
+    /// (<c>-1</c> when not known).
+    /// </summary>
+    internal static AgiReply Parse(string line, int byteCount)
     {
         // Format: "code result=value (extra)" or "code message"
         var spaceIdx = line.IndexOf(' ');
         if (spaceIdx < 0)
         {
-            return new AgiReply { StatusCode = int.TryParse(line, out var c) ? c : -1, RawLine = line };
+            return new AgiReply { StatusCode = int.TryParse(line, out var c) ? c : -1, RawLine = line, RawLineByteCount = byteCount };
         }
 
         var code = int.TryParse(line.AsSpan(0, spaceIdx), out var statusCode) ? statusCode : -1;
@@ -77,6 +90,6 @@ public sealed class AgiReply
             }
         }
 
-        return new AgiReply { StatusCode = code, Result = result, Extra = extra, RawLine = line };
+        return new AgiReply { StatusCode = code, Result = result, Extra = extra, RawLine = line, RawLineByteCount = byteCount };
     }
 }

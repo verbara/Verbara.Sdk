@@ -55,6 +55,19 @@ internal static class AgiExecCapture
         Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"getvar-{kind}-asterisk-{version}.raw");
 
     /// <summary>
+    /// The <c>GET FULL VARIABLE</c> replies, each saved as the session's request header and that one reply: an
+    /// expression whose variable was never set, set to nothing, to <c>0</c> and to <c>a)b</c>; a function; a name sent
+    /// without <c>${}</c>; two variables joined by a space; a function result holding a comma; values of 16384 and 65536
+    /// bytes; and a variable read on another channel, by its name and by its uniqueid, and on a channel that does not exist.
+    /// </summary>
+    public static string FullVariablePathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"fullvar-{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays the request header and the one <c>GET FULL VARIABLE</c> reply of a <see cref="FullVariablePathOf"/> capture.</summary>
+    public static Task<Replay> OpenFullVariableAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(FullVariablePathOf(kind, version), cancellationToken);
+
+    /// <summary>
     /// The commands Asterisk rejected with a usage-error block (<c>520-</c> lines up to <c>520 End of proper usage.</c>),
     /// each saved as the session's request header, the block, and the reply to the command the server sent next:
     /// <c>EXEC</c> with no application, <c>SET VARIABLE</c> of an unquoted value holding a space (both followed by
@@ -186,7 +199,9 @@ internal static class AgiExecCapture
     private static async Task<Replay> OpenBytesAsync(byte[] bytes, string file, CancellationToken cancellationToken)
     {
         var commands = new Pipe();
-        var replies = new Pipe();
+        // The whole capture is written before anything reads it, and the longest is past the pipe's default 64 KiB pause
+        // threshold, at which the write would wait for a reader that has not started.
+        var replies = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
         await replies.Writer.WriteAsync(bytes, cancellationToken);
         await replies.Writer.CompleteAsync();
 

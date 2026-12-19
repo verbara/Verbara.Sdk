@@ -125,7 +125,8 @@ the reply on a socket that acknowledges at once, which would let the notice reac
 ## `GET VARIABLE` replies
 
 The `getvar-*` files are from a fourth capture run (2026-12-08, same base digests), whose server read one variable or
-function per command, 21 commands per session in a shuffled order (the ones not kept here are `GET FULL VARIABLE`), ten
+function per command, 21 commands per session in a shuffled order (the ones not kept here are `GET FULL VARIABLE`; three of those are kept
+as `fullvar-*` files, see "`GET FULL VARIABLE` replies"), ten
 sessions per version. Every
 command got the same reply in all ten sessions on every version. Each file holds the request header of the session
 with the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte; the other replies
@@ -337,3 +338,108 @@ to a key pressed while the file plays (the integration test `FastAgiIntegrationT
 | `stream-file-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
 | `get-option-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
 | `control-stream-file-no-digit-asterisk-24.0.0.raw` | 501 | `866533ce21e18f3eb0602538a678021bb3a842b79af84bc39bbf5f1b7c98e760` |
+
+## `GET FULL VARIABLE` replies
+
+`GET FULL VARIABLE` has Asterisk expand its argument as dialplan text, on the script's own channel or on the channel a
+second argument names, and send the result back. The `fullvar-*` files are from two capture runs. The `zero`,
+`function-channel-state` and `literal` cases are from the run of the `getvar-*` files above (2026-12-08), and their
+request headers are those files' headers, so `fullvar-zero` and `fullvar-function-channel-state` are byte-identical to
+`getvar-zero` and `getvar-function-channel-state`. The other cases are from a run of 2026-12-19 (same base digests),
+whose server sent each command on an empty connection, about 300 ms after a `VERBOSE` marker, and
+`GET VARIABLE CELLMARK` after every command, ten sessions per version. Every command got the same reply in all ten sessions on every version,
+and every `GET VARIABLE CELLMARK` got `200 result=1 (alive)`. Each file holds the request header of the session with
+the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte; the other replies of that
+session are left out. `AgiChannelGetFullVariableTests` replays them.
+
+| Case | `GET FULL VARIABLE` of | Reply |
+|---|---|---|
+| `unset` | `${V_UNSET}`, a variable never set | `200 result=1 ()` |
+| `empty` | `${V_EMPTY}`, a variable set to nothing | `200 result=1 ()` |
+| `zero` | `${V_ZERO}`, a variable set to `0` | `200 result=1 (0)` |
+| `closing-parenthesis` | `${V_RPAREN}`, a variable set to `a)b` | `200 result=1 (a)b)` |
+| `function-channel-state` | `${CHANNEL(state)}` | `200 result=1 (Up)` |
+| `literal` | `V_ZERO`, without `${}` | `200 result=1 (V_ZERO)` |
+| `space` | `"${V_A} ${V_B}"`, two variables set to `x` and `y` | `200 result=1 (x y)` |
+| `comma` | `"${IF($[1=1]?a,b:c)}"` | `200 result=1 (a,b)` |
+| `16384-bytes` | four copies of a 4096-byte variable, `0123456789abcdef` repeated | `200 result=1 (` the 16384 bytes `)` |
+| `65536-bytes` | sixteen copies of the same variable | `200 result=1 (` the 65536 bytes `)` |
+| `other-channel-by-name` | `"${CELLMARK}"` and the name of the call's other channel, where `CELLMARK` was set to `peer` (on the script's channel it was `alive`) | `200 result=1 (peer)` |
+| `other-channel-by-uniqueid` | `"${CELLMARK}"` and the uniqueid of that other channel, set when the call was originated | `200 result=1 (peer)` |
+| `missing-channel` | `${CELLMARK}` and `PJSIP/nosuchcell-00000000`, a channel that does not exist | `200 result=0` |
+
+A variable never set and a variable set to nothing get the same reply: this read cannot tell them apart, where
+`GET VARIABLE` can (`200 result=0` and `200 result=1 ()`). `200 result=0` came only for the channel that does not
+exist. The values of 16384 and 65536 bytes arrived whole, on one line; the parentheses of a value are neither escaped
+nor balanced, as for `GET VARIABLE`. In the same run a value holding a line feed was not read (see "Values holding a
+line break": `GET FULL VARIABLE` got the same reply lines as `GET VARIABLE`). What these captures do not show: a value
+longer than 65536 bytes, a reply other than `200`, and a channel named by a uniqueid Asterisk generated itself.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `fullvar-unset-asterisk-22.12.0.raw` | 496 | `7774de29e30cbec970148721e05e84a3131cc61c976c6b1909c7973ea06cb34a` |
+| `fullvar-unset-asterisk-23.6.0.raw` | 495 | `45bf0693dece397ec460eb7ea16e8f0c22aaba6d43b2622ab17ccf367afc3010` |
+| `fullvar-unset-asterisk-24.0.0.raw` | 495 | `1c2d9c3a6ce639fdd5f0b1871001885a1ffadb3222e9f47e221b9c77063b530b` |
+| `fullvar-empty-asterisk-22.12.0.raw` | 496 | `7774de29e30cbec970148721e05e84a3131cc61c976c6b1909c7973ea06cb34a` |
+| `fullvar-empty-asterisk-23.6.0.raw` | 495 | `45bf0693dece397ec460eb7ea16e8f0c22aaba6d43b2622ab17ccf367afc3010` |
+| `fullvar-empty-asterisk-24.0.0.raw` | 495 | `1c2d9c3a6ce639fdd5f0b1871001885a1ffadb3222e9f47e221b9c77063b530b` |
+| `fullvar-zero-asterisk-22.12.0.raw` | 496 | `9190db78b5464e3a08345fe509571da5b04a48c6ca7e5ea3a34bac66b385830c` |
+| `fullvar-zero-asterisk-23.6.0.raw` | 495 | `c780b69e5c7d140a2957cbefc803a4f463f83ad332a0c80078d6cee78c512e41` |
+| `fullvar-zero-asterisk-24.0.0.raw` | 495 | `42410b932519161ff59955c272f3932ee044cfc423299c1068eff914951cb214` |
+| `fullvar-closing-parenthesis-asterisk-22.12.0.raw` | 499 | `d224c74062bc02c1f8fb00372a9ede60929b241def5138a2cafd51c4a08731e6` |
+| `fullvar-closing-parenthesis-asterisk-23.6.0.raw` | 498 | `e84bcb022634b723ab83eaec6ab7394e090726f3c1fc644d934c54387112b4d4` |
+| `fullvar-closing-parenthesis-asterisk-24.0.0.raw` | 498 | `b586c2718db3d70834492568cce54d13ac70c8237fa37b2740bf8c395734dfa5` |
+| `fullvar-function-channel-state-asterisk-22.12.0.raw` | 497 | `66b223b7069f7d716742bf7ac8afe048585e6bbd86f6b6fd93d5006de42702f1` |
+| `fullvar-function-channel-state-asterisk-23.6.0.raw` | 496 | `2b16f7a9c51c28b13c403e55aa50822abc936ad2c616961e52e820b1be172c05` |
+| `fullvar-function-channel-state-asterisk-24.0.0.raw` | 496 | `861de40748ee0d11b0071789b9ee882306cde96575ed9f7967d8c256773cb1ad` |
+| `fullvar-literal-asterisk-22.12.0.raw` | 501 | `c00ee0c07e9c16c320bd40cd3289ccc0fe04cab6a90ca5160e322e7131553095` |
+| `fullvar-literal-asterisk-23.6.0.raw` | 500 | `90be77974e7d933fb8a59c81b9f2eb83df92976c2f956b869bc94348c2eeeaa8` |
+| `fullvar-literal-asterisk-24.0.0.raw` | 500 | `61a319fe0ab7be41ab6a033aabef6fdae147616237b946ff76cfada5442efb25` |
+| `fullvar-space-asterisk-22.12.0.raw` | 499 | `15511ad44f29dc3efc345b08de69fb32d4c694666076fd8f948d56533732e6e1` |
+| `fullvar-space-asterisk-23.6.0.raw` | 498 | `17a7df42d65f0b402e09b769fe0826638ad1868042e1ecd1a6355d9588b6976d` |
+| `fullvar-space-asterisk-24.0.0.raw` | 498 | `0f26de297e80fedd3e5e51da3dfa2a51e073c8e88cc99884e3b08365566bf01f` |
+| `fullvar-comma-asterisk-22.12.0.raw` | 499 | `be11c7fd3be3806584e12a6ef7ee803c49d924e292361c3410dfc9a88a9c283b` |
+| `fullvar-comma-asterisk-23.6.0.raw` | 498 | `1cb59bf1d0009f3bbdae39a62ebd21087f288dcc07a3d7989b6199da76c0ffaa` |
+| `fullvar-comma-asterisk-24.0.0.raw` | 498 | `5accd687b31947f15f09374e437ca8403cb523340b66ed59eb1c3b3f578b2fa5` |
+| `fullvar-16384-bytes-asterisk-22.12.0.raw` | 16880 | `ab984081ea888a054b7c3134cb5b8e5cd4b78acc720360e04c2b4e4f32527703` |
+| `fullvar-16384-bytes-asterisk-23.6.0.raw` | 16879 | `7555f40630293ffa39b53fdfca29a042db3ce672fa12938f2f5a84018a8b9606` |
+| `fullvar-16384-bytes-asterisk-24.0.0.raw` | 16879 | `425b8ef8064f45b22e4ca1568aafe484e1be7000f3beed71aba2a55bb22df7ad` |
+| `fullvar-65536-bytes-asterisk-22.12.0.raw` | 66032 | `fd2f7a2aa03c96d2d1486d949dc846333b9d718856ea129781f6a52c78f7083f` |
+| `fullvar-65536-bytes-asterisk-23.6.0.raw` | 66031 | `b7cfdadba3fce6cd8dabf0b7a1928b9b86e41620fbe443371af77921c8d4143e` |
+| `fullvar-65536-bytes-asterisk-24.0.0.raw` | 66031 | `561aacca554b9c9417d5160c25801e93a245b736a6aed7c15b551f42ecb0e3f8` |
+| `fullvar-other-channel-by-name-asterisk-22.12.0.raw` | 500 | `14aa252f8a933b9c6951ffc419e10f299009b1e8296ce3be313f1748710bb45d` |
+| `fullvar-other-channel-by-name-asterisk-23.6.0.raw` | 499 | `0eaf738202a2638bb95be90c4522f4c8019ae3f6306bdce9ff4f5bff8dfe5938` |
+| `fullvar-other-channel-by-name-asterisk-24.0.0.raw` | 499 | `6678d0a8aa4dcf52a99ad418f24cf1c7176037dbb51995b60cfa61f4badaf176` |
+| `fullvar-other-channel-by-uniqueid-asterisk-22.12.0.raw` | 500 | `14aa252f8a933b9c6951ffc419e10f299009b1e8296ce3be313f1748710bb45d` |
+| `fullvar-other-channel-by-uniqueid-asterisk-23.6.0.raw` | 499 | `0eaf738202a2638bb95be90c4522f4c8019ae3f6306bdce9ff4f5bff8dfe5938` |
+| `fullvar-other-channel-by-uniqueid-asterisk-24.0.0.raw` | 499 | `6678d0a8aa4dcf52a99ad418f24cf1c7176037dbb51995b60cfa61f4badaf176` |
+| `fullvar-missing-channel-asterisk-22.12.0.raw` | 493 | `5a2737a2ac09e1c337188c66e3d8166c7d36bcbb2249f57e040871042c646ce3` |
+| `fullvar-missing-channel-asterisk-23.6.0.raw` | 492 | `966b1d947213b5c22a4a8a69ba543a0888b452a02e24a13c35dabac37cb6f31b` |
+| `fullvar-missing-channel-asterisk-24.0.0.raw` | 492 | `17285b64b52d9b9e97db1f80be6ae391a1846636a2acec50cf239db0f04a8b62` |
+
+## Reading a 1023-byte value again
+
+`GET VARIABLE` sends back at most the first 1023 bytes of a value (see "Spaces, UTF-8 text and the 1023-byte cut"), so a
+reply of exactly 1023 bytes may be a longer value cut. The `getvar-reread-*` files are from the 2026-12-19 run above,
+whose server read a variable with `GET VARIABLE`, then, about 800 ms later, with `GET FULL VARIABLE "${name}"`, ten
+sessions per version. Every session on every version got the same bytes. Each file holds the request header of the
+session with the lowest id, the reply to the `GET VARIABLE`, the reply to the `GET FULL VARIABLE` and the reply to the
+`GET VARIABLE CELLMARK` sent after it, `200 result=1 (alive)`, byte for byte; the marker and follow-up replies between
+the two reads are left out. `AgiChannelGetVariableRereadTests` replays them.
+
+| Case | Variable set to | Reply to `GET VARIABLE` | Reply to `GET FULL VARIABLE` |
+|---|---|---|---|
+| `2000-bytes` | 2000 bytes of `0123456789abcdef` repeated | the first 1023 bytes | the 2000 bytes |
+| `1023-bytes` | 1023 bytes of the same run | the 1023 bytes | the same 1023 bytes, byte for byte |
+
+What these captures do not show: the second read of a value whose 1023-byte cut falls inside a UTF-8 character, and a
+second read of a function (the SDK never sends one: reading a function runs it again).
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-reread-2000-bytes-asterisk-22.12.0.raw` | 3556 | `c240a7cec458557db31d96b256d6583fbc2501d880c1f5d964b4308700e2c0fb` |
+| `getvar-reread-2000-bytes-asterisk-23.6.0.raw` | 3555 | `38d20eed279ea09b0f19d1ce0093827ab0ec72ce896a5bb1ca256908365d8ebc` |
+| `getvar-reread-2000-bytes-asterisk-24.0.0.raw` | 3555 | `cad5d0e3a9661285406e4523220fffb1e67498b93386145ae9b43a636c70d0b2` |
+| `getvar-reread-1023-bytes-asterisk-22.12.0.raw` | 2579 | `359219138fec3e90e164e3e5fd05f0c099566b6c937d26f8ac873f8078a47968` |
+| `getvar-reread-1023-bytes-asterisk-23.6.0.raw` | 2578 | `e195d9eedc618bde5fb3f8ae084349eb4980c87af1d8c322e68562b6cdc7037a` |
+| `getvar-reread-1023-bytes-asterisk-24.0.0.raw` | 2578 | `729902e08db2ca0226cd897975ce7824b1cde13d0f630e53f883412f18b19f1a` |

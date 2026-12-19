@@ -210,6 +210,33 @@ public sealed class DocSnippetCompilationTests
     }
 
     [Fact]
+    public void GetFullVariableAsync_ShouldCompile_WhenAConsumerChannelWasWrittenBeforeIt()
+    {
+        var errors = ConsumerCompilationErrors("""
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Verbara.Sdk;
+
+            IAgiChannel channel = new ChannelWithoutFullRead();
+            _ = channel.GetFullVariableAsync("${X}");
+
+            sealed class ChannelWithoutFullRead : IAgiChannel
+            {
+                public ValueTask AnswerAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask HangupAsync(CancellationToken cancellationToken = default) => default;
+                public ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default) => default;
+                public ValueTask SetVariableAsync(string name, string value, CancellationToken cancellationToken = default) => default;
+                public ValueTask<char> StreamFileAsync(string file, string escapeDigits = "", CancellationToken cancellationToken = default) => default;
+                public ValueTask<string> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default) => default;
+                public ValueTask<int> ExecAsync(string application, string args = "", CancellationToken cancellationToken = default) => default;
+            }
+            """);
+
+        errors.Should().BeEmpty("the member is a default interface member, so an implementation written against 2.12.0 still compiles");
+    }
+
+    [Fact]
     public void ExecAsync_ShouldCompile_WhenAConsumerOnlyAwaitsIt()
     {
         var errors = ConsumerCompilationErrors("""
