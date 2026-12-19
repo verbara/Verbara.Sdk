@@ -389,7 +389,7 @@ public class SimpleCommandBatchTests
         { new SetMusicOnCommand { MusicOnHoldClass = "jazz" }, "SET MUSIC ON \"jazz\"" },
         { new ReceiveCharCommand(), "RECEIVE CHAR" },
         { new ReceiveCharCommand { Timeout = 5000 }, "RECEIVE CHAR 5000" },
-        { new ReceiveTextCommand(), "RECEIVE TEXT" },
+        { new ReceiveTextCommand(), "RECEIVE TEXT 0" }, // Asterisk refuses the bare command (usage block)
         { new ReceiveTextCommand { Timeout = 5000 }, "RECEIVE TEXT 5000" },
         { new GetFullVariableCommand { Variable = "${CDR(dst)}" }, "GET FULL VARIABLE \"${CDR(dst)}\"" },
         { new GetFullVariableCommand { Variable = "${CDR(dst)}", Channel = "SIP/100" }, "GET FULL VARIABLE \"${CDR(dst)}\" \"SIP/100\"" },

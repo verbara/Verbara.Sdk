@@ -3,6 +3,12 @@ using System.Globalization;
 namespace Verbara.Sdk.Agi.Commands;
 
 /// <summary>AGI command: GET DATA file [timeout [maxdigits]]</summary>
+/// <remarks>
+/// <see cref="MaxDigits"/> set without <see cref="Timeout"/> sends <c>0</c> as the timeout, so the maximum reaches
+/// Asterisk (up to 2.11.x it was dropped). The reply is <c>200 result=&lt;digits&gt;</c>, followed by <c> (timeout)</c>
+/// when the timeout ran out, or <c>200 result=-1</c> when the file cannot be played or the channel hangs up;
+/// <c>AgiChannel.GetDataAsync</c> reads it.
+/// </remarks>
 public sealed class GetDataCommand : AgiCommandBase
 {
     public string? File { get; set; }
@@ -12,7 +18,12 @@ public sealed class GetDataCommand : AgiCommandBase
     public override string BuildCommand()
     {
         if (!Timeout.HasValue)
-            return $"GET DATA {AgiArgument.Quote(File)}";
+        {
+            // Asterisk honours the maximum with timeout 0, so a maximum set without a timeout is not dropped.
+            return MaxDigits.HasValue
+                ? string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(File)} 0 {MaxDigits.Value}")
+                : $"GET DATA {AgiArgument.Quote(File)}";
+        }
 
         if (!MaxDigits.HasValue)
             return string.Create(CultureInfo.InvariantCulture, $"GET DATA {AgiArgument.Quote(File)} {Timeout.Value}");

@@ -1,2 +1,19 @@
 #nullable enable
 Verbara.Sdk.IAgiChannel.GetFullVariableAsync(string! expression, string? channel = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+*REMOVED*Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AgiDigitsResult!>
+Verbara.Sdk.IAgiChannel.DatabaseGetAsync(string! family, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.AgiDigitsResult
+Verbara.Sdk.AgiDigitsResult.<Clone>$() -> Verbara.Sdk.AgiDigitsResult!
+Verbara.Sdk.AgiDigitsResult.AgiDigitsResult(string! Digits, bool TimedOut) -> void
+Verbara.Sdk.AgiDigitsResult.Deconstruct(out string! Digits, out bool TimedOut) -> void
+Verbara.Sdk.AgiDigitsResult.Digits.get -> string!
+Verbara.Sdk.AgiDigitsResult.Digits.init -> void
+Verbara.Sdk.AgiDigitsResult.Equals(Verbara.Sdk.AgiDigitsResult? other) -> bool
+Verbara.Sdk.AgiDigitsResult.TimedOut.get -> bool
+Verbara.Sdk.AgiDigitsResult.TimedOut.init -> void
+override Verbara.Sdk.AgiDigitsResult.Equals(object? obj) -> bool
+override Verbara.Sdk.AgiDigitsResult.GetHashCode() -> int
+override Verbara.Sdk.AgiDigitsResult.ToString() -> string!
+static Verbara.Sdk.AgiDigitsResult.operator !=(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool
+static Verbara.Sdk.AgiDigitsResult.operator ==(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool

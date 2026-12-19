@@ -3,3 +3,8 @@ Verbara.Sdk.Agi.Server.AgiChannel.GetFullVariableAsync(string! expression, strin
 Verbara.Sdk.Agi.Server.AgiChannelNotFoundException
 Verbara.Sdk.Agi.Server.AgiChannelNotFoundException.AgiChannelNotFoundException(string! channel) -> void
 Verbara.Sdk.Agi.Server.AgiChannelNotFoundException.Channel.get -> string!
+*REMOVED*Verbara.Sdk.Agi.Server.AgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Verbara.Sdk.Agi.Server.AgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AgiDigitsResult!>
+Verbara.Sdk.Agi.Server.AgiChannel.DatabaseGetAsync(string! family, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.Agi.Server.AgiReply.RecordFileEndPosition.get -> long?
+Verbara.Sdk.Agi.Server.AgiReply.RecordFileReason.get -> string?
