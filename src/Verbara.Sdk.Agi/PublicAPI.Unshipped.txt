@@ -1,1 +1,5 @@
 #nullable enable
+Verbara.Sdk.Agi.Server.AgiChannel.GetFullVariableAsync(string! expression, string? channel = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Verbara.Sdk.Agi.Server.AgiChannelNotFoundException
+Verbara.Sdk.Agi.Server.AgiChannelNotFoundException.AgiChannelNotFoundException(string! channel) -> void
+Verbara.Sdk.Agi.Server.AgiChannelNotFoundException.Channel.get -> string!

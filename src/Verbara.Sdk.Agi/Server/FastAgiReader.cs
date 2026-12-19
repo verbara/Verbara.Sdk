@@ -121,7 +121,7 @@ public sealed class FastAgiReader
             if (line.StartsWith(UsageBlockStart, StringComparison.Ordinal))
                 return await ReadUsageBlockAsync(line, ct).ConfigureAwait(false);
 
-            return AgiReply.Parse(line);
+            return AgiReply.Parse(line, _lastLineByteCount);
         }
     }
 
@@ -162,7 +162,7 @@ public sealed class FastAgiReader
             var result = await _reader.ReadAsync(ct).ConfigureAwait(false);
             var buffer = result.Buffer;
 
-            if (TryReadLine(ref buffer, out var line))
+            if (TryReadLine(ref buffer, out var line, out _lastLineByteCount))
             {
                 _reader.AdvanceTo(buffer.Start);
                 return line;
@@ -177,7 +177,11 @@ public sealed class FastAgiReader
         }
     }
 
-    private static bool TryReadLine(ref ReadOnlySequence<byte> buffer, out string? line)
+    // The number of bytes of the last line ReadLineAsync returned, as received, without the CR characters that ended
+    // it: a value's length in bytes cannot be read back from its text once a cut character has decoded to U+FFFD.
+    private int _lastLineByteCount;
+
+    private static bool TryReadLine(ref ReadOnlySequence<byte> buffer, out string? line, out int byteCount)
     {
         var reader = new SequenceReader<byte>(buffer);
 
@@ -189,11 +193,14 @@ public sealed class FastAgiReader
                 : Encoding.UTF8.GetString(lineBytes.ToArray());
 
             line = text.TrimEnd('\r');
+            // Each CR removed is one character decoded from one byte.
+            byteCount = (int)lineBytes.Length - (text.Length - line.Length);
             buffer = buffer.Slice(reader.Position);
             return true;
         }
 
         line = null;
+        byteCount = 0;
         return false;
     }
 }

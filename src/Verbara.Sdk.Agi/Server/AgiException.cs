@@ -22,3 +22,15 @@ public class AgiApplicationNotFoundException(string application)
     /// <summary>The application name the <c>EXEC</c> asked for.</summary>
     public string Application { get; } = application;
 }
+
+/// <summary>
+/// Asterisk has no channel by the name or uniqueid a <c>GET FULL VARIABLE</c> named: it replied <c>200 result=0</c>,
+/// which it sends to that command only then, and read nothing. The channel may have hung up already.
+/// </summary>
+/// <param name="channel">The channel name or uniqueid the command named.</param>
+public class AgiChannelNotFoundException(string channel)
+    : AgiException($"Asterisk has no channel named '{channel}' (GET FULL VARIABLE replied 200 result=0); nothing was read.")
+{
+    /// <summary>The channel name or uniqueid the command named.</summary>
+    public string Channel { get; } = channel;
+}

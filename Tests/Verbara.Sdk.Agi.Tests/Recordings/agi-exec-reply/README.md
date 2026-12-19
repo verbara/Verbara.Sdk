@@ -125,7 +125,8 @@ the reply on a socket that acknowledges at once, which would let the notice reac
 ## `GET VARIABLE` replies
 
 The `getvar-*` files are from a fourth capture run (2026-12-08, same base digests), whose server read one variable or
-function per command, 21 commands per session in a shuffled order (the ones not kept here are `GET FULL VARIABLE`), ten
+function per command, 21 commands per session in a shuffled order (the ones not kept here are `GET FULL VARIABLE`; three of those are kept
+as `fullvar-*` files, see "`GET FULL VARIABLE` replies"), ten
 sessions per version. Every
 command got the same reply in all ten sessions on every version. Each file holds the request header of the session
 with the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte; the other replies
@@ -242,8 +243,10 @@ replays them.
 Asterisk sends a value's bytes as they are: spaces at its edges are kept, and UTF-8 text arrives as its UTF-8 bytes.
 It sends back only the first 1023 bytes of a value, and the cut does not respect characters, so a character that
 straddles it arrives as its first one or two bytes; the reply still closes on its line. The SDK reads each reply line
-as UTF-8, so those bytes read as one U+FFFD replacement character and nothing marks the cut. What these captures do
-not show: `GET FULL VARIABLE` of these values (its replies are not kept here), and a cut that leaves three bytes of a
+as UTF-8, so those bytes read as one U+FFFD replacement character. Since the cut reply is 1023 bytes long, the SDK
+reads a plain variable name again with `GET FULL VARIABLE` (see "Reading a 1023-byte value again"); those capture runs
+did not send it for these variables, so the tests write its reply, the value as set, and replay every other line as
+captured. What these captures do not show: `GET FULL VARIABLE` of these values, and a cut that leaves three bytes of a
 four-byte character.
 
 | File | Bytes | sha256 |
@@ -381,3 +384,214 @@ to a key pressed while the file plays (the integration test `FastAgiIntegrationT
 | `stream-file-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
 | `get-option-no-digit-asterisk-24.0.0.raw` | 502 | `074f7649de3b6f721f102b4abc3e2a6a383a3c77932d34f4f74cd243a7cd7a66` |
 | `control-stream-file-no-digit-asterisk-24.0.0.raw` | 501 | `866533ce21e18f3eb0602538a678021bb3a842b79af84bc39bbf5f1b7c98e760` |
+
+## `GET FULL VARIABLE` replies
+
+`GET FULL VARIABLE` has Asterisk expand its argument as dialplan text, on the script's own channel or on the channel a
+second argument names, and send the result back. The `fullvar-*` files are from two capture runs. The `zero`,
+`function-channel-state` and `literal` cases are from the run of the `getvar-*` files above (2026-12-08), and their
+request headers are those files' headers, so `fullvar-zero` and `fullvar-function-channel-state` are byte-identical to
+`getvar-zero` and `getvar-function-channel-state`. The other cases are from a run of 2026-12-19 (same base digests),
+whose server sent each command on an empty connection, about 300 ms after a `VERBOSE` marker, and
+`GET VARIABLE CELLMARK` after every command, ten sessions per version. Every command got the same reply in all ten sessions on every version,
+and every `GET VARIABLE CELLMARK` got `200 result=1 (alive)`. Each file holds the request header of the session with
+the lowest id and, after it, the one reply line Asterisk sent to that command, byte for byte; the other replies of that
+session are left out. `AgiChannelGetFullVariableTests` replays them.
+
+| Case | `GET FULL VARIABLE` of | Reply |
+|---|---|---|
+| `unset` | `${V_UNSET}`, a variable never set | `200 result=1 ()` |
+| `empty` | `${V_EMPTY}`, a variable set to nothing | `200 result=1 ()` |
+| `zero` | `${V_ZERO}`, a variable set to `0` | `200 result=1 (0)` |
+| `closing-parenthesis` | `${V_RPAREN}`, a variable set to `a)b` | `200 result=1 (a)b)` |
+| `function-channel-state` | `${CHANNEL(state)}` | `200 result=1 (Up)` |
+| `literal` | `V_ZERO`, without `${}` | `200 result=1 (V_ZERO)` |
+| `space` | `"${V_A} ${V_B}"`, two variables set to `x` and `y` | `200 result=1 (x y)` |
+| `comma` | `"${IF($[1=1]?a,b:c)}"` | `200 result=1 (a,b)` |
+| `16384-bytes` | four copies of a 4096-byte variable, `0123456789abcdef` repeated | `200 result=1 (` the 16384 bytes `)` |
+| `65536-bytes` | sixteen copies of the same variable | `200 result=1 (` the 65536 bytes `)` |
+| `other-channel-by-name` | `"${CELLMARK}"` and the name of the call's other channel, where `CELLMARK` was set to `peer` (on the script's channel it was `alive`) | `200 result=1 (peer)` |
+| `other-channel-by-uniqueid` | `"${CELLMARK}"` and the uniqueid of that other channel, set when the call was originated | `200 result=1 (peer)` |
+| `missing-channel` | `${CELLMARK}` and `PJSIP/nosuchcell-00000000`, a channel that does not exist | `200 result=0` |
+
+A variable never set and a variable set to nothing get the same reply: this read cannot tell them apart, where
+`GET VARIABLE` can (`200 result=0` and `200 result=1 ()`). `200 result=0` came only for the channel that does not
+exist. The values of 16384 and 65536 bytes arrived whole, on one line; the parentheses of a value are neither escaped
+nor balanced, as for `GET VARIABLE`. In the same run a value holding a line feed was not read (see "Values holding a
+line break": `GET FULL VARIABLE` got the same reply lines as `GET VARIABLE`). What these captures do not show: a value
+longer than 65536 bytes, a reply other than `200`, and a channel named by a uniqueid Asterisk generated itself.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `fullvar-unset-asterisk-22.12.0.raw` | 496 | `7774de29e30cbec970148721e05e84a3131cc61c976c6b1909c7973ea06cb34a` |
+| `fullvar-unset-asterisk-23.6.0.raw` | 495 | `45bf0693dece397ec460eb7ea16e8f0c22aaba6d43b2622ab17ccf367afc3010` |
+| `fullvar-unset-asterisk-24.0.0.raw` | 495 | `1c2d9c3a6ce639fdd5f0b1871001885a1ffadb3222e9f47e221b9c77063b530b` |
+| `fullvar-empty-asterisk-22.12.0.raw` | 496 | `7774de29e30cbec970148721e05e84a3131cc61c976c6b1909c7973ea06cb34a` |
+| `fullvar-empty-asterisk-23.6.0.raw` | 495 | `45bf0693dece397ec460eb7ea16e8f0c22aaba6d43b2622ab17ccf367afc3010` |
+| `fullvar-empty-asterisk-24.0.0.raw` | 495 | `1c2d9c3a6ce639fdd5f0b1871001885a1ffadb3222e9f47e221b9c77063b530b` |
+| `fullvar-zero-asterisk-22.12.0.raw` | 496 | `9190db78b5464e3a08345fe509571da5b04a48c6ca7e5ea3a34bac66b385830c` |
+| `fullvar-zero-asterisk-23.6.0.raw` | 495 | `c780b69e5c7d140a2957cbefc803a4f463f83ad332a0c80078d6cee78c512e41` |
+| `fullvar-zero-asterisk-24.0.0.raw` | 495 | `42410b932519161ff59955c272f3932ee044cfc423299c1068eff914951cb214` |
+| `fullvar-closing-parenthesis-asterisk-22.12.0.raw` | 499 | `d224c74062bc02c1f8fb00372a9ede60929b241def5138a2cafd51c4a08731e6` |
+| `fullvar-closing-parenthesis-asterisk-23.6.0.raw` | 498 | `e84bcb022634b723ab83eaec6ab7394e090726f3c1fc644d934c54387112b4d4` |
+| `fullvar-closing-parenthesis-asterisk-24.0.0.raw` | 498 | `b586c2718db3d70834492568cce54d13ac70c8237fa37b2740bf8c395734dfa5` |
+| `fullvar-function-channel-state-asterisk-22.12.0.raw` | 497 | `66b223b7069f7d716742bf7ac8afe048585e6bbd86f6b6fd93d5006de42702f1` |
+| `fullvar-function-channel-state-asterisk-23.6.0.raw` | 496 | `2b16f7a9c51c28b13c403e55aa50822abc936ad2c616961e52e820b1be172c05` |
+| `fullvar-function-channel-state-asterisk-24.0.0.raw` | 496 | `861de40748ee0d11b0071789b9ee882306cde96575ed9f7967d8c256773cb1ad` |
+| `fullvar-literal-asterisk-22.12.0.raw` | 501 | `c00ee0c07e9c16c320bd40cd3289ccc0fe04cab6a90ca5160e322e7131553095` |
+| `fullvar-literal-asterisk-23.6.0.raw` | 500 | `90be77974e7d933fb8a59c81b9f2eb83df92976c2f956b869bc94348c2eeeaa8` |
+| `fullvar-literal-asterisk-24.0.0.raw` | 500 | `61a319fe0ab7be41ab6a033aabef6fdae147616237b946ff76cfada5442efb25` |
+| `fullvar-space-asterisk-22.12.0.raw` | 499 | `15511ad44f29dc3efc345b08de69fb32d4c694666076fd8f948d56533732e6e1` |
+| `fullvar-space-asterisk-23.6.0.raw` | 498 | `17a7df42d65f0b402e09b769fe0826638ad1868042e1ecd1a6355d9588b6976d` |
+| `fullvar-space-asterisk-24.0.0.raw` | 498 | `0f26de297e80fedd3e5e51da3dfa2a51e073c8e88cc99884e3b08365566bf01f` |
+| `fullvar-comma-asterisk-22.12.0.raw` | 499 | `be11c7fd3be3806584e12a6ef7ee803c49d924e292361c3410dfc9a88a9c283b` |
+| `fullvar-comma-asterisk-23.6.0.raw` | 498 | `1cb59bf1d0009f3bbdae39a62ebd21087f288dcc07a3d7989b6199da76c0ffaa` |
+| `fullvar-comma-asterisk-24.0.0.raw` | 498 | `5accd687b31947f15f09374e437ca8403cb523340b66ed59eb1c3b3f578b2fa5` |
+| `fullvar-16384-bytes-asterisk-22.12.0.raw` | 16880 | `ab984081ea888a054b7c3134cb5b8e5cd4b78acc720360e04c2b4e4f32527703` |
+| `fullvar-16384-bytes-asterisk-23.6.0.raw` | 16879 | `7555f40630293ffa39b53fdfca29a042db3ce672fa12938f2f5a84018a8b9606` |
+| `fullvar-16384-bytes-asterisk-24.0.0.raw` | 16879 | `425b8ef8064f45b22e4ca1568aafe484e1be7000f3beed71aba2a55bb22df7ad` |
+| `fullvar-65536-bytes-asterisk-22.12.0.raw` | 66032 | `fd2f7a2aa03c96d2d1486d949dc846333b9d718856ea129781f6a52c78f7083f` |
+| `fullvar-65536-bytes-asterisk-23.6.0.raw` | 66031 | `b7cfdadba3fce6cd8dabf0b7a1928b9b86e41620fbe443371af77921c8d4143e` |
+| `fullvar-65536-bytes-asterisk-24.0.0.raw` | 66031 | `561aacca554b9c9417d5160c25801e93a245b736a6aed7c15b551f42ecb0e3f8` |
+| `fullvar-other-channel-by-name-asterisk-22.12.0.raw` | 500 | `14aa252f8a933b9c6951ffc419e10f299009b1e8296ce3be313f1748710bb45d` |
+| `fullvar-other-channel-by-name-asterisk-23.6.0.raw` | 499 | `0eaf738202a2638bb95be90c4522f4c8019ae3f6306bdce9ff4f5bff8dfe5938` |
+| `fullvar-other-channel-by-name-asterisk-24.0.0.raw` | 499 | `6678d0a8aa4dcf52a99ad418f24cf1c7176037dbb51995b60cfa61f4badaf176` |
+| `fullvar-other-channel-by-uniqueid-asterisk-22.12.0.raw` | 500 | `14aa252f8a933b9c6951ffc419e10f299009b1e8296ce3be313f1748710bb45d` |
+| `fullvar-other-channel-by-uniqueid-asterisk-23.6.0.raw` | 499 | `0eaf738202a2638bb95be90c4522f4c8019ae3f6306bdce9ff4f5bff8dfe5938` |
+| `fullvar-other-channel-by-uniqueid-asterisk-24.0.0.raw` | 499 | `6678d0a8aa4dcf52a99ad418f24cf1c7176037dbb51995b60cfa61f4badaf176` |
+| `fullvar-missing-channel-asterisk-22.12.0.raw` | 493 | `5a2737a2ac09e1c337188c66e3d8166c7d36bcbb2249f57e040871042c646ce3` |
+| `fullvar-missing-channel-asterisk-23.6.0.raw` | 492 | `966b1d947213b5c22a4a8a69ba543a0888b452a02e24a13c35dabac37cb6f31b` |
+| `fullvar-missing-channel-asterisk-24.0.0.raw` | 492 | `17285b64b52d9b9e97db1f80be6ae391a1846636a2acec50cf239db0f04a8b62` |
+
+## Reading a 1023-byte value again
+
+`GET VARIABLE` sends back at most the first 1023 bytes of a value (see "Spaces, UTF-8 text and the 1023-byte cut"), so a
+reply of exactly 1023 bytes may be a longer value cut. The `getvar-reread-*` files are from the 2026-12-19 run above,
+whose server read a variable with `GET VARIABLE`, then, about 800 ms later, with `GET FULL VARIABLE "${name}"`, ten
+sessions per version. Every session on every version got the same bytes. Each file holds the request header of the
+session with the lowest id, the reply to the `GET VARIABLE`, the reply to the `GET FULL VARIABLE` and the reply to the
+`GET VARIABLE CELLMARK` sent after it, `200 result=1 (alive)`, byte for byte; the marker and follow-up replies between
+the two reads are left out. `AgiChannelGetVariableRereadTests` replays them.
+
+| Case | Variable set to | Reply to `GET VARIABLE` | Reply to `GET FULL VARIABLE` |
+|---|---|---|---|
+| `2000-bytes` | 2000 bytes of `0123456789abcdef` repeated | the first 1023 bytes | the 2000 bytes |
+| `1023-bytes` | 1023 bytes of the same run | the 1023 bytes | the same 1023 bytes, byte for byte |
+
+What these captures do not show: the second read of a value whose 1023-byte cut falls inside a UTF-8 character, and a
+second read of a function (the SDK never sends one: reading a function runs it again).
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-reread-2000-bytes-asterisk-22.12.0.raw` | 3556 | `c240a7cec458557db31d96b256d6583fbc2501d880c1f5d964b4308700e2c0fb` |
+| `getvar-reread-2000-bytes-asterisk-23.6.0.raw` | 3555 | `38d20eed279ea09b0f19d1ce0093827ab0ec72ce896a5bb1ca256908365d8ebc` |
+| `getvar-reread-2000-bytes-asterisk-24.0.0.raw` | 3555 | `cad5d0e3a9661285406e4523220fffb1e67498b93386145ae9b43a636c70d0b2` |
+| `getvar-reread-1023-bytes-asterisk-22.12.0.raw` | 2579 | `359219138fec3e90e164e3e5fd05f0c099566b6c937d26f8ac873f8078a47968` |
+| `getvar-reread-1023-bytes-asterisk-23.6.0.raw` | 2578 | `e195d9eedc618bde5fb3f8ae084349eb4980c87af1d8c322e68562b6cdc7037a` |
+| `getvar-reread-1023-bytes-asterisk-24.0.0.raw` | 2578 | `729902e08db2ca0226cd897975ce7824b1cde13d0f630e53f883412f18b19f1a` |
+
+## Counting a long value's line feeds first
+
+A value longer than 1023 bytes that holds a line feed after its first 1023 bytes is cut by `GET VARIABLE` before the
+line feed, so the reply closes on its line, but `GET FULL VARIABLE "${name}"` sends it whole and splits it at the line
+feed: an 1100-byte value with its line feed at byte 1096 arrived as `200 result=1 (` and 1095 bytes, then `tail)`, in
+every session on every version, with `func_uri` loaded or not. So before a second read the SDK asks how many
+line-feed-separated fields the whole value has, marked with a leading `=`, with
+`GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"`, and reads again only on the exact reply
+`200 result=1 (=1)`.
+
+The marker is there for a server without `func_uri`. There `URIDECODE` is not registered and expands to nothing, so
+`FIELDQTY` gets an empty delimiter and counts one field for any value that is not empty, a line feed in it or not: the
+count without the marker read `200 result=1 (1)` for every such value. The `=` comes from the same module as the line
+feed, so it is missing exactly when the line feed is, and that reply is not the marked one field.
+
+The `getvar-probe-*` and `getvar-lf-past-*-count*` files are from a capture run of 2026-12-19 (same base digests as
+the runs above), ten sessions per version of each of three calls: one with every module loaded, one with
+`func_strings` unloaded, and one in a container whose `modules.conf` adds `noload = func_uri.so` (Asterisk's
+`module show like func_uri` read `0 modules loaded` at the start, before every count and at the end of each such take).
+The values were built byte for byte as in the earlier run, checked by length and SHA-1 in every session. The server sent
+each command about 100 ms after a `VERBOSE` marker and `GET VARIABLE CELLMARK` 300 ms after it. Every command got the
+same reply in all ten sessions on every version, and every `GET VARIABLE CELLMARK` got `200 result=1 (alive)`. Each
+file holds the request header of the call's session with the lowest id and, after it, the reply lines named below, byte
+for byte, as Asterisk's own `AGI Tx` log also shows them; the markers and the other commands of that session are left
+out. `AgiChannelGetVariableRereadTests` replays them, joining a `getvar-probe-*` reply after the first reply of a
+`getvar-reread-*` file, and the `*-count*` files after the first reply of a `getvar-lf-past-*-cut` file.
+
+| Case | Variable | Lines after the header |
+|---|---|---|
+| `probe-one-field` | `V_2K`, 2000 bytes, no line feed | the count, `200 result=1 (=1)` (the counts of `V_1023` and of two more values with no line feed got the same bytes) |
+| `probe-two-fields` | `V_LFPAST`, 1100 bytes, a line feed at byte 1096 | `200 result=1 (=2)` |
+| `probe-65000-bytes` | 65000 bytes, a line feed at byte 64995 | `200 result=1 (=2)` |
+| `probe-four-fields` | 1059 bytes, three line feeds past byte 1050 | `200 result=1 (=4)` |
+| `probe-empty` | set to nothing | `200 result=1 (=0)` |
+| `probe-unset` | never set | `200 result=1 (=0)` |
+| `probe-without-func-strings` | `V_LFPAST`, `func_strings` unloaded | `200 result=1 (=)` (`V_2K` got the same) |
+| `probe-without-func-uri` | `V_LFPAST`, `func_uri` not loaded | `200 result=1 (1)` (every value that is not empty got the same, line feed or not) |
+| `probe-without-func-uri-empty` | set to nothing, `func_uri` not loaded | `200 result=1 (0)` (never set got the same) |
+| `lf-past-count` | `V_LFPAST` | the count `200 result=1 (=2)` and the `200 result=1 (alive)` sent after it |
+| `lf-past-parenthesis-count` | `V_LFPAST_RP`, the same with `)` before its line feed | its count `200 result=1 (=2)` and the `alive` after it |
+| `lf-past-count-without-func-uri` | `V_LFPAST`, `func_uri` not loaded | the count `200 result=1 (1)` and the `alive` after it |
+| `lf-past-parenthesis-count-without-func-uri` | `V_LFPAST_RP`, `func_uri` not loaded | its count `200 result=1 (1)` and the `alive` after it |
+
+The files below are from the earlier capture run of 2026-12-19 (every module loaded, or `func_strings` unloaded), which
+counted without the marker. `lf-past-cut` and `lf-past-parenthesis-cut` hold the reply to `GET VARIABLE V_LFPAST` (its
+first 1023 bytes, on one line; `V_LFPAST_RP` shares its first 1040 bytes), then that run's unmarked count `200 result=1 (2)`
+and the `alive` after it; the tests replay only their first reply. `probe-get-variable-form-without-func-strings` is that
+Asterisk's `200 result=0` to the count sent as `GET VARIABLE "FIELDQTY(V_LFPAST,\\n)"` with `func_strings` unloaded.
+
+The count's line feed is spelled `${URIDECODE(%0A)}`, and its marker `${URIDECODE(%3D)}`, because AGI's argument parser
+removes one backslash before the function sees it: the count sent with one backslash on the wire counted the letter
+`n`, and with four (two reaching the function) counted backslashes. What these captures do not show: a server built
+without `func_uri` (here it was not loaded; by Asterisk's source an unregistered function expands to nothing either way),
+and a variable changed between the count and the second read.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `getvar-probe-65000-bytes-asterisk-22.12.0.raw` | 498 | `cdd5ff7cf070fd0f6acb29e0f0c7011e0461963bac7c582d6655bde0de5061f4` |
+| `getvar-probe-65000-bytes-asterisk-23.6.0.raw` | 497 | `2bd27e3df07e8d54b0d64c6ef00b4bd23a028bc9c941a3397824216722571571` |
+| `getvar-probe-65000-bytes-asterisk-24.0.0.raw` | 497 | `b4c3b313ccd20b0a4952179207ffdb28e65324c4c1851e6a7f1f9a33163bd622` |
+| `getvar-probe-empty-asterisk-22.12.0.raw` | 498 | `7e9806d24a3e5987166feb79603d964022e5d9ef0a66384ed65835952925478d` |
+| `getvar-probe-empty-asterisk-23.6.0.raw` | 497 | `a0967b8f59480e04eae9169c8404f5206a511d2648d48340c712235836e9ef90` |
+| `getvar-probe-empty-asterisk-24.0.0.raw` | 497 | `7d003c51f5bcca2b9febc9b8d6935aa08c3b2953b22a9e9174c0859da445a523` |
+| `getvar-probe-four-fields-asterisk-22.12.0.raw` | 498 | `a3afd1b26124e2104b92b5e0967a2b1fa7ab46f1d876fc114f221cc853cb5720` |
+| `getvar-probe-four-fields-asterisk-23.6.0.raw` | 497 | `405d2a8d664749ba25edd30583a2943ad5933380940522c42be7e0a037c68670` |
+| `getvar-probe-four-fields-asterisk-24.0.0.raw` | 497 | `405aac30edbe6769171297f3a38fce19e30fd95830de04ea91fa178d798cddd3` |
+| `getvar-probe-one-field-asterisk-22.12.0.raw` | 498 | `74d75bdd15cc25cb2b1c84739b46975ba90b71e7e169cc5c0bf050931951a67d` |
+| `getvar-probe-one-field-asterisk-23.6.0.raw` | 497 | `402fefc1a52766c2b47559d0ccda3e682542659aba5a5734d009e93843562030` |
+| `getvar-probe-one-field-asterisk-24.0.0.raw` | 497 | `5cb39824545d46309c908a744616c29c08ed88de603014fce4060d667eb17533` |
+| `getvar-probe-two-fields-asterisk-22.12.0.raw` | 498 | `cdd5ff7cf070fd0f6acb29e0f0c7011e0461963bac7c582d6655bde0de5061f4` |
+| `getvar-probe-two-fields-asterisk-23.6.0.raw` | 497 | `2bd27e3df07e8d54b0d64c6ef00b4bd23a028bc9c941a3397824216722571571` |
+| `getvar-probe-two-fields-asterisk-24.0.0.raw` | 497 | `b4c3b313ccd20b0a4952179207ffdb28e65324c4c1851e6a7f1f9a33163bd622` |
+| `getvar-probe-unset-asterisk-22.12.0.raw` | 498 | `7e9806d24a3e5987166feb79603d964022e5d9ef0a66384ed65835952925478d` |
+| `getvar-probe-unset-asterisk-23.6.0.raw` | 497 | `a0967b8f59480e04eae9169c8404f5206a511d2648d48340c712235836e9ef90` |
+| `getvar-probe-unset-asterisk-24.0.0.raw` | 497 | `7d003c51f5bcca2b9febc9b8d6935aa08c3b2953b22a9e9174c0859da445a523` |
+| `getvar-probe-without-func-strings-asterisk-22.12.0.raw` | 497 | `2658bc3ea3fece6a67205ef42f9525890daaeadf91effa6ac76d5194966bf007` |
+| `getvar-probe-without-func-strings-asterisk-23.6.0.raw` | 496 | `7033f680d20e15efc2133f1e3cddfe32c729a6fdf6ae4653178f2c1b284c813c` |
+| `getvar-probe-without-func-strings-asterisk-24.0.0.raw` | 496 | `39e1ba1f520ec403efd2f3db54f6b82ec207cc5244f140ee4805a32c3ae89bcb` |
+| `getvar-probe-without-func-uri-asterisk-22.12.0.raw` | 497 | `a6506bb57dc010e3fa818dced2d19fb8c88a01050b9d441a1f4ab428ab918602` |
+| `getvar-probe-without-func-uri-asterisk-23.6.0.raw` | 496 | `214077649c32e38c2ce8e1538f07a84eec95b131440fb42ffecbccf3e9b8116c` |
+| `getvar-probe-without-func-uri-asterisk-24.0.0.raw` | 496 | `174997725c75adea85e238860e5ad5dfb50d0bc17570c3ae1f3cdb1500fbce0a` |
+| `getvar-probe-without-func-uri-empty-asterisk-22.12.0.raw` | 497 | `d117c876cceef0a63bbd73809584416df2c25617d3a35eb81981c3e74d9a02e3` |
+| `getvar-probe-without-func-uri-empty-asterisk-23.6.0.raw` | 496 | `de0943b71a432c8cb6075600e90e28e6c88c7c5f0c4d913f879b332e7c3d5b80` |
+| `getvar-probe-without-func-uri-empty-asterisk-24.0.0.raw` | 496 | `357baa16beddaf95e9cc1619a49bba1ecc0987bdb3f5449ca58207a4d6418ead` |
+| `getvar-lf-past-count-asterisk-22.12.0.raw` | 519 | `bc91b15e8819b0d135376241a44ef65b44df6429a821257dae3dc600baacc6c8` |
+| `getvar-lf-past-count-asterisk-23.6.0.raw` | 518 | `1d2f4869b758defc93f1301e5326b342486052d85c14eba92ba33b851df7439d` |
+| `getvar-lf-past-count-asterisk-24.0.0.raw` | 518 | `92a0039d3f6164215f4af07fbe0044f0dcb887d6ebdb97fea5b0b73491dc37da` |
+| `getvar-lf-past-count-without-func-uri-asterisk-22.12.0.raw` | 518 | `186e7fdf9ba2217068b4ed241c5a1eaa5742eedd626de827f0bdae6caeca2565` |
+| `getvar-lf-past-count-without-func-uri-asterisk-23.6.0.raw` | 517 | `54b9b3e0fcb3e1108ba14357b4772288de9c303a6b3700841d315a258dfc5d04` |
+| `getvar-lf-past-count-without-func-uri-asterisk-24.0.0.raw` | 517 | `58ebbf3693271f8926b525e50d6d7c665b1fc175e42e0ff40d0250d1bc719cde` |
+| `getvar-lf-past-parenthesis-count-asterisk-22.12.0.raw` | 519 | `bc91b15e8819b0d135376241a44ef65b44df6429a821257dae3dc600baacc6c8` |
+| `getvar-lf-past-parenthesis-count-asterisk-23.6.0.raw` | 518 | `1d2f4869b758defc93f1301e5326b342486052d85c14eba92ba33b851df7439d` |
+| `getvar-lf-past-parenthesis-count-asterisk-24.0.0.raw` | 518 | `92a0039d3f6164215f4af07fbe0044f0dcb887d6ebdb97fea5b0b73491dc37da` |
+| `getvar-lf-past-parenthesis-count-without-func-uri-asterisk-22.12.0.raw` | 518 | `186e7fdf9ba2217068b4ed241c5a1eaa5742eedd626de827f0bdae6caeca2565` |
+| `getvar-lf-past-parenthesis-count-without-func-uri-asterisk-23.6.0.raw` | 517 | `54b9b3e0fcb3e1108ba14357b4772288de9c303a6b3700841d315a258dfc5d04` |
+| `getvar-lf-past-parenthesis-count-without-func-uri-asterisk-24.0.0.raw` | 517 | `58ebbf3693271f8926b525e50d6d7c665b1fc175e42e0ff40d0250d1bc719cde` |
+| `getvar-probe-get-variable-form-without-func-strings-asterisk-22.12.0.raw` | 493 | `10046eeff4dc74e66fd23405fffb8ce34e9c983e59e518a1f5ab2fb1a4c4bb99` |
+| `getvar-probe-get-variable-form-without-func-strings-asterisk-23.6.0.raw` | 492 | `511bbc7165cc840f3126823fff5508f40f75a7f906c7dd671c536921f07351f6` |
+| `getvar-probe-get-variable-form-without-func-strings-asterisk-24.0.0.raw` | 492 | `5190a6740215969bb1124ada82ec812fd3cf88ce0df35c2dc2e058df329ca401` |
+| `getvar-lf-past-cut-asterisk-22.12.0.raw` | 1557 | `da2e5a37981f4fc6743f2cc72eb10b01339219eed1155ecd969ae269e1a2b50d` |
+| `getvar-lf-past-cut-asterisk-23.6.0.raw` | 1556 | `ba402ba5a276fe511b693e3b4b1a694ca44f894f3aabf627f29d203b4b13c1dd` |
+| `getvar-lf-past-cut-asterisk-24.0.0.raw` | 1556 | `d45b77a254b54e26d2cb91e9c7dca123dc69e7331ce3c0367c43e25aaedf8ea1` |
+| `getvar-lf-past-parenthesis-cut-asterisk-22.12.0.raw` | 1557 | `da2e5a37981f4fc6743f2cc72eb10b01339219eed1155ecd969ae269e1a2b50d` |
+| `getvar-lf-past-parenthesis-cut-asterisk-23.6.0.raw` | 1556 | `ba402ba5a276fe511b693e3b4b1a694ca44f894f3aabf627f29d203b4b13c1dd` |
+| `getvar-lf-past-parenthesis-cut-asterisk-24.0.0.raw` | 1556 | `d45b77a254b54e26d2cb91e9c7dca123dc69e7331ce3c0367c43e25aaedf8ea1` |

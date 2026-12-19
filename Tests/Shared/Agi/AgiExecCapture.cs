@@ -55,6 +55,19 @@ internal static class AgiExecCapture
         Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"getvar-{kind}-asterisk-{version}.raw");
 
     /// <summary>
+    /// The <c>GET FULL VARIABLE</c> replies, each saved as the session's request header and that one reply: an
+    /// expression whose variable was never set, set to nothing, to <c>0</c> and to <c>a)b</c>; a function; a name sent
+    /// without <c>${}</c>; two variables joined by a space; a function result holding a comma; values of 16384 and 65536
+    /// bytes; and a variable read on another channel, by its name and by its uniqueid, and on a channel that does not exist.
+    /// </summary>
+    public static string FullVariablePathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"fullvar-{kind}-asterisk-{version}.raw");
+
+    /// <summary>Replays the request header and the one <c>GET FULL VARIABLE</c> reply of a <see cref="FullVariablePathOf"/> capture.</summary>
+    public static Task<Replay> OpenFullVariableAsync(string kind, string version, CancellationToken cancellationToken) =>
+        OpenPathAsync(FullVariablePathOf(kind, version), cancellationToken);
+
+    /// <summary>
     /// The commands Asterisk rejected with a usage-error block (<c>520-</c> lines up to <c>520 End of proper usage.</c>),
     /// each saved as the session's request header, the block, and the reply to the command the server sent next:
     /// <c>EXEC</c> with no application, <c>SET VARIABLE</c> of an unquoted value holding a space (both followed by
@@ -180,13 +193,97 @@ internal static class AgiExecCapture
         return await OpenBytesAsync([.. exec, .. read.AsSpan(headerEnd + 2)], PathOf(execKind, version), cancellationToken);
     }
 
+    /// <summary>
+    /// Replays a <see cref="GetVariablePathOf"/> capture with one line written for the test, not captured, after its
+    /// first reply: the reply to a second command the capture holds none for. Every other line is Asterisk's, in its
+    /// order.
+    /// </summary>
+    public static async Task<Replay> OpenGetVariableWithWrittenReplyAsync(
+        string kind, string version, string writtenReply, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
+        if (firstReplyEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
+
+        var split = headerEnd + 2 + firstReplyEnd + 1;
+        return await OpenBytesAsync(
+            [.. bytes.AsSpan(0, split), .. Encoding.UTF8.GetBytes(writtenReply + "\n"), .. bytes.AsSpan(split)], file, cancellationToken);
+    }
+
+    /// <summary>
+    /// Replays a <see cref="GetVariablePathOf"/> capture with, after its first reply, the reply lines of a
+    /// <c>getvar-probe-*</c> capture of the same version (the answer to the marked line-feed field count
+    /// <c>GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"</c>, captured in another session):
+    /// every line is one Asterisk sent, joined here in the order the channel meets them.
+    /// </summary>
+    public static async Task<Replay> OpenGetVariableWithProbeReplyAsync(
+        string kind, string probeKind, string version, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var probeFile = GetVariablePathOf(probeKind, version);
+        var probe = await File.ReadAllBytesAsync(probeFile, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        var probeHeaderEnd = probe.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0 || probeHeaderEnd < 0)
+            throw new InvalidOperationException($"The capture {(headerEnd < 0 ? file : probeFile)} carries no AGI request header.");
+
+        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
+        if (firstReplyEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
+
+        var split = headerEnd + 2 + firstReplyEnd + 1;
+        return await OpenBytesAsync(
+            [.. bytes.AsSpan(0, split), .. probe.AsSpan(probeHeaderEnd + 2), .. bytes.AsSpan(split)], file, cancellationToken);
+    }
+
+    /// <summary>
+    /// The request header and first reply of a <see cref="GetVariablePathOf"/> capture, followed by every reply line of
+    /// another capture of the same version (a count and the reply to the command sent after it, captured in a later
+    /// session), and nothing else of the first capture: every line is one Asterisk sent, joined here in the order the
+    /// channel meets them.
+    /// </summary>
+    public static async Task<byte[]> GetVariableFirstReplyWithCountBytesAsync(
+        string kind, string countKind, string version, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var countFile = GetVariablePathOf(countKind, version);
+        var count = await File.ReadAllBytesAsync(countFile, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        var countHeaderEnd = count.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0 || countHeaderEnd < 0)
+            throw new InvalidOperationException($"The capture {(headerEnd < 0 ? file : countFile)} carries no AGI request header.");
+
+        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
+        if (firstReplyEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
+
+        return [.. bytes.AsSpan(0, headerEnd + 2 + firstReplyEnd + 1), .. count.AsSpan(countHeaderEnd + 2)];
+    }
+
+    /// <summary>Replays <see cref="GetVariableFirstReplyWithCountBytesAsync"/>.</summary>
+    public static async Task<Replay> OpenGetVariableFirstReplyWithCountAsync(
+        string kind, string countKind, string version, CancellationToken cancellationToken) =>
+        await OpenBytesAsync(
+            await GetVariableFirstReplyWithCountBytesAsync(kind, countKind, version, cancellationToken),
+            GetVariablePathOf(kind, version), cancellationToken);
+
     private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
         await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
 
     private static async Task<Replay> OpenBytesAsync(byte[] bytes, string file, CancellationToken cancellationToken)
     {
         var commands = new Pipe();
-        var replies = new Pipe();
+        // The whole capture is written before anything reads it, and the longest is past the pipe's default 64 KiB pause
+        // threshold, at which the write would wait for a reader that has not started.
+        var replies = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
         await replies.Writer.WriteAsync(bytes, cancellationToken);
         await replies.Writer.CompleteAsync();
 
