@@ -91,12 +91,17 @@ public interface IAgiChannel
     /// <item><description>
     /// <c>GET VARIABLE</c> sends back at most the first 1023 bytes of a value, and nothing in the reply marks the cut:
     /// the line looks complete. The cut counts bytes, so it can fall inside a multi-byte UTF-8 character. When the value
-    /// that arrives is exactly 1023 bytes and <paramref name="name"/> is a plain variable name, <c>AgiChannel</c> reads it
-    /// again with <c>GET FULL VARIABLE</c> (<see cref="GetFullVariableAsync"/>), which returns the value whole, and
-    /// returns that. A function (a name ending in <c>)</c>) is not read twice, nor is a name holding <c>$</c>,
-    /// <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c> or <c>:</c>: their values still come back cut, and the part of a cut
-    /// character that arrives reads as U+FFFD, the replacement character. Up to 2.11.x every value longer than 1023 bytes
-    /// came back cut.
+    /// that arrives is exactly 1023 bytes and <paramref name="name"/> is a plain variable name, <c>AgiChannel</c> first
+    /// asks Asterisk how many line-feed-separated fields the whole value has (one more command). Only when the answer is
+    /// one, a value with no line feed, does it read the value again with <c>GET FULL VARIABLE</c>
+    /// (<see cref="GetFullVariableAsync"/>), which returns it whole, and return that: a long read costs three commands.
+    /// On any other answer it returns the 1023 bytes, as up to 2.11.x, and logs one warning that names the variable and
+    /// carries none of its value. A function (a name ending in <c>)</c>) is not read twice, nor is a name holding
+    /// <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>, <c>,</c>, <c>\</c> or <c>"</c>: their values still come
+    /// back cut, and the part of a cut character that arrives reads as U+FFFD, the replacement character. The commands
+    /// are not atomic: a line feed written into the value between the count and the second read reaches the second read,
+    /// which then follows the line-feed limit of <see cref="GetFullVariableAsync"/>. Up to 2.11.x every value longer
+    /// than 1023 bytes came back cut.
     /// </description></item>
     /// <item><description>
     /// A value that contains a line feed arrives split across reply lines, which this method does not reassemble. When
@@ -155,9 +160,12 @@ public interface IAgiChannel
     /// <c>AgiHangupException</c>, as for every command.
     /// </para>
     /// <para>
-    /// A value that contains a line feed arrives split across reply lines, as for <see cref="GetVariableAsync"/>, with the
-    /// same limits: when the first line does not close the value, <c>AgiChannel</c> throws <c>AgiException</c> and the
-    /// channel refuses every later command.
+    /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines, which this
+    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not close
+    /// the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when the text
+    /// before the line feed ends in <c>)</c>, the part before it is returned with no error and the rest is read as the
+    /// next command's reply. Do not read a value that may hold a line feed with this method; to check first,
+    /// <c>${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>1</c> for a set variable with no line feed.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the

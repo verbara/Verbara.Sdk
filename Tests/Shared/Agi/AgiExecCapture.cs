@@ -216,6 +216,33 @@ internal static class AgiExecCapture
             [.. bytes.AsSpan(0, split), .. Encoding.UTF8.GetBytes(writtenReply + "\n"), .. bytes.AsSpan(split)], file, cancellationToken);
     }
 
+    /// <summary>
+    /// Replays a <see cref="GetVariablePathOf"/> capture with, after its first reply, the reply lines of a
+    /// <c>getvar-probe-*</c> capture of the same version (the answer to the line-feed field count
+    /// <c>GET FULL VARIABLE "${FIELDQTY(name,${URIDECODE(%0A)})}"</c>, captured in another session): every line is one
+    /// Asterisk sent, joined here in the order the channel meets them.
+    /// </summary>
+    public static async Task<Replay> OpenGetVariableWithProbeReplyAsync(
+        string kind, string probeKind, string version, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var probeFile = GetVariablePathOf(probeKind, version);
+        var probe = await File.ReadAllBytesAsync(probeFile, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        var probeHeaderEnd = probe.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0 || probeHeaderEnd < 0)
+            throw new InvalidOperationException($"The capture {(headerEnd < 0 ? file : probeFile)} carries no AGI request header.");
+
+        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
+        if (firstReplyEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
+
+        var split = headerEnd + 2 + firstReplyEnd + 1;
+        return await OpenBytesAsync(
+            [.. bytes.AsSpan(0, split), .. probe.AsSpan(probeHeaderEnd + 2), .. bytes.AsSpan(split)], file, cancellationToken);
+    }
+
     private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
         await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
 

@@ -15,6 +15,10 @@ internal static partial class AgiChannelLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] Failed: command={Command} status_code={StatusCode} raw={RawLine}")]
     public static partial void CommandFailed(ILogger logger, string command, int statusCode, string rawLine);
+
+    // Carries the variable's name and the field count only: never any part of the value.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] GET VARIABLE {Name} returned 1023 bytes, the most Asterisk sends back, and is not read again: line_feed_fields={Fields} (-1: no count); the value may be cut")]
+    public static partial void LongValueReturnedCut(ILogger logger, string name, int fields);
 }
 
 /// <summary>
@@ -229,20 +233,37 @@ public sealed class AgiChannel : IAgiChannel
     /// reads <c>a</c> there.
     /// </para>
     /// <para>
-    /// A value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back, is read again with
-    /// <c>GET FULL VARIABLE "${name}"</c> when <paramref name="name"/> is a plain variable name, and that reply is
-    /// returned: a sent value of that length may be a longer one cut. The two reads are two commands, so another
-    /// caller's command can run between them. A name that ends in <c>)</c> is a function, which is not run twice, and a
-    /// name holding <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c> or <c>:</c> would read as syntax inside <c>${…}</c>:
-    /// those values are returned as <c>GET VARIABLE</c> sent them.
+    /// A value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back, may be a longer one cut. When
+    /// <paramref name="name"/> is a plain variable name, this method first asks how many line-feed-separated fields the
+    /// whole value has, with <c>GET FULL VARIABLE "${FIELDQTY(name,${URIDECODE(%0A)})}"</c>. Only on the reply
+    /// <c>200 result=1 (1)</c>, a value with no line feed, does it read the value again with
+    /// <c>GET FULL VARIABLE "${name}"</c> and return that reply, whole. On any other reply (two or more fields, a reply
+    /// with no count, <c>result=0</c>, a failure status) it returns the 1023 bytes, as releases up to 2.11.x did, and
+    /// logs one warning that names the variable and carries no part of its value: a second read of a value holding a
+    /// line feed would split across reply lines. A long read so costs two more commands than a short one.
     /// </para>
     /// <para>
-    /// A value that contains a line feed is not reassembled: when the reply line does not close the value, this method
-    /// throws and the channel refuses every later command, and when it does (the text before the line feed ends in
-    /// <c>)</c>), the rest of the value is read as the next command's reply.
+    /// A name is plain when it is not empty and holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
+    /// <c>,</c>, <c>\</c> and <c>"</c>: a function (a name ending in <c>)</c>) is never run twice, and the other
+    /// characters would read as syntax inside <c>${…}</c> or as an argument separator of <c>FIELDQTY</c>. Those values
+    /// are returned as <c>GET VARIABLE</c> sent them, with no further command.
+    /// </para>
+    /// <para>
+    /// The three commands are not atomic: another caller's command, or the dialplan, can change the variable between
+    /// them. A line feed written into the value after the count was read reaches the second read, which then follows the
+    /// line-feed rule of <see cref="GetFullVariableAsync"/>. The count relies on Asterisk's <c>func_strings</c> and
+    /// <c>func_uri</c> modules. Without <c>func_strings</c>, Asterisk was measured replying <c>200 result=1 ()</c>, and the
+    /// cut is returned. A server without <c>func_uri</c> was not measured, so what the count reads there is not known.
+    /// </para>
+    /// <para>
+    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line does not close
+    /// the value, this method throws and the channel refuses every later command, and when it does (the text before the
+    /// line feed ends in <c>)</c>), the rest of the value is read as the next command's reply.
     /// </para>
     /// </remarks>
-    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, to either read, as for every command.</exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>, to the first read, the count or the second read, as for every command.
+    /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or
     /// the connection closed before it arrived; or the value does not end on the reply line (it holds a line feed), which
@@ -265,20 +286,42 @@ public sealed class AgiChannel : IAgiChannel
         if (valueBytes != GetVariableMaxValueBytes || !IsPlainVariableName(name))
             return value;
 
-        return await GetFullVariableAsync(string.Concat("${", name, "}"), channel: null, cancellationToken).ConfigureAwait(false);
+        var fields = await CountLineFeedFieldsAsync(name, cancellationToken).ConfigureAwait(false);
+        if (fields == 1)
+            return await GetFullVariableAsync(string.Concat("${", name, "}"), channel: null, cancellationToken).ConfigureAwait(false);
+
+        if (_logger is not null) AgiChannelLog.LongValueReturnedCut(_logger, name, fields);
+        return value;
+    }
+
+    /// <summary>
+    /// Asks Asterisk how many line-feed-separated fields the whole value of the plain variable <paramref name="name"/>
+    /// has: the count, or <c>-1</c> when the reply carries none (a failure status, <c>result=0</c>, an empty or
+    /// non-numeric value). <c>${URIDECODE(%0A)}</c> spells the line feed with no backslash, which AGI's argument parser
+    /// would otherwise consume.
+    /// </summary>
+    private async ValueTask<int> CountLineFeedFieldsAsync(string name, CancellationToken cancellationToken)
+    {
+        var expression = string.Concat("${FIELDQTY(", name, ",${URIDECODE(%0A)})}");
+        var reply = await SendCommandAsync($"GET FULL VARIABLE {AgiArgument.Quote(expression)}", cancellationToken).ConfigureAwait(false);
+        if (!reply.IsSuccess || !TryReadValue(reply, out var count, out _))
+            return -1;
+
+        return int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var fields) ? fields : -1;
     }
 
     /// <summary>The most bytes of a value Asterisk sends back to <c>GET VARIABLE</c>; a longer value arrives cut to them, unmarked.</summary>
     private const int GetVariableMaxValueBytes = 1023;
 
     /// <summary>
-    /// Whether <paramref name="name"/> reads inside <c>${…}</c> as the same variable name: not a function (it would end
-    /// in <c>)</c>) and holding no character that <c>${…}</c> reads as syntax.
+    /// Whether <paramref name="name"/> reads inside <c>${…}</c>, and as the first argument of <c>FIELDQTY</c>, as the same
+    /// variable name: not a function (it would end in <c>)</c>) and holding no character that <c>${…}</c> reads as
+    /// syntax or that splits or escapes a function argument (<c>,</c>, <c>\</c>, <c>"</c>).
     /// </summary>
     private static bool IsPlainVariableName(string name) =>
         name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0;
 
-    private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():");
+    private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():,\\\"");
 
     /// <summary>
     /// Reads the value of a <c>200 result=1 (…)</c> reply, from the <c>(</c> after <c>result=1 </c> to the line's last
@@ -324,8 +367,9 @@ public sealed class AgiChannel : IAgiChannel
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
     /// <c>result=0</c> above), or the connection closed before it arrived; or the value does not end on the reply line
-    /// (it holds a line feed), which leaves the channel out of step, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// (it holds a line feed anywhere: nothing is cut), which leaves the channel out of step, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed ends in
+    /// <c>)</c>, nothing is thrown: the part before it is returned and the rest is read as the next command's reply.
     /// </exception>
     public async ValueTask<string> GetFullVariableAsync(
         string expression, string? channel = null, CancellationToken cancellationToken = default)
