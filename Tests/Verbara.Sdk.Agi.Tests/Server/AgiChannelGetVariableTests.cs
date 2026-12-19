@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Text;
 using Verbara.Sdk.Agi.Server;
@@ -9,7 +10,8 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// <summary>
 /// What <see cref="AgiChannel.GetVariableAsync"/> makes of the reply Asterisk sends to <c>GET VARIABLE</c>, replayed
 /// from the replies a real Asterisk sent (Recordings/agi-exec-reply/README.md): no value, an empty value and the text
-/// <c>0</c> are three different replies, and a value is returned whole, parentheses inside it included.
+/// <c>0</c> are three different replies, and a value is returned whole, parentheses inside it included, as are spaces at
+/// its edges and its UTF-8 text.
 /// </summary>
 public sealed class AgiChannelGetVariableTests
 {
@@ -73,6 +75,72 @@ public sealed class AgiChannelGetVariableTests
         var value = await replay.Channel.GetVariableAsync("SET_TO_NOTHING", ct);
 
         value.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task GetVariableAsync_ShouldReturnTheValueWithItsSpaces_WhenTheValueStartsAndEndsWithSpaces(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenGetVariableAsync("space-edged", version, ct);
+
+        var value = await replay.Channel.GetVariableAsync("V_SP", ct);
+
+        value.Should().Be("  a b  ", "Asterisk sends the value as set, two spaces on each side, as 200 result=1 (  a b  )");
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task GetVariableAsync_ShouldReturnTheValueDecodedAsUtf8_WhenTheValueIsNotAscii(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenGetVariableAsync("non-ascii", version, ct);
+
+        var value = await replay.Channel.GetVariableAsync("V_UTF8", ct);
+
+        // The value was set to n-tilde, "and", u-acute; Asterisk sends its UTF-8 bytes C3 B1 61 6E 64 C3 BA.
+        value.Should().Be("\u00f1and\u00fa");
+    }
+
+    /// <summary>
+    /// The three captures whose value is longer than the 1023 bytes Asterisk sends back, with the cut falling inside a
+    /// UTF-8 character, each with how many bytes of the value come before that character. The values are a run of
+    /// <c>0123456789abcdef</c> followed by one character: a two-byte one after 1022 bytes (the cut leaves its first
+    /// byte), and a three-byte one after 1021 bytes (the cut leaves two bytes) and after 1022 bytes (it leaves one).
+    /// </summary>
+    public static TheoryData<string, string, int, string> CutCharacterKindsByVersion()
+    {
+        var data = new TheoryData<string, string, int, string>();
+        foreach (var version in AgiExecCapture.Versions)
+        {
+            data.Add("cut-two-byte-character", version, 1022, "V_U2");
+            data.Add("cut-three-byte-character-after-two-bytes", version, 1021, "V_U3A");
+            data.Add("cut-three-byte-character-after-one-byte", version, 1022, "V_U3B");
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CutCharacterKindsByVersion))]
+    public async Task GetVariableAsync_ShouldReadTheCutCharacterAsOneReplacementCharacterAndStayInStep_WhenThe1023ByteCutSplitsAUtf8Character(
+        string kind, string version, int bytesBeforeTheCharacter, string name)
+    {
+        // A documented limit, not a wanted outcome: Asterisk cuts the value to its first 1023 bytes without regard to
+        // characters, so the reply ends in one to two bytes of a character before the closing parenthesis. The reader
+        // decodes those bytes to U+FFFD and nothing is thrown; the reply still closes on its line, so the next command
+        // gets its own reply.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenGetVariableAsync(kind, version, ct);
+        // The run the dialplan built the value from: the hex digits 0 to f, repeated.
+        var run = string.Concat(Enumerable.Range(0, 1024).Select(i => (i % 16).ToString("x", CultureInfo.InvariantCulture)));
+
+        var value = await replay.Channel.GetVariableAsync(name, ct);
+        var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        value.Should().Be(run[..bytesBeforeTheCharacter] + "\ufffd", "the partial character reads as one replacement character");
+        next.Should().Be("alive", "the cut value ends on its line, so the channel stays in step");
+        (await replay.SentCommandsAsync()).Should().Equal([$"GET VARIABLE \"{name}\"", "GET VARIABLE \"CELLMARK\""]);
     }
 
     /// <summary>
