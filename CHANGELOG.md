@@ -21,11 +21,11 @@ against 2.11.x keeps running and gets `null`; with nullable reference types enab
 `string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
 back cut to 1023 bytes with nothing marking the cut, which this release works around for a plain variable without a
-line feed (#PRNUM); and a value holding a line feed arrives over two reply lines, which the method now refuses with
+line feed (#804); and a value holding a line feed arrives over two reply lines, which the method now refuses with
 `AgiException` when the first line does not close the value (#763). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
-### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#PRNUM)
+### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#804)
 
 `IAgiChannel.GetFullVariableAsync` and `AgiChannel.GetFullVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
 `GET FULL VARIABLE`. Asterisk expands the expression (`${NAME}`, `${FUNC(args)}`, and text outside `${}` as it is) on
@@ -41,7 +41,7 @@ rest. Do not use it on a value that may hold a line feed. To check first,
 `${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}` reads `=1` for a set variable with none; without the
 `func_uri` module the answer carries no `=`, so only `=1` means no line feed.
 
-### Changed: AGI `GetVariableAsync` returns a long plain variable whole when it holds no line feed (#PRNUM)
+### Changed: AGI `GetVariableAsync` returns a long plain variable whole when it holds no line feed (#804)
 
 `AgiChannel.GetVariableAsync` (`Verbara.Sdk.Agi`) returns a plain variable longer than 1023 bytes whole when it holds
 no line feed. `GET VARIABLE` sends back at most the first 1023 bytes of a value, unmarked. When the reply carries
