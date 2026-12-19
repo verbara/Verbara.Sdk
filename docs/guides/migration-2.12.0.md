@@ -7,9 +7,10 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 |---|---|---|
 | `Verbara.Sdk.Live` | [The MeetMe names of the conference table are removed](#the-meetme-names-of-the-conference-table-are-removed) | removed types and member, BREAKING |
 | `Verbara.Sdk.Live` | [`ConferenceManager` is sealed](#conferencemanager-is-sealed) (and `ConferenceRoom`, `ConferenceUser`) | sealed classes, BREAKING |
-| `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [`CallFailedEvent` is removed](#callfailedevent-is-removed) | removed type, BREAKING |
 | `Verbara.Sdk.Activities` | [`MeetmeActivity` is deprecated for `ConfBridgeActivity`](#vsdk0010) | deprecated type (`VSDK0010` warning) |
+| `Verbara.Sdk.Live` | [A participant relieved by an `INVITE` with `Replaces` leaves its room at its `Hangup`](#a-participant-relieved-by-an-invite-with-replaces-leaves-its-room-at-its-hangup) | new event, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Live` | [A Live load's notifications can arrive off the caller's context](#a-live-loads-notifications-can-arrive-off-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
@@ -33,16 +34,18 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.Tts`, `Verbara.Sdk.VoiceAi` | [A rejected or unanswered request to an HTTP speech provider throws `SpeechProviderFailureException`](#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception) | exception type, new enum value, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt`, `Verbara.Sdk.VoiceAi.OpenAiRealtime` | [A reply missing a field its contract requires is rejected](#a-reply-missing-a-field-its-contract-requires-is-rejected) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A probe whose circuit a failure re-opened is rejected](#a-probe-whose-circuit-a-failure-re-opened-is-rejected) | behaviour, BREAKING (no compiler error) |
-| `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count (no compiler error) |
+| `Verbara.Sdk.Resilience`, `Verbara.Sdk.Push.Webhooks` | [A failure that overlaps the taking of the probe re-opens the circuit](#a-failure-that-overlaps-the-taking-of-the-probe-re-opens-the-circuit) | behaviour, metric count, BREAKING (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [The Voice AI AudioSocket server's stop returns after every session's hangup](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
-| `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed (no compiler error) |
-| `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed (no compiler error) |
+| `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed, BREAKING (no compiler error) |
+| `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
-| `Verbara.Sdk.Sessions.Postgres` | [Migration `002` before turning on record expiry](#postgres-migration-002) | new opt-in options, schema migration |
-| `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error NU1109 on 10.0.3) |
+| `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.0 or later](#stackexchangeredis-350-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
 
@@ -301,15 +304,15 @@ that cause. In 2.12.0 the server reads the cause of every `Hangup` before any co
 
 The listing only adds participants. A channel counts as new only when the room does not hold it as the listing is
 applied: a channel the room already holds, whether a join or a reload's listing admitted it, is never new. A listing
-during which another relief of the same room was signed adds nothing and resolves nothing; the room is listed again,
-and only a listing asked after every pending signature resolves them, all at once. Each pending relief of the room is
+during which another relief of the same room began (its `Cause: 0` `Hangup` arrived) adds nothing and resolves
+nothing; the room is listed again, and only a listing asked after every such `Hangup` resolves them, all at once. Each pending relief of the room is
 resolved once:
 
 | The listing shows | 2.12.0 raises |
 |---|---|
 | One relief pending and exactly one channel new to the room | `ConferenceManager.UserReplaced(room, relieved, successor)`, and neither `UserLeft` nor `UserJoined` |
 | No new channel, in that listing and in the one asked after it, or a listing that did not complete (refused, failed or cancelled, the AMI session ended, the connection could not send it, or the room ended first) | `UserLeft` for the relieved participant, with `LeaveNotObserved` `true` |
-| Two or more reliefs pending at once (including two whose signatures overlapped one listing) and at least one new channel, or one relief and two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
+| Two or more reliefs pending at once (including two whose `Hangup` events arrived during one listing) and at least one new channel, or one relief and two or more new channels | `UserReplaced(room, relieved, null)` for each relieved participant; the new channels are added with no event, because no field of the listing pairs a new channel with the participant it replaced |
 
 A `ConfbridgeLeave` that arrives later for the relieved participant raises nothing. A `ConfbridgeJoin` that repeats a
 successor `UserReplaced` announced (same channel and unique id) raises nothing. A join of the new channel that arrives
@@ -378,6 +381,24 @@ the same images, 60 of them under a load that saturated Asterisk's CPU; a `Cause
 successor appears at the next reload; no relief is announced that did not happen, though a successor can then be
 misnamed in the narrow case described above. The [conference participants guide](conference-participants-migration.md#a-relieved-participant-leaves-at-its-hangup-2120)
 lists the exits that were measured and what Live still does not see.
+
+## Live servers and pools
+
+### A Live load's notifications can arrive off the caller's context
+
+**What changed.** The awaits inside `Verbara.Sdk.Live` no longer resume on the caller's `SynchronizationContext`, so a
+thread that blocks on `VerbaraServer.StartAsync`, `RequestInitialStateAsync`, `ReconcileChannelsAsync`,
+`ReconcileQueuesAsync`, `OriginateAsync`, or `VerbaraServerPool.AddServerAsync`, `RemoveServerAsync` or `DisposeAsync`
+no longer hangs. As a result, what these entry points raise after their first asynchronous step (the pool's
+`ServerAdded` and `ServerRemoved`, the live tables' notifications applied by a load) runs on a pool thread when an
+async caller awaits them from a single-threaded context. Every notification Live raises from AMI events already did.
+
+**Who is affected.** A handler of those notifications that touches UI state, or other state tied to the caller's
+context, and relied on running there because the call was awaited from that context.
+
+**What to do.** Post that work to your UI thread from the handler (`SynchronizationContext.Post`,
+`Dispatcher.BeginInvoke`). Do not use `Send` or `Dispatcher.Invoke`: if the UI thread is blocked on the same call, the
+handler waits for itself.
 
 ## AMI
 
@@ -521,7 +542,7 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
 
 ### An ARI connect after a loss does not wait for the lost connection's events
 
-**Who it reaches:** code with `AutoReconnect` off that calls `ConnectAsync` again after a lost connection.
+**Who is affected.** Code with `AutoReconnect` off that calls `ConnectAsync` again after a lost connection.
 
 - **Returning no longer means the old events are done.** Up to 2.11.x, `ConnectAsync` returned once your observers had handled
   everything the lost connection had buffered. Now it returns when the new connection is up, and those events may still be
@@ -537,7 +558,7 @@ delivers none of the rest.
 
 ### An ARI client has one connection at a time
 
-**Who it reaches:** code that calls `ConnectAsync` from more than one place, or on a client its host already connects.
+**Who is affected.** Code that calls `ConnectAsync` from more than one place, or on a client its host already connects.
 
 - **While an earlier `ConnectAsync` has not returned**, another one throws `InvalidOperationException` and the first goes on. Up
   to 2.11.x both returned, and one connection stayed open with nobody to close it. Share one connect task between callers, or
@@ -557,7 +578,7 @@ delivers none of the rest.
 
 ### Every ending of an ARI client waits for the event being handled
 
-**Who it reaches:** code that disconnects or disposes the same client from more than one place.
+**Who is affected.** Code that disconnects or disposes the same client from more than one place.
 
 Up to 2.11.x only the first `DisconnectAsync` or `DisposeAsync` waited for the event an observer was handling, and for Asterisk's
 answer to the close; a second one returned at once. Now each of them waits. A `DisconnectAsync` whose token is cancelled still
@@ -618,7 +639,9 @@ read that was done can end with it `true`. On a call the party who answered hung
 - A binary built against 2.11.x or earlier that calls `ExecAsync` fails with `MissingMethodException` when it reaches
   the call, until it is recompiled against 2.12.0.
 - Code that read `DialStatus` or `QueueStatus` after a call whose channel hung up during `Dial` or `Queue` gets the
-  variable's value, where 2.11.x gave an empty string (it read the `HANGUP` notice as the variable's reply).
+  variable's value, where 2.11.x gave an empty string (it read the `HANGUP` notice as the variable's reply), or `null`
+  when Asterisk left it unset, as `QUEUESTATUS` on an answered queue call
+  ([below](#getvariableasync-returns-null-for-a-variable-with-no-value)).
 
 **What to do.** Recompile. Where you ran an application and went on regardless, decide what each value means for your
 script. Before (2.11.x):
@@ -1236,7 +1259,7 @@ the dialplan continues. It logs one Warning naming the channel id and counts the
 | Counter | `audiosocket.sessions.unserved` | `audio.streams.unserved`, tag `audio.transport=audiosocket` |
 | Invalid value | the server's constructor throws `ArgumentOutOfRangeException` | `StartAsync` throws `ArgumentOutOfRangeException` |
 
-Both options take a value more than zero and at most 4 294 967 294 ms (49.71 days), or `Timeout.InfiniteTimeSpan`.
+Both options take a value more than zero and at most 4,294,967,294 ms (49.71 days), or `Timeout.InfiniteTimeSpan`.
 
 - **A deadline for the first touch, not an inactivity timeout.** A session that was read, written (or, Voice AI only,
   hung up) once is never ended by it, however long it is quiet afterwards. A session that ends any other way before the
@@ -1413,16 +1436,44 @@ return a session it knows has ended should read that session with `GetAsync` and
 
 ## Dependencies
 
+Three packages the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
+restore names the package and both versions:
+
+- A project that references the library itself at an older version fails restore with NU1605 (a warning the .NET SDK
+  treats as an error), whether the version is on the `PackageReference` or in `Directory.Packages.props`.
+- A project that pins it through central transitive pinning (`CentralPackageTransitivePinningEnabled`) fails with
+  NU1109.
+- A version in `Directory.Packages.props` for a package the project does not reference, without transitive pinning,
+  pins nothing: restore takes the new floor.
+
 ### Npgsql 10.0.4 or later
 
 **What changed.** `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and `Verbara.Sdk.Sessions.Postgres` declare
 `Npgsql >= 10.0.4`. 2.11.0 declared `>= 10.0.3`.
 
-**Who it reaches.** An application that pins `Npgsql` to 10.0.3, for example in a central `Directory.Packages.props`.
-Restore fails with NU1109, which names the package and both versions. An application that does not pin Npgsql, or pins
-10.0.4 or later, sees nothing.
+**Who is affected.** An application that references or pins `Npgsql` 10.0.3, as above. An application that neither
+references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
+
+### StackExchange.Redis 3.5.0 or later
+
+**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.0`. 2.11.0 declared
+`>= 3.4.35`.
+
+**Who is affected.** An application that references or pins `StackExchange.Redis` below 3.5.0, as above.
+
+**What to do.** Move the pin to 3.5.0 or later. It is a minor release: read its release notes if your own code uses
+the library directly.
+
+### NATS.Client.Core 3.4.1 or later
+
+**What changed.** `Verbara.Sdk.Push.Nats` declares `NATS.Client.Core >= 3.4.1`. 2.11.0 declared `>= 3.3.2`.
+
+**Who is affected.** An application that references or pins `NATS.Client.Core` below 3.4.1, as above.
+
+**What to do.** Move the pin to 3.4.1 or later. It is a minor release: read its release notes if your own code uses
+the library directly.
 
 ## Database schema
 
