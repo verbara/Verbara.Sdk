@@ -115,12 +115,14 @@ public interface IAgiChannel
     /// the script must end so the connection closes.
     /// </description></item>
     /// <item><description>
-    /// When the text before the line feed ends in <c>)</c>, the first line looks complete and cannot be told from a
-    /// whole reply: <c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c> is read as the next command's reply. A value can
-    /// even hold a line that is itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as
-    /// <c>200 result=1 (a)</c> and <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the
-    /// next command. Do not read over AGI a value that may hold a line feed; remove or encode line breaks where the
-    /// value is set (for example with the dialplan function <c>URIENCODE</c>).
+    /// When the text before the line feed contains a <c>)</c>, the first line looks complete and cannot be told from a
+    /// whole reply: the text up to that line's last <c>)</c> is returned, the rest of the line is dropped, and the text
+    /// after the line feed is read as the next command's reply (<c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c>
+    /// is the next command's reply; <c>a)x</c> LF <c>b</c> also returns <c>a</c>). A value can even hold a line that is
+    /// itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as <c>200 result=1 (a)</c> and
+    /// <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the next command. Do not read
+    /// over AGI a value that may hold a line feed; remove or encode line breaks where the value is set (for example
+    /// with the dialplan function <c>URIENCODE</c>).
     /// </description></item>
     /// <item><description>
     /// Each reply line is read without the CR characters that end it, so a CR right before a line feed in the value
@@ -167,13 +169,14 @@ public interface IAgiChannel
     /// </para>
     /// <para>
     /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines, which this
-    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not close
-    /// the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when the text
-    /// before the line feed ends in <c>)</c>, the part before it is returned with no error and the rest is read as the
-    /// next command's reply. Do not read a value that may hold a line feed with this method; to check first,
-    /// <c>${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>=1</c> for a set variable with no line feed.
-    /// Without the <c>func_uri</c> module its answer carries no <c>=</c> (measured: <c>1</c> for any value that is not
-    /// empty), so only <c>=1</c> means no line feed.
+    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not
+    /// close the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when
+    /// the text before the line feed contains a <c>)</c>, the text up to that line's last <c>)</c> is returned with no
+    /// error, the rest of the line is dropped, and the text after the line feed is read as the next command's reply. Do
+    /// not read a value that may hold a line feed with this method; to check first,
+    /// <c>${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>=1</c> for a set variable with no line
+    /// feed. Without the <c>func_uri</c> module its answer carries no <c>=</c> (measured: <c>1</c> for any value that
+    /// is not empty), so only <c>=1</c> means no line feed.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
@@ -285,9 +288,11 @@ public interface IAgiChannel
     /// <c>\\</c> and every <c>"</c> as <c>\"</c>. Asterisk replies <c>200 result=0</c> for a key that does not exist
     /// (<see langword="null"/>) and <c>200 result=1 (value)</c> otherwise. The value is read up to the reply line's last
     /// closing parenthesis, because Asterisk sends it unescaped (<c>a)b</c> arrives as <c>200 result=1 (a)b)</c>), so an
-    /// empty value reads <c>""</c> and a value holding <c>)</c> reads whole. A 4096-byte value was measured arriving whole,
-    /// on Asterisk 22.12.0, 23.6.0 and 24.0.0. A value that holds a line feed is not reassembled: the channel goes out of
-    /// step, as for <see cref="GetVariableAsync"/>.
+    /// empty value reads <c>""</c> and a value holding <c>)</c> reads whole. A 4096-byte value was measured arriving
+    /// whole, on Asterisk 22.12.0, 23.6.0 and 24.0.0. A value that holds a line feed is not reassembled, with the
+    /// limits of <see cref="GetVariableAsync"/>: the channel goes out of step when the reply line holds no <c>)</c>
+    /// after the opening one, and otherwise the text up to that line's last <c>)</c> is returned, the rest of the line
+    /// is dropped, and the text after the line feed is read as the next command's reply.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the

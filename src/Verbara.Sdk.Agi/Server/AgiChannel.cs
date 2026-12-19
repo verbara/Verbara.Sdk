@@ -264,9 +264,11 @@ public sealed class AgiChannel : IAgiChannel
     /// empty one. Neither is the marked one field, so the 1023 bytes are returned, in step, as 2.11.x returned them.
     /// </para>
     /// <para>
-    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line does not close
-    /// the value, this method throws and the channel refuses every later command, and when it does (the text before the
-    /// line feed ends in <c>)</c>), the rest of the value is read as the next command's reply.
+    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line holds no
+    /// <c>)</c> after the opening one, this method throws and the channel refuses every later command; when it holds
+    /// one (the text before the line feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned
+    /// with no exception, the rest of that line is dropped, and the text after the line feed is read as the next
+    /// command's reply.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">
@@ -402,8 +404,9 @@ public sealed class AgiChannel : IAgiChannel
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
     /// <c>result=0</c> above), or the connection closed before it arrived; or the value does not end on the reply line
     /// (it holds a line feed anywhere: nothing is cut), which leaves the channel out of step, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed ends in
-    /// <c>)</c>, nothing is thrown: the part before it is returned and the rest is read as the next command's reply.
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed contains a
+    /// <c>)</c>, nothing is thrown: the text up to the line's last <c>)</c> is returned, the rest of that line is
+    /// dropped, and the text after the line feed is read as the next command's reply.
     /// </exception>
     public async ValueTask<string> GetFullVariableAsync(
         string expression, string? channel = null, CancellationToken cancellationToken = default)
@@ -519,10 +522,11 @@ public sealed class AgiChannel : IAgiChannel
     /// a <c>DATABASE GET</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/> reads <c>a</c> for
     /// <c>a)b</c> there.
     /// <para>
-    /// A value that contains a line feed is not reassembled: when the reply line does not close the value, this method
-    /// throws and the channel refuses every later command, and when it does (the text before the line feed holds a
-    /// <c>)</c>), the text up to its last <c>)</c> is returned with no exception and the rest of the value is read as
-    /// the next command's reply.
+    /// A value that contains a line feed is not reassembled: when the reply line holds no <c>)</c> after the opening
+    /// one, this method throws and the channel refuses every later command; when it holds one (the text before the line
+    /// feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned with no exception, the rest of
+    /// that line is dropped, and the text after the line feed is read as the next command's reply: <c>a)x</c> LF
+    /// <c>b)</c> returns <c>a</c>, and <c>b)</c> is the next command's reply.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>

@@ -166,7 +166,7 @@ public sealed class AgiChannelReplyFieldsTests
     [InlineData(null, -1, "GET DATA \"f\"")]
     [InlineData(3000L, null, "GET DATA \"f\" 3000")]
     [InlineData(3000L, 4, "GET DATA \"f\" 3000 4")]
-    public void GetDataCommand_ShouldSendTheMaximum_WhenOnlyTheMaximumIsSet(long? timeout, int? maxDigits, string expected)
+    public void GetDataCommand_ShouldSendTheMaximumOnlyWhenPositive_WhenTimeoutAndMaximumVary(long? timeout, int? maxDigits, string expected)
     {
         new GetDataCommand { File = "f", Timeout = timeout, MaxDigits = maxDigits }.BuildCommand().Should().Be(expected);
     }
@@ -309,6 +309,20 @@ public sealed class AgiChannelReplyFieldsTests
         var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
 
         (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain(line);
+    }
+
+    [Fact]
+    public async Task DatabaseGetAsync_ShouldDropTheLineAfterTheLastParenthesis_WhenTheValueHoldsALineFeedAfterIt()
+    {
+        // Written for the test from the documented shape: the value a)x LF b) arrives as two reply lines.
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (a)x\nb)\n", ct);
+
+        var value = await replay.Channel.DatabaseGetAsync("f", "k", ct);
+        var next = await replay.Channel.SendCommandAsync("NOOP", ct);
+
+        value.Should().Be("a", "the text after the reply line's last ')' is dropped");
+        next.RawLine.Should().Be("b)", "only the text after the line feed is read as the next command's reply");
     }
 
     [Fact]
