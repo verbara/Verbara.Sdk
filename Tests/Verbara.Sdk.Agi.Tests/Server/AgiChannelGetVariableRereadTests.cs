@@ -56,13 +56,15 @@ public sealed class AgiChannelGetVariableRereadTests
     /// <summary>
     /// Names that are not a plain variable name: a function (it ends in <c>)</c>, and reading it runs it again) and
     /// names holding a character that <c>${…}</c> would read as syntax rather than as part of the name, or that would
-    /// split (<c>,</c>) or escape (<c>\</c>, <c>"</c>) the name as <c>FIELDQTY</c>'s first argument. Each of <c>}</c>,
+    /// split (<c>,</c>), escape (<c>\</c>, <c>"</c>) or nest (<c>[</c>, <c>]</c>: Asterisk does not split at a comma that
+    /// follows an unmatched <c>[</c>, so <c>FIELDQTY(V[2K,…)</c> counts one field) the name as <c>FIELDQTY</c>'s first
+    /// argument, and names holding a space or a tab, which the count was not measured to keep. Each of <c>}</c>,
     /// <c>)</c>, <c>,</c>, <c>\</c> and <c>"</c> also appears alone: <c>${V}2K}</c> would expand <c>V</c> and append
     /// <c>2K}</c>, and <c>FIELDQTY(V,2K,…)</c> would count the fields of <c>V</c> split at <c>2K</c>.
     /// </summary>
     public static TheoryData<string> NamesNotReadTwice() =>
         new("CUT(V_2K,-,1)", "CHANNEL(state)", "V_2K:0:5", "${V_2K}", "V{2K}", "V$2K", "V(2K", "V}2K", "V)2K",
-            "V,2K", "V\\2K", "V\"2K");
+            "V,2K", "V\\2K", "V\"2K", "V[2K", "V]2K", "V 2K", "V\t2K");
 
     [Theory]
     [MemberData(nameof(NamesNotReadTwice))]

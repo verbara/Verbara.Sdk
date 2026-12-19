@@ -244,16 +244,22 @@ public sealed class AgiChannel : IAgiChannel
     /// </para>
     /// <para>
     /// A name is plain when it is not empty and holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
-    /// <c>,</c>, <c>\</c> and <c>"</c>: a function (a name ending in <c>)</c>) is never run twice, and the other
-    /// characters would read as syntax inside <c>${…}</c> or as an argument separator of <c>FIELDQTY</c>. Those values
-    /// are returned as <c>GET VARIABLE</c> sent them, with no further command.
+    /// <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space and a tab: a function (a name ending in <c>)</c>) is never
+    /// run twice, and the other characters would read as syntax inside <c>${…}</c>, or would split, escape or nest
+    /// <c>FIELDQTY</c>'s arguments (Asterisk does not split arguments at a comma that follows an unmatched <c>[</c>, so
+    /// the count would read one field whatever the value holds). Those values are returned as <c>GET VARIABLE</c> sent
+    /// them, with no further command.
     /// </para>
     /// <para>
     /// The three commands are not atomic: another caller's command, or the dialplan, can change the variable between
     /// them. A line feed written into the value after the count was read reaches the second read, which then follows the
     /// line-feed rule of <see cref="GetFullVariableAsync"/>. The count relies on Asterisk's <c>func_strings</c> and
     /// <c>func_uri</c> modules. Without <c>func_strings</c>, Asterisk was measured replying <c>200 result=1 ()</c>, and the
-    /// cut is returned. A server without <c>func_uri</c> was not measured, so what the count reads there is not known.
+    /// cut is returned. Without <c>func_uri</c>, <c>URIDECODE</c> expands to nothing and the count reads <c>1</c> for any
+    /// value that is not empty, line feed or not, so a value with a line feed past its first 1023 bytes is read again
+    /// and that second read follows the line-feed rule of <see cref="GetFullVariableAsync"/>: it throws and the channel
+    /// refuses every later command, or, when the text before the line feed ends in <c>)</c>, it returns that text and
+    /// the rest is read as the next command's reply. Do not read such a value from a server without <c>func_uri</c>.
     /// </para>
     /// <para>
     /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line does not close
@@ -316,12 +322,13 @@ public sealed class AgiChannel : IAgiChannel
     /// <summary>
     /// Whether <paramref name="name"/> reads inside <c>${…}</c>, and as the first argument of <c>FIELDQTY</c>, as the same
     /// variable name: not a function (it would end in <c>)</c>) and holding no character that <c>${…}</c> reads as
-    /// syntax or that splits or escapes a function argument (<c>,</c>, <c>\</c>, <c>"</c>).
+    /// syntax or that splits, escapes or nests a function argument (<c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>),
+    /// and no space or tab.
     /// </summary>
     private static bool IsPlainVariableName(string name) =>
         name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0;
 
-    private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():,\\\"");
+    private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():,\\\"[] \t");
 
     /// <summary>
     /// Reads the value of a <c>200 result=1 (…)</c> reply, from the <c>(</c> after <c>result=1 </c> to the line's last
