@@ -804,9 +804,22 @@ as `"0"`, the same as a variable that holds the text `0`, and a value was cut at
 `DialActivity.DialStatus` and `QueueActivity.QueueStatus` are read with it, so a status Asterisk left unset, such as
 `QUEUESTATUS` on a queue call a member answered, is `null` where 2.11.x gave `"0"`.
 
-Two limits of Asterisk's were measured on the same versions. A value longer than 1023 bytes comes back cut to its first
-1023 bytes, and nothing in the reply marks the cut; that is unchanged. A value that holds a line feed arrives over two
-reply lines. When the first line does not close the value, the method throws `AgiException` and the channel refuses
+Two limits of Asterisk's were measured on the same versions. `GET VARIABLE` sends back at most the first 1023 bytes of
+a value, and nothing in the reply marks the cut. For a plain variable name, 2.12.0 now checks whether the whole value
+holds a line feed. If it holds none, the channel reads it again with `GET FULL VARIABLE` and returns it whole. A value
+holding a line feed past its first 1023 bytes still comes back cut, as before, and a warning naming the variable is
+logged. So does any long value on an Asterisk where the `func_strings` or `func_uri` module is not loaded. Nothing to
+change in a caller; code that worked around the cut can drop the workaround for values without line feeds. Three
+things to know:
+
+- Such a read sends three commands instead of one, so a test peer that scripts one reply sees two more commands.
+- The commands are not atomic: a line feed written into the variable between them reaches the second read, which then
+  fails as any read of a value holding a line feed does.
+- A function's value, and a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or longer than 8122 bytes, is still
+  cut to 1023 bytes. Use `GetFullVariableAsync` to expand such an expression whole, keeping in mind that it cuts
+  nothing, so a line feed in the value splits its reply.
+
+A value that holds a line feed arrives over two reply lines. When the first line does not close the value, the method throws `AgiException` and the channel refuses
 every later command: see
 [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
 

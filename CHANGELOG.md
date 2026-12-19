@@ -20,9 +20,42 @@ an unset status from a read that was skipped. `AgiReply.Parse` is unchanged, so 
 against 2.11.x keeps running and gets `null`; with nullable reference types enabled, code that returns the value as a
 `string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
-back cut to 1023 bytes with nothing marking the cut, which this release does not change; and a value holding a line
-feed arrives over two reply lines, which the method now refuses with `AgiException` when the first line does not close
-the value (#763). See
+back cut to 1023 bytes with nothing marking the cut, which this release works around for a plain variable without a
+line feed (#804); and a value holding a line feed arrives over two reply lines, which the method now refuses with
+`AgiException` when the first line does not close the value (#763). See
+[the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
+
+### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#804)
+
+`IAgiChannel.GetFullVariableAsync` and `AgiChannel.GetFullVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
+`GET FULL VARIABLE`. Asterisk expands the expression (`${NAME}`, `${FUNC(args)}`, and text outside `${}` as it is) on
+the script's channel, or on the channel named by its name or uniqueid. The result comes back whole: measured on
+Asterisk 22, 23 and 24 up to 65536 bytes. The read returns `""` both for a variable never set and for one set to
+nothing; `GetVariableAsync` tells them apart. An empty or blank channel throws `ArgumentException` before anything is
+sent. A channel Asterisk does not have throws the new `AgiChannelNotFoundException`, an `AgiException` that carries
+`Channel`. The interface member has a default implementation that throws `NotSupportedException`, so an
+`IAgiChannel` of your own that does not declare it still compiles. The read cuts nothing, so a line feed anywhere in
+the value splits the reply across lines: the call then throws and the channel refuses every later command, or, when
+the text before the line feed ends in `)`, it returns the part before it with no error and the next command reads the
+rest. Do not use it on a value that may hold a line feed. To check first,
+`${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}` reads `=1` for a set variable with none; without the
+`func_uri` module the answer carries no `=`, so only `=1` means no line feed.
+
+### Changed: AGI `GetVariableAsync` returns a long plain variable whole when it holds no line feed (#804)
+
+`AgiChannel.GetVariableAsync` (`Verbara.Sdk.Agi`) returns a plain variable longer than 1023 bytes whole when it holds
+no line feed. `GET VARIABLE` sends back at most the first 1023 bytes of a value, unmarked. When the reply carries
+exactly 1023 bytes and the name is a plain variable name, the channel first asks Asterisk how many line-feed-separated
+fields the whole value has, marked with a leading `=`
+(`GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"`). It reads the value again with
+`GET FULL VARIABLE` only on the exact answer `=1`. On any other answer it returns the first 1023 bytes, as 2.11.x did,
+and logs one warning that names the variable and carries none of its value. That includes an Asterisk without the
+`func_uri` or `func_strings` module, measured answering with no marked count. A long read therefore costs three
+commands instead of one. A function's value is still returned cut to its first 1023 bytes, with no further command.
+So is the value of a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or a name longer than 8122 bytes. Not
+breaking: every value 2.11.x returned is returned the same, or longer and whole, and the channel stays in step. The
+one exception is a line feed written into the variable by someone else between the count and the second read. A test
+peer that scripts one reply to `GET VARIABLE` sees two more commands for a 1023-byte value. See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)

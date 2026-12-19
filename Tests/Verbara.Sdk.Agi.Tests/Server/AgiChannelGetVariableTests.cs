@@ -128,15 +128,16 @@ public sealed class AgiChannelGetVariableTests
         string kind, string version, int bytesBeforeTheCharacter, string name, string character)
     {
         // Captured: the GET VARIABLE reply, cut to its first 1023 bytes inside the character, and the reply to the
-        // GET VARIABLE CELLMARK sent after it. Written for the test: the reply to the GET FULL VARIABLE the channel sends
-        // because the cut reply is 1023 bytes long, which those capture runs did not send for these variables. It holds
-        // the value as the dialplan set it, whole, as GET FULL VARIABLE was measured returning values of 2000 to 65536
-        // bytes whole and UTF-8 text as its bytes (Recordings/agi-exec-reply/README.md).
+        // GET VARIABLE CELLMARK sent after it. Written for the test: the replies to the two commands the channel sends
+        // because the cut reply is 1023 bytes long, which those capture runs did not send for these variables. The marked
+        // line-feed field count reads =1, as it was measured reading for every value with no line feed; the second read holds the
+        // value as the dialplan set it, whole, as GET FULL VARIABLE was measured returning values of 2000 to 65536 bytes
+        // whole and UTF-8 text as its bytes (Recordings/agi-exec-reply/README.md).
         var ct = TestContext.Current.CancellationToken;
         // The run the dialplan built the value from: the hex digits 0 to f, repeated.
         var run = string.Concat(Enumerable.Range(0, 1024).Select(i => (i % 16).ToString("x", CultureInfo.InvariantCulture)));
         var whole = run[..bytesBeforeTheCharacter] + character;
-        var replay = await AgiExecCapture.OpenGetVariableWithWrittenReplyAsync(kind, version, $"200 result=1 ({whole})", ct);
+        var replay = await AgiExecCapture.OpenGetVariableWithWrittenReplyAsync(kind, version, $"200 result=1 (=1)\n200 result=1 ({whole})", ct);
 
         var value = await replay.Channel.GetVariableAsync(name, ct);
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
@@ -144,7 +145,8 @@ public sealed class AgiChannelGetVariableTests
         value.Should().Be(whole, "the cut reply is 1023 bytes, so the value is read again whole");
         next.Should().Be("alive", "each command read its own reply");
         (await replay.SentCommandsAsync()).Should().Equal(
-            [$"GET VARIABLE \"{name}\"", $"GET FULL VARIABLE \"${{{name}}}\"", "GET VARIABLE \"CELLMARK\""]);
+            [$"GET VARIABLE \"{name}\"", $"GET FULL VARIABLE \"${{URIDECODE(%3D)}}${{FIELDQTY({name},${{URIDECODE(%0A)}})}}\"",
+                $"GET FULL VARIABLE \"${{{name}}}\"", "GET VARIABLE \"CELLMARK\""]);
     }
 
     /// <summary>The same three captures, each with how many bytes of the value come before the cut character.</summary>
