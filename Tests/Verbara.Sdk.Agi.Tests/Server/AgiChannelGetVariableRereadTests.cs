@@ -166,11 +166,12 @@ public sealed class AgiChannelGetVariableRereadTests
 
     private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
+    /// <summary>The hex digits 0 to f, repeated, as the dialplan built the captured values.</summary>
     private static string HexRun(int length) =>
         string.Create(length, 0, static (span, _) =>
         {
             for (var i = 0; i < span.Length; i++)
-                span[i] = "0123456789abcdef"[i % 16];
+                span[i] = (char)(i % 16 < 10 ? '0' + (i % 16) : 'a' + (i % 16) - 10);
         });
 
     private static (AgiChannel Channel, PipeWriter Replies, Func<Task<string[]>> Sent) Open()
