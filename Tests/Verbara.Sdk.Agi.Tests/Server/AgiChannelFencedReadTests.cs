@@ -484,6 +484,8 @@ public sealed class AgiChannelFencedReadTests
             await peer.SendAsync($"200 result=1 ({name}-value)\n", ct);
             var fence = await peer.NextCommandAsync(ct);
             order.Add(fence);
+            AgiExecCapture.MaskFences([fence]).Should().Equal(["GET FULL VARIABLE \"<N>\""],
+                $"the command after {command}'s reply is its own fence, before any command of the other read");
             await peer.SendAsync($"200 result=1 ({AgiExecCapture.FenceTextOf(fence)})\n", ct);
         }
 
