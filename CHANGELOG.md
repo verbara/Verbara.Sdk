@@ -898,6 +898,15 @@ never shows whether a commit was built. A hand-dispatched red performance run on
 and accepted, had refused the publish. A performance regression on a candidate is now read from the performance
 workflow and its breach issue. No package changes.
 
+### Changed: the release provenance gate sets aside the .NET 11 canary (#PRNUM)
+
+The publish job's check that the tagged commit shipped through main now also ignores the check runs of
+`.github/workflows/dotnet11-canary.yml`, matched by workflow path as it already does for release hygiene, the
+performance workflow and Dependabot's updates. The canary builds, tests and publishes the tree on the next .NET major,
+a toolchain no package ships with, fails by design when a preview breaks it, and is not a required check; its weekly
+run attaches to whatever commit is main's HEAD, so a red canary on a release commit would have refused the publish of
+a green build. No package changes.
+
 ## [2.11.0] - 2026-11-26
 
 ### Changed — BREAKING: six `StatusEvent` members and seven AMI types deprecated for 2.11.0 are removed (#621)
