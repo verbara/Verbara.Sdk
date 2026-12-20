@@ -117,11 +117,12 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     public async Task ReplayAsync(IReadOnlyList<CapturedFrame> frames, string step,
         Func<CapturedFrame, string?>? rewrite = null)
     {
-        foreach (var frame in ConferenceReliefCapture.Of(frames, step).Where(f => !f.IsResponse && f.ActionId is null))
+        var texts = ConferenceReliefCapture.Of(frames, step)
+            .Where(f => !f.IsResponse && f.ActionId is null)
+            .Select(f => rewrite is null ? f.Text : rewrite(f))
+            .OfType<string>();
+        foreach (var text in texts)
         {
-            var text = rewrite is null ? frame.Text : rewrite(frame);
-            if (text is null)
-                continue;
             if (!await Peer.WriteRawAsync(text))
                 throw new InvalidOperationException("The session ended during the replay.");
         }
