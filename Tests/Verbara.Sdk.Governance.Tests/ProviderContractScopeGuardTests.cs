@@ -349,6 +349,22 @@ public sealed class ProviderContractScopeGuardTests
     }
 
     [Fact]
+    public void DispatchValues_ShouldThrow_WhenAQualifiedConstNameHasTwoValues()
+    {
+        const string file = "src/Verbara.Sdk.VoiceAi.Tts/Acme/Synth.cs";
+        var sources = new Dictionary<string, string>
+        {
+            [file] = "class S { void D(Msg msg) { switch (msg.Type) { case Protocol.B: break; } } }",
+            ["src/Verbara.Sdk.VoiceAi.Tts/Acme/Protocol.cs"] = "static class Protocol { public const string B = \"B\"; }",
+            ["src/Verbara.Sdk.VoiceAi.Stt/Other/Protocol.cs"] = "static class Protocol { public const string B = \"other\"; }",
+        };
+
+        var act = () => ProviderContractScopeScanner.DispatchValues(sources, [file], "Type");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Protocol.B*");
+    }
+
+    [Fact]
     public void ContextClosure_ShouldIncludeSendOnlyAndNestedTypes_WhenTheyAreRegisteredInANamedContext()
     {
         var sources = new Dictionary<string, string>

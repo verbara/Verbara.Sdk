@@ -338,7 +338,7 @@ class AnnotationStripTests(_TempFiles):
 
 
 class NameCollisionTests(_TempFiles):
-    """A strip-list word used as a NAME survives (audit round 1 F1)."""
+    """A strip-list word used as a NAME survives: a by-name strip would delete wire properties named `description`."""
 
     def test_ShouldKeepAProperty_WhenItIsNamedLikeAnAnnotation(self):
         for name in ("description", "title", "summary", "example", "examples", "x-trace"):

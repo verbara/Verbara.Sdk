@@ -16,7 +16,7 @@
   "license_source_path": "LICENSE",
   "license_sha256": "0ddfd33741615ec5e006d1188c3cde92f8ed603500dea4f65f426d043485b871",
   "upstream_notice": "none: the repository root at the pin holds no NOTICE file (listing read 2026-12-20; a raw fetch of NOTICE at the pin returns 404)",
-  "changes": "unmodified: speech.v1.json is a byte-for-byte copy of the file at the pinned commit.",
+  "changes": "unmodified: speech.v1.json is a byte-for-byte copy of the file at the pinned commit. normalized.json beside it is derived from it by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
   "cadence": "Automated Discovery refreshes; discoveries/speech.v1.json last changed in 037be1b8 on 2025-12-11, measured 2026-12-20. This copy lags the live Discovery document Google serves.",
   "notes": "Declares `required` on none of its response schemas, so it supplies shape (field names and types), never presence: it is no authority for a presence fence. The SDK calls the synchronous v1 speech:recognize method."
 }

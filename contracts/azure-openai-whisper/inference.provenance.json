@@ -15,7 +15,7 @@
   "spec_license": "MIT",
   "license_source_path": "LICENSE",
   "license_sha256": "b37363bf2295aa0acde60ce78a60034a71a0955075fc01aa09cc23eadff44436",
-  "changes": "unmodified: inference.json is a byte-for-byte copy of the file at the pinned commit.",
+  "changes": "unmodified: inference.json is a byte-for-byte copy of the file at the pinned commit. normalized.json beside it is derived from it by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
   "cadence": "A frozen, versioned api-version file: its only commit after creation is a folder migration on 2026-09-29 (e9369ed0), before the pin, measured 2026-12-20.",
   "notes": "The authority for one fence: WhisperTranscriptionResponse.Text, required by audioResponse for the SDK's default api-version 2024-02-01. A caller who overrides the api-version gets whatever that version's file says; only the default is vendored. Azure OpenAI realtime (Voice Live) is not vendored: the SDK has no client for it."
 }

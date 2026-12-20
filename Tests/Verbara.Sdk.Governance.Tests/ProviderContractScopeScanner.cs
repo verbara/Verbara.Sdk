@@ -158,14 +158,20 @@ internal static class ProviderContractScopeScanner
                 var name = variable.Identifier.ValueText;
                 var value = literal!.Token.ValueText;
                 if (field.Parent is TypeDeclarationSyntax owner)
-                    constants[owner.Identifier.ValueText + "." + name] = value;
-                if (constants.TryGetValue(name, out var existing) && existing != value) ambiguous.Add(name);
-                constants[name] = value;
+                    Add(owner.Identifier.ValueText + "." + name, value);
+                Add(name, value);
             }
         }
 
         foreach (var name in ambiguous) constants.Remove(name);
         return constants;
+
+        // A name bound to two different values resolves to neither, so a comparison with it throws.
+        void Add(string key, string value)
+        {
+            if (constants.TryGetValue(key, out var existing) && existing != value) ambiguous.Add(key);
+            constants[key] = value;
+        }
     }
 
     private static string Compact(SyntaxNode node) =>

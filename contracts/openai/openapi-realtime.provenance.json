@@ -27,7 +27,7 @@
     "schemas_kept": 124,
     "output_sha256": "06dbea153c6a84e42ce2fdc788330b78b8b87c8928694c347892aa160dae266c"
   },
-  "changes": "modified: openapi-realtime.json keeps only the openapi and info header and the components/schemas reachable through $ref from the three roots, each schema as published, re-encoded from YAML to JSON with sorted keys by scripts/extract-openai-subtree.py; paths and every other schema are omitted.",
+  "changes": "modified: openapi-realtime.json keeps only the openapi and info header and the components/schemas reachable through $ref from the three roots, each schema as published, re-encoded from YAML to JSON with sorted keys by scripts/extract-openai-subtree.py; paths and every other schema are omitted. normalized.json beside it is derived from openapi-realtime.json by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
   "cadence": "Bot-published (openai-openapi-publisher), several commits a day: 8 on 2026-12-18 alone, head a87fd4c7, measured 2026-12-20. The pin is the commit the OpenAI reply fences cite.",
   "notes": "Describes event payloads, not transport framing: the WebSocket handshake, the model query parameter and the authentication headers are not in it. The SDK uses the GA RealtimeServerEvent schemas (no OpenAI-Beta header). response.cancelled, which the bridge handles, is not among RealtimeServerEvent's members at the pin (a beyond-contract exclusion)."
 }
