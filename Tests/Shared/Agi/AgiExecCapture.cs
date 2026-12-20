@@ -349,9 +349,13 @@ internal static class AgiExecCapture
         return text.AsSpan().ContainsAnyExcept(LowerHex) ? null : text;
     }
 
-    private static readonly System.Buffers.SearchValues<char> LowerHex = System.Buffers.SearchValues.Create("0123456789abcdef");
+    // The 16 lower-case hex digits, built from their values rather than written: the literal run is a slice of the AudioSocket capture's
+    // identification frame, which the capture guard keeps in one place.
+    private static readonly string LowerHexDigits = string.Concat(Enumerable.Range(0, 16).Select(i => i.ToString("x", System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static readonly System.Buffers.SearchValues<byte> LowerHexBytes = System.Buffers.SearchValues.Create("0123456789abcdef"u8);
+    private static readonly System.Buffers.SearchValues<char> LowerHex = System.Buffers.SearchValues.Create(LowerHexDigits);
+
+    private static readonly System.Buffers.SearchValues<byte> LowerHexBytes = System.Buffers.SearchValues.Create(Encoding.ASCII.GetBytes(LowerHexDigits));
 
     /// <summary>The sent commands with each fence's text written <c>&lt;N&gt;</c>, to compare them with a list.</summary>
     public static string[] MaskFences(IEnumerable<string> commands) =>

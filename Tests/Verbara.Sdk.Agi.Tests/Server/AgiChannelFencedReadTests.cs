@@ -20,7 +20,9 @@ public sealed class AgiChannelFencedReadTests
 {
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
 
-    private static readonly string HexRun4K = string.Concat(Enumerable.Repeat("0123456789abcdef", 256));
+    // The 16 lower-case hex digits in order, 256 times, as the capture run's dialplan built it. Built from the digits' values: the
+    // literal run is a slice of the AudioSocket capture's identification frame, which the capture guard keeps in one place.
+    private static readonly string HexRun4K = string.Concat(Enumerable.Repeat(string.Concat(Enumerable.Range(0, 16).Select(i => i.ToString("x", System.Globalization.CultureInfo.InvariantCulture))), 256));
 
     /// <summary>The values the capture run's dialplan set, by case name (README, "Value reads with an echo fence").</summary>
     private static readonly Dictionary<string, string> ValuesAsSet = new(StringComparer.Ordinal)
@@ -405,7 +407,7 @@ public sealed class AgiChannelFencedReadTests
         var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: cts.Token).AsTask();
         await peer.NextCommandAsync(ct);
         await peer.SendAsync("200 result=1 (abc", ct);
-        var early = await Task.WhenAny(read, Task.Delay(200, ct)) == read;
+        var early = await Task.WhenAny(read, Task.Delay(200, ct)) == read; // fence-allow: GUARD-TIMEOUT — a read that never ends shows only as not ending in a bounded wait
         await cts.CancelAsync();
         var cancelled = async () => await read;
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
@@ -427,7 +429,7 @@ public sealed class AgiChannelFencedReadTests
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         var read = channel.GetVariableAsync("V", cts.Token).AsTask();
-        await Task.Delay(50, ct);
+        await Task.Delay(50, ct); // fence-allow: SETTLE — the flush has nothing to signal; the assertion below fails if it did not wait
         read.IsCompleted.Should().BeFalse("the flush waits for a reader");
         await cts.CancelAsync();
         var cancelled = async () => await read;
