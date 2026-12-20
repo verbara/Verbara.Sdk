@@ -206,6 +206,18 @@ internal static class AgiExecCapture
         return await OpenBytesAsync([.. exec, .. read.AsSpan(headerEnd + 2)], PathOf(execKind, version), cancellationToken);
     }
 
+    /// <summary>The reply lines of a <see cref="GetVariablePathOf"/> capture, after its request header.</summary>
+    public static async Task<string[]> GetVariableReplyLinesAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var file = GetVariablePathOf(kind, version);
+        var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(file, cancellationToken));
+        var headerEnd = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        return text[(headerEnd + 2)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     /// <summary>
     /// Replays a <see cref="GetVariablePathOf"/> capture with one line written for the test, not captured, after its
     /// first reply: the reply to a second command the capture holds none for. Every other line is Asterisk's, in its
@@ -229,83 +241,272 @@ internal static class AgiExecCapture
             [.. bytes.AsSpan(0, split), .. Encoding.UTF8.GetBytes(writtenReply + "\n"), .. bytes.AsSpan(split)], file, cancellationToken);
     }
 
+
+
+
     /// <summary>
-    /// Replays a <see cref="GetVariablePathOf"/> capture with, after its first reply, the reply lines of a
-    /// <c>getvar-probe-*</c> capture of the same version (the answer to the marked line-feed field count
-    /// <c>GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"</c>, captured in another session):
-    /// every line is one Asterisk sent, joined here in the order the channel meets them.
+    /// The captures taken with the fence (README, "Value reads with an echo fence"): each holds the request header,
+    /// the reply to one value command, the echo of its fence (its text written as 32 zeros) and the reply to the
+    /// <c>GET VARIABLE CELLMARK</c> sent next; <c>hangup-exit</c> ends with the stream instead. <paramref name="kind"/>
+    /// names the case without the <c>fence-</c> prefix, for example <c>fullvar-forge</c>.
     /// </summary>
-    public static async Task<Replay> OpenGetVariableWithProbeReplyAsync(
-        string kind, string probeKind, string version, CancellationToken cancellationToken)
+    public static string FencePathOf(string kind, string version) =>
+        Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"fence-{kind}-asterisk-{version}.raw");
+
+    /// <summary>
+    /// Replays a <see cref="FencePathOf"/> capture one reply at a time; the captured echo is sent with the text of the
+    /// fence the channel sent, and any later fence is echoed too, except in <c>hangup-exit</c>, whose stream ended.
+    /// </summary>
+    public static async Task<Replay> OpenFenceAsync(string kind, string version, CancellationToken cancellationToken)
     {
-        var file = GetVariablePathOf(kind, version);
-        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
-        var probeFile = GetVariablePathOf(probeKind, version);
-        var probe = await File.ReadAllBytesAsync(probeFile, cancellationToken);
-        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
-        var probeHeaderEnd = probe.AsSpan().IndexOf("\n\n"u8);
-        if (headerEnd < 0 || probeHeaderEnd < 0)
-            throw new InvalidOperationException($"The capture {(headerEnd < 0 ? file : probeFile)} carries no AGI request header.");
-
-        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
-        if (firstReplyEnd < 0)
-            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
-
-        var split = headerEnd + 2 + firstReplyEnd + 1;
+        var file = FencePathOf(kind, version);
         return await OpenBytesAsync(
-            [.. bytes.AsSpan(0, split), .. probe.AsSpan(probeHeaderEnd + 2), .. bytes.AsSpan(split)], file, cancellationToken);
+            await File.ReadAllBytesAsync(file, cancellationToken), file, fenceDelimited: true,
+            endsClosed: kind == "hangup-exit", cancellationToken);
     }
 
     /// <summary>
-    /// The request header and first reply of a <see cref="GetVariablePathOf"/> capture, followed by every reply line of
-    /// another capture of the same version (a count and the reply to the command sent after it, captured in a later
-    /// session), and nothing else of the first capture: every line is one Asterisk sent, joined here in the order the
-    /// channel meets them.
+    /// Replays two <see cref="FencePathOf"/> captures of the same version as one session: the request header and value
+    /// reply of <paramref name="firstKind"/> with its echo, without the reply to the <c>CELLMARK</c> read that followed
+    /// it, then every reply line of <paramref name="secondKind"/>. Every line is one Asterisk sent, joined here in the
+    /// order the channel meets them.
     /// </summary>
-    public static async Task<byte[]> GetVariableFirstReplyWithCountBytesAsync(
-        string kind, string countKind, string version, CancellationToken cancellationToken)
+    public static async Task<Replay> OpenFencesJoinedAsync(string firstKind, string secondKind, string version, CancellationToken cancellationToken)
     {
-        var file = GetVariablePathOf(kind, version);
-        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
-        var countFile = GetVariablePathOf(countKind, version);
-        var count = await File.ReadAllBytesAsync(countFile, cancellationToken);
-        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
-        var countHeaderEnd = count.AsSpan().IndexOf("\n\n"u8);
-        if (headerEnd < 0 || countHeaderEnd < 0)
-            throw new InvalidOperationException($"The capture {(headerEnd < 0 ? file : countFile)} carries no AGI request header.");
-
-        var firstReplyEnd = bytes.AsSpan(headerEnd + 2).IndexOf((byte)'\n');
-        if (firstReplyEnd < 0)
-            throw new InvalidOperationException($"The capture {file} carries no reply after its header.");
-
-        return [.. bytes.AsSpan(0, headerEnd + 2 + firstReplyEnd + 1), .. count.AsSpan(countHeaderEnd + 2)];
+        var first = await File.ReadAllBytesAsync(FencePathOf(firstKind, version), cancellationToken);
+        var second = await File.ReadAllBytesAsync(FencePathOf(secondKind, version), cancellationToken);
+        var firstEnd = first.AsSpan(0, first.Length - 1).LastIndexOf((byte)'\n') + 1;
+        var secondStart = second.AsSpan().IndexOf("\n\n"u8) + 2;
+        return await OpenBytesAsync(
+            [.. first.AsSpan(0, firstEnd), .. second.AsSpan(secondStart)], FencePathOf(firstKind, version),
+            fenceDelimited: true, endsClosed: false, cancellationToken);
     }
-
-    /// <summary>Replays <see cref="GetVariableFirstReplyWithCountBytesAsync"/>.</summary>
-    public static async Task<Replay> OpenGetVariableFirstReplyWithCountAsync(
-        string kind, string countKind, string version, CancellationToken cancellationToken) =>
-        await OpenBytesAsync(
-            await GetVariableFirstReplyWithCountBytesAsync(kind, countKind, version, cancellationToken),
-            GetVariablePathOf(kind, version), cancellationToken);
 
     private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
         await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
 
-    private static async Task<Replay> OpenBytesAsync(byte[] bytes, string file, CancellationToken cancellationToken)
+    private static Task<Replay> OpenBytesAsync(byte[] bytes, string file, CancellationToken cancellationToken) =>
+        OpenBytesAsync(bytes, file, fenceDelimited: false, endsClosed: false, cancellationToken);
+
+    /// <summary>
+    /// Replays a capture one reply at a time, as Asterisk answers: the request header at once, and the lines of each
+    /// reply only once the channel has sent the command they answer (see <see cref="ReplyPump"/>). The channel's fence
+    /// (<c>GET FULL VARIABLE "&lt;32 hex&gt;"</c>) is answered by echoing the text it carries.
+    /// </summary>
+    private static async Task<Replay> OpenBytesAsync(
+        byte[] bytes, string file, bool fenceDelimited, bool endsClosed, CancellationToken cancellationToken)
     {
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
         var commands = new Pipe();
-        // The whole capture is written before anything reads it, and the longest is past the pipe's default 64 KiB pause
-        // threshold, at which the write would wait for a reader that has not started.
+        // A reply can be past the pipe's default 64 KiB pause threshold, at which the write would wait for the reader.
         var replies = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
-        await replies.Writer.WriteAsync(bytes, cancellationToken);
-        await replies.Writer.CompleteAsync();
+        await replies.Writer.WriteAsync(bytes.AsMemory(0, headerEnd + 2), cancellationToken);
 
         var reader = new FastAgiReader(replies.Reader);
         var request = await reader.ReadRequestAsync(cancellationToken);
         if (request.Script is null)
             throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
 
-        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+        var pump = new ReplyPump(SplitLines(bytes.AsSpan(headerEnd + 2)), fenceDelimited, endsClosed);
+        var run = pump.RunAsync(commands.Reader, replies.Writer);
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, async () =>
+        {
+            await commands.Writer.CompleteAsync();
+            await run;
+            return [.. pump.Sent];
+        });
+    }
+
+    /// <summary>Each line of <paramref name="bytes"/> with its line feed; a last line without one is kept as it is.</summary>
+    private static List<byte[]> SplitLines(ReadOnlySpan<byte> bytes)
+    {
+        var lines = new List<byte[]>();
+        while (!bytes.IsEmpty)
+        {
+            var end = bytes.IndexOf((byte)'\n');
+            var take = end < 0 ? bytes.Length : end + 1;
+            lines.Add(bytes[..take].ToArray());
+            bytes = bytes[take..];
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The fence the channel sends after a value command: <c>GET FULL VARIABLE "</c>, 32 lower-case hexadecimal
+    /// characters, <c>"</c>. Returns the 32 characters, or <see langword="null"/> for any other command.
+    /// </summary>
+    public static string? FenceTextOf(string command)
+    {
+        const string start = "GET FULL VARIABLE \"";
+        if (command.Length != start.Length + 33 || !command.StartsWith(start, StringComparison.Ordinal) || command[^1] != '"')
+            return null;
+
+        var text = command.Substring(start.Length, 32);
+        return text.AsSpan().ContainsAnyExcept(LowerHex) ? null : text;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> LowerHex = System.Buffers.SearchValues.Create("0123456789abcdef");
+
+    private static readonly System.Buffers.SearchValues<byte> LowerHexBytes = System.Buffers.SearchValues.Create("0123456789abcdef"u8);
+
+    /// <summary>The sent commands with each fence's text written <c>&lt;N&gt;</c>, to compare them with a list.</summary>
+    public static string[] MaskFences(IEnumerable<string> commands) =>
+        [.. commands.Select(c => FenceTextOf(c) is null ? c : "GET FULL VARIABLE \"<N>\"")];
+
+    /// <summary>Asterisk's echo of a fence whose text is <paramref name="text"/>, without its line feed.</summary>
+    public static byte[] EchoOf(string text) => Encoding.UTF8.GetBytes($"200 result=1 ({text})");
+
+    /// <summary>
+    /// Answers the commands a channel sends with a capture's lines. A command other than the fence gets one reply: the
+    /// <c>HANGUP</c> notices and <c>100</c> interim lines in front of it, then one line or a whole <c>520</c> usage
+    /// block, then the notices right behind it (Asterisk writes a notice right after a reply). Once every line has
+    /// been written, such a command finds the connection closed. The fence gets its echo, after the rest of the value
+    /// reply: in a capture taken with the fence (<c>fenceDelimited</c>), every line up to the captured echo, whose text
+    /// the channel's replaces; in one taken before the fence existed, the lines that close a value whose last line did
+    /// not end in <c>)</c>, then the notices that follow. A capture whose stream ended (<c>endsClosed</c>) closes the
+    /// connection instead of answering a fence once its lines are spent.
+    /// </summary>
+    private sealed class ReplyPump(List<byte[]> lines, bool fenceDelimited, bool endsClosed)
+    {
+        private int _next;
+        private byte[]? _lastReplyLine;
+        private bool _closed;
+
+        public List<string> Sent { get; } = [];
+
+        public async Task RunAsync(PipeReader commands, PipeWriter replies)
+        {
+            Exception? failure = null;
+            try
+            {
+                while (true)
+                {
+                    var read = await commands.ReadAsync();
+                    var buffer = read.Buffer;
+                    while (buffer.PositionOf((byte)'\n') is { } eol)
+                    {
+                        var command = Encoding.UTF8.GetString(buffer.Slice(0, eol));
+                        buffer = buffer.Slice(buffer.GetPosition(1, eol));
+                        Sent.Add(command);
+                        await AnswerAsync(command, replies);
+                    }
+
+                    commands.AdvanceTo(buffer.Start, read.Buffer.End);
+                    if (read.IsCompleted)
+                        break;
+                }
+            }
+            catch (Exception ex) when (Remember(ex, out failure))
+            {
+                throw;
+            }
+            finally
+            {
+                if (!_closed)
+                    await replies.CompleteAsync(failure);
+                await commands.CompleteAsync(failure);
+            }
+        }
+
+        private async Task AnswerAsync(string command, PipeWriter replies)
+        {
+            if (_closed)
+                return;
+
+            var chunk = new List<byte>();
+            if (FenceTextOf(command) is { } text)
+            {
+                if (fenceDelimited)
+                {
+                    while (_next < lines.Count && !IsCapturedEcho(lines[_next]))
+                        chunk.AddRange(lines[_next++]);
+                    if (_next < lines.Count)
+                    {
+                        _next++;
+                        chunk.AddRange(EchoOf(text));
+                        chunk.Add((byte)'\n');
+                    }
+                    else if (endsClosed)
+                    {
+                        await WriteAsync(replies, chunk);
+                        _closed = true;
+                        await replies.CompleteAsync();
+                        return;
+                    }
+                    else
+                    {
+                        chunk.AddRange(EchoOf(text));
+                        chunk.Add((byte)'\n');
+                    }
+                }
+                else
+                {
+                    while (_lastReplyLine is { } last && !EndsInParenthesis(last) && _next < lines.Count)
+                        chunk.AddRange(_lastReplyLine = lines[_next++]);
+                    while (_next < lines.Count && Is(lines[_next], "HANGUP"))
+                        chunk.AddRange(lines[_next++]);
+                    chunk.AddRange(EchoOf(text));
+                    chunk.Add((byte)'\n');
+                }
+
+                await WriteAsync(replies, chunk);
+                return;
+            }
+
+            if (_next >= lines.Count)
+            {
+                _closed = true;
+                await replies.CompleteAsync();
+                return;
+            }
+
+            while (_next < lines.Count && (Is(lines[_next], "HANGUP") || StartsWith(lines[_next], "100 ")))
+                chunk.AddRange(lines[_next++]);
+            if (_next < lines.Count && StartsWith(lines[_next], "520-"))
+            {
+                while (_next < lines.Count)
+                {
+                    var line = lines[_next++];
+                    chunk.AddRange(line);
+                    if (StartsWith(line, "520 "))
+                        break;
+                }
+            }
+            else if (_next < lines.Count)
+            {
+                chunk.AddRange(_lastReplyLine = lines[_next++]);
+            }
+
+            while (_next < lines.Count && Is(lines[_next], "HANGUP"))
+                chunk.AddRange(lines[_next++]);
+            await WriteAsync(replies, chunk);
+        }
+
+        private static async Task WriteAsync(PipeWriter replies, List<byte> chunk)
+        {
+            if (chunk.Count > 0)
+                await replies.WriteAsync(chunk.ToArray());
+        }
+
+        private static ReadOnlySpan<byte> Text(byte[] line) => line.AsSpan().TrimEnd("\r\n"u8);
+
+        private static bool Is(byte[] line, string text) => Text(line).SequenceEqual(Encoding.ASCII.GetBytes(text));
+
+        private static bool StartsWith(byte[] line, string text) => line.AsSpan().StartsWith(Encoding.ASCII.GetBytes(text));
+
+        private static bool EndsInParenthesis(byte[] line) => Text(line).EndsWith(")"u8);
+
+        /// <summary>A capture's echo of its own fence: <c>200 result=1 (</c>, 32 hexadecimal characters, <c>)</c>.</summary>
+        private static bool IsCapturedEcho(byte[] line)
+        {
+            var text = Text(line);
+            return text.Length == 47 && text.StartsWith("200 result=1 ("u8) && text[^1] == (byte)')'
+                && !text[14..46].ContainsAnyExcept(LowerHexBytes);
+        }
     }
 
     /// <summary>
@@ -363,6 +564,7 @@ internal static class AgiExecCapture
     private static async Task PumpInOrderAsync(PipeReader commands, PipeWriter replies, string[] lines, int[] gates, List<string> sent)
     {
         var next = 0;
+        var commandsCounted = 0;
         var closed = false;
         Exception? failure = null;
         try
@@ -373,14 +575,25 @@ internal static class AgiExecCapture
                 var buffer = read.Buffer;
                 while (buffer.PositionOf((byte)'\n') is { } eol)
                 {
-                    sent.Add(Encoding.UTF8.GetString(buffer.Slice(0, eol)));
+                    var command = Encoding.UTF8.GetString(buffer.Slice(0, eol));
+                    sent.Add(command);
                     buffer = buffer.Slice(buffer.GetPosition(1, eol));
 
-                    while (next < lines.Length && gates[next] <= sent.Count)
+                    // The fence is answered at once, after the lines already delivered: the tapes were captured before the
+                    // fence existed, and it is not one of the commands their order counts.
+                    if (FenceTextOf(command) is { } text)
+                    {
+                        if (!closed)
+                            await replies.WriteAsync((byte[])[.. EchoOf(text), (byte)'\n']);
+                        continue;
+                    }
+
+                    commandsCounted++;
+                    while (next < lines.Length && gates[next] <= commandsCounted)
                         await replies.WriteAsync(Encoding.UTF8.GetBytes(lines[next++] + "\n"));
 
                     // The capture holds nothing more for this command: close, as a peer with nothing to say would.
-                    if (!closed && next == lines.Length && gates[^1] < sent.Count)
+                    if (!closed && next == lines.Length && gates[^1] < commandsCounted)
                     {
                         closed = true;
                         await replies.CompleteAsync();
@@ -420,19 +633,97 @@ internal static class AgiExecCapture
         return text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>Marks, in replies written for a test, where Asterisk's echo of the channel's fence goes.</summary>
+    public const string Fence = "{FENCE}";
+
     /// <summary>
     /// A channel over reply lines written for the test, not captured, for an order Asterisk was not measured sending
-    /// (for example its <c>HANGUP</c> notice before a reply).
+    /// (for example its <c>HANGUP</c> notice before a reply). Each <see cref="Fence"/> in <paramref name="replies"/>
+    /// stands for the echo of the channel's next fence, <c>200 result=1 (&lt;N&gt;)</c> with the text the channel sent,
+    /// and the line ending written after it: the lines up to it are delivered at once, and the rest once that fence
+    /// has been sent. The connection closes after the last line.
     /// </summary>
-    public static async Task<Replay> OverRepliesAsync(string replies, CancellationToken cancellationToken)
+    public static Task<Replay> OverRepliesAsync(string replies, CancellationToken cancellationToken) =>
+        OverReplyBytesAsync(Encoding.UTF8.GetBytes(replies), cancellationToken);
+
+    /// <summary>
+    /// <see cref="OverRepliesAsync"/> over bytes, for replies that are not valid UTF-8 (a character cut by Asterisk);
+    /// <see cref="Fence"/> is matched as its UTF-8 bytes. <paramref name="options"/> sets the replies' pipe, for example
+    /// a small segment size so one reply line spans several buffer segments.
+    /// </summary>
+    public static async Task<Replay> OverReplyBytesAsync(byte[] replies, CancellationToken cancellationToken, PipeOptions? options = null)
     {
         var commands = new Pipe();
-        var pipe = new Pipe();
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(replies), cancellationToken);
-        await pipe.Writer.CompleteAsync();
+        var pipe = new Pipe(options ?? new PipeOptions(pauseWriterThreshold: 0));
+        var parts = SplitAtFence(replies);
+        await pipe.Writer.WriteAsync(parts[0], cancellationToken);
+        if (parts.Count == 1)
+            await pipe.Writer.CompleteAsync();
 
         var reader = new FastAgiReader(pipe.Reader);
-        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, () => ReadSentAsync(commands));
+        var sent = new List<string>();
+        var run = EchoOverRepliesAsync(commands.Reader, pipe.Writer, parts, sent);
+        return new Replay(new AgiChannel(new FastAgiWriter(commands.Writer), reader), reader, async () =>
+        {
+            await commands.Writer.CompleteAsync();
+            await run;
+            return [.. sent];
+        });
+    }
+
+    private static List<byte[]> SplitAtFence(byte[] replies)
+    {
+        var token = Encoding.UTF8.GetBytes(Fence);
+        var parts = new List<byte[]>();
+        var rest = replies.AsSpan();
+        while (rest.IndexOf(token) is var at and >= 0)
+        {
+            parts.Add(rest[..at].ToArray());
+            rest = rest[(at + token.Length)..];
+        }
+
+        parts.Add(rest.ToArray());
+        return parts;
+    }
+
+    private static async Task EchoOverRepliesAsync(PipeReader commands, PipeWriter replies, List<byte[]> parts, List<string> sent)
+    {
+        var part = 1;
+        Exception? failure = null;
+        try
+        {
+            while (true)
+            {
+                var read = await commands.ReadAsync();
+                var buffer = read.Buffer;
+                while (buffer.PositionOf((byte)'\n') is { } eol)
+                {
+                    var command = Encoding.UTF8.GetString(buffer.Slice(0, eol));
+                    buffer = buffer.Slice(buffer.GetPosition(1, eol));
+                    sent.Add(command);
+                    if (part < parts.Count && FenceTextOf(command) is { } text)
+                    {
+                        await replies.WriteAsync((byte[])[.. EchoOf(text), .. parts[part++]]);
+                        if (part == parts.Count)
+                            await replies.CompleteAsync();
+                    }
+                }
+
+                commands.AdvanceTo(buffer.Start, read.Buffer.End);
+                if (read.IsCompleted)
+                    break;
+            }
+        }
+        catch (Exception ex) when (Remember(ex, out failure))
+        {
+            throw;
+        }
+        finally
+        {
+            if (part < parts.Count)
+                await replies.CompleteAsync(failure);
+            await commands.CompleteAsync(failure);
+        }
     }
 
     internal sealed class LiveReplay(Replay replay, PipeWriter replies, string[] lines)

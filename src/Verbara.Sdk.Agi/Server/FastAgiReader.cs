@@ -133,7 +133,7 @@ public sealed class FastAgiReader
     private const string UsageBlockEnd = "520 ";
     private const int UsageErrorStatus = 520;
 
-    private async ValueTask<AgiReply?> ReadUsageBlockAsync(string firstLine, CancellationToken ct)
+    internal async ValueTask<AgiReply?> ReadUsageBlockAsync(string firstLine, CancellationToken ct)
     {
         var block = new StringBuilder(firstLine);
         while (true)
@@ -174,6 +174,37 @@ public sealed class FastAgiReader
             {
                 return null;
             }
+        }
+    }
+
+    /// <summary>Records a <c>HANGUP</c> notice read by a caller that reads raw lines.</summary>
+    internal void RecordHangupNotice() => HangupNoticeReceived = true;
+
+    /// <summary>
+    /// Read one line as received, without its line feed and with every CR kept, and its length in bytes; or
+    /// (<see langword="null"/>, 0) when the stream ends first, a partial last line included.
+    /// </summary>
+    internal async ValueTask<(string? Line, int ByteCount)> ReadRawLineAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            var result = await _reader.ReadAsync(ct).ConfigureAwait(false);
+            var buffer = result.Buffer;
+            var reader = new SequenceReader<byte>(buffer);
+            if (reader.TryReadTo(out ReadOnlySequence<byte> lineBytes, (byte)'\n'))
+            {
+                var text = lineBytes.IsSingleSegment
+                    ? Encoding.UTF8.GetString(lineBytes.FirstSpan)
+                    : Encoding.UTF8.GetString(lineBytes.ToArray());
+                // Measured before the advance, which returns the line's segments to the pool.
+                var byteCount = (int)lineBytes.Length;
+                _reader.AdvanceTo(reader.Position);
+                return (text, byteCount);
+            }
+
+            _reader.AdvanceTo(buffer.Start, buffer.End);
+            if (result.IsCompleted)
+                return (null, 0);
         }
     }
 
