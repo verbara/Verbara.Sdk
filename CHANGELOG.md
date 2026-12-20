@@ -531,8 +531,8 @@ reported once. No public API changes.
 Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b` is answered
 `200 result=1 (a` on one line and `b)` on the next, and the second line is still on the connection ahead of the reply
 to the next command. Up to 2.11.x `AgiChannel.SendCommandAsync` (`Verbara.Sdk.Agi`) returned the first line with a cut
-`Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them except the value reads
-(`GetVariableAsync`, `GetFullVariableAsync`, `DatabaseGetAsync`, which read the value whole since #PRNUM), now throw
+`Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, except the value reads
+`GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync`, which read the value whole (#PRNUM), now throw
 `AgiException`, with the
 command and the reply line, when a `200` reply's value in parentheses has no `)` after it on the line. From then on the
 channel is out of step: every later call throws `AgiException` with nothing sent, and the script should end so the
