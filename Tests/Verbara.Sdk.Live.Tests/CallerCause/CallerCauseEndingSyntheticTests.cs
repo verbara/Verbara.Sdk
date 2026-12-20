@@ -307,6 +307,19 @@ public sealed class CallerCauseEndingSyntheticTests
             "the creating channel is the one that waited and was answered, so it is still the caller");
     }
 
+    [Fact]
+    public async Task Restore_ShouldCarryNoProof_WhenACallSeenWholeIsSavedAndReadBack()
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ConnectedCallAsync(rig);
+        var live = rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, Caller)!;
+
+        var restored = Verbara.Sdk.Sessions.Serialization.CallSessionSnapshot.FromSession(live).ToSession();
+
+        live.CallerCauseProof.Should().NotBeNull("premise: the live call holds its proof");
+        restored.CallerCauseProof.Should().BeNull("the proof is never stored, so a restored call keeps the previous rule");
+    }
+
     public static TheoryData<string, string, bool, bool> UnmeasuredTransferShapes => new()
     {
         { "Success", "Threeway", true, true },
