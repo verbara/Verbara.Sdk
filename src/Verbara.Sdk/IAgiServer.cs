@@ -91,9 +91,11 @@ public interface IAgiChannel
     /// of them can look like the reply to another command. <c>AgiChannel</c> therefore fences every value read: once the
     /// first line of the reply has been read, and before any other caller's command, it sends
     /// <c>GET FULL VARIABLE "N"</c>, where <c>N</c> is 32 hexadecimal characters drawn from a cryptographic random source
-    /// for this read alone, and reads every line up to Asterisk's echo of it, <c>200 result=1 (N)</c>. Everything before
-    /// the echo is the value, its line feeds included. A value cannot forge the echo: <c>N</c> does not exist until the
-    /// value's reply has been written. A read sends two commands, four for a value read again (below). A <c>HANGUP</c>
+    /// for this read alone, and reads every line up to Asterisk's echo of it, <c>200 result=1 (N)</c>. The value is
+    /// everything between <c>200 result=1 (</c> and the last <c>)</c> before the echo, its line feeds included, less the
+    /// <c>HANGUP</c> notices after its last line. A value cannot forge the echo: <c>N</c> is drawn from a cryptographic
+    /// random source, used for this read alone, and sent only after the value's reply line has been read. A read sends
+    /// two commands, four for a value read again (below). A <c>HANGUP</c>
     /// notice that arrives after the value's last line is recorded in <c>AgiChannel.HangupNoticeReceived</c>, not
     /// returned. After a valueless <c>200</c> (<c>result=0</c>, <c>result=-1</c>) the echo is read too, and only
     /// <c>HANGUP</c> notices may come before it; any other line throws <c>AgiException</c>, with the channel in step. A
@@ -135,8 +137,12 @@ public interface IAgiChannel
     /// A first reply line that never ends is waited for until <paramref name="cancellationToken"/> is cancelled.
     /// </description></item>
     /// <item><description>
-    /// One CR right before the line feed that ends the value's last line, or the echo's line, is read as part of the line
-    /// ending and dropped. Every other CR is returned, a CR before a line feed inside the value included (CR LF inside a
+    /// The whole reply is held in memory until the echo arrives: a value of many megabytes, which a hostile dialplan or
+    /// peer can send, is buffered whole before the fence ends the read. Nothing bounds its size.
+    /// </description></item>
+    /// <item><description>
+    /// One CR right before the line feed that ends the reply's last line (the line that ends in the value's closing
+    /// parenthesis), or the echo's line, is read as part of the line ending and dropped. Every other CR is returned, a CR before a line feed inside the value included (CR LF inside a
     /// value comes back as CR LF).
     /// </description></item>
     /// <item><description>
@@ -179,8 +185,10 @@ public interface IAgiChannel
     /// </returns>
     /// <remarks>
     /// <para>
-    /// When <paramref name="channel"/> names a channel Asterisk does not have, it replies <c>200 result=0</c>, and
-    /// <c>AgiChannel</c> throws <c>AgiChannelNotFoundException</c>, an <c>AgiException</c>. Any other reply that is not
+    /// When <paramref name="channel"/> is given and Asterisk replies <c>200 result=0</c>, <c>AgiChannel</c> throws
+    /// <c>AgiChannelNotFoundException</c>, an <c>AgiException</c>. That reading is near-certain, not certain: Asterisk
+    /// sends <c>result=0</c> when it has no channel by that name or uniqueid, and also when it cannot allocate the buffer
+    /// for the expansion. Any other reply that is not
     /// <c>200 result=1 (…)</c> throws <c>AgiException</c>, whose message carries the reply line; a <c>511</c> reply throws
     /// <c>AgiHangupException</c>, as for every command.
     /// </para>
@@ -188,7 +196,7 @@ public interface IAgiChannel
     /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines. The read is
     /// fenced, as <see cref="GetVariableAsync"/> describes, so the value comes back whole, line feeds included, with the
     /// same handling of a <c>HANGUP</c> notice, a cut reply, a cancellation and a closed connection. When
-    /// <paramref name="channel"/> names a channel that does not exist, the echo is read before
+    /// Asterisk replies <c>200 result=0</c> for a named channel, the echo is read before
     /// <c>AgiChannelNotFoundException</c> is thrown, so the channel stays in step.
     /// </para>
     /// <para>

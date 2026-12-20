@@ -337,6 +337,7 @@ public sealed class AgiChannelReplyFieldsTests
         var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
 
         await act.Should().ThrowExactlyAsync<AgiHangupException>("a 511 reply is a hang-up for every command");
+        (await replay.SentCommandsAsync()).Should().Equal(["DATABASE GET \"f\" \"k\""], "no value follows a refusal, so no fence is sent");
     }
 
     [Fact]

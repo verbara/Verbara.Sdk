@@ -24,8 +24,10 @@ public class AgiApplicationNotFoundException(string application)
 }
 
 /// <summary>
-/// Asterisk has no channel by the name or uniqueid a <c>GET FULL VARIABLE</c> named: it replied <c>200 result=0</c>,
-/// which it sends to that command only then, and read nothing. The channel may have hung up already.
+/// Asterisk has, almost certainly, no channel by the name or uniqueid a <c>GET FULL VARIABLE</c> named: it replied
+/// <c>200 result=0</c> and read nothing. Asterisk sends that reply to this command when the channel does not exist, and
+/// also when it cannot allocate the buffer for the expansion, which this reply cannot tell apart. The channel may have
+/// hung up already.
 /// </summary>
 /// <param name="channel">The channel name or uniqueid the command named.</param>
 public class AgiChannelNotFoundException(string channel)

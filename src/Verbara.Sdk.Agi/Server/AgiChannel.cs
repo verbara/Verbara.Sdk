@@ -433,7 +433,9 @@ public sealed class AgiChannel : IAgiChannel
             // The echo was read: whatever is thrown from here on leaves the channel in step.
             settled = true;
             var notices = TrailingNotices(in lines);
-            if (notices > 0 || noticed)
+            // HANGUP lines count as notices only after a complete value, as on a close or a cancel: before a cut
+            // value's last line they are value text.
+            if (noticed || (notices > 0 && !IsCutValue(firstText, glued, in lines, reply)))
                 _reader.RecordHangupNotice();
             lines.RemoveLast(notices);
 
@@ -539,6 +541,14 @@ public sealed class AgiChannel : IAgiChannel
         var last = DropOneCr(lines[end - 1].Line);
         return last.EndsWith(')') && (end > 1 || last.Length > ValueReplyStart.Length);
     }
+
+    /// <summary>
+    /// Whether a reply that opened a value form was cut: the echo arrived inside a line, or the lines before the
+    /// trailing <c>HANGUP</c> lines do not end the value. A reply with no value form is never a cut value.
+    /// </summary>
+    private static bool IsCutValue(string firstText, bool glued, in ReplyLines lines, AgiReply reply) =>
+        firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal)
+        && (glued || !CompleteBeforeNotices(in lines, reply));
 
     /// <summary>
     /// When the echo will not be read (a closed connection, a cancel), records the <c>HANGUP</c> notices already read
@@ -661,8 +671,9 @@ public sealed class AgiChannel : IAgiChannel
     /// included.
     /// </remarks>
     /// <exception cref="AgiChannelNotFoundException">
-    /// <paramref name="channel"/> was given and Asterisk replied <c>200 result=0</c>: it has no channel by that name or
-    /// uniqueid. The echo has been read, so the channel stays in step.
+    /// <paramref name="channel"/> was given and Asterisk replied <c>200 result=0</c>: almost certainly it has no channel
+    /// by that name or uniqueid, though Asterisk sends the same reply when it cannot allocate the buffer for the
+    /// expansion. The echo has been read, so the channel stays in step.
     /// </exception>
     /// <exception cref="AgiHangupException">
     /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed after the value and a
@@ -696,8 +707,9 @@ public sealed class AgiChannel : IAgiChannel
         if (read.Value is { } value)
             return value;
 
-        // Asterisk sends result=0 to GET FULL VARIABLE only when the channel named does not exist (res_agi); the
-        // script's own channel always does.
+        // Asterisk sends result=0 to GET FULL VARIABLE when the channel named does not exist, and also when it cannot
+        // allocate the expansion's buffer (res_agi); the first is by far the likely reading. The script's own channel
+        // always exists.
         if (channel is not null && reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
             throw new AgiChannelNotFoundException(channel);
 

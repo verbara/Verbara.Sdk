@@ -362,6 +362,21 @@ public sealed class AgiChannelFencedReadTests
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldNotRecordANotice_WhenTheEchoFollowsAHangupLineInsideACutValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            $"200 result=1 (abc\nHANGUP\n{AgiExecCapture.Fence}\n200 result=1 (alive)\n", ct);
+
+        var read = async () => await replay.Channel.GetFullVariableAsync("${V}", cancellationToken: ct);
+
+        await read.Should().ThrowExactlyAsync<AgiException>().WithMessage("*cut*");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse(
+            "before the value's last line a HANGUP line is value text, as when the stream ends there instead of the echo");
+        (await replay.Channel.SendCommandAsync("GET VARIABLE CELLMARK", ct)).RawLine.Should().Be("200 result=1 (alive)");
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task GetFullVariableAsync_ShouldRecordTheNotice_WhenCancelledAfterTheNoticeWhileWaitingForTheEcho()
     {
         var ct = TestContext.Current.CancellationToken;
