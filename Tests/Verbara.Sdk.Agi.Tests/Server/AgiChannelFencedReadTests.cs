@@ -524,6 +524,29 @@ public sealed class AgiChannelFencedReadTests
         }
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldSendANewFenceForEachRead_WhenOneChannelReadsManyTimes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer();
+        var fences = new List<string>();
+
+        // 40 reads: past two draws of the random source, which serves sixteen fences at a time.
+        for (var i = 0; i < 40; i++)
+        {
+            var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+            await peer.NextCommandAsync(ct);
+            await peer.SendAsync("200 result=1 (v)\n", ct);
+            var fence = AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct));
+            fence.Should().NotBeNull("every value read is followed by a fence of 32 lower-case hex characters");
+            fences.Add(fence!);
+            await peer.SendAsync($"200 result=1 ({fence})\n", ct);
+            (await read).Should().Be("v");
+        }
+
+        fences.Should().OnlyHaveUniqueItems("a value cannot know the fence that follows it");
+    }
+
     /// <summary>A peer the test drives line by line: it reads the channel's commands and writes its replies.</summary>
     private sealed class LivePeer
     {

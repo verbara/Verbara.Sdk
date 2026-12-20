@@ -34,6 +34,7 @@ public sealed class FastAgiReaderRawLineTests
         var second = await reader.ReadRawLineAsync(TestContext.Current.CancellationToken);
 
         first.Should().Be(("a\r\r", 3));
-        second.Should().Be(((string?)null, 0), "a partial last line is not a line");
+        second.Line.Should().BeNull("a partial last line is not a line");
+        second.ByteCount.Should().Be(0);
     }
 }

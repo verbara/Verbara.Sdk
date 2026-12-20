@@ -595,7 +595,10 @@ internal static class AgiExecCapture
                     if (FenceTextOf(command) is { } text)
                     {
                         if (!closed)
-                            await replies.WriteAsync((byte[])[.. EchoOf(text), (byte)'\n']);
+                        {
+                            byte[] echo = [.. EchoOf(text), (byte)'\n'];
+                            await replies.WriteAsync(echo);
+                        }
                         continue;
                     }
 
@@ -714,7 +717,8 @@ internal static class AgiExecCapture
                     sent.Add(command);
                     if (part < parts.Count && FenceTextOf(command) is { } text)
                     {
-                        await replies.WriteAsync((byte[])[.. EchoOf(text), .. parts[part++]]);
+                        byte[] echoThenPart = [.. EchoOf(text), .. parts[part++]];
+                        await replies.WriteAsync(echoThenPart);
                         if (part == parts.Count)
                             await replies.CompleteAsync();
                     }

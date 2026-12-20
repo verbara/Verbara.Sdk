@@ -563,13 +563,32 @@ public sealed class AgiChannel : IAgiChannel
 
     private static string DropOneCr(string line) => line.EndsWith('\r') ? line[..^1] : line;
 
-    /// <summary>32 lowercase hexadecimal characters from a cryptographic random source, new for each read.</summary>
-    private static string NewFence()
+    /// <summary>
+    /// 32 lowercase hexadecimal characters from a cryptographic random source, new for each read. The random bytes of
+    /// <see cref="FencesPerDraw"/> fences are drawn at once: one draw costs about as much as the rest of a fenced read in
+    /// process. Each fence's bytes are used once and cleared. Called only under the turn, so the buffer needs no lock.
+    /// </summary>
+    private string NewFence()
     {
-        Span<byte> random = stackalloc byte[16];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(random);
-        return Convert.ToHexStringLower(random);
+        var pool = _fenceRandom ??= new byte[FenceRandomBytes * FencesPerDraw];
+        if (_fenceRandomUsed == FencesPerDraw)
+        {
+            System.Security.Cryptography.RandomNumberGenerator.Fill(pool);
+            _fenceRandomUsed = 0;
+        }
+
+        var random = pool.AsSpan(_fenceRandomUsed++ * FenceRandomBytes, FenceRandomBytes);
+        var fence = Convert.ToHexStringLower(random);
+        random.Clear();
+        return fence;
     }
+
+    private const int FenceRandomBytes = 16;
+    private const int FencesPerDraw = 16;
+
+    // The random bytes of the next fences; null until the first value read. Read and written only under the turn.
+    private byte[]? _fenceRandom;
+    private int _fenceRandomUsed = FencesPerDraw;
 
     private const string HangupNotice = "HANGUP";
     private const string InterimReplyStart = "100 ";
