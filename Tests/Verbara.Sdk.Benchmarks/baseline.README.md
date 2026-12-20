@@ -248,7 +248,7 @@ The four `AsyncEventPumpBenchmark` rows carry a time band read from 29 hosted ru
 |---|--:|--:|--:|--:|
 | `AsyncEventPumpBenchmark.EnqueueAndConsume1000Events` | 121,436 | 65 | 82,185–178,164 | 14.5 pp |
 | `AsyncEventPumpBenchmark.Refuse9000Of10000Events` | 481,911 | 75 | 310,235–783,546 | 10.5 pp |
-| `AsyncEventPumpBenchmark.EnqueueOnly10000Events` | 494,976 | 60 | 407,206–695,521 | 14.6 pp |
+| `AsyncEventPumpBenchmark.EnqueueOnly10000Events` | 494,976 | 60 | 407,205–695,521 | 14.6 pp |
 | `AsyncEventPumpBenchmark.Prefill10000ThenConsume` | 702,787 | 60 | 568,237–1,033,822 | 10.4 pp |
 
 These rows read up to 2.5× apart across the fleet (the slowest always a Xeon Platinum 8370C), so
