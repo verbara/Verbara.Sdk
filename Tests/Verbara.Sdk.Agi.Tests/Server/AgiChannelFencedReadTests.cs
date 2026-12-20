@@ -20,6 +20,10 @@ public sealed class AgiChannelFencedReadTests
 {
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
 
+    // The bound on a call made after a cancel or a closed connection: refused at once when the channel is out of step,
+    // so a channel left in step fails on the assertion instead of waiting for a peer that never answers.
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+
     // The 16 lower-case hex digits in order, 256 times, as the capture run's dialplan built it. Built from the digits' values: the
     // literal run is a slice of the AudioSocket capture's identification frame, which the capture guard keeps in one place.
     private static readonly string HexRun4K = string.Concat(Enumerable.Repeat(string.Concat(Enumerable.Range(0, 16).Select(i => i.ToString("x", System.Globalization.CultureInfo.InvariantCulture))), 256));
@@ -338,10 +342,59 @@ public sealed class AgiChannelFencedReadTests
         var raw = async () => await replay.Channel.SendCommandAsync("NOOP", ct);
 
         await read.Should().ThrowExactlyAsync<AgiHangupException>();
+        replay.Channel.HangupNoticeReceived.Should().BeTrue("the HANGUP notices after the value's last line were read before the stream ended");
         await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
         await raw.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
         AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
             ["GET FULL VARIABLE \"${V_FORGE}\"", "GET FULL VARIABLE \"<N>\""], "nothing is written after the fence");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldNotRecordANotice_WhenTheStreamEndsAfterAHangupLineInsideACutValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (abc\nHANGUP\n", ct);
+
+        var read = async () => await replay.Channel.GetFullVariableAsync("${V}", cancellationToken: ct);
+
+        (await read.Should().ThrowAsync<AgiException>()).Which.Should().NotBeOfType<AgiHangupException>();
+        replay.Channel.HangupNoticeReceived.Should().BeFalse("before the value's last line a HANGUP line is value text");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldRecordTheNotice_WhenCancelledAfterTheNoticeWhileWaitingForTheEcho()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // Each send returns once the channel has read every byte of it: the notice is read before the cancel.
+        var peer = new LivePeer(sendWaitsUntilRead: true);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: cts.Token).AsTask();
+        await peer.NextCommandAsync(ct);
+        await peer.SendAsync("200 result=1 (a\nb)\n", ct);
+        AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct)).Should().NotBeNull();
+        await peer.SendAsync("HANGUP\n", ct);
+        await cts.CancelAsync();
+        var cancelled = async () => await read;
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
+
+        peer.Channel.HangupNoticeReceived.Should().BeTrue("the notice after the value's last line was read before the cancel");
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task DatabaseGetAsync_ShouldNameTheStrayLineAndRecordTheNotice_WhenANoticeAndAnotherLineFollowAValuelessReply()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            $"200 result=0\nHANGUP\njunk\n{AgiExecCapture.Fence}\n200 result=1 (alive)\n", ct);
+
+        var read = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
+
+        (await read.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().EndWith("echo: junk");
+        replay.Channel.HangupNoticeReceived.Should().BeTrue();
+        (await replay.Channel.SendCommandAsync("GET VARIABLE CELLMARK", ct)).RawLine.Should().Be("200 result=1 (alive)", "the echo was read: the channel is in step");
     }
 
     [Fact(Timeout = 30_000)]
@@ -373,7 +426,7 @@ public sealed class AgiChannelFencedReadTests
         await cts.CancelAsync();
         var cancelled = async () => await read;
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct);
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
 
         await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
         (await peer.CommandWithinAsync(TimeSpan.FromMilliseconds(100), ct)).Should().BeNull("nothing is sent after the fence");
@@ -391,7 +444,7 @@ public sealed class AgiChannelFencedReadTests
         await cts.CancelAsync();
         var cancelled = async () => await read;
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct);
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
 
         await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
         (await peer.CommandWithinAsync(TimeSpan.FromMilliseconds(100), ct)).Should().BeNull("no fence, and nothing after it");
@@ -411,7 +464,7 @@ public sealed class AgiChannelFencedReadTests
         await cts.CancelAsync();
         var cancelled = async () => await read;
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct);
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
 
         early.Should().BeFalse("a reply line that never ends yields no line");
         await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
@@ -434,8 +487,8 @@ public sealed class AgiChannelFencedReadTests
         await cts.CancelAsync();
         var cancelled = async () => await read;
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        var next = async () => await channel.GetVariableAsync("CELLMARK", ct);
-        var raw = async () => await channel.SendCommandAsync("NOOP", ct);
+        var next = async () => await channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
+        var raw = async () => await channel.SendCommandAsync("NOOP", ct).AsTask().WaitAsync(Limit, ct);
 
         await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
         await raw.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
@@ -551,10 +604,19 @@ public sealed class AgiChannelFencedReadTests
     private sealed class LivePeer
     {
         private readonly Pipe _commands = new();
-        private readonly Pipe _replies = new();
+        private readonly Pipe _replies;
 
-        public LivePeer(ILogger? logger = null) =>
+        /// <summary>A channel over two pipes: one the test reads the commands from, one it writes the replies to.</summary>
+        /// <param name="logger">The channel's logger.</param>
+        /// <param name="sendWaitsUntilRead">
+        /// Whether <see cref="SendAsync"/> returns only once the channel has read every byte sent: the replies' writer
+        /// pauses while any byte is unread.
+        /// </param>
+        public LivePeer(ILogger? logger = null, bool sendWaitsUntilRead = false)
+        {
+            _replies = sendWaitsUntilRead ? new Pipe(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1)) : new Pipe();
             Channel = new AgiChannel(new FastAgiWriter(_commands.Writer), new FastAgiReader(_replies.Reader), logger);
+        }
 
         public AgiChannel Channel { get; }
 

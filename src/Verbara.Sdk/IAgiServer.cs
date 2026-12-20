@@ -98,8 +98,8 @@ public interface IAgiChannel
     /// returned. After a valueless <c>200</c> (<c>result=0</c>, <c>result=-1</c>) the echo is read too, and only
     /// <c>HANGUP</c> notices may come before it; any other line throws <c>AgiException</c>, with the channel in step. A
     /// reply that is not a <c>200</c> (for example <c>510</c>, <c>511</c> or a <c>520</c> block) is answered without the
-    /// fence. Up to 2.11.x a value holding a line feed threw and left the channel out of step, or, when the text before
-    /// the line feed held a <c>)</c>, was returned cut and let its next line be read as the next command's reply.
+    /// fence. Up to 2.11.x a value holding a line feed was returned cut, and its next line was read as the next
+    /// command's reply.
     /// </para>
     /// <para>
     /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing and
@@ -189,8 +189,7 @@ public interface IAgiChannel
     /// fenced, as <see cref="GetVariableAsync"/> describes, so the value comes back whole, line feeds included, with the
     /// same handling of a <c>HANGUP</c> notice, a cut reply, a cancellation and a closed connection. When
     /// <paramref name="channel"/> names a channel that does not exist, the echo is read before
-    /// <c>AgiChannelNotFoundException</c> is thrown, so the channel stays in step. Up to 2.11.x a value holding a line
-    /// feed threw and left the channel out of step, or was returned cut.
+    /// <c>AgiChannelNotFoundException</c> is thrown, so the channel stays in step.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
@@ -306,8 +305,7 @@ public interface IAgiChannel
     /// whole, on Asterisk 22.12.0, 23.6.0 and 24.0.0. The read is fenced, as <see cref="GetVariableAsync"/> describes, so
     /// a value that holds line feeds comes back whole, with the same handling of a <c>HANGUP</c> notice, a cut reply, a
     /// cancellation and a closed connection; for a key that does not exist the echo is read before
-    /// <see langword="null"/> is returned. Up to 2.11.x such a value threw and left the channel out of step, or was
-    /// returned cut and let its next line be read as the next command's reply.
+    /// <see langword="null"/> is returned.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the

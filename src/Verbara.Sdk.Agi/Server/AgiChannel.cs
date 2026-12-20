@@ -336,6 +336,10 @@ public sealed class AgiChannel : IAgiChannel
         var handedOver = false;
         var settled = false;
         var cause = UnreadReplyCause;
+        // The value's lines read so far, once its first line opened a value read: a cancel or a closed connection
+        // before the echo still records the HANGUP notices already read after the value's last line.
+        var lines = default(ReplyLines);
+        AgiReply? valueReply = null;
         try
         {
             ThrowIfOutOfStep();
@@ -404,7 +408,8 @@ public sealed class AgiChannel : IAgiChannel
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
             // The first line, and a list only once a second one arrives: a one-line reply, the common case, needs none.
-            var lines = new ReplyLines(first, firstBytes);
+            lines = new ReplyLines(first, firstBytes);
+            valueReply = reply;
             bool glued;
             while (true)
             {
@@ -412,7 +417,8 @@ public sealed class AgiChannel : IAgiChannel
                 if (line is null)
                 {
                     cause = ClosedCause;
-                    if (CompleteBeforeNotices(in lines, reply) && (noticed || TrailingNotices(in lines) > 0))
+                    var held = RecordHeldNotices(in lines, reply);
+                    if (CompleteBeforeNotices(in lines, reply) && (noticed || held))
                         throw new AgiHangupException($"{command}: the channel hung up and the connection closed after the reply");
 
                     throw new AgiException("Connection closed while waiting for reply");
@@ -434,8 +440,15 @@ public sealed class AgiChannel : IAgiChannel
             if (!firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal))
             {
                 if (lines.Count > 1)
+                {
+                    // Only notices may follow a valueless reply: each HANGUP among the lines is one, wherever it falls.
+                    var stray = FirstLineNotANotice(in lines, out var strayNoticed);
+                    if (strayNoticed)
+                        _reader.RecordHangupNotice();
                     throw new AgiException(
-                        $"{command}: a line that is neither a reply nor a HANGUP notice came between the reply ({reply.RawLine}) and the fence's echo: {DropOneCr(lines[1].Line)}");
+                        $"{command}: a line that is neither a reply nor a HANGUP notice came between the reply ({reply.RawLine}) and the fence's echo: {stray}");
+                }
+
                 if (glued)
                     throw new AgiException($"{command}: the reply was cut: the fence's echo arrived inside a line");
 
@@ -451,11 +464,15 @@ public sealed class AgiChannel : IAgiChannel
         catch (OperationCanceledException) when (handedOver && !settled)
         {
             cause = CancelledCause;
+            if (valueReply is not null)
+                RecordHeldNotices(in lines, valueReply);
             throw;
         }
         catch (IOException) when (handedOver && !settled)
         {
             cause = ClosedCause;
+            if (valueReply is not null)
+                RecordHeldNotices(in lines, valueReply);
             throw;
         }
         finally
@@ -521,6 +538,37 @@ public sealed class AgiChannel : IAgiChannel
 
         var last = DropOneCr(lines[end - 1].Line);
         return last.EndsWith(')') && (end > 1 || last.Length > ValueReplyStart.Length);
+    }
+
+    /// <summary>
+    /// When the echo will not be read (a closed connection, a cancel), records the <c>HANGUP</c> notices already read
+    /// after a complete reply's last line, as the echo would have; returns whether there were any.
+    /// </summary>
+    private bool RecordHeldNotices(in ReplyLines lines, AgiReply reply)
+    {
+        if (TrailingNotices(in lines) == 0 || !CompleteBeforeNotices(in lines, reply))
+            return false;
+
+        _reader.RecordHangupNotice();
+        return true;
+    }
+
+    /// <summary>
+    /// The first line after the reply that is not an exact <c>HANGUP</c> notice, line end dropped, and whether a notice
+    /// came among those lines; <paramref name="lines"/> holds at least two lines and is not all notices.
+    /// </summary>
+    private static string FirstLineNotANotice(in ReplyLines lines, out bool noticed)
+    {
+        noticed = false;
+        for (var i = 1; i < lines.Count; i++)
+        {
+            var text = DropOneCr(lines[i].Line);
+            if (text != HangupNotice)
+                return text;
+            noticed = true;
+        }
+
+        return string.Empty;
     }
 
     /// <summary>The number of exact <c>HANGUP</c> lines at the end of <paramref name="lines"/>, the first line excluded.</summary>
