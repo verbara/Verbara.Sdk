@@ -262,6 +262,47 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
         self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
         self._assert_fails(self._run(), "spec_commit")
 
+    def test_ShouldFail_WhenASpecDerivedSidecarRecordsASpecKeyAsNullOrEmpty(self):
+        for key in ("spec_source", "spec_commit", "spec_license"):
+            for value in (None, "", 5):
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _spec_derived()
+                    sidecar[key] = value
+                    self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
+                    self._assert_fails(self._run(), key)
+
+    def test_ShouldFail_WhenASpecDerivedSidecarRecordsEverySpecKeyAsNull(self):
+        sidecar = _spec_derived()
+        for key in ("spec_source", "spec_commit", "spec_license"):
+            sidecar[key] = None
+        self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
+        self._assert_fails(self._run(), "spec_source", "spec_commit", "spec_license")
+
+    def test_ShouldFail_WhenASpecDerivedSidecarClaimsATermsVerdictOnOutput(self):
+        sidecar = _spec_derived()
+        sidecar["terms"]["verdict"] = "permitted"
+        self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
+        self._assert_fails(self._run(), "terms.verdict", "not-applicable")
+
+    def test_ShouldFail_WhenARequiredRecordingKeyIsNullOrEmpty(self):
+        for key in ("provider", "schema", "captured_utc"):
+            for value in (None, ""):
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _recorded()
+                    sidecar[key] = value
+                    self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
+                    self._assert_fails(self._run(), key)
+
+    def test_ShouldPass_WhenTheRedactionListIsEmpty(self):
+        sidecar = _recorded()
+        sidecar["redaction"]["applied"] = []
+        self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
+        self._assert_passes(self._run())
+
     def test_ShouldFail_WhenACcBySpecDerivedSidecarHasNoAttributionOrChanges(self):
         for key in ("attribution", "changes"):
             with self.subTest(key=key):
@@ -318,6 +359,18 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                             "200 result=1\n")
                 self._assert_fails(self._run(), "get-data.txt", "no provenance sidecar")
 
+    def test_ShouldFail_WhenTheExcludedProjectNameSitsUnderAnotherParent(self):
+        for tree in (os.path.join("Examples", "Verbara.Sdk.Agi.Tests", "Recordings"),
+                     os.path.join("Tests", "Sub", "Verbara.Sdk.Agi.Tests", "Recordings"),
+                     os.path.join("Examples", "Verbara.Sdk.Sessions.FunctionalTests",
+                                  "Recordings")):
+            with self.subTest(tree=tree):
+                shutil.rmtree(self._root, ignore_errors=True)
+                os.makedirs(self._root)
+                self._write(os.path.join(tree, "agi-exec-reply", "get-data.txt"),
+                            "200 result=1\n")
+                self._assert_fails(self._run(), "get-data.txt", "no provenance sidecar")
+
     def test_ShouldFail_WhenANewRecordingTreeOutsideVoiceAiLacksASidecar(self):
         tree = os.path.join("Tests", "Verbara.Sdk.Ari.Tests", "Recordings")
         self._capture(tree, "asterisk-ari", "channel-created", None)
@@ -331,6 +384,7 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
         self._write(os.path.join("contracts", "example", "scope.json"), "{}\n")
         self._write(os.path.join("contracts", "message-inventory.json"), "{}\n")
         self._write(os.path.join("contracts", "coverage-exclusions.json"), "{}\n")
+        self._write(os.path.join("contracts", "required-authority.json"), "{}\n")
         self._write(os.path.join("contracts", "README.md"), "Repository-only.\n")
         result = self._run()
         self._assert_passes(result)
@@ -366,6 +420,31 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                 del sidecar[key]
                 self._contract(sidecar=sidecar)
                 self._assert_fails(self._run(), key)
+
+    def test_ShouldFail_WhenAContractSidecarRecordsThePinOrTheLicenceAsNullOrEmpty(self):
+        for key in ("spec_source", "spec_commit", "spec_path", "spec_license",
+                    "license_file", "provider", "schema"):
+            for value in (None, "", "   ", 5):
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _contract_sidecar()
+                    sidecar[key] = value
+                    self._contract(sidecar=sidecar)
+                    self._assert_fails(self._run(), key)
+
+    def test_ShouldFail_WhenAContractSidecarRecordsBothThePinAndTheLicenceAsNull(self):
+        sidecar = _contract_sidecar()
+        sidecar["spec_commit"] = None
+        sidecar["spec_license"] = None
+        self._contract(sidecar=sidecar)
+        self._assert_fails(self._run(), "spec_commit", "spec_license")
+
+    def test_ShouldFail_WhenAContractIsPinnedToABranch(self):
+        sidecar = _contract_sidecar()
+        sidecar["spec_commit"] = "main"
+        self._contract(sidecar=sidecar)
+        self._assert_fails(self._run(), "spec_commit", "commit hash")
 
     def test_ShouldFail_WhenTheSpecLicenceDoesNotMatchTheLicenceFile(self):
         self._contract(sidecar=_contract_sidecar("Apache-2.0"), license_text=_MIT_TEXT)

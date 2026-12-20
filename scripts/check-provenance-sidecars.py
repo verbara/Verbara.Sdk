@@ -72,7 +72,7 @@ _RECORDING_DOC_FILES = frozenset({"README.md"})
 # pointers). They are not vendored material, so they carry no sidecar.
 _CONTRACT_LOCAL_FILES = frozenset({
     "README.md", "normalized.json", "scope.json",
-    "message-inventory.json", "coverage-exclusions.json",
+    "message-inventory.json", "coverage-exclusions.json", "required-authority.json",
 })
 
 # Licence copies sit beside the contract they cover; the sidecar points at one.
@@ -101,6 +101,17 @@ _CONTRACT_KEYS = (
     "schema", "provider", "spec_source", "spec_commit", "spec_path",
     "spec_license", "license_file",
 )
+
+# Keys whose value names something (a schema, a provider, a source, a pin, a
+# licence, a file): present but not a string is as unrecorded as absent.
+_STRING_KEYS = frozenset({
+    "schema", "provider", "spec_source", "spec_commit", "spec_path",
+    "spec_license", "license_file",
+})
+
+# A spec-derived fixture is authored locally: it holds no Output, so no terms
+# verdict on Output applies to it.
+_SPEC_DERIVED_VERDICT = "not-applicable"
 
 # Keys a Creative Commons Attribution licence obliges: the credit, and an
 # indication of whether and how the material was changed.
@@ -173,8 +184,24 @@ def _contract_files(contracts_dir):
 
 # -- checks ----------------------------------------------------------------------
 
+def _absent(value):
+    """A value that records nothing: null, or a string that is empty or blank."""
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
 def _missing(sidecar, keys, prefix=""):
-    return [f"{prefix}{key}" for key in keys if key not in sidecar]
+    """Keys that are absent, null or empty: an omission whichever way it is spelled."""
+    return [f"{prefix}{key}" for key in keys if _absent(sidecar.get(key))]
+
+
+def _required(sidecar, keys, prefix=""):
+    problems = [f"required key `{key}` is missing or empty"
+                for key in _missing(sidecar, keys, prefix)]
+    problems += [f"`{prefix}{key}` must be a string"
+                 for key in keys
+                 if key in _STRING_KEYS and not _absent(sidecar.get(key))
+                 and not isinstance(sidecar.get(key), str)]
+    return problems
 
 
 def _check_attribution(sidecar):
@@ -187,7 +214,7 @@ def _check_attribution(sidecar):
 
 def _check_commit(sidecar):
     commit = sidecar.get("spec_commit")
-    if commit is None or (isinstance(commit, str) and _COMMIT.match(commit)):
+    if _absent(commit) or (isinstance(commit, str) and _COMMIT.match(commit)):
         return []
     return ["`spec_commit` must be a commit hash (7-40 lower-case hex), not a branch or tag"]
 
@@ -196,7 +223,7 @@ def _check_recording(sidecar):
     problems = []
     if sidecar.get("schema") not in (None, _RECORDING_SCHEMA):
         problems.append(f"`schema` must be \"{_RECORDING_SCHEMA}\"")
-    problems += [f"required key `{key}` is missing" for key in _missing(sidecar, _RECORDING_KEYS)]
+    problems += _required(sidecar, _RECORDING_KEYS)
 
     for parent, keys in _NESTED_KEYS.items():
         block = sidecar.get(parent)
@@ -205,11 +232,11 @@ def _check_recording(sidecar):
         if not isinstance(block, dict):
             problems.append(f"`{parent}` must be an object")
             continue
-        problems += [f"required key `{key}` is missing"
-                     for key in _missing(block, keys, prefix=f"{parent}.")]
+        problems += _required(block, keys, prefix=f"{parent}.")
 
     audio = sidecar.get("source_audio")
-    if isinstance(audio, dict) and audio.get("origin") == "public-domain" and "url" not in audio:
+    if (isinstance(audio, dict) and audio.get("origin") == "public-domain"
+            and _absent(audio.get("url"))):
         problems.append("required key `source_audio.url` is missing "
                         "(origin is \"public-domain\")")
 
@@ -227,13 +254,15 @@ def _check_recording(sidecar):
         elif not isinstance(schema_block, dict):
             problems.append("`source_schema` must be an object")
         else:
-            problems += [f"required key `{key}` is missing" for key in
-                         _missing(schema_block, _SOURCE_SCHEMA_KEYS, prefix="source_schema.")]
+            problems += _required(schema_block, _SOURCE_SCHEMA_KEYS, prefix="source_schema.")
 
     if sidecar_class == "spec-derived":
-        problems += [f"required key `{key}` is missing" for key in _missing(sidecar, _SPEC_KEYS)]
+        problems += _required(sidecar, _SPEC_KEYS)
         problems += _check_commit(sidecar)
         problems += _check_attribution(sidecar)
+        if not _absent(verdict) and verdict != _SPEC_DERIVED_VERDICT:
+            problems.append(f"`terms.verdict` is \"{verdict}\"; a spec-derived fixture holds "
+                            f"no Output, so it must be \"{_SPEC_DERIVED_VERDICT}\"")
     elif sidecar_class in _CLASSES:
         problems += [f"`{key}` is allowed only when class is \"spec-derived\""
                      for key in _SPEC_KEYS if key in sidecar]
@@ -256,13 +285,13 @@ def _check_contract(sidecar, sidecar_path):
     problems = []
     if sidecar.get("schema") not in (None, _CONTRACT_SCHEMA):
         problems.append(f"`schema` must be \"{_CONTRACT_SCHEMA}\"")
-    problems += [f"required key `{key}` is missing" for key in _missing(sidecar, _CONTRACT_KEYS)]
+    problems += _required(sidecar, _CONTRACT_KEYS)
     problems += _check_commit(sidecar)
     problems += _check_attribution(sidecar)
 
     license_file = sidecar.get("license_file")
     declared = sidecar.get("spec_license")
-    if not isinstance(license_file, str) or not license_file:
+    if _absent(license_file) or not isinstance(license_file, str):
         return problems
 
     directory = os.path.dirname(os.path.abspath(sidecar_path))
@@ -282,7 +311,7 @@ def _check_contract(sidecar, sidecar_path):
     if identified is None:
         problems.append(f"`license_file` \"{license_file}\" is not recognised as a licence; "
                         f"add an `SPDX-License-Identifier:` line to it")
-    elif declared is not None and identified != declared:
+    elif isinstance(declared, str) and not _absent(declared) and identified != declared:
         problems.append(f"`spec_license` is \"{declared}\" but `license_file` \"{license_file}\" "
                         f"is {identified}")
     return problems

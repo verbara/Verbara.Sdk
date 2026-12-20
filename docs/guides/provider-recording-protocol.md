@@ -62,7 +62,8 @@ contracts/
 
 The `<provider-slug>` follows the vocabulary above. Every other file under `contracts/` is treated as
 vendored material and needs a sidecar; the locally authored names (`README.md`, `normalized.json`,
-`scope.json`, `message-inventory.json`, `coverage-exclusions.json`) and the licence copies do not.
+`scope.json`, `message-inventory.json`, `coverage-exclusions.json`, `required-authority.json`) and the
+licence copies do not.
 
 ---
 
@@ -894,9 +895,12 @@ python3 scripts/check-provenance-sidecars.py [repo-root]
   directory in a README. The exclusion is a path, never a pattern, so a new recording tree anywhere is
   in scope by default.
 - **What it checks.** Each capture and each vendored contract has a sibling sidecar that parses and
-  carries the keys its schema and `class` require (§5). For a contract, `spec_commit` is a hash and
-  the licence file the sidecar names identifies the same SPDX licence as `spec_license`. A Creative
-  Commons Attribution licence also requires `attribution` and `changes`.
+  carries the keys its schema and `class` require (§5). A required key that is `null` or an empty
+  string counts as missing, and a key that names something (`schema`, `provider`, a `spec_*` key,
+  `license_file`) must be a string. Wherever `spec_commit` appears it is a hash, and for a contract
+  the licence file the sidecar names identifies the same SPDX licence as `spec_license`. A
+  `spec-derived` fixture's `terms.verdict` is `"not-applicable"`. A Creative Commons Attribution
+  licence also requires `attribution` and `changes`.
 - **What it does not check.** Whether the recorded provenance is *true*: that a capture came from the
   endpoint it names, that a commit is the one the file was taken at, or that a verdict is right.
   Those are review's job too.
