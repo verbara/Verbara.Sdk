@@ -110,13 +110,6 @@ must answer each `GET FULL VARIABLE "N"` with `200 result=1 (N)`. Measured on As
 about 0.018 ms more per read on loopback, and about 0.5 µs and 520 bytes more per read in the SDK. See
 [the migration guide](docs/guides/migration-2.12.0.md#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
 
-### Fixed: an AGI value holding a line feed can no longer forge the reply to the next command (#PRNUM)
-
-Asterisk does not escape a line feed inside a value. Up to 2.11.x, `GetVariableAsync` read one reply line, so a
-value holding a line feed (for example a message body stored by the dialplan, a `CURL` result, or a value set through
-ARI) was returned cut, and the text after the line feed was read as the reply to the next command. The fenced read
-returns the whole value and keeps the channel in step. Raw `SendCommandAsync` is not fenced; see its documentation.
-
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
 
 Asterisk splits an AGI command's arguments at spaces, and inside an unquoted argument it drops `"` and `\`. Up to
