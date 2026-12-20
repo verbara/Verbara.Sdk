@@ -101,7 +101,7 @@ internal static class RecognizerEndOfInputPeers
 
     /// <summary>
     /// The recognizer <paramref name="client"/> names, pointed at a peer on <paramref name="port"/>,
-    /// with its bounds on <paramref name="clock"/> (<see cref="TimeProvider.System"/> when none is given)
+    /// with its bounds on <paramref name="clock"/> (the recognizer's own default clock when none is given)
     /// and its <c>ConnectTimeoutSeconds</c> at <paramref name="connectTimeoutSeconds"/> (the option's own
     /// default when none is given). <paramref name="resultReader"/> wraps the reader its iterator reads
     /// results through, and <paramref name="receiveLoopStarted"/> runs first in its receive loop's task;
@@ -113,7 +113,19 @@ internal static class RecognizerEndOfInputPeers
         TimeProvider? clock = null,
         int? connectTimeoutSeconds = null,
         Func<ChannelReader<SpeechRecognitionResult>, ChannelReader<SpeechRecognitionResult>>? resultReader = null,
-        Action? receiveLoopStarted = null) => client switch
+        Action? receiveLoopStarted = null)
+    {
+        var recognizer = Build(client, port, connectTimeoutSeconds, resultReader, receiveLoopStarted);
+        if (clock is not null) UseClock(recognizer, clock);
+        return recognizer;
+    }
+
+    private static SpeechRecognizer Build(
+        string client,
+        int port,
+        int? connectTimeoutSeconds,
+        Func<ChannelReader<SpeechRecognitionResult>, ChannelReader<SpeechRecognitionResult>>? resultReader,
+        Action? receiveLoopStarted) => client switch
     {
         "Deepgram" => new DeepgramSpeechRecognizer(Options.Create(new DeepgramOptions
         {
@@ -122,7 +134,6 @@ internal static class RecognizerEndOfInputPeers
             ConnectTimeoutSeconds = connectTimeoutSeconds ?? new DeepgramOptions().ConnectTimeoutSeconds,
         }))
         {
-            TimeProvider = clock ?? TimeProvider.System,
             ResultReader = resultReader ?? (static reader => reader),
             ReceiveLoopStarted = receiveLoopStarted ?? (static () => { }),
         },
@@ -133,7 +144,6 @@ internal static class RecognizerEndOfInputPeers
             ConnectTimeoutSeconds = connectTimeoutSeconds ?? new AssemblyAiOptions().ConnectTimeoutSeconds,
         }))
         {
-            TimeProvider = clock ?? TimeProvider.System,
             ResultReader = resultReader ?? (static reader => reader),
             ReceiveLoopStarted = receiveLoopStarted ?? (static () => { }),
         },
@@ -144,7 +154,6 @@ internal static class RecognizerEndOfInputPeers
             ConnectTimeoutSeconds = connectTimeoutSeconds ?? new CartesiaOptions().ConnectTimeoutSeconds,
         }))
         {
-            TimeProvider = clock ?? TimeProvider.System,
             ResultReader = resultReader ?? (static reader => reader),
             ReceiveLoopStarted = receiveLoopStarted ?? (static () => { }),
         },
@@ -155,12 +164,24 @@ internal static class RecognizerEndOfInputPeers
             ConnectTimeoutSeconds = connectTimeoutSeconds ?? new SpeechmaticsOptions().ConnectTimeoutSeconds,
         }))
         {
-            TimeProvider = clock ?? TimeProvider.System,
             ResultReader = resultReader ?? (static reader => reader),
             ReceiveLoopStarted = receiveLoopStarted ?? (static () => { }),
         },
         _ => throw new ArgumentOutOfRangeException(nameof(client), client, null),
     };
+
+    /// <summary>Puts the bounds of <paramref name="recognizer"/> on <paramref name="clock"/>.</summary>
+    private static void UseClock(SpeechRecognizer recognizer, TimeProvider clock)
+    {
+        switch (recognizer)
+        {
+            case DeepgramSpeechRecognizer deepgram: deepgram.TimeProvider = clock; break;
+            case AssemblyAiSpeechRecognizer assemblyAi: assemblyAi.TimeProvider = clock; break;
+            case CartesiaSpeechRecognizer cartesia: cartesia.TimeProvider = clock; break;
+            case SpeechmaticsSpeechRecognizer speechmatics: speechmatics.TimeProvider = clock; break;
+            default: throw new ArgumentOutOfRangeException(nameof(recognizer), recognizer.GetType().Name, null);
+        }
+    }
 
     /// <summary>The caller's audio: <paramref name="count"/> 20 ms frames of 8 kHz slin16, then the end of input.</summary>
     public static async IAsyncEnumerable<ReadOnlyMemory<byte>> Frames(
