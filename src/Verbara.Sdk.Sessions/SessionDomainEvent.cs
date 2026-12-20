@@ -131,8 +131,10 @@ public sealed record CallHeldEvent(string SessionId, string ServerId, DateTimeOf
 
 /// <summary>
 /// Reports that a call on hold (<see cref="CallSessionState.OnHold"/>) was taken off hold and is back in
-/// <see cref="CallSessionState.Connected"/>. Raised only for a call whose hold was counted: an unhold Asterisk reports
-/// for a call in any other state, as it does when a channel enters a bridge, raises nothing.
+/// <see cref="CallSessionState.Connected"/>. Raised once, at the end of hold of the last of the call's channels still
+/// held: while another of its channels is held the call stays on hold and nothing is raised. Raised only for a call
+/// whose hold was counted: an unhold Asterisk reports for a call in any other state, or for a channel that is not held,
+/// as it does when a channel enters a bridge, raises nothing.
 /// </summary>
 public sealed record CallResumedEvent(string SessionId, string ServerId, DateTimeOffset Timestamp)
     : SessionDomainEvent(SessionId, ServerId, Timestamp);

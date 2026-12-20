@@ -605,6 +605,127 @@ public sealed class QueueSessionTrackerVisitSourceTests : IDisposable
     }
 
     [Fact]
+    public void KeyExit_ShouldCountOneLeftByKey_AndNeitherAnsweredNorAbandoned()
+    {
+        Queued(T0);
+
+        _manager.Left(Signal(T0, leftByKey: true));
+        var atTheLeave = (Tally(), LeftByKey());
+        Ended();
+
+        using var scope = new AssertionScope();
+        atTheLeave.Should().Be(((1, 0, 0, 0, 0), 1), "the leave the session judged a key exit is counted at the leave");
+        (Tally(), LeftByKey()).Should().Be(((1, 0, 0, 0, 0), 1), "the hang-up in the dialplan after it adds nothing");
+    }
+
+    [Fact]
+    public void KeyExit_ShouldCountOnce_WhenTheSameVisitsLeaveIsDeliveredTwice()
+    {
+        Queued(T0);
+
+        _manager.Left(Signal(T0, leftByKey: true));
+        _manager.Left(Signal(T0, leftByKey: true));
+
+        LeftByKey().Should().Be(1, "a repeated leave of one visit counts once");
+    }
+
+    [Fact]
+    public void Leave_ShouldCountNoKeyExit_WhenItIsNotJudgedOne()
+    {
+        Queued(T0);
+
+        _manager.Left(Signal(T0));
+        _manager.Events.OnNext(new CallConnectedEvent(Session, "server-1", T0.AddSeconds(5), "agent-1", Queue, TimeSpan.FromSeconds(5)));
+
+        using var scope = new AssertionScope();
+        LeftByKey().Should().Be(0, "a leave with its join's location is how every answered visit leaves");
+        Tally().Should().Be((1, 1, 0, 0, 0));
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void KeyExit_ShouldNotBeCounted_WhenTheLeaveCarriesAnAbandonAPossibleLossOrAMissedLeave(
+        bool abandonReported, bool eventsMayHaveBeenLost, bool leaveMissed)
+    {
+        Queued(T0);
+
+        _manager.Left(new QueueVisitSignal(Session, Queue, T0, abandonReported, eventsMayHaveBeenLost, leaveMissed,
+            LeftByKey: true));
+        Ended();
+
+        LeftByKey().Should().Be(0, "a key exit is counted only on a leave with no abandon and no possible loss");
+    }
+
+    [Fact]
+    public void AbandonReport_ShouldCountNothing_WhenItArrivesAfterAKeyExit()
+    {
+        Queued(T0);
+
+        _manager.Left(Signal(T0, leftByKey: true));
+        _manager.AbandonReported(Signal(T0));
+
+        using var scope = new AssertionScope();
+        LeftByKey().Should().Be(1);
+        Tally().Should().Be((1, 0, 0, 0, 0), "a visit counted left by key is never also abandoned");
+    }
+
+    [Fact]
+    public void Rates_ShouldLeaveKeyExitsOut_WhenTwoOfFourVisitsLeftByKey()
+    {
+        Queued(T0, "s1");
+        _manager.Events.OnNext(new CallConnectedEvent("s1", "server-1", T0.AddSeconds(5), "agent-1", Queue, TimeSpan.FromSeconds(5)));
+        Queued(T0, "s2");
+        _manager.AbandonReported(Signal(T0, session: "s2"));
+        _manager.Left(Signal(T0, session: "s2", abandonReported: true));
+        Queued(T0, "s3");
+        _manager.Left(Signal(T0, session: "s3", leftByKey: true));
+        Queued(T0, "s4");
+        _manager.Left(Signal(T0, session: "s4", leftByKey: true));
+
+        var q = _sut.GetByQueueName(Queue)!;
+        using var scope = new AssertionScope();
+        q.CallsLeftByKey.Should().Be(2);
+        q.AbandonRate.Should().Be(25.0, "key exits are offered and not abandoned");
+        q.ServiceLevel.Should().Be(25.0, "one of four offered visits was answered within the threshold");
+    }
+
+    [Fact]
+    public void Counts_ShouldBalance_OverASettledWindow()
+    {
+        Queued(T0, "s1");
+        _manager.Events.OnNext(new CallConnectedEvent("s1", "server-1", T0.AddSeconds(5), "agent-1", Queue, TimeSpan.FromSeconds(5)));
+        Queued(T0, "s2");
+        _manager.Events.OnNext(new CallConnectedEvent("s2", "server-1", T0.AddSeconds(6), "agent-1", Queue, TimeSpan.FromSeconds(6)));
+        Queued(T0, "s3");
+        _manager.AbandonReported(Signal(T0, session: "s3"));
+        _manager.Left(Signal(T0, session: "s3", abandonReported: true));
+        Queued(T0, "s4");
+        _manager.Left(Signal(T0, session: "s4", leftByKey: true));
+        Queued(T0, "s5");
+
+        var q = _sut.GetByQueueName(Queue)!;
+        using var scope = new AssertionScope();
+        (q.CallsOffered, q.CallsAnswered, q.CallsAbandoned, q.CallsLeftByKey, q.CallsWaiting).Should().Be((5, 2, 1, 1, 1));
+        q.CallsOffered.Should().Be(q.CallsAnswered + q.CallsAbandoned + q.CallsLeftByKey + q.CallsWaiting);
+    }
+
+    [Fact]
+    public void KeyExit_ShouldCountInTheNewWindow_WhenTheVisitStraddlesAWindowReset()
+    {
+        Queued(T0);
+        var q = _sut.GetByQueueName(Queue)!;
+        q.WindowStart = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(31);
+
+        _manager.Left(Signal(T0, leftByKey: true));
+
+        using var scope = new AssertionScope();
+        (q.CallsOffered, q.CallsLeftByKey, q.CallsWaiting).Should().Be((0, 1, 0),
+            "the new window counts the key exit and no offer; the waiting count is live state, not reset");
+    }
+
+    [Fact]
     public void Dispose_ShouldUnsubscribeFromTheVisitSignals()
     {
         _manager.Subscribers.Should().Be(3, "premise: the tracker listens to the three visit signals");
@@ -616,15 +737,19 @@ public sealed class QueueSessionTrackerVisitSourceTests : IDisposable
 
     // --- Helpers ---
 
-    private void Queued(DateTimeOffset at) => _manager.Events.OnNext(new CallQueuedEvent(Session, "server-1", at, Queue, null));
+    private void Queued(DateTimeOffset at, string session = Session) =>
+        _manager.Events.OnNext(new CallQueuedEvent(session, "server-1", at, Queue, null));
 
     private void Ended() => _manager.Events.OnNext(new CallEndedEvent(Session, "server-1", T0.AddMinutes(1),
         HangupCause.NormalClearing, TimeSpan.FromMinutes(1), null));
 
     private void Released() => _manager.Events.OnNext(new CallReleasedEvent(Session, "server-1", T0.AddMinutes(1), Session, null));
 
-    private static QueueVisitSignal Signal(DateTimeOffset visit, bool abandonReported = false, bool eventsMayHaveBeenLost = false) =>
-        new(Session, Queue, visit, abandonReported, eventsMayHaveBeenLost);
+    private static QueueVisitSignal Signal(DateTimeOffset visit, bool abandonReported = false, bool eventsMayHaveBeenLost = false,
+        bool leftByKey = false, string session = Session) =>
+        new(session, Queue, visit, abandonReported, eventsMayHaveBeenLost, LeftByKey: leftByKey);
+
+    private int LeftByKey() => _sut.GetByQueueName(Queue)?.CallsLeftByKey ?? 0;
 
     private (int Offered, int Answered, int Abandoned, int TimedOut, int Waiting) Tally() =>
         _sut.GetByQueueName(Queue) is { } q

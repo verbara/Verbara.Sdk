@@ -1,4 +1,10 @@
 using BenchmarkDotNet.Running;
+using Verbara.Sdk.Benchmarks;
+
+// The untimed positive control of the connected-call rows runs on its own, before any timed run.
+if (args is ["--control-connected-call"])
+    return SessionConnectedCallControl.Run();
 
 // Run all benchmarks in this assembly
 BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+return 0;

@@ -1,1 +1,2 @@
 #nullable enable
+Verbara.Sdk.Sessions.QueueSession.CallsLeftByKey.get -> int

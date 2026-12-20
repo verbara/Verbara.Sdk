@@ -445,6 +445,17 @@ public sealed class VerbaraServer : IVerbaraServer
     /// </summary>
     internal Guid? ConnectionIdentity => (_connection as AmiConnection)?.Incarnation;
 
+    /// <summary>How many reconnects the server has reloaded after: the reconnect part of <see cref="EventLossEpoch"/>.</summary>
+    internal long ReconnectCount => Interlocked.Read(ref _reconnects);
+
+    /// <summary>
+    /// For the session engine, read like <see cref="ReadSessionLossMark"/>: the connection's count of faults its observers
+    /// threw, and how many <c>Events</c> or <c>Filter</c> actions were written on AMI session <paramref name="amiSession"/>.
+    /// <see langword="null"/> when the connection is not the SDK's <see cref="AmiConnection"/>, which counts neither.
+    /// </summary>
+    internal (long ObserverFaults, long ShapingActions)? ReadConnectionGuards(long amiSession) =>
+        _connection is AmiConnection ami ? (ami.ObserverFaultCount, ami.SessionShapingActions(amiSession)) : null;
+
     /// <summary>
     /// The server's event-loss epoch now, read from the connection's current event buffer: inside an observer's
     /// <c>OnNext</c> or an <c>OnEvent</c> handler as anywhere else, it counts a drop the buffer refused while the event

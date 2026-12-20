@@ -101,10 +101,27 @@ public sealed class CallSession
 
     /// <summary>
     /// The cause Asterisk reported for the call's ending, or <c>null</c> when a state reload proved its channels gone and
-    /// no hang-up was observed. It is the cause of the call's last departing channel, except for a call that was
-    /// connected and ends while it waits in a later queue, or while it is back in transferring after that queue's visit
-    /// ended unanswered and before anyone answered it: that one carries its caller's own channel's cause, whichever
-    /// channel Asterisk reports hanging up last.
+    /// no hang-up was observed. A call that was connected and ends while it waits in a later queue, or while it is back
+    /// in transferring after that queue's visit ended unanswered and before anyone answered it, carries its caller's own
+    /// channel's cause, whichever channel Asterisk reports hanging up last.
+    /// <para>
+    /// Any other connected inbound call carries its caller's own cause too, whichever leg leaves last: a caller that hangs
+    /// up with normal clearing (16) ends the call <see cref="CallSessionState.Completed"/>, and one that hangs up with any
+    /// other defined cause ends it <see cref="CallSessionState.Failed"/> with that cause (a call still
+    /// <see cref="CallSessionState.Transferring"/> when it ends is failed whatever its cause, as before). That holds only for a call the
+    /// session engine saw whole: its creating channel arrived ringing while the engine was attached, over the SDK's own
+    /// AMI connection, and from then to the ending no event may have been lost (no reconnect, no dropped event, no
+    /// detach, no restore, no fault of a handler or of a connection observer, no <c>Events</c> or <c>Filter</c> action on
+    /// the AMI session), the caller stayed the creating channel, and no attended transfer other than an agent's transfer
+    /// of the caller, and no conversation going on without the caller, left the caller's cause meaningless. A caller cause
+    /// of 0 (not defined) decides nothing. Every other call, an originated call and a call whose caller an attended
+    /// transfer replaced included, carries the cause of its last departing channel, as in earlier releases.
+    /// </para>
+    /// <para>
+    /// An Asterisk-side setting that withholds call events from the SDK's AMI session (an <c>eventfilter</c> in
+    /// <c>manager.conf</c>, a narrowed read class, or any other mechanism with the same effect) changes what the SDK
+    /// reports, this cause included, and is outside what it can guarantee.
+    /// </para>
     /// </summary>
     public HangupCause? HangupCause { get; set; }
 
@@ -148,10 +165,12 @@ public sealed class CallSession
         : null;
 
     /// <summary>
-    /// How long the call has been on hold: every hold that has ended, plus the one still running, if any, up to now. A
-    /// hold ends when its channel is taken off hold or when the call ends, whichever comes first: Asterisk sends no end of
-    /// hold for a call that ends while held, so the ending stops the hold at <see cref="CompletedAt"/>. Once the call has
-    /// ended it is a fixed value, and so is <see cref="TalkTime"/>; an end of hold reported after the ending adds nothing.
+    /// How long the call has been on hold: every hold that has ended, plus the one still running, if any, up to now. The
+    /// call is on hold while at least one of its channels is held, so time during which two of its channels are held
+    /// counts once: a hold runs from the first channel's hold to the end of hold of the last channel still held, or to the
+    /// call's ending, whichever comes first. Asterisk sends no end of hold for a call that ends while held, so the ending
+    /// stops every running hold at <see cref="CompletedAt"/>. Once the call has ended it is a fixed value, and so is
+    /// <see cref="TalkTime"/>; an end of hold reported after the ending adds nothing.
     /// </summary>
     public TimeSpan HoldTime => _accumulatedHoldTime +
         (_holdStartedAt is { } startedAt ? HoldRunUntil(startedAt, CompletedAt ?? DateTimeOffset.UtcNow) : TimeSpan.Zero);
@@ -193,19 +212,26 @@ public sealed class CallSession
 
     // The state only a queue visit, a transfer or a hold writes: allocated by the first write of a value other than
     // its default, so a call that never queues, transfers or holds carries one null reference for all of it and its
-    // arrival allocates nothing more. A read of an unallocated one is the default (null or false). Read and written
-    // under SyncRoot.
+    // arrival allocates nothing more. A read of an unallocated one is the default (null or false). A call that opens
+    // with the caller-cause proof allocates it at the open, as the derived ProvenEpisodeState that also holds the proof
+    // inline: one object for both, and nothing on a call opened without the proof. Read and written under SyncRoot.
     private EpisodeState? _episode;
 
-    private sealed class EpisodeState
+    private class EpisodeState
     {
         internal DateTimeOffset? TransferringAt;
         internal CallSessionState? StateBeforeQueueVisit;
         internal QueueDialplanLocation? QueueVisitJoinLocation;
-        internal string? HoldChannelUniqueId;
+        internal HashSet<string>? HeldChannels;
         internal bool QueueVisitEndedUnanswered;
         internal bool AwaitingAnswerAfterUnansweredVisit;
         internal bool TransferringAfterUnansweredVisit;
+    }
+
+    /// <summary>The episode state of a call opened with the caller-cause proof, which it holds inline.</summary>
+    private sealed class ProvenEpisodeState : EpisodeState
+    {
+        internal Manager.CallerCauseProof? Proof;
     }
 
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
@@ -216,6 +242,9 @@ public sealed class CallSession
         get => (_endingFlags & UnverifiedFlag) != 0;
         set => _endingFlags = value ? (byte)(_endingFlags | UnverifiedFlag) : (byte)(_endingFlags & ~UnverifiedFlag);
     }
+
+    /// <summary>The <c>Uniqueid</c> of the call's first participant, or <see langword="null"/> before it has one.</summary>
+    internal string? FirstParticipantUniqueId => _participants.Count != 0 ? _participants[0].UniqueId : null;
 
     private bool IsFirstParticipant(string id) => _participants.Count != 0
         && string.Equals(_participants[0].UniqueId, id, StringComparison.Ordinal);
@@ -474,6 +503,31 @@ public sealed class CallSession
     internal string? QueueVisitCallerChannel { get; set; }
 
     /// <summary>
+    /// The proof that the session engine saw this call whole, from its creating channel's arrival on: set when the call
+    /// opens from its creating channel's live arrival, ringing, under an installed attachment whose readings are all
+    /// available, and cleared for good by anything that breaks it (an originate's dial, a transfer not known to keep the
+    /// caller, a caller other than the creating channel, a leg joined from a snapshot, the conversation going on without
+    /// the caller). Only while it holds, and is unchanged at the ending, does the caller's own cause decide how a
+    /// connected call ends. Kept in memory only, never stored: a restored call never has one. Read and written under
+    /// <see cref="SyncRoot"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set only at the open, before anything else allocates the episode state; a proof offered once the state exists is
+    /// not kept, so such a call keeps the previous rule.
+    /// </remarks>
+    internal Manager.CallerCauseProof? CallerCauseProof
+    {
+        get => (_episode as ProvenEpisodeState)?.Proof;
+        set
+        {
+            if (_episode is ProvenEpisodeState proven)
+                proven.Proof = value;
+            else if (value is not null && _episode is null)
+                _episode = new ProvenEpisodeState { Proof = value };
+        }
+    }
+
+    /// <summary>
     /// Records the channel whose join opens a new visit as the visit's caller. A caller's hang-up cause recorded for
     /// another channel (the call's first participant, or an earlier visit's caller) is not this caller's, so it is
     /// forgotten. Called under <see cref="SyncRoot"/>.
@@ -482,6 +536,9 @@ public sealed class CallSession
     {
         if (!IsCaller(uniqueId))
             ClearCallerHangup();
+        // The caller moves off the call's creating channel: the caller's own cause no longer decides the ending.
+        if (!IsFirstParticipant(uniqueId))
+            CallerCauseProof = null;
         QueueVisitCallerUniqueId = uniqueId;
         QueueVisitCallerChannel = channel;
     }
@@ -866,17 +923,54 @@ public sealed class CallSession
     }
 
     // Hold time tracking
+
+    /// <summary>
+    /// Starts the hold of channel <paramref name="channelUniqueId"/>. The call's hold clock starts only when no channel
+    /// of the call is held: a second channel's hold joins the running one, which it neither restarts nor ends, so time
+    /// during which several channels are held counts once. A hold of a channel not known (<see langword="null"/>) is
+    /// ended by any channel's end of hold, as is a running hold restored from a store. Called under
+    /// <see cref="SyncRoot"/>.
+    /// </summary>
     internal void StartHold(string? channelUniqueId = null)
     {
-        _holdStartedAt = DateTimeOffset.UtcNow;
-        HoldChannelUniqueId = channelUniqueId;
+        if (_holdStartedAt is null)
+        {
+            _holdStartedAt = DateTimeOffset.UtcNow;
+            HeldChannels = channelUniqueId is null ? null : [channelUniqueId];
+        }
+        else if (channelUniqueId is not null)
+        {
+            HeldChannels?.Add(channelUniqueId);
+        }
     }
 
     /// <summary>
     /// Ends the running hold, if any, now, or at <see cref="CompletedAt"/> when the call has already ended: the ending
-    /// stopped the hold there, so an end of hold reported after it adds nothing.
+    /// stopped the hold there, so an end of hold reported after it adds nothing. Every held channel's hold ends with it.
     /// </summary>
     internal void EndHold() => EndHoldAt(CompletedAt ?? DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Ends the hold of channel <paramref name="uniqueId"/>, and returns whether that stopped the call's hold clock: it did
+    /// when no other channel of the call is still held, or when the held channels are not known (a hold restored from a
+    /// store). The end of hold of a channel that is not held ends nothing and returns <see langword="false"/>. Called
+    /// under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool EndHoldOf(string uniqueId)
+    {
+        if (!IsHeldChannel(uniqueId))
+            return false;
+
+        if (HeldChannels is { } held)
+        {
+            held.Remove(uniqueId);
+            if (held.Count != 0)
+                return false;
+        }
+
+        EndHold();
+        return true;
+    }
 
     /// <summary>
     /// Ends the running hold, if any, at <see cref="CompletedAt"/>: called by every route that ends the call, right after
@@ -895,7 +989,7 @@ public sealed class CallSession
             _accumulatedHoldTime += HoldRunUntil(startedAt, end);
             _holdStartedAt = null;
         }
-        HoldChannelUniqueId = null;
+        HeldChannels = null;
     }
 
     /// <summary>The time from <paramref name="startedAt"/> to <paramref name="end"/>, never negative.</summary>
@@ -903,26 +997,29 @@ public sealed class CallSession
         end > startedAt ? end - startedAt : TimeSpan.Zero;
 
     /// <summary>
-    /// The channel whose hold started the running hold clock, or <see langword="null"/> when no hold is running or it is
-    /// not known (a session restored from a store). Written only under <see cref="SyncRoot"/>; not persisted.
+    /// The channels whose holds keep the call's hold clock running, or <see langword="null"/> when no hold is running or
+    /// they are not known (a session restored from a store). Written only under <see cref="SyncRoot"/>; not persisted.
     /// </summary>
-    internal string? HoldChannelUniqueId
+    internal HashSet<string>? HeldChannels
     {
-        get => _episode?.HoldChannelUniqueId;
+        get => _episode?.HeldChannels;
         private set
         {
             if (value is not null || _episode is not null)
-                Episode.HoldChannelUniqueId = value;
+                Episode.HeldChannels = value;
         }
     }
 
+    /// <summary>Whether the call's hold clock is running. Read under <see cref="SyncRoot"/>.</summary>
+    internal bool IsHoldRunning => _holdStartedAt.HasValue;
+
     /// <summary>
-    /// Whether the end of a hold of channel <paramref name="uniqueId"/> ends the running hold clock: a hold is running and
-    /// it was started by that channel, or by a channel not known (a session restored from a store). Read under
+    /// Whether channel <paramref name="uniqueId"/> holds the call's running hold clock: a hold is running and that channel
+    /// is one of its held channels, or they are not known (a session restored from a store). Read under
     /// <see cref="SyncRoot"/>.
     /// </summary>
-    internal bool IsRunningHoldOf(string uniqueId) => _holdStartedAt.HasValue
-        && (HoldChannelUniqueId is null || string.Equals(HoldChannelUniqueId, uniqueId, StringComparison.Ordinal));
+    internal bool IsHeldChannel(string uniqueId) => _holdStartedAt.HasValue
+        && (HeldChannels is not { } held || held.Contains(uniqueId));
 
     // Mutators
     internal void AddParticipant(SessionParticipant participant) => _participants.Add(participant);

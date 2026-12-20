@@ -208,6 +208,70 @@ public sealed class CallSessionHoldClockTests
         restored.HoldTime.Should().Be(session.HoldTime);
     }
 
+    [Fact]
+    public void HoldTime_ShouldRunFromTheFirstHold_WhenASecondChannelIsHeldWhileTheFirstHoldRuns()
+    {
+        var session = Connected();
+        var firstHoldStart = StartHoldAgo(session, HeldFor);
+
+        session.StartHold("held-2");
+
+        using var scope = new AssertionScope();
+        session._holdStartedAt.Should().Be(firstHoldStart, "the second hold joins the running one, which it does not restart");
+        session.HoldTime.Should().BeGreaterThanOrEqualTo(HeldFor);
+    }
+
+    [Fact]
+    public void EndHoldOf_ShouldStopTheClockOnlyAtTheLastHeldChannel_WhenTwoChannelsAreHeld()
+    {
+        var session = Connected();
+        var firstHoldStart = StartHoldAgo(session, HeldFor);
+        session.StartHold("held-2");
+
+        var firstStopped = session.EndHoldOf("held-1");
+        var runningAfterFirst = session._holdStartedAt;
+        var lastStopped = session.EndHoldOf("held-2");
+        var stoppedAt = DateTimeOffset.UtcNow;
+
+        using var scope = new AssertionScope();
+        firstStopped.Should().BeFalse("the other channel is still held");
+        runningAfterFirst.Should().Be(firstHoldStart);
+        lastStopped.Should().BeTrue("no channel of the call is held any more");
+        session._holdStartedAt.Should().BeNull();
+        session.HoldTime.Should().BeGreaterThanOrEqualTo(HeldFor).And.BeLessThanOrEqualTo(stoppedAt - firstHoldStart);
+    }
+
+    [Fact]
+    public void EndHoldOf_ShouldEndNothing_WhenTheChannelIsNotHeld()
+    {
+        var session = Connected();
+        var firstHoldStart = StartHoldAgo(session, HeldFor);
+
+        var stopped = session.EndHoldOf("not-held");
+
+        using var scope = new AssertionScope();
+        stopped.Should().BeFalse();
+        session._holdStartedAt.Should().Be(firstHoldStart, "the end of a hold that is not running ends nothing");
+    }
+
+    [Fact]
+    public void EndHoldOf_ShouldEndTheHold_WhenTheHeldChannelsOfARestoredRecordAreNotKnown()
+    {
+        var holdStartedAt = DateTimeOffset.UtcNow - HeldFor;
+        var restored = new CallSessionSnapshot
+        {
+            SessionId = "s-1", LinkedId = "l-1", ServerId = "srv-1", State = CallSessionState.OnHold,
+            CreatedAt = holdStartedAt - TimeSpan.FromMinutes(1), ConnectedAt = holdStartedAt - TimeSpan.FromSeconds(30),
+            HoldStartedAt = holdStartedAt,
+        }.ToSession();
+
+        var stopped = restored.EndHoldOf("any-channel");
+
+        using var scope = new AssertionScope();
+        stopped.Should().BeTrue("a record of the previous release names no held channel, so any end of hold ends it, as before");
+        restored._holdStartedAt.Should().BeNull();
+    }
+
     private static CallSession NewSession() => new("s-1", "l-1", "srv-1", CallDirection.Inbound);
 
     private static CallSession Connected()
