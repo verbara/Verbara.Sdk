@@ -1,0 +1,21 @@
+{
+  "schema": "verbara.contract-provenance/1",
+  "license_file": "LICENSE",
+  "read_utc": "2026-12-20",
+  "provider": "azure-openai-whisper",
+  "surfaces": [
+    "azure-openai-whisper"
+  ],
+  "spec_source": "https://github.com/Azure/azure-rest-api-specs",
+  "spec_commit": "be93aca8c35ada896dd7fd6c7f65b1a9f766e84c",
+  "spec_path": "specification/cognitiveservices/data-plane/OpenAIInference/stable/2024-02-01/inference.json",
+  "spec_url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/be93aca8c35ada896dd7fd6c7f65b1a9f766e84c/specification/cognitiveservices/data-plane/OpenAIInference/stable/2024-02-01/inference.json",
+  "spec_sha256": "bd4e855d1d4823663be90930ed2f0410ae886044c0e2785f5f0b69407887b728",
+  "format": "OpenAPI 3.0.0 (JSON), api-version 2024-02-01",
+  "spec_license": "MIT",
+  "license_source_path": "LICENSE",
+  "license_sha256": "b37363bf2295aa0acde60ce78a60034a71a0955075fc01aa09cc23eadff44436",
+  "changes": "unmodified: inference.json is a byte-for-byte copy of the file at the pinned commit.",
+  "cadence": "A frozen, versioned api-version file: its only commit after creation is a folder migration on 2026-09-29 (e9369ed0), before the pin, measured 2026-12-20.",
+  "notes": "The authority for one fence: WhisperTranscriptionResponse.Text, required by audioResponse for the SDK's default api-version 2024-02-01. A caller who overrides the api-version gets whatever that version's file says; only the default is vendored. Azure OpenAI realtime (Voice Live) is not vendored: the SDK has no client for it."
+}

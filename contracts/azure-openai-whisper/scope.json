@@ -1,0 +1,17 @@
+{
+  "schema": "verbara.contract-scope/1",
+  "contract": "inference.json",
+  "subtrees": [
+    {
+      "id": "audioResponse",
+      "pointer": "/components/schemas/audioResponse",
+      "types": [
+        "WhisperTranscriptionResponse"
+      ]
+    },
+    {
+      "id": "transcriptions.post",
+      "pointer": "/paths/~1deployments~1{deployment-id}~1audio~1transcriptions/post"
+    }
+  ]
+}

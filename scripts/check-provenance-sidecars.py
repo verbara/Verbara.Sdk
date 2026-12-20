@@ -274,9 +274,12 @@ def licence_spdx(text):
     declared = _SPDX_LINE.search(text)
     if declared:
         return declared.group(1)
+    # Licence texts are re-wrapped and re-indented by their publishers (Markdown
+    # copies especially), so phrases are matched over whitespace-collapsed text.
+    collapsed = " ".join(text.split())
     matches = set()
     for license_id, phrases in _LICENCE_FINGERPRINTS:
-        if all(phrase in text for phrase in phrases):
+        if all(phrase in collapsed for phrase in phrases):
             matches.add(license_id)
     return matches.pop() if len(matches) == 1 else None
 

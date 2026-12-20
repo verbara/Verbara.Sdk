@@ -36,6 +36,43 @@ asterisk-java ships no `NOTICE` file.
 - **What Verbara.Sdk takes from it:** the model file, embedded unchanged as a resource of
   `Verbara.Sdk.VoiceAi.TurnDetection`.
 
+## Repository-only material (not shipped in any package)
+
+This section describes content of the source repository, not of any package. The `contracts/` directory holds
+copies of API contracts that providers publish, used by tests and CI checks to compare the SDK's provider models
+with what each provider documents. Each copy stays under its publisher's licence, with a copy of that licence beside
+it; none of it is licensed under this project's MIT License, and no package built from this repository contains
+it (CI inspects every package for it).
+
+- **Deepgram API specifications** — `contracts/deepgram/asyncapi.yml`
+  - **Source:** <https://github.com/deepgram/deepgram-api-specs>, file `asyncapi.yml` at commit
+    `0ccc6f4680b3fe5b8f9002be6a78cd50e5b32116`
+  - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0),
+    <https://creativecommons.org/licenses/by/4.0/>; copy in `contracts/deepgram/LICENSE`
+  - **Attribution:** Deepgram API specifications by Deepgram, licensed under CC BY 4.0.
+  - **Changes:** `asyncapi.yml` is unmodified. `contracts/deepgram/normalized.json` is adapted from it: documentation
+    annotations removed, keys sorted, re-encoded as JSON.
+- **Speechmatics realtime API specification** — `contracts/speechmatics-stt/realtime.yaml`
+  - **Source:** <https://github.com/speechmatics/docs>, file `spec/realtime.yaml` at commit
+    `517cdf9a215281bf48f4621e4bde33713d6a23fc`
+  - **License:** MIT License, `Copyright © 2025 Speechmatics Limited`; copy in `contracts/speechmatics-stt/LICENSE`
+- **Google Cloud Speech-to-Text v1 Discovery document** — `contracts/google-stt/speech.v1.json`
+  - **Source:** <https://github.com/googleapis/discovery-artifact-manager>, file `discoveries/speech.v1.json` at commit
+    `40a6c833f32972556b52c9d2af3be1b8612b229e`
+  - **License:** Apache License, Version 2.0; copy in `contracts/google-stt/LICENSE`. Unmodified; the repository
+    ships no `NOTICE` file at that commit.
+- **OpenAI OpenAPI specification (extract)** — `contracts/openai/openapi-realtime.json`
+  - **Source:** <https://github.com/openai/openai-openapi>, file `openapi.yaml` at commit
+    `5532232eae061f5d8096fa347f98beae8b043082`
+  - **License:** MIT License, `Copyright (c) OpenAI (https://openai.com)`; copy in `contracts/openai/LICENSE`
+  - **Changes:** an extract: only the Realtime client and server events, the transcription response and the schemas
+    they reference, re-encoded from YAML to JSON.
+- **Azure OpenAI inference API specification, api-version 2024-02-01** — `contracts/azure-openai-whisper/inference.json`
+  - **Source:** <https://github.com/Azure/azure-rest-api-specs>, file
+    `specification/cognitiveservices/data-plane/OpenAIInference/stable/2024-02-01/inference.json` at commit
+    `be93aca8c35ada896dd7fd6c7f65b1a9f766e84c`
+  - **License:** MIT License, `Copyright (c) 2017 Microsoft`; copy in `contracts/azure-openai-whisper/LICENSE`
+
 ## License texts
 
 ### BSD 2-Clause License (smart-turn)

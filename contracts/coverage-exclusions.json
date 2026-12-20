@@ -1,0 +1,201 @@
+{
+  "schema": "verbara.coverage-exclusions/1",
+  "exclusions": [
+    {
+      "message": "Error",
+      "inventory": "receive",
+      "surface": "deepgram-tts",
+      "kind": "beyond-contract",
+      "reason": "The /v1/speak server messages at the pin are Audio, Metadata, Flushed, Cleared and Warning; none is an Error. The synthesizer still turns an in-band {\"type\":\"Error\"} frame into a provider failure, because the alternative is to let an unmodelled failure frame fall through as informational. The branch rests on the vendor's prose documentation, not on the contract."
+    },
+    {
+      "message": "response.cancelled",
+      "inventory": "receive",
+      "surface": "openai-realtime",
+      "kind": "beyond-contract",
+      "reason": "Not a member of RealtimeServerEvent at the pin. The bridge still handles it, closing the response it started, because a cancelled response would otherwise leave a response-started event with no end; reading the discriminator is all it does, so the risk of an undocumented body is nil."
+    },
+    {
+      "type": "FunctionCallErrorOutput",
+      "context": "RealtimeJsonContext",
+      "surface": "openai-realtime",
+      "kind": "sdk-authored",
+      "reason": "The SDK's own {\"error\": ...} body, serialized into the output string of a function_call_output item. OpenAI types that output as an opaque string, so no vendor contract governs its shape."
+    },
+    {
+      "message": "Terminate",
+      "inventory": "send",
+      "surface": "assemblyai-stt",
+      "kind": "no-contract",
+      "reason": "AssemblyAI publishes no openly licensed machine-readable specification of its streaming socket; its generated SDK types describe the retired v2 API."
+    },
+    {
+      "message": "done",
+      "inventory": "send",
+      "surface": "cartesia-stt",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "message": "text-chunk",
+      "inventory": "send",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "message": "flush-chunk",
+      "inventory": "send",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "message": "end-of-input-chunk",
+      "inventory": "send",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "message": "init",
+      "inventory": "send",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "message": "text",
+      "inventory": "send",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "message": "flush",
+      "inventory": "send",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "message": "eof",
+      "inventory": "send",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "message": "generation-request",
+      "inventory": "send",
+      "surface": "cartesia-tts",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "AssemblyAiTurnMessage",
+      "context": "VoiceAiSttJsonContext",
+      "surface": "assemblyai-stt",
+      "kind": "no-contract",
+      "reason": "AssemblyAI publishes no openly licensed machine-readable specification of its streaming socket; its generated SDK types describe the retired v2 API."
+    },
+    {
+      "type": "CartesiaSttTranscriptMessage",
+      "context": "VoiceAiSttJsonContext",
+      "surface": "cartesia-stt",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "ElevenLabsTextChunk",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "ElevenLabsVoiceSettings",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "ElevenLabsAudioOutput",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "elevenlabs-tts",
+      "kind": "no-contract",
+      "reason": "ElevenLabs publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "CartesiaTtsRequest",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "cartesia-tts",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "CartesiaTtsVoice",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "cartesia-tts",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "CartesiaTtsOutputFormat",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "cartesia-tts",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "CartesiaTtsServerMessage",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "cartesia-tts",
+      "kind": "no-contract",
+      "reason": "Cartesia publishes generated client code and an AsyncAPI document of unestablished licence; the licence enquiry is open, and no format adapter is built."
+    },
+    {
+      "type": "LmntInitMessage",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "type": "LmntTextMessage",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "type": "LmntFlushMessage",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "type": "LmntEofMessage",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear."
+    },
+    {
+      "type": "LmntServerNotification",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "lmnt-ws",
+      "kind": "no-contract",
+      "reason": "LMNT has shut down and published only generated client code; no contract will appear. The fixture the TTS matrix reuses for its finish frame records a documented client-to-server message, not a measured server reply."
+    },
+    {
+      "type": "SpeechmaticsTtsRequest",
+      "context": "VoiceAiTtsJsonContext",
+      "surface": "speechmatics-tts",
+      "kind": "no-contract",
+      "reason": "A REST POST to /generate/{voice}. speechmatics/docs at the pinned commit models only the realtime speech-to-text socket (spec/realtime.yaml) and its batch, flow, agent and management APIs; no file under spec/ describes the text-to-speech endpoint. Its replies are covered by a recorded capture instead."
+    }
+  ]
+}

@@ -1,0 +1,1329 @@
+{
+  "auth": {
+    "oauth2": {
+      "scopes": {
+        "https://www.googleapis.com/auth/cloud-platform": {}
+      }
+    }
+  },
+  "basePath": "",
+  "baseUrl": "https://speech.googleapis.com/",
+  "batchPath": "batch",
+  "canonicalName": "Speech",
+  "discoveryVersion": "v1",
+  "documentationLink": "https://cloud.google.com/speech-to-text/docs/quickstart-protocol",
+  "endpoints": [
+    {
+      "endpointUrl": "https://speech.us-central1.rep.googleapis.com/",
+      "location": "us-central1"
+    },
+    {
+      "endpointUrl": "https://speech.us-west1.rep.googleapis.com/",
+      "location": "us-west1"
+    },
+    {
+      "endpointUrl": "https://speech.me-west1.rep.googleapis.com/",
+      "location": "me-west1"
+    },
+    {
+      "endpointUrl": "https://speech.europe-west1.rep.googleapis.com/",
+      "location": "europe-west1"
+    },
+    {
+      "endpointUrl": "https://speech.europe-west2.rep.googleapis.com/",
+      "location": "europe-west2"
+    },
+    {
+      "endpointUrl": "https://speech.europe-west3.rep.googleapis.com/",
+      "location": "europe-west3"
+    },
+    {
+      "endpointUrl": "https://speech.europe-west4.rep.googleapis.com/",
+      "location": "europe-west4"
+    }
+  ],
+  "fullyEncodeReservedExpansion": true,
+  "icons": {
+    "x16": "http://www.google.com/images/icons/product/search-16.gif",
+    "x32": "http://www.google.com/images/icons/product/search-32.gif"
+  },
+  "id": "speech:v1",
+  "kind": "discovery#restDescription",
+  "mtlsRootUrl": "https://speech.mtls.googleapis.com/",
+  "name": "speech",
+  "ownerDomain": "google.com",
+  "ownerName": "Google",
+  "parameters": {
+    "$.xgafv": {
+      "enum": [
+        "1",
+        "2"
+      ],
+      "enumDescriptions": [
+        "v1 error format",
+        "v2 error format"
+      ],
+      "location": "query",
+      "type": "string"
+    },
+    "access_token": {
+      "location": "query",
+      "type": "string"
+    },
+    "alt": {
+      "default": "json",
+      "enum": [
+        "json",
+        "media",
+        "proto"
+      ],
+      "enumDescriptions": [
+        "Responses with Content-Type of application/json",
+        "Media download with context-dependent Content-Type",
+        "Responses with Content-Type of application/x-protobuf"
+      ],
+      "location": "query",
+      "type": "string"
+    },
+    "callback": {
+      "location": "query",
+      "type": "string"
+    },
+    "fields": {
+      "location": "query",
+      "type": "string"
+    },
+    "key": {
+      "location": "query",
+      "type": "string"
+    },
+    "oauth_token": {
+      "location": "query",
+      "type": "string"
+    },
+    "prettyPrint": {
+      "default": "true",
+      "location": "query",
+      "type": "boolean"
+    },
+    "quotaUser": {
+      "location": "query",
+      "type": "string"
+    },
+    "uploadType": {
+      "location": "query",
+      "type": "string"
+    },
+    "upload_protocol": {
+      "location": "query",
+      "type": "string"
+    }
+  },
+  "protocol": "rest",
+  "resources": {
+    "operations": {
+      "methods": {
+        "get": {
+          "flatPath": "v1/operations/{operationsId}",
+          "httpMethod": "GET",
+          "id": "speech.operations.get",
+          "parameterOrder": [
+            "name"
+          ],
+          "parameters": {
+            "name": {
+              "location": "path",
+              "pattern": "^.*$",
+              "required": true,
+              "type": "string"
+            }
+          },
+          "path": "v1/operations/{+name}",
+          "response": {
+            "$ref": "Operation"
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        },
+        "list": {
+          "flatPath": "v1/operations",
+          "httpMethod": "GET",
+          "id": "speech.operations.list",
+          "parameterOrder": [],
+          "parameters": {
+            "filter": {
+              "location": "query",
+              "type": "string"
+            },
+            "name": {
+              "location": "query",
+              "type": "string"
+            },
+            "pageSize": {
+              "format": "int32",
+              "location": "query",
+              "type": "integer"
+            },
+            "pageToken": {
+              "location": "query",
+              "type": "string"
+            },
+            "returnPartialSuccess": {
+              "location": "query",
+              "type": "boolean"
+            }
+          },
+          "path": "v1/operations",
+          "response": {
+            "$ref": "ListOperationsResponse"
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      }
+    },
+    "projects": {
+      "resources": {
+        "locations": {
+          "resources": {
+            "customClasses": {
+              "methods": {
+                "create": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/customClasses",
+                  "httpMethod": "POST",
+                  "id": "speech.projects.locations.customClasses.create",
+                  "parameterOrder": [
+                    "parent"
+                  ],
+                  "parameters": {
+                    "parent": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+parent}/customClasses",
+                  "request": {
+                    "$ref": "CreateCustomClassRequest"
+                  },
+                  "response": {
+                    "$ref": "CustomClass"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "delete": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/customClasses/{customClassesId}",
+                  "httpMethod": "DELETE",
+                  "id": "speech.projects.locations.customClasses.delete",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/customClasses/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "response": {
+                    "$ref": "Empty"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "get": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/customClasses/{customClassesId}",
+                  "httpMethod": "GET",
+                  "id": "speech.projects.locations.customClasses.get",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/customClasses/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "response": {
+                    "$ref": "CustomClass"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "list": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/customClasses",
+                  "httpMethod": "GET",
+                  "id": "speech.projects.locations.customClasses.list",
+                  "parameterOrder": [
+                    "parent"
+                  ],
+                  "parameters": {
+                    "pageSize": {
+                      "format": "int32",
+                      "location": "query",
+                      "type": "integer"
+                    },
+                    "pageToken": {
+                      "location": "query",
+                      "type": "string"
+                    },
+                    "parent": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+parent}/customClasses",
+                  "response": {
+                    "$ref": "ListCustomClassesResponse"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "patch": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/customClasses/{customClassesId}",
+                  "httpMethod": "PATCH",
+                  "id": "speech.projects.locations.customClasses.patch",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/customClasses/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    },
+                    "updateMask": {
+                      "format": "google-fieldmask",
+                      "location": "query",
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "request": {
+                    "$ref": "CustomClass"
+                  },
+                  "response": {
+                    "$ref": "CustomClass"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                }
+              }
+            },
+            "phraseSets": {
+              "methods": {
+                "create": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/phraseSets",
+                  "httpMethod": "POST",
+                  "id": "speech.projects.locations.phraseSets.create",
+                  "parameterOrder": [
+                    "parent"
+                  ],
+                  "parameters": {
+                    "parent": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+parent}/phraseSets",
+                  "request": {
+                    "$ref": "CreatePhraseSetRequest"
+                  },
+                  "response": {
+                    "$ref": "PhraseSet"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "delete": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/phraseSets/{phraseSetsId}",
+                  "httpMethod": "DELETE",
+                  "id": "speech.projects.locations.phraseSets.delete",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/phraseSets/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "response": {
+                    "$ref": "Empty"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "get": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/phraseSets/{phraseSetsId}",
+                  "httpMethod": "GET",
+                  "id": "speech.projects.locations.phraseSets.get",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/phraseSets/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "response": {
+                    "$ref": "PhraseSet"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "list": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/phraseSets",
+                  "httpMethod": "GET",
+                  "id": "speech.projects.locations.phraseSets.list",
+                  "parameterOrder": [
+                    "parent"
+                  ],
+                  "parameters": {
+                    "pageSize": {
+                      "format": "int32",
+                      "location": "query",
+                      "type": "integer"
+                    },
+                    "pageToken": {
+                      "location": "query",
+                      "type": "string"
+                    },
+                    "parent": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+parent}/phraseSets",
+                  "response": {
+                    "$ref": "ListPhraseSetResponse"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "patch": {
+                  "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/phraseSets/{phraseSetsId}",
+                  "httpMethod": "PATCH",
+                  "id": "speech.projects.locations.phraseSets.patch",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "location": "path",
+                      "pattern": "^projects/[^/]+/locations/[^/]+/phraseSets/[^/]+$",
+                      "required": true,
+                      "type": "string"
+                    },
+                    "updateMask": {
+                      "format": "google-fieldmask",
+                      "location": "query",
+                      "type": "string"
+                    }
+                  },
+                  "path": "v1/{+name}",
+                  "request": {
+                    "$ref": "PhraseSet"
+                  },
+                  "response": {
+                    "$ref": "PhraseSet"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "speech": {
+      "methods": {
+        "longrunningrecognize": {
+          "flatPath": "v1/speech:longrunningrecognize",
+          "httpMethod": "POST",
+          "id": "speech.speech.longrunningrecognize",
+          "parameterOrder": [],
+          "parameters": {},
+          "path": "v1/speech:longrunningrecognize",
+          "request": {
+            "$ref": "LongRunningRecognizeRequest"
+          },
+          "response": {
+            "$ref": "Operation"
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        },
+        "recognize": {
+          "flatPath": "v1/speech:recognize",
+          "httpMethod": "POST",
+          "id": "speech.speech.recognize",
+          "parameterOrder": [],
+          "parameters": {},
+          "path": "v1/speech:recognize",
+          "request": {
+            "$ref": "RecognizeRequest"
+          },
+          "response": {
+            "$ref": "RecognizeResponse"
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      }
+    }
+  },
+  "revision": "20251201",
+  "rootUrl": "https://speech.googleapis.com/",
+  "schemas": {
+    "ABNFGrammar": {
+      "id": "ABNFGrammar",
+      "properties": {
+        "abnfStrings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ClassItem": {
+      "id": "ClassItem",
+      "properties": {
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CreateCustomClassRequest": {
+      "id": "CreateCustomClassRequest",
+      "properties": {
+        "customClass": {
+          "$ref": "CustomClass"
+        },
+        "customClassId": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CreatePhraseSetRequest": {
+      "id": "CreatePhraseSetRequest",
+      "properties": {
+        "phraseSet": {
+          "$ref": "PhraseSet"
+        },
+        "phraseSetId": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CustomClass": {
+      "id": "CustomClass",
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "readOnly": true,
+          "type": "object"
+        },
+        "customClassId": {
+          "type": "string"
+        },
+        "deleteTime": {
+          "format": "google-datetime",
+          "readOnly": true,
+          "type": "string"
+        },
+        "displayName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "etag": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "expireTime": {
+          "format": "google-datetime",
+          "readOnly": true,
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "ClassItem"
+          },
+          "type": "array"
+        },
+        "kmsKeyName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "kmsKeyVersionName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reconciling": {
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "STATE_UNSPECIFIED",
+            "ACTIVE",
+            "DELETED"
+          ],
+          "enumDescriptions": [
+            "Unspecified state. This is only used/useful for distinguishing unset values.",
+            "The normal and active state.",
+            "This CustomClass has been deleted."
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "uid": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Empty": {
+      "id": "Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "Entry": {
+      "id": "Entry",
+      "properties": {
+        "caseSensitive": {
+          "type": "boolean"
+        },
+        "replace": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ListCustomClassesResponse": {
+      "id": "ListCustomClassesResponse",
+      "properties": {
+        "customClasses": {
+          "items": {
+            "$ref": "CustomClass"
+          },
+          "type": "array"
+        },
+        "nextPageToken": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ListOperationsResponse": {
+      "id": "ListOperationsResponse",
+      "properties": {
+        "nextPageToken": {
+          "type": "string"
+        },
+        "operations": {
+          "items": {
+            "$ref": "Operation"
+          },
+          "type": "array"
+        },
+        "unreachable": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ListPhraseSetResponse": {
+      "id": "ListPhraseSetResponse",
+      "properties": {
+        "nextPageToken": {
+          "type": "string"
+        },
+        "phraseSets": {
+          "items": {
+            "$ref": "PhraseSet"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "LongRunningRecognizeMetadata": {
+      "id": "LongRunningRecognizeMetadata",
+      "properties": {
+        "lastUpdateTime": {
+          "format": "google-datetime",
+          "type": "string"
+        },
+        "progressPercent": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "startTime": {
+          "format": "google-datetime",
+          "type": "string"
+        },
+        "uri": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "LongRunningRecognizeRequest": {
+      "id": "LongRunningRecognizeRequest",
+      "properties": {
+        "audio": {
+          "$ref": "RecognitionAudio"
+        },
+        "config": {
+          "$ref": "RecognitionConfig"
+        },
+        "outputConfig": {
+          "$ref": "TranscriptOutputConfig"
+        }
+      },
+      "type": "object"
+    },
+    "LongRunningRecognizeResponse": {
+      "id": "LongRunningRecognizeResponse",
+      "properties": {
+        "outputConfig": {
+          "$ref": "TranscriptOutputConfig"
+        },
+        "outputError": {
+          "$ref": "Status"
+        },
+        "requestId": {
+          "format": "int64",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "SpeechRecognitionResult"
+          },
+          "type": "array"
+        },
+        "speechAdaptationInfo": {
+          "$ref": "SpeechAdaptationInfo"
+        },
+        "totalBilledTime": {
+          "format": "google-duration",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Operation": {
+      "id": "Operation",
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "error": {
+          "$ref": "Status"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "response": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Phrase": {
+      "id": "Phrase",
+      "properties": {
+        "boost": {
+          "format": "float",
+          "type": "number"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "PhraseSet": {
+      "id": "PhraseSet",
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "readOnly": true,
+          "type": "object"
+        },
+        "boost": {
+          "format": "float",
+          "type": "number"
+        },
+        "deleteTime": {
+          "format": "google-datetime",
+          "readOnly": true,
+          "type": "string"
+        },
+        "displayName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "etag": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "expireTime": {
+          "format": "google-datetime",
+          "readOnly": true,
+          "type": "string"
+        },
+        "kmsKeyName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "kmsKeyVersionName": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phrases": {
+          "items": {
+            "$ref": "Phrase"
+          },
+          "type": "array"
+        },
+        "reconciling": {
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "STATE_UNSPECIFIED",
+            "ACTIVE",
+            "DELETED"
+          ],
+          "enumDescriptions": [
+            "Unspecified state. This is only used/useful for distinguishing unset values.",
+            "The normal and active state.",
+            "This CustomClass has been deleted."
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "uid": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RecognitionAudio": {
+      "id": "RecognitionAudio",
+      "properties": {
+        "content": {
+          "format": "byte",
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RecognitionConfig": {
+      "id": "RecognitionConfig",
+      "properties": {
+        "adaptation": {
+          "$ref": "SpeechAdaptation"
+        },
+        "alternativeLanguageCodes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "audioChannelCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "diarizationConfig": {
+          "$ref": "SpeakerDiarizationConfig"
+        },
+        "enableAutomaticPunctuation": {
+          "type": "boolean"
+        },
+        "enableSeparateRecognitionPerChannel": {
+          "type": "boolean"
+        },
+        "enableSpokenEmojis": {
+          "type": "boolean"
+        },
+        "enableSpokenPunctuation": {
+          "type": "boolean"
+        },
+        "enableWordConfidence": {
+          "type": "boolean"
+        },
+        "enableWordTimeOffsets": {
+          "type": "boolean"
+        },
+        "encoding": {
+          "enum": [
+            "ENCODING_UNSPECIFIED",
+            "LINEAR16",
+            "FLAC",
+            "MULAW",
+            "AMR",
+            "AMR_WB",
+            "OGG_OPUS",
+            "SPEEX_WITH_HEADER_BYTE",
+            "MP3",
+            "WEBM_OPUS",
+            "ALAW"
+          ],
+          "enumDescriptions": [
+            "Not specified.",
+            "Uncompressed 16-bit signed little-endian samples (Linear PCM).",
+            "`FLAC` (Free Lossless Audio Codec) is the recommended encoding because it is lossless--therefore recognition is not compromised--and requires only about half the bandwidth of `LINEAR16`. `FLAC` stream encoding supports 16-bit and 24-bit samples, however, not all fields in `STREAMINFO` are supported.",
+            "8-bit samples that compand 14-bit audio samples using G.711 PCMU/mu-law.",
+            "Adaptive Multi-Rate Narrowband codec. `sample_rate_hertz` must be 8000.",
+            "Adaptive Multi-Rate Wideband codec. `sample_rate_hertz` must be 16000.",
+            "Opus encoded audio frames in Ogg container ([OggOpus](https://wiki.xiph.org/OggOpus)). `sample_rate_hertz` must be one of 8000, 12000, 16000, 24000, or 48000.",
+            "Although the use of lossy encodings is not recommended, if a very low bitrate encoding is required, `OGG_OPUS` is highly preferred over Speex encoding. The [Speex](https://speex.org/) encoding supported by Cloud Speech API has a header byte in each block, as in MIME type `audio/x-speex-with-header-byte`. It is a variant of the RTP Speex encoding defined in [RFC 5574](https://tools.ietf.org/html/rfc5574). The stream is a sequence of blocks, one block per RTP packet. Each block starts with a byte containing the length of the block, in bytes, followed by one or more frames of Speex data, padded to an integral number of bytes (octets) as specified in RFC 5574. In other words, each RTP header is replaced with a single byte containing the block length. Only Speex wideband is supported. `sample_rate_hertz` must be 16000.",
+            "MP3 audio. MP3 encoding is a Beta feature and only available in v1p1beta1. Support all standard MP3 bitrates (which range from 32-320 kbps). When using this encoding, `sample_rate_hertz` has to match the sample rate of the file being used.",
+            "Opus encoded audio frames in WebM container ([WebM](https://www.webmproject.org/docs/container/)). `sample_rate_hertz` must be one of 8000, 12000, 16000, 24000, or 48000.",
+            "8-bit samples that compand 13-bit audio samples using G.711 PCMU/a-law."
+          ],
+          "type": "string"
+        },
+        "languageCode": {
+          "type": "string"
+        },
+        "maxAlternatives": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "metadata": {
+          "$ref": "RecognitionMetadata"
+        },
+        "model": {
+          "type": "string"
+        },
+        "profanityFilter": {
+          "type": "boolean"
+        },
+        "sampleRateHertz": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "speechContexts": {
+          "items": {
+            "$ref": "SpeechContext"
+          },
+          "type": "array"
+        },
+        "transcriptNormalization": {
+          "$ref": "TranscriptNormalization"
+        },
+        "useEnhanced": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "RecognitionMetadata": {
+      "deprecated": true,
+      "id": "RecognitionMetadata",
+      "properties": {
+        "audioTopic": {
+          "type": "string"
+        },
+        "industryNaicsCodeOfAudio": {
+          "format": "uint32",
+          "type": "integer"
+        },
+        "interactionType": {
+          "enum": [
+            "INTERACTION_TYPE_UNSPECIFIED",
+            "DISCUSSION",
+            "PRESENTATION",
+            "PHONE_CALL",
+            "VOICEMAIL",
+            "PROFESSIONALLY_PRODUCED",
+            "VOICE_SEARCH",
+            "VOICE_COMMAND",
+            "DICTATION"
+          ],
+          "enumDescriptions": [
+            "Use case is either unknown or is something other than one of the other values below.",
+            "Multiple people in a conversation or discussion. For example in a meeting with two or more people actively participating. Typically all the primary people speaking would be in the same room (if not, see PHONE_CALL)",
+            "One or more persons lecturing or presenting to others, mostly uninterrupted.",
+            "A phone-call or video-conference in which two or more people, who are not in the same room, are actively participating.",
+            "A recorded message intended for another person to listen to.",
+            "Professionally produced audio (eg. TV Show, Podcast).",
+            "Transcribe spoken questions and queries into text.",
+            "Transcribe voice commands, such as for controlling a device.",
+            "Transcribe speech to text to create a written document, such as a text-message, email or report."
+          ],
+          "type": "string"
+        },
+        "microphoneDistance": {
+          "enum": [
+            "MICROPHONE_DISTANCE_UNSPECIFIED",
+            "NEARFIELD",
+            "MIDFIELD",
+            "FARFIELD"
+          ],
+          "enumDescriptions": [
+            "Audio type is not known.",
+            "The audio was captured from a closely placed microphone. Eg. phone, dictaphone, or handheld microphone. Generally if there speaker is within 1 meter of the microphone.",
+            "The speaker if within 3 meters of the microphone.",
+            "The speaker is more than 3 meters away from the microphone."
+          ],
+          "type": "string"
+        },
+        "originalMediaType": {
+          "enum": [
+            "ORIGINAL_MEDIA_TYPE_UNSPECIFIED",
+            "AUDIO",
+            "VIDEO"
+          ],
+          "enumDescriptions": [
+            "Unknown original media type.",
+            "The speech data is an audio recording.",
+            "The speech data originally recorded on a video."
+          ],
+          "type": "string"
+        },
+        "originalMimeType": {
+          "type": "string"
+        },
+        "recordingDeviceName": {
+          "type": "string"
+        },
+        "recordingDeviceType": {
+          "enum": [
+            "RECORDING_DEVICE_TYPE_UNSPECIFIED",
+            "SMARTPHONE",
+            "PC",
+            "PHONE_LINE",
+            "VEHICLE",
+            "OTHER_OUTDOOR_DEVICE",
+            "OTHER_INDOOR_DEVICE"
+          ],
+          "enumDescriptions": [
+            "The recording device is unknown.",
+            "Speech was recorded on a smartphone.",
+            "Speech was recorded using a personal computer or tablet.",
+            "Speech was recorded over a phone line.",
+            "Speech was recorded in a vehicle.",
+            "Speech was recorded outdoors.",
+            "Speech was recorded indoors."
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RecognizeRequest": {
+      "id": "RecognizeRequest",
+      "properties": {
+        "audio": {
+          "$ref": "RecognitionAudio"
+        },
+        "config": {
+          "$ref": "RecognitionConfig"
+        }
+      },
+      "type": "object"
+    },
+    "RecognizeResponse": {
+      "id": "RecognizeResponse",
+      "properties": {
+        "requestId": {
+          "format": "int64",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "SpeechRecognitionResult"
+          },
+          "type": "array"
+        },
+        "speechAdaptationInfo": {
+          "$ref": "SpeechAdaptationInfo"
+        },
+        "totalBilledTime": {
+          "format": "google-duration",
+          "type": "string"
+        },
+        "usingLegacyModels": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "SpeakerDiarizationConfig": {
+      "id": "SpeakerDiarizationConfig",
+      "properties": {
+        "enableSpeakerDiarization": {
+          "type": "boolean"
+        },
+        "maxSpeakerCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "minSpeakerCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "speakerTag": {
+          "deprecated": true,
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "SpeechAdaptation": {
+      "id": "SpeechAdaptation",
+      "properties": {
+        "abnfGrammar": {
+          "$ref": "ABNFGrammar"
+        },
+        "customClasses": {
+          "items": {
+            "$ref": "CustomClass"
+          },
+          "type": "array"
+        },
+        "phraseSetReferences": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "phraseSets": {
+          "items": {
+            "$ref": "PhraseSet"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "SpeechAdaptationInfo": {
+      "id": "SpeechAdaptationInfo",
+      "properties": {
+        "adaptationTimeout": {
+          "type": "boolean"
+        },
+        "timeoutMessage": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SpeechContext": {
+      "id": "SpeechContext",
+      "properties": {
+        "boost": {
+          "format": "float",
+          "type": "number"
+        },
+        "phrases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "SpeechRecognitionAlternative": {
+      "id": "SpeechRecognitionAlternative",
+      "properties": {
+        "confidence": {
+          "format": "float",
+          "type": "number"
+        },
+        "transcript": {
+          "type": "string"
+        },
+        "words": {
+          "items": {
+            "$ref": "WordInfo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "SpeechRecognitionResult": {
+      "id": "SpeechRecognitionResult",
+      "properties": {
+        "alternatives": {
+          "items": {
+            "$ref": "SpeechRecognitionAlternative"
+          },
+          "type": "array"
+        },
+        "channelTag": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "languageCode": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "resultEndTime": {
+          "format": "google-duration",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Status": {
+      "id": "Status",
+      "properties": {
+        "code": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "details": {
+          "items": {
+            "additionalProperties": {
+              "type": "any"
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "TranscriptNormalization": {
+      "id": "TranscriptNormalization",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "Entry"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "TranscriptOutputConfig": {
+      "id": "TranscriptOutputConfig",
+      "properties": {
+        "gcsUri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "WordInfo": {
+      "id": "WordInfo",
+      "properties": {
+        "confidence": {
+          "format": "float",
+          "type": "number"
+        },
+        "endTime": {
+          "format": "google-duration",
+          "type": "string"
+        },
+        "speakerLabel": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "speakerTag": {
+          "deprecated": true,
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "startTime": {
+          "format": "google-duration",
+          "type": "string"
+        },
+        "word": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "servicePath": "",
+  "version": "v1",
+  "version_module": true
+}
