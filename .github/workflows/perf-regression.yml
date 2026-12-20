@@ -215,9 +215,10 @@ jobs:
         run: |
           cd Tests/Verbara.Sdk.Benchmarks
           dotnet run -c Release --no-build -- --filter '*TurnDetection*' --exporters json --artifacts ../../artifacts/turn-detection || true
-      # The event pump between the AMI reader and every handler. Its two deterministic rows are
-      # gated on bytes (bytes decide, time informs); EnqueueAndConsume1000Events is bimodal by a
-      # writer/consumer race and is reported, never gated. Time bands follow two weekly runs.
+      # The event pump between the AMI reader and every handler. Every row carries a time band
+      # read from the hosted fleet (baseline.json `_async_event_pump_time_note`); the three rows
+      # whose bytes are deterministic are also gated on bytes, while EnqueueAndConsume1000Events'
+      # bytes are decided by a writer/consumer race and are reported, never gated.
       - name: AMI event pump
         timeout-minutes: 8
         run: |
