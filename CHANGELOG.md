@@ -898,7 +898,7 @@ never shows whether a commit was built. A hand-dispatched red performance run on
 and accepted, had refused the publish. A performance regression on a candidate is now read from the performance
 workflow and its breach issue. No package changes.
 
-### Changed: the release provenance gate sets aside the .NET 11 canary (#PRNUM)
+### Changed: the release provenance gate sets aside the .NET 11 canary (#807)
 
 The publish job's check that the tagged commit shipped through main now also ignores the check runs of
 `.github/workflows/dotnet11-canary.yml`, matched by workflow path as it already does for release hygiene, the
