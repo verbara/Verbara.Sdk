@@ -117,10 +117,8 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     public async Task ReplayAsync(IReadOnlyList<CapturedFrame> frames, string step,
         Func<CapturedFrame, string?>? rewrite = null)
     {
-        foreach (var frame in ConferenceReliefCapture.Of(frames, step))
+        foreach (var frame in ConferenceReliefCapture.Of(frames, step).Where(f => !f.IsResponse && f.ActionId is null))
         {
-            if (frame.IsResponse || frame.ActionId is not null)
-                continue;
             var text = rewrite is null ? frame.Text : rewrite(frame);
             if (text is null)
                 continue;

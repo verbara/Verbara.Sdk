@@ -2594,9 +2594,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     private void RecordAttendedTransfer(BridgeTransferInfo info, string serverId, ServerIndex index,
         ServerSubscriptions attachment)
     {
-        var placed = JudgeTransferOf(info.TransfererUniqueId, info, index)
-            | JudgeTransferOf(info.SecondTransfererUniqueId, info, index)
-            | JudgeTransferOf(info.TransfereeUniqueId, info, index);
+        // Every one of the three ids is judged, so no call they name escapes the judgement.
+        var placed = JudgeTransferOf(info.TransfererUniqueId, info, index);
+        placed = JudgeTransferOf(info.SecondTransfererUniqueId, info, index) || placed;
+        placed = JudgeTransferOf(info.TransfereeUniqueId, info, index) || placed;
         if (placed) return;
 
         if (GetByBridgeId(serverId, info.BridgeId) is { } first)
