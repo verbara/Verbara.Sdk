@@ -17,7 +17,9 @@ name: .NET 11 Canary
 # NOT A REQUIRED CHECK, AND IT MUST STAY THAT WAY. It is outside the `main` ruleset and the merge queue:
 # no `merge_group` trigger, and `pull_request` only for a PR that edits the canary itself, so its own
 # change is measured before it lands and no other PR ever shows its check. A .NET preview or a new
-# analyzer turning it red is the information it exists to give, not a reason to block anyone.
+# analyzer turning it red is the information it exists to give, not a reason to block anyone — a release
+# included: the release provenance gate in publish.yml sets its check runs aside by this exact path, on the
+# premise of the triggers below, which scripts/tests/test_release_provenance.sh pins.
 #
 # It overrides global.json in its own checkout: the repository's says 10.0.100 with `latestFeature`,
 # and `latestFeature` never crosses a major version.
