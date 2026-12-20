@@ -24,6 +24,8 @@ SHA=019fb697f654aecbfe70d298aadc7f1c678cadc5
 HYGIENE=.github/workflows/release-hygiene.yml
 PERF=.github/workflows/perf-regression.yml
 PERF_JOB="Run BenchmarkDotNet hot-paths"
+CANARY=.github/workflows/dotnet11-canary.yml
+CANARY_JOB="Native AOT on net11.0"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -41,6 +43,7 @@ OTHER=555
 DEPENDABOT=dynamic/dependabot/dependabot-updates # GitHub-assigned: no workflow file can have it
 DEPENDABOT_SUITE=666     # a Dependabot version-update run, attached to whatever commit is main's HEAD
 PERF_SUITE=777           # a perf-regression.yml run, dispatched by hand on the release candidate
+CANARY_SUITE=888         # a dotnet11-canary.yml run, scheduled, attached to whatever commit is main's HEAD
 
 fresh() { : > "$CHECKS"; : > "$RUNS"; }
 
@@ -140,6 +143,24 @@ perf_triggers="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { exit } on && /^  
                    "$SCRIPT_DIR/../../$PERF" | sort | tr '\n' ' ')"
 [ "$perf_triggers" = "schedule workflow_dispatch " ] && ok \
   || bad "$PERF must trigger on schedule and workflow_dispatch only (found: '$perf_triggers') — the gate ignores its runs on that premise"
+
+# The canary exclusion is sound only while that workflow stays off the way to main: no `push` and no
+# `merge_group`, and `pull_request` only for a PR that edits the canary itself (whose run lands on that
+# PR's head, never on a commit of main). Adding a trigger, or widening the PR filter, must fail HERE.
+[ -f "$SCRIPT_DIR/../../$CANARY" ] && ok || bad "$CANARY must exist — the gate ignores check runs by that exact path"
+grep -qxF "CANARY_WORKFLOW='$CANARY'" "$GATE" && ok || bad "the gate's CANARY_WORKFLOW must be '$CANARY'"
+canary_triggers="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { exit } on && /^  [A-Za-z_]+:/ { sub(/^  /, ""); sub(/:.*/, ""); print }' \
+                     "$SCRIPT_DIR/../../$CANARY" | sort | tr '\n' ' ')"
+[ "$canary_triggers" = "pull_request schedule workflow_dispatch " ] && ok \
+  || bad "$CANARY must trigger on pull_request, schedule and workflow_dispatch only (found: '$canary_triggers') — the gate ignores its runs on that premise"
+canary_pr_keys="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { exit } on && /^  pull_request:/ { pr = 1; next } pr && /^  [^ ]/ { pr = 0 }
+                       pr && /^    [A-Za-z_-]+:/ { sub(/^    /, ""); sub(/:.*/, ""); print }' "$SCRIPT_DIR/../../$CANARY" | tr '\n' ' ')"
+[ "$canary_pr_keys" = "paths " ] && ok \
+  || bad "$CANARY's pull_request trigger must carry a paths filter and nothing else (found: '$canary_pr_keys')"
+canary_pr_paths="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { exit } on && /^  pull_request:/ { pr = 1; next } pr && /^  [^ ]/ { pr = 0 }
+                        pr && /^      - / { sub(/^      - /, ""); gsub(/["\047]/, ""); print }' "$SCRIPT_DIR/../../$CANARY" | sort | tr '\n' ' ')"
+[ "$canary_pr_paths" = "$CANARY scripts/ci/dotnet11-canary.py " ] && ok \
+  || bad "$CANARY may run on a pull request only when the PR edits the canary (found paths: '$canary_pr_paths')"
 
 # =============================================================================================
 # green — and the notice appears only when something was ignored
@@ -357,6 +378,77 @@ for p in .github/workflows/perf-regression.yaml .github/workflows/Perf-Regressio
   workflow "$OTHER" "$p"
   check "$OTHER" "$PERF_JOB" completed failure
   run 1 "only the exact perf path is ignored — not '$p'"
+done
+
+# =============================================================================================
+# dotnet11-canary.yml — measures the tree on the next .NET major, red by design, never on the way to main
+# =============================================================================================
+# A scheduled canary run attaches to main's HEAD; when that is the release commit, its red would refuse
+# the tag although it says nothing about the toolchain the packages ship with.
+landed
+workflow "$CANARY_SUITE" "$CANARY"
+check "$CANARY_SUITE" "Build on SDK 11 (tree as is)" completed failure
+check "$CANARY_SUITE" "Unit tests on runtime 11" completed success
+check "$CANARY_SUITE" "$CANARY_JOB" completed failure
+run 0 "a red dotnet11-canary.yml run on the release commit"
+says "::notice::release-provenance: ignored 3 check run(s) from $CANARY" "the canary exclusion is announced, with its path"
+says "\"$CANARY_JOB\" (failure)" "the notice names the canary run it ignored"
+says "the next .NET major" "the notice says why the canary run is ignored"
+says "13 completed check run(s), all green" "everything else is still judged"
+lacks "::error::" "the ignored canary failure is not an error"
+
+landed
+workflow "$CANARY_SUITE" "$CANARY"
+check "$CANARY_SUITE" "$CANARY_JOB" completed failure
+check "$AOT_PUSH" "aot-check" completed failure
+run 1 "a dotnet11-canary.yml run hides nothing next to it"
+errors_name '"aot-check" concluded failure — .github/workflows/aot-validate.yml' "the real failure is named"
+errors_name "has 1 non-green check run(s) of 14 completed" "the count leaves out the ignored canary run"
+no_error_names "$CANARY_JOB" "the ignored canary run is not given as the reason"
+
+release_2_5_1 failure success
+workflow "$PERF_SUITE" "$PERF"
+check "$PERF_SUITE" "$PERF_JOB" completed failure
+workflow "$CANARY_SUITE" "$CANARY"
+check "$CANARY_SUITE" "$CANARY_JOB" completed failure
+run 0 "three exclusions at once: release-hygiene.yml, perf-regression.yml and dotnet11-canary.yml red"
+says "ignored 2 check run(s) from $HYGIENE" "the hygiene exclusion keeps its own line"
+says "ignored 1 check run(s) from $PERF" "the perf exclusion keeps its own line"
+says "ignored 1 check run(s) from $CANARY" "the canary exclusion keeps its own line"
+
+fresh
+cp "$WORK/suites.json" "$RUNS"
+workflow "$CANARY_SUITE" "$CANARY"
+check "$CANARY_SUITE" "$CANARY_JOB" completed success
+check "$PUBLISH" "Pack and push to nuget.org" in_progress
+run 1 "only a dotnet11-canary.yml run completed — no evidence, even green"
+errors_name "No completed check runs for $SHA outside $CANARY — nothing proves this commit was ever built." "the evidence error names the canary path"
+
+# By path, never by name: a canary job's name in any other workflow, or in an unowned suite, counts.
+landed
+workflow "$OTHER" .github/workflows/other.yml
+check "$OTHER" "$CANARY_JOB" completed failure
+run 1 "a check named like a canary job in another workflow still counts"
+errors_name "\"$CANARY_JOB\" concluded failure — .github/workflows/other.yml" "it is named with its own workflow"
+lacks "::notice::" "nothing was ignored for the look-alike canary job"
+
+landed
+check 434343 "$CANARY_JOB" completed failure
+run 1 "a check named like a canary job with no workflow run is not ignored"
+
+landed
+workflow "$CANARY_SUITE" "$CANARY"
+workflow "$CANARY_SUITE" .github/workflows/other.yml
+check "$CANARY_SUITE" "$CANARY_JOB" completed failure
+run 1 "a check suite claimed by dotnet11-canary.yml and another path is not ignored"
+
+for p in .github/workflows/dotnet11-canary.yaml .github/workflows/Dotnet11-Canary.yml \
+         .github/workflows/dotnet12-canary.yml .github/workflows/nested/dotnet11-canary.yml \
+         dotnet11-canary.yml "$CANARY@refs/heads/main" " $CANARY"; do
+  landed
+  workflow "$OTHER" "$p"
+  check "$OTHER" "$CANARY_JOB" completed failure
+  run 1 "only the exact canary path is ignored — not '$p'"
 done
 
 # =============================================================================================
