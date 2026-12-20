@@ -373,7 +373,8 @@ internal static class AgiExecCapture
     private sealed class ReplyPump(List<byte[]> lines, bool fenceDelimited, bool endsClosed)
     {
         private int _next;
-        private byte[]? _lastReplyLine;
+        // Whether the last reply opened a value (200 result=1 ( ...) whose closing parenthesis has not been sent yet.
+        private bool _valueOpen;
         private bool _closed;
 
         public List<string> Sent { get; } = [];
@@ -445,8 +446,12 @@ internal static class AgiExecCapture
                 }
                 else
                 {
-                    while (_lastReplyLine is { } last && !EndsInParenthesis(last) && _next < lines.Count)
-                        chunk.AddRange(_lastReplyLine = lines[_next++]);
+                    while (_valueOpen && _next < lines.Count)
+                    {
+                        var line = lines[_next++];
+                        chunk.AddRange(line);
+                        _valueOpen = !EndsInParenthesis(line);
+                    }
                     while (_next < lines.Count && Is(lines[_next], "HANGUP"))
                         chunk.AddRange(lines[_next++]);
                     chunk.AddRange(EchoOf(text));
@@ -478,7 +483,9 @@ internal static class AgiExecCapture
             }
             else if (_next < lines.Count)
             {
-                chunk.AddRange(_lastReplyLine = lines[_next++]);
+                var reply = lines[_next++];
+                chunk.AddRange(reply);
+                _valueOpen = StartsWith(reply, "200 result=1 (") && !EndsInParenthesis(reply);
             }
 
             while (_next < lines.Count && Is(lines[_next], "HANGUP"))

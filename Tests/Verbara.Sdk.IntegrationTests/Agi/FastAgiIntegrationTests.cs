@@ -392,7 +392,7 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task ValueReads_ShouldReturnTheValueWholeAndStayInStep_WhenTheDialplanSetTheValueWithALineFeed()
     {
-        var outcome = new TaskCompletionSource<(string? Before, string? Value, string Full, string? After, AgiException? Raw, AgiException? Next)>();
+        var outcome = new TaskCompletionSource<(string? Before, string? Value, string Full, string?[] Forged, string? After, AgiException? Raw, AgiException? Next)>();
 
         _strategy.Add("test-script", new TestScript(async (channel, request) =>
         {
@@ -402,12 +402,18 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
                 var before = await channel.GetVariableAsync("CHANNEL");
                 var value = await channel.GetVariableAsync("VSDK_LINE_FEED");
                 var full = await channel.GetFullVariableAsync("${VSDK_LINE_FEED}");
+                string?[] forged =
+                [
+                    await channel.GetVariableAsync("VSDK_FORGE"),
+                    await channel.GetFullVariableAsync("${VSDK_FORGE}"),
+                    await channel.DatabaseGetAsync("vsdk", "forge"),
+                ];
                 var after = await channel.GetVariableAsync("CHANNEL");
                 // A raw read sends no fence: it reads one line, which leaves the channel out of step.
                 var agi = channel as AgiChannel ?? throw new InvalidOperationException("The server hands scripts an AgiChannel.");
                 var raw = await FailureOfAsync(async () => (await agi.SendCommandAsync("GET VARIABLE VSDK_LINE_FEED")).RawLine);
                 var next = await FailureOfAsync(() => channel.GetVariableAsync("CHANNEL"));
-                outcome.TrySetResult((before, value, full, after, raw, next));
+                outcome.TrySetResult((before, value, full, forged, after, raw, next));
             }
             catch (Exception ex) when (ex is AgiException or IOException or OperationCanceledException or InvalidOperationException)
             {
@@ -425,10 +431,11 @@ public sealed class FastAgiIntegrationTests : IAsyncLifetime
             Timeout = 10000
         }, TestContext.Current.CancellationToken);
 
-        var (before, value, full, after, raw, next) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        var (before, value, full, forged, after, raw, next) = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         before.Should().NotBeNullOrEmpty();
         value.Should().Be("a\nb", "the value read is fenced, so every line before the echo is the value");
         full.Should().Be("a\nb");
+        forged.Should().AllBe("a)\n200 result=1 (x", "the line that looks like a reply is value text, for each of the three reads");
         after.Should().Be(before, "each read got its own reply");
         raw.Should().NotBeNull().And.BeOfType<AgiException>();
         raw!.Message.Should().Contain("200 result=1 (a").And.Contain("does not end on its line",

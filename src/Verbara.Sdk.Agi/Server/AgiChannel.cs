@@ -400,40 +400,36 @@ public sealed class AgiChannel : IAgiChannel
             }
 
             var fence = NewFence();
-            var echo = string.Concat(ValueReplyStart, fence, ")");
             _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-            var lines = new List<(string Line, int Bytes)> { (first, firstBytes) };
-            var glued = false;
+            // The first line, and a list only once a second one arrives: a one-line reply, the common case, needs none.
+            var lines = new ReplyLines(first, firstBytes);
+            bool glued;
             while (true)
             {
                 var (line, bytes) = await ReadRawLineAsync(cancellationToken).ConfigureAwait(false);
                 if (line is null)
                 {
                     cause = ClosedCause;
-                    if (CompleteBeforeNotices(lines, reply) && (noticed || TrailingNotices(lines) > 0))
+                    if (CompleteBeforeNotices(in lines, reply) && (noticed || TrailingNotices(in lines) > 0))
                         throw new AgiHangupException($"{command}: the channel hung up and the connection closed after the reply");
 
                     throw new AgiException("Connection closed while waiting for reply");
                 }
 
-                var text = DropOneCr(line);
-                if (text.EndsWith(echo, StringComparison.Ordinal))
-                {
-                    glued = text.Length != echo.Length;
+                if (IsEcho(DropOneCr(line), fence, out glued))
                     break;
-                }
 
-                lines.Add((line, bytes));
+                lines.Add(line, bytes);
             }
 
             // The echo was read: whatever is thrown from here on leaves the channel in step.
             settled = true;
-            var notices = TrailingNotices(lines);
+            var notices = TrailingNotices(in lines);
             if (notices > 0 || noticed)
                 _reader.RecordHangupNotice();
-            lines.RemoveRange(lines.Count - notices, notices);
+            lines.RemoveLast(notices);
 
             if (!firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal))
             {
@@ -446,11 +442,11 @@ public sealed class AgiChannel : IAgiChannel
                 return new FencedReply(reply, null, -1);
             }
 
-            if (glued || !CompleteBeforeNotices(lines, reply))
+            if (glued || !CompleteBeforeNotices(in lines, reply))
                 throw new AgiException(
                     $"{command}: the reply was cut: its value's last line does not end in ')'. The value is not returned; the channel is in step.");
 
-            return Assemble(reply, lines);
+            return Assemble(reply, in lines);
         }
         catch (OperationCanceledException) when (handedOver && !settled)
         {
@@ -474,12 +470,52 @@ public sealed class AgiChannel : IAgiChannel
         _reader.ReadRawLineAsync(cancellationToken);
 
     /// <summary>
+    /// The lines of one reply as read: the first, and a list of the others only once there is one, so a one-line reply
+    /// allocates nothing for them.
+    /// </summary>
+    private struct ReplyLines(string first, int firstBytes)
+    {
+        private List<(string Line, int Bytes)>? _more;
+
+        public readonly int Count => 1 + (_more?.Count ?? 0);
+
+        public readonly (string Line, int Bytes) this[int index] => index == 0 ? (first, firstBytes) : _more![index - 1];
+
+        public void Add(string line, int bytes) => (_more ??= []).Add((line, bytes));
+
+        public readonly void RemoveLast(int count)
+        {
+            if (count > 0)
+                _more!.RemoveRange(_more.Count - count, count);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> ends with the echo <c>200 result=1 (N)</c> of <paramref name="fence"/>, and
+    /// whether text came before it on the line (<paramref name="glued"/>), without building the echo's text.
+    /// </summary>
+    private static bool IsEcho(string text, string fence, out bool glued)
+    {
+        var span = text.AsSpan();
+        glued = false;
+        if (!span.EndsWith(')') || !span[..^1].EndsWith(fence, StringComparison.Ordinal))
+            return false;
+
+        var before = span[..^(fence.Length + 1)];
+        if (!before.EndsWith(ValueReplyStart, StringComparison.Ordinal))
+            return false;
+
+        glued = before.Length != ValueReplyStart.Length;
+        return true;
+    }
+
+    /// <summary>
     /// Whether the lines read, less the trailing <c>HANGUP</c> notices, end the reply: a value's last line ends in
     /// <c>)</c>; a reply with no value form is one line.
     /// </summary>
-    private static bool CompleteBeforeNotices(List<(string Line, int Bytes)> lines, AgiReply reply)
+    private static bool CompleteBeforeNotices(in ReplyLines lines, AgiReply reply)
     {
-        var end = lines.Count - TrailingNotices(lines);
+        var end = lines.Count - TrailingNotices(in lines);
         if (!reply.RawLine.StartsWith(ValueReplyStart, StringComparison.Ordinal))
             return end == 1;
 
@@ -488,7 +524,7 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <summary>The number of exact <c>HANGUP</c> lines at the end of <paramref name="lines"/>, the first line excluded.</summary>
-    private static int TrailingNotices(List<(string Line, int Bytes)> lines)
+    private static int TrailingNotices(in ReplyLines lines)
     {
         var count = 0;
         for (var i = lines.Count - 1; i > 0 && DropOneCr(lines[i].Line) == HangupNotice; i--)
@@ -501,20 +537,25 @@ public sealed class AgiChannel : IAgiChannel
     /// a line feed, without the last line's one CR before its line feed and its closing <c>)</c>; and its length in bytes
     /// as received, line feeds included.
     /// </summary>
-    private static FencedReply Assemble(AgiReply reply, List<(string Line, int Bytes)> lines)
+    private static FencedReply Assemble(AgiReply reply, in ReplyLines lines)
     {
         var last = lines.Count - 1;
-        var lastText = DropOneCr(lines[last].Line);
-        var bytes = -ValueReplyStart.Length - 1 - (lines[last].Line.Length - lastText.Length);
+        var (lastLine, lastBytes) = lines[last];
+        var lastText = DropOneCr(lastLine);
+        var bytes = -ValueReplyStart.Length - 1 - (lastLine.Length - lastText.Length);
+        if (last == 0)
+            return new FencedReply(reply, lastText[ValueReplyStart.Length..^1], bytes + lastBytes);
+
         var value = new System.Text.StringBuilder();
         for (var i = 0; i <= last; i++)
         {
-            var text = i == last ? lastText[..^1] : lines[i].Line;
+            var (line, lineBytes) = lines[i];
+            var text = i == last ? lastText[..^1] : line;
             if (i == 0)
                 value.Append(text, ValueReplyStart.Length, text.Length - ValueReplyStart.Length);
             else
                 value.Append('\n').Append(text);
-            bytes += lines[i].Bytes + (i == 0 ? 0 : 1);
+            bytes += lineBytes + (i == 0 ? 0 : 1);
         }
 
         return new FencedReply(reply, value.ToString(), bytes);

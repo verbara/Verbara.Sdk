@@ -1,10 +1,8 @@
-using System.Buffers;
-using System.IO.Pipelines;
-using System.Text;
 using FluentAssertions;
 using Verbara.Sdk.Activities.Activities;
 using Verbara.Sdk.Activities.Models;
 using Verbara.Sdk.Agi.Server;
+using Verbara.Sdk.Tests.Shared.Agi;
 
 namespace Verbara.Sdk.Activities.Tests.Activities;
 
@@ -41,70 +39,60 @@ public sealed class ActivityExecLineTests
         string name, string expected)
     {
         var ct = TestContext.Current.CancellationToken;
-        var (channel, cmdPipe, replies) = CreateChannel();
-        await WriteRepliesAsync(replies, ct);
+        var replay = await OpenAsync(ct);
+        var channel = replay.Channel;
 
         var (activity, _) = ActivityExecReplyTests.Create(name, channel);
         await activity.StartAsync(ct);
 
-        (await FirstSentLineAsync(cmdPipe)).Should().Be(expected);
+        (await FirstSentLineAsync(replay)).Should().Be(expected);
     }
 
     [Fact]
     public async Task DialActivity_ShouldSendOptionsWithASpaceWhole_WhenTheOptionsHoldASpace()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (channel, cmdPipe, replies) = CreateChannel();
-        await WriteRepliesAsync(replies, ct);
+        var replay = await OpenAsync(ct);
+        var channel = replay.Channel;
 
         await new DialActivity(channel) { Target = new EndPoint(TechType.PJSIP, "100"), Options = "A(my file)" }.StartAsync(ct);
 
-        (await FirstSentLineAsync(cmdPipe)).Should().Be("EXEC \"Dial\" \"PJSIP/100,30,A(my file)\"");
+        (await FirstSentLineAsync(replay)).Should().Be("EXEC \"Dial\" \"PJSIP/100,30,A(my file)\"");
     }
 
     [Fact]
     public async Task HoldActivity_ShouldSendTheClassQuotedAndEscaped_WhenItHoldsASpaceAQuoteAndABackslash()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (channel, cmdPipe, replies) = CreateChannel();
-        await WriteRepliesAsync(replies, ct);
+        var replay = await OpenAsync(ct);
+        var channel = replay.Channel;
 
         await new HoldActivity(channel) { MusicOnHoldClass = "my \"c\\x" }.StartAsync(ct);
 
-        (await FirstSentLineAsync(cmdPipe)).Should().Be("EXEC \"MusicOnHold\" \"my \\\"c\\\\x\"");
+        (await FirstSentLineAsync(replay)).Should().Be("EXEC \"MusicOnHold\" \"my \\\"c\\\\x\"");
     }
 
     [Fact]
     public async Task QueueActivity_ShouldSendTheQueueNameWhole_WhenItHoldsASpace()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (channel, cmdPipe, replies) = CreateChannel();
-        await WriteRepliesAsync(replies, ct);
+        var replay = await OpenAsync(ct);
+        var channel = replay.Channel;
 
         await new QueueActivity(channel) { QueueName = "sales east" }.StartAsync(ct);
 
-        (await FirstSentLineAsync(cmdPipe)).Should().Be("EXEC \"Queue\" \"sales east\"");
+        (await FirstSentLineAsync(replay)).Should().Be("EXEC \"Queue\" \"sales east\"");
     }
 
     // The application's reply, then the reply to a status read (Dial and Queue read one after their application).
-    private static async Task WriteRepliesAsync(PipeWriter replies, CancellationToken ct) =>
-        await replies.WriteAsync(Encoding.UTF8.GetBytes("200 result=0\n200 result=1 (ANSWER)\n"), ct);
+    /// <summary>
+    /// A channel over the reply to the application, then the reply to a status read and the echo of its fence (Dial and
+    /// Queue read their status after the application).
+    /// </summary>
+    private static Task<AgiExecCapture.Replay> OpenAsync(CancellationToken ct) =>
+        AgiExecCapture.OverRepliesAsync($"200 result=0\n200 result=1 (ANSWER)\n{AgiExecCapture.Fence}\n", ct);
 
-    private static (AgiChannel Channel, Pipe CmdPipe, PipeWriter Replies) CreateChannel()
-    {
-        var cmdPipe = new Pipe();
-        var replyPipe = new Pipe();
-        var channel = new AgiChannel(new FastAgiWriter(cmdPipe.Writer), new FastAgiReader(replyPipe.Reader));
-        return (channel, cmdPipe, replyPipe.Writer);
-    }
-
-    private static async Task<string> FirstSentLineAsync(Pipe cmdPipe)
-    {
-        await cmdPipe.Writer.CompleteAsync();
-        var read = await cmdPipe.Reader.ReadAsync();
-        var text = Encoding.UTF8.GetString(read.Buffer.ToArray());
-        return text[..text.IndexOf('\n', StringComparison.Ordinal)];
-    }
+    private static async Task<string> FirstSentLineAsync(AgiExecCapture.Replay replay) => (await replay.SentCommandsAsync())[0];
 }
 
 #pragma warning restore CA1707
