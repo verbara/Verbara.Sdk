@@ -12,7 +12,7 @@ FastAGI and AsyncAGI server for .NET 10 with Native AOT support.
 - Asterisk's `HANGUP` notice is not read as a reply (from 2.12.0): the reader sets it aside and returns the command's own reply, and `HangupNoticeReceived` reports it. After it Asterisk still answers `GET VARIABLE` with the value, and refuses commands that need a live channel with `511` (`AgiHangupException`)
 - Every command object and helper sends your text quoted and escaped (from 2.12.0), `EXEC` and its application's argument string included: pass file names, variable names, values and application arguments as the text itself, with no quotes or escapes of your own. `AgiCommand` and `SendCommandAsync(string)` send their text as given
 - `StreamFileAsync` returns `'\0'` when no key stopped the file, and `GetVariableAsync` returns `null` for a variable with no value (from 2.12.0)
-- One command runs at a time on a channel (from 2.12.0). A command line Asterisk cannot read as one command (over 8191 bytes, or holding CR, LF or NUL) throws `ArgumentException` before anything is sent, and a value reply that does not end on its line throws `AgiException` and stops the channel
+- One command runs at a time on a channel (from 2.12.0). A command line Asterisk cannot read as one command (over 8191 bytes, or holding CR, LF or NUL) throws `ArgumentException` before anything is sent, and the value reads (`GetVariableAsync`, `GetFullVariableAsync`, `DatabaseGetAsync`) return a value holding line feeds whole, and through raw `SendCommandAsync` a value reply that does not end on its line throws `AgiException` and stops the channel
 
 ## Quick Start
 
