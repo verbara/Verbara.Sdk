@@ -26,6 +26,9 @@ _AMI = os.path.join("Tests", "Verbara.Sdk.Sessions.FunctionalTests", "Recordings
 
 _COMMIT = "0ccc6f46a1b2c3d4e5f60718293a4b5c6d7e8f90"
 
+# The three spellings of an omission the validator must reject.
+_ABSENT_VALUES = (None, "", "   ")
+
 _MIT_TEXT = (
     "MIT License\n\nCopyright (c) 2026 Example Vendor\n\n"
     "Permission is hereby granted, free of charge, to any person obtaining a copy\n"
@@ -297,6 +300,51 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                     self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
                     self._assert_fails(self._run(), key)
 
+    def test_ShouldFail_WhenANestedRequiredKeyIsNullOrEmpty(self):
+        cases = (("source_audio", "license"), ("redaction", "notes"),
+                 ("redaction", "applied"), ("terms", "verdict"), ("terms", "basis"),
+                 ("terms", "checked_utc"))
+        for parent, key in cases:
+            for value in _ABSENT_VALUES:
+                if key == "applied" and value is not None:
+                    continue
+                with self.subTest(key=f"{parent}.{key}", value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _recorded()
+                    sidecar[parent][key] = value
+                    self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
+                    self._assert_fails(self._run(), f"{parent}.{key}")
+
+    def test_ShouldFail_WhenPublicDomainSourceAudioRecordsTheUrlAsNullOrEmpty(self):
+        for value in _ABSENT_VALUES:
+            with self.subTest(value=value):
+                shutil.rmtree(self._root, ignore_errors=True)
+                os.makedirs(self._root)
+                sidecar = _recorded()
+                sidecar["source_audio"]["origin"] = "public-domain"
+                sidecar["source_audio"]["url"] = value
+                self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
+                self._assert_fails(self._run(), "source_audio.url")
+
+    def test_ShouldPass_WhenPublicDomainSourceAudioCarriesAUrl(self):
+        sidecar = _recorded()
+        sidecar["source_audio"]["origin"] = "public-domain"
+        sidecar["source_audio"]["url"] = "https://archive.example.test/clip.wav"
+        self._capture(_VOICEAI, "openai-whisper", "transcribe", sidecar)
+        self._assert_passes(self._run())
+
+    def test_ShouldFail_WhenASourceSchemaKeyIsNullOrEmpty(self):
+        for key in ("url", "revision", "read_utc", "method"):
+            for value in _ABSENT_VALUES:
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _synthetic()
+                    sidecar["source_schema"][key] = value
+                    self._capture(_VOICEAI, "assemblyai-stt", "begin-frame", sidecar)
+                    self._assert_fails(self._run(), f"source_schema.{key}")
+
     def test_ShouldPass_WhenTheRedactionListIsEmpty(self):
         sidecar = _recorded()
         sidecar["redaction"]["applied"] = []
@@ -314,6 +362,19 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                 del sidecar[key]
                 self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
                 self._assert_fails(self._run(), key)
+
+    def test_ShouldFail_WhenACcBySpecDerivedSidecarRecordsAttributionOrChangesAsNullOrEmpty(self):
+        for key in ("attribution", "changes"):
+            for value in _ABSENT_VALUES:
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _spec_derived("CC-BY-4.0")
+                    sidecar["attribution"] = "Example Vendor, source at the pin, CC-BY-4.0"
+                    sidecar["changes"] = "derived: field set and optionality, values authored locally"
+                    sidecar[key] = value
+                    self._capture(_VOICEAI, "deepgram-stt", "results-frame", sidecar)
+                    self._assert_fails(self._run(), f"`{key}` is required", "CC-BY-4.0")
 
     def test_ShouldPass_WhenACcBySpecDerivedSidecarCarriesAttributionAndChanges(self):
         sidecar = _spec_derived("CC-BY-4.0")
@@ -478,6 +539,19 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                 del sidecar[key]
                 self._contract(sidecar=sidecar, license_text=_CC_BY_TEXT)
                 self._assert_fails(self._run(), key)
+
+    def test_ShouldFail_WhenACcByContractRecordsAttributionOrChangesAsNullOrEmpty(self):
+        for key in ("attribution", "changes"):
+            for value in _ABSENT_VALUES:
+                with self.subTest(key=key, value=value):
+                    shutil.rmtree(self._root, ignore_errors=True)
+                    os.makedirs(self._root)
+                    sidecar = _contract_sidecar("CC-BY-4.0")
+                    sidecar["attribution"] = "Example Vendor, source at the pin"
+                    sidecar["changes"] = "unmodified"
+                    sidecar[key] = value
+                    self._contract(sidecar=sidecar, license_text=_CC_BY_TEXT)
+                    self._assert_fails(self._run(), f"`{key}` is required", "CC-BY-4.0")
 
     def test_ShouldFail_WhenAContractSidecarUsesTheRecordingSchema(self):
         sidecar = copy.deepcopy(_contract_sidecar())
