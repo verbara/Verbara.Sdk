@@ -985,11 +985,11 @@ class CommittedBaselineContractTests(unittest.TestCase):
         self.assertLess(record, first_build.start(), "printed before anything is built")
         self.assertLess(code.index("actions/setup-dotnet@"), record)
 
-    def test_Baseline_ShouldGateTheEventPumpOnBytesButNotItsBimodalRow(self):
+    def test_Baseline_ShouldGateTheEventPumpOnBytesButNotTheBytesOfItsRacingRow(self):
         pump = "Verbara.Sdk.Benchmarks.AsyncEventPumpBenchmark"
-        for row in ("EnqueueOnly10000Events", "Prefill10000ThenConsume"):
+        for row in ("EnqueueOnly10000Events", "Prefill10000ThenConsume", "Refuse9000Of10000Events"):
             self.assertIn("bytes", self.doc["benchmarks"][f"{pump}.{row}"])
-        self.assertNotIn(f"{pump}.EnqueueAndConsume1000Events", self.doc["benchmarks"])
+        self.assertNotIn("bytes", self.doc["benchmarks"][f"{pump}.EnqueueAndConsume1000Events"])
 
     def test_Baseline_ShouldRecordHowItWasCalibrated(self):
         # ADR-0042 D6: a baseline whose provenance is not written down cannot be re-derived, and a
