@@ -187,16 +187,6 @@ public sealed class ThroughputTests : FunctionalTestBase
             var act = async () => await connection.SendActionAsync(new PingAction(), cts.Token);
             await act.Should().ThrowAsync<Exception>(
                 "action during network partition should timeout or fail");
-
-            // Without heartbeat, the connection may still appear "Connected"
-            // since the TCP write succeeded — only the response never arrived.
-            // The key assertion is that the action threw an exception above.
-            // State may be Connected (no heartbeat to detect partition) or not.
-            connection.State.Should().BeOneOf(
-                AmiConnectionState.Connected,
-                AmiConnectionState.Connecting,
-                AmiConnectionState.Reconnecting,
-                AmiConnectionState.Disconnected);
         }
         finally
         {
