@@ -15,7 +15,7 @@
   "spec_license": "MIT",
   "license_source_path": "LICENSE.md",
   "license_sha256": "f07d9a3ca4967b1c87559ce4b62f9d7319624f9e2eb70976b74685f3c7306b8a",
-  "changes": "unmodified: realtime.yaml is a byte-for-byte copy; LICENSE is a byte-for-byte copy of the upstream LICENSE.md. normalized.json beside it is derived from it by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
+  "changes": "unmodified: realtime.yaml is a byte-for-byte copy; LICENSE is a byte-for-byte copy of the upstream LICENSE.md. normalized.json is derived from realtime.yaml by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
   "cadence": "Human pull requests reviewed upstream; spec/realtime.yaml last changed in c25cbbf4 on 2026-11-13, before the pin, measured 2026-12-20.",
   "notes": "Models the realtime speech-to-text socket only (server global.rt.speechmatics.com/v2). No file under spec/ at the pin models the REST text-to-speech endpoint the SDK's Speechmatics synthesizer calls, so SpeechmaticsTtsRequest is a no-contract exclusion."
 }

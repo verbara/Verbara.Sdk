@@ -204,6 +204,17 @@ public sealed class ProviderContractScopeGuardTests
     }
 
     [Fact]
+    public void Evaluate_ShouldFail_WhenABeyondContractExclusionNamesASentMessageTheContractLists()
+    {
+        var world = World.Build();
+        world.Inventory["send"]![0]!["messages"]![0]!.AsObject().Remove("mapped");
+        world.Exclusions["exclusions"]!.AsArray().Add((JsonNode)Exclusion("Start", "send", "acme-ws", "beyond-contract", "a reason"));
+
+        ProviderContractScopeGuard.Evaluate(world).Should().ContainSingle()
+            .Which.Should().Contain("Start").And.Contain("beyond-contract");
+    }
+
+    [Fact]
     public void Evaluate_ShouldFail_WhenAContractMessageHasNoDiscriminatorAndIsNotAcknowledged()
     {
         var world = World.Build();
