@@ -15,16 +15,17 @@ namespace Verbara.Sdk.VoiceAi.Stt.Tests.Helpers;
 /// <para>
 /// <see cref="SpeechRecognizerEndOfInputBoundTests"/> pins the same ending on a manual clock, which
 /// proves the logic and never the wiring: nothing there shows that the bound a recognizer builds runs
-/// on the clock a production caller gets, or that the abort it triggers reaches a real socket read.
-/// Here nothing is moved by hand. The recognizer keeps its default clock, the vendor is the in-process
-/// peer on a loopback socket, and the test only waits.
+/// on the clock the recognizer gets by default, or that the abort it triggers reaches a real socket
+/// read. Here nothing is moved by hand. The recognizer is given no clock, so it keeps its own default;
+/// the vendor is the in-process peer on a loopback socket, and the test only waits.
 /// </para>
 /// <para>
 /// The deadline counts from the moment the peer has read the end of input, not from the start of the
 /// session, so time spent connecting or streaming audio cannot eat into the margin. The bound itself
-/// starts slightly later, once the recognizer's send of the end of input has returned, which only
-/// makes the wait measured here longer. The lower check allows <see cref="EarlyTolerance"/> for the
-/// delay between the peer reading the frame and this test taking its timestamp.
+/// starts once the recognizer's send of the end of input has returned, which can be slightly before
+/// or after the peer reads the frame. A later start only makes the wait measured here longer; the
+/// lower check allows <see cref="EarlyTolerance"/> for an earlier start and for the delay between the
+/// peer reading the frame and this test taking its timestamp.
 /// </para>
 /// <para>
 /// One class per recognizer, so the four ten-second waits overlap instead of adding up: test cases
@@ -52,12 +53,12 @@ public abstract class SpeechRecognizerSilentVendorSystemClockTests
     public async Task StreamAsync_ShouldThrowTransportFailureWithinTheBoundAndItsMargin_WhenTheVendorGoesSilentOnTheSystemClock()
     {
         // Arrange — the vendor transcribes the audio, reads the end of input, and then sends nothing
-        // and keeps the connection open. The recognizer runs on the system clock, its default.
+        // and keeps the connection open. The recognizer is given no clock: it runs on its own default.
         var ct = TestContext.Current.CancellationToken;
         await using var peer = RecognizerEndOfInputPeers.Create(Client, EndOfInputPeerMode.NeverAnswer);
         peer.Start();
         var caller = new StreamingCaller(
-            RecognizerEndOfInputPeers.CreateRecognizer(Client, peer.Port, TimeProvider.System),
+            RecognizerEndOfInputPeers.CreateRecognizer(Client, peer.Port),
             RecognizerEndOfInputPeers.Frames(25, ct),
             CancellationToken.None);
 
