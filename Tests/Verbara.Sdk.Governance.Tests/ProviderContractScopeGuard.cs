@@ -67,12 +67,10 @@ internal static class ProviderContractScopeGuard
         CheckSends(inputs, surfaces, subtrees, exclusions, messageItems, violations);
         CheckReceives(inputs, surfaces, subtrees, exclusions, messageItems, violations);
 
-        foreach (var exclusion in exclusions.Where(item => item.Message is not null))
-        {
-            if (!messageItems.Contains((exclusion.Surface, exclusion.Inventory!, exclusion.Message!)))
-                violations.Add($"exclusion for {exclusion.Inventory} message '{exclusion.Message}' on {exclusion.Surface} is stale: "
-                    + "no inventory entry holds that message any more; remove it.");
-        }
+        violations.AddRange(exclusions
+            .Where(item => item.Message is not null && !messageItems.Contains((item.Surface, item.Inventory!, item.Message)))
+            .Select(item => $"exclusion for {item.Inventory} message '{item.Message}' on {item.Surface} is stale: "
+                + "no inventory entry holds that message any more; remove it."));
 
         return violations;
     }
@@ -496,10 +494,9 @@ internal static class ProviderContractScopeGuard
         {
             case JsonObject map:
                 // Try the shortest key first, then join later segments for a key that holds an unescaped '/'.
-                var key = segments[index];
                 for (var end = index; end < segments.Length; end++)
                 {
-                    if (end > index) key += "/" + segments[end];
+                    var key = string.Join('/', segments, index, end - index + 1);
                     if (map.TryGetPropertyValue(key, out var child))
                     {
                         var resolved = Walk(child, segments, end + 1);
@@ -542,10 +539,9 @@ internal static class ProviderContractScopeGuard
         var values = new HashSet<string>(StringComparer.Ordinal);
         if (property is not JsonObject map) return values;
         if (map["const"] is JsonValue constant && constant.TryGetValue<string>(out var single)) values.Add(single);
-        foreach (var value in map["enum"] as JsonArray ?? [])
-        {
-            if (value is JsonValue item && item.TryGetValue<string>(out var text)) values.Add(text);
-        }
+        values.UnionWith((map["enum"] as JsonArray ?? []).OfType<JsonValue>()
+            .Select(item => item.TryGetValue<string>(out var text) ? text : null)
+            .OfType<string>());
 
         return values;
     }

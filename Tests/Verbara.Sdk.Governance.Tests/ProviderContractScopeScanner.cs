@@ -26,13 +26,11 @@ internal static class ProviderContractScopeScanner
             .OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             var root = CSharpSyntaxTree.ParseText(source).GetRoot();
-            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
-            {
-                if (call.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SendAsync" }) continue;
-                var arguments = call.ArgumentList.Arguments;
-                if (arguments.Count < 2 || !arguments.Skip(1).Any(argument => IsTextMessageType(argument.Expression))) continue;
-                sites.Add(new TextSendSite(path, Compact(arguments[0].Expression)));
-            }
+            sites.AddRange(root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SendAsync" })
+                .Select(call => call.ArgumentList.Arguments)
+                .Where(arguments => arguments.Count >= 2 && arguments.Skip(1).Any(argument => IsTextMessageType(argument.Expression)))
+                .Select(arguments => new TextSendSite(path, Compact(arguments[0].Expression))));
         }
 
         return sites;
@@ -147,17 +145,18 @@ internal static class ProviderContractScopeScanner
     {
         var constants = new Dictionary<string, string>(StringComparer.Ordinal);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var source in sources.Where(pair => ProviderDtoCoverageScanner.IsInScope(pair.Key)).Select(pair => pair.Value))
+        var roots = sources.Where(pair => ProviderDtoCoverageScanner.IsInScope(pair.Key))
+            .Select(pair => CSharpSyntaxTree.ParseText(pair.Value).GetRoot());
+        foreach (var root in roots)
         {
-            var root = CSharpSyntaxTree.ParseText(source).GetRoot();
             foreach (var field in root.DescendantNodes().OfType<FieldDeclarationSyntax>()
                 .Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)))
-            foreach (var variable in field.Declaration.Variables)
+            foreach (var (variable, literal) in field.Declaration.Variables
+                .Select(variable => (Variable: variable, Literal: variable.Initializer?.Value as LiteralExpressionSyntax))
+                .Where(pair => pair.Literal is not null && pair.Literal.IsKind(SyntaxKind.StringLiteralExpression)))
             {
-                if (variable.Initializer?.Value is not LiteralExpressionSyntax literal
-                    || !literal.IsKind(SyntaxKind.StringLiteralExpression)) continue;
                 var name = variable.Identifier.ValueText;
-                var value = literal.Token.ValueText;
+                var value = literal!.Token.ValueText;
                 if (field.Parent is TypeDeclarationSyntax owner)
                     constants[owner.Identifier.ValueText + "." + name] = value;
                 if (constants.TryGetValue(name, out var existing) && existing != value) ambiguous.Add(name);
