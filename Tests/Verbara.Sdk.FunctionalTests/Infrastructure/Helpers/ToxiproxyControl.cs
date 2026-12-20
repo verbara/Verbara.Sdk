@@ -1,6 +1,5 @@
 namespace Verbara.Sdk.FunctionalTests.Infrastructure.Helpers;
 
-using System.Net.Sockets;
 using System.Text;
 
 public static class ToxiproxyControl
@@ -26,13 +25,17 @@ public static class ToxiproxyControl
         response.EnsureSuccessStatusCode();
     }
 
-    // POST /proxies/{name}/toxics — add a toxic
+    // POST /proxies/{name}/toxics — add a toxic. Toxicity is the probability, from 0 to 1, that the toxic applies to
+    // a connection; the default 1.0 applies it to every one.
     public static async Task AddToxicAsync(string proxyName, string toxicName,
         string toxicType, string stream = "downstream",
-        Dictionary<string, object>? attributes = null)
+        Dictionary<string, object>? attributes = null, double toxicity = 1.0)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(toxicity, 0.0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(toxicity, 1.0);
         var attrs = BuildAttributesJson(attributes);
-        var body = $"{{\"name\":\"{Esc(toxicName)}\",\"type\":\"{Esc(toxicType)}\",\"stream\":\"{Esc(stream)}\",\"toxicity\":1.0,\"attributes\":{attrs}}}";
+        var rate = toxicity.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var body = $"{{\"name\":\"{Esc(toxicName)}\",\"type\":\"{Esc(toxicType)}\",\"stream\":\"{Esc(stream)}\",\"toxicity\":{rate},\"attributes\":{attrs}}}";
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
         var response = await _http.PostAsync($"{ApiUrl}/proxies/{proxyName}/toxics", content);
         response.EnsureSuccessStatusCode();
@@ -78,20 +81,6 @@ public static class ToxiproxyControl
             return response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    // Check if API is reachable (TCP check on 8474)
-    public static bool IsAvailable()
-    {
-        try
-        {
-            using var tcp = new TcpClient();
-            return tcp.ConnectAsync("localhost", 8474).Wait(TimeSpan.FromSeconds(2));
-        }
-        catch
         {
             return false;
         }
