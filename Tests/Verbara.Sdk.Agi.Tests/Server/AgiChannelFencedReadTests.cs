@@ -395,6 +395,44 @@ public sealed class AgiChannelFencedReadTests
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldThrowHangup_WhenTheConnectionResetsAfterANoticeBeforeTheValueAndACompleteValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer(sendWaitsUntilRead: true);
+        var reset = new IOException("Connection reset by peer", new SocketException((int)SocketError.ConnectionReset));
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+        await peer.NextCommandAsync(ct);
+        await peer.SendAsync("HANGUP\n200 result=1 (abc)\n", ct);
+        AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct)).Should().NotBeNull();
+        await peer.EndAsync(reset);
+        var ended = async () => await read;
+
+        (await ended.Should().ThrowExactlyAsync<AgiHangupException>(
+            "a HANGUP notice before the value line says the channel hung up as well as one after it")).Which
+            .InnerException.Should().BeSameAs(reset);
+        peer.Channel.HangupNoticeReceived.Should().BeTrue();
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldThrowHangup_WhenTheFenceWriteFailsAfterANoticeAndACompleteValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer();
+        var reset = new IOException("Connection reset by peer", new SocketException((int)SocketError.ConnectionReset));
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+        await peer.NextCommandAsync(ct);
+        peer.FailCommands(reset);
+        await peer.SendAsync("HANGUP\n200 result=1 (abc)\n", ct);
+        var ended = async () => await read.WaitAsync(Limit, ct);
+
+        await ended.Should().ThrowExactlyAsync<AgiHangupException>(
+            "the notice and the value's last line were read before the fence's write failed");
+        peer.Channel.HangupNoticeReceived.Should().BeTrue();
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task GetFullVariableAsync_ShouldRethrowTheResetAndStopTheChannel_WhenTheConnectionResetsAfterACompleteValueWithNoNotice()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -773,6 +811,9 @@ public sealed class AgiChannelFencedReadTests
 
         public async Task SendAsync(string text, CancellationToken ct) =>
             await _replies.Writer.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+
+        /// <summary>Stops reading commands with <paramref name="error"/>: the channel's next command write fails.</summary>
+        public void FailCommands(Exception error) => _commands.Reader.Complete(error);
 
         /// <summary>Ends the replies: a clean end of the stream when <paramref name="error"/> is null, else that failure.</summary>
         public async Task EndAsync(Exception? error) => await _replies.Writer.CompleteAsync(error);

@@ -97,8 +97,10 @@ that ends the reply's last line is dropped as part of the line ending; every oth
 including one before a line feed inside the value. A `HANGUP` notice after the value is recorded, not returned, also
 when the read then ends on a closed connection or a cancel. A reply that ends before its value's closing `)` throws
 `AgiException` and leaves the channel in step. A connection that closes before the echo throws `AgiHangupException`
-when the reply was whole and a notice was seen, and `AgiException` otherwise; both leave the channel out of step. A
-value read that is cancelled, or whose connection closes, after its command was handed to the connection leaves the
+when the reply was whole and a notice was seen, and `AgiException` otherwise. One that fails instead (a reset)
+throws `AgiHangupException` carrying the failure as its inner exception in the same case, and otherwise rethrows the
+failure. Each leaves the channel out of step.
+A value read that is cancelled, or whose connection closes, after its command was handed to the connection leaves the
 channel out of step: every later call throws `AgiException` and sends nothing, where 2.11.x sent the next command,
 so a script that cancels a value read should end the session. A cancel before any byte was handed over leaves the
 channel in step. `GetVariableAsync` no longer counts a long value's line feeds first, so it no longer needs the

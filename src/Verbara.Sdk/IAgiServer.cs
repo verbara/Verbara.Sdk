@@ -110,7 +110,7 @@ public interface IAgiChannel
     /// connection, so every later command throws <c>AgiException</c> with nothing sent, and the script should end. Up to
     /// 2.11.x a read cancelled while it waited for its reply left the channel usable, and the next command read that
     /// reply as its own. When the connection closes or fails (a reset) after the value's last line and a <c>HANGUP</c>
-    /// notice, <c>AgiHangupException</c> is thrown, carrying the failure as its inner exception.
+    /// notice, <c>AgiHangupException</c> is thrown, carrying the failure, when there was one, as its inner exception.
     /// </para>
     /// <para>
     /// Known limits, measured on Asterisk 22, 23 and 24:
