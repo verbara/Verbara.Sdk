@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using Verbara.Sdk;
 using Verbara.Sdk.Agi.Commands;
 using Microsoft.Extensions.Logging;
@@ -16,9 +17,6 @@ internal static partial class AgiChannelLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] Failed: command={Command} status_code={StatusCode} raw={RawLine}")]
     public static partial void CommandFailed(ILogger logger, string command, int statusCode, string rawLine);
 
-    // Carries the variable's name and the field count only: never any part of the value.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI_CMD] GET VARIABLE {Name} returned 1023 bytes, the most Asterisk sends back, and is not read again: line_feed_fields={Fields} (-1: no marked count); the value may be cut")]
-    public static partial void LongValueReturnedCut(ILogger logger, string name, int fields);
 }
 
 /// <summary>
@@ -110,6 +108,14 @@ public sealed class AgiChannel : IAgiChannel
     /// its own. After such a call the channel
     /// is out of step; close the connection rather than send another command.
     /// </para>
+    /// <para>
+    /// The reply is read as one line (a <c>520</c> usage block as one block), with no fence: a value that holds a line
+    /// feed, sent back by a <c>GET VARIABLE</c>, <c>GET FULL VARIABLE</c> or <c>DATABASE GET</c> sent through this method,
+    /// throws when its first line does not close the value (below), and, when the text before the line feed holds a
+    /// <c>)</c>, is returned cut, with its next line read as the next command's reply, which a value someone else can set
+    /// can use to forge that reply. Read values with <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/> or
+    /// <see cref="DatabaseGetAsync"/>, which fence the read and return the value whole.
+    /// </para>
     /// </remarks>
     /// <exception cref="AgiException">
     /// <para>
@@ -147,15 +153,15 @@ public sealed class AgiChannel : IAgiChannel
         }
     }
 
-    // The reply line whose value did not end on it, once one has been read: the rest of that value is still on the
-    // connection, ahead of every later reply, so no later command could be matched with its own reply.
-    private volatile string? _outOfStepReply;
+    // Why the channel is out of step, once it is: a reply, or the rest of one, is still on the connection, ahead of
+    // every later reply, so no later command could be matched with its own reply.
+    private volatile string? _outOfStepCause;
 
     private void ThrowIfOutOfStep()
     {
-        if (_outOfStepReply is { } reply)
+        if (_outOfStepCause is { } cause)
             throw new AgiException(
-                $"The AGI channel is out of step with Asterisk and sends no more commands: an earlier reply's value did not end on its line ({reply}), so the rest of that value is still on the connection and would be read as the next reply. End the script so the connection closes.");
+                $"The AGI channel is out of step with Asterisk and sends no more commands: {cause}. End the script so the connection closes.");
     }
 
     private void ThrowIfValueDoesNotEnd(string command, AgiReply reply)
@@ -163,7 +169,7 @@ public sealed class AgiChannel : IAgiChannel
         if (!HasValueThatDoesNotEnd(reply))
             return;
 
-        _outOfStepReply = reply.RawLine;
+        _outOfStepCause ??= $"an earlier reply's value did not end on its line ({reply.RawLine}), so the rest of that value is still on the connection and would be read as the next reply";
         throw new AgiException(
             $"{command}: the reply's value does not end on its line ({reply.RawLine}): it holds a line feed, and the rest of it is still on the connection. The channel is out of step and refuses every later command; end the script so the connection closes.");
     }
@@ -227,164 +233,460 @@ public sealed class AgiChannel : IAgiChannel
     /// <inheritdoc />
     /// <remarks>
     /// <para>
-    /// The value is read from the reply line itself, up to its last closing parenthesis, because Asterisk sends it
-    /// unescaped: <c>a)b</c> arrives as <c>200 result=1 (a)b)</c>. <see cref="AgiReply.Extra"/> keeps its cut at the
-    /// first closing parenthesis for every command, so a <c>GET VARIABLE</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/>
-    /// reads <c>a</c> there.
+    /// The value is read from the reply itself, up to its last closing parenthesis before the fence's echo, because
+    /// Asterisk sends it unescaped: <c>a)b</c> arrives as <c>200 result=1 (a)b)</c>. <see cref="AgiReply.Extra"/> keeps its
+    /// cut at the first closing parenthesis for every command, so a <c>GET VARIABLE</c> sent through
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/> reads <c>a</c> there.
     /// </para>
     /// <para>
-    /// A value of exactly 1023 bytes, the most <c>GET VARIABLE</c> sends back, may be a longer one cut. When
-    /// <paramref name="name"/> is a plain variable name, this method first asks how many line-feed-separated fields the
-    /// whole value has, marked with a leading <c>=</c>, with
-    /// <c>GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"</c>. Only on the exact reply
-    /// <c>200 result=1 (=1)</c>, a value with no line feed, does it read the value again with
-    /// <c>GET FULL VARIABLE "${name}"</c> and return that reply, whole. On any other reply (two or more fields, a count
-    /// with no <c>=</c>, a reply with no count, <c>result=0</c>, a failure status) it returns the 1023 bytes, as releases
-    /// up to 2.11.x did, and logs one warning that names the variable and carries no part of its value: a second read of
-    /// a value holding a line feed would split across reply lines. A long read so costs two more commands than a short
-    /// one.
+    /// The read is fenced: under the same turn, once the first line of the reply has been read, the channel sends
+    /// <c>GET FULL VARIABLE "N"</c>, with <c>N</c> 32 hexadecimal characters from a cryptographic random source, new for
+    /// each read, and reads every line up to the echo <c>200 result=1 (N)</c>. The lines before it are the value, joined
+    /// by line feeds, without the trailing <c>HANGUP</c> notices, which are recorded in <see cref="HangupNoticeReceived"/>.
+    /// A read so sends two commands.
     /// </para>
     /// <para>
-    /// A name is plain when it is not empty, holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
-    /// <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space and a tab, and is at most 8122 bytes in UTF-8, so the
-    /// count's command line fits in the 8191 bytes Asterisk reads as one command: a function (a name ending in <c>)</c>)
-    /// is never run twice, and the other characters would read as syntax inside <c>${…}</c>, or would split, escape or
-    /// nest <c>FIELDQTY</c>'s arguments (Asterisk does not split arguments at a comma that follows an unmatched <c>[</c>,
-    /// so the count would read one field whatever the value holds). Those values are returned as <c>GET VARIABLE</c> sent
-    /// them, with no further command.
-    /// </para>
-    /// <para>
-    /// The three commands are not atomic: another caller's command, or the dialplan, can change the variable between
-    /// them. A line feed written into the value after the count was read reaches the second read, which then follows the
-    /// line-feed rule of <see cref="GetFullVariableAsync"/>. The count relies on Asterisk's <c>func_strings</c> and
-    /// <c>func_uri</c> modules, and the <c>=</c> comes from <c>func_uri</c> like the line feed, so a count that reads
-    /// <c>=1</c> was taken with the line feed as its delimiter. Measured on Asterisk 22, 23 and 24: with
-    /// <c>func_strings</c> unloaded the count reads <c>200 result=1 (=)</c>, and with <c>func_uri</c> not loaded it reads
-    /// <c>200 result=1 (1)</c> for a value that is not empty, a line feed in it or not, and <c>200 result=1 (0)</c> for an
-    /// empty one. Neither is the marked one field, so the 1023 bytes are returned, in step, as 2.11.x returned them.
-    /// </para>
-    /// <para>
-    /// A value shorter than 1023 bytes that contains a line feed is not reassembled: when the reply line holds no
-    /// <c>)</c> after the opening one, this method throws and the channel refuses every later command; when it holds
-    /// one (the text before the line feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned
-    /// with no exception, the rest of that line is dropped, and the text after the line feed is read as the next
-    /// command's reply.
+    /// A value of exactly 1023 bytes, counted as received, its line feeds included, may be a longer one cut, the most
+    /// <c>GET VARIABLE</c> sends back. When <paramref name="name"/> is a plain variable name, the channel reads it again,
+    /// fenced, with <c>GET FULL VARIABLE "${name}"</c>, as <see cref="GetFullVariableAsync"/>, and returns that value: four
+    /// commands. A name is plain when it is not empty, holds none of <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>,
+    /// <c>:</c>, <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space and a tab, and is at most 8167 bytes in UTF-8,
+    /// so the second read's line fits in the 8191 bytes Asterisk reads as one command: a function (a name ending in
+    /// <c>)</c>) is never run twice, and the other characters would read as syntax inside <c>${…}</c>. Those values are
+    /// returned as <c>GET VARIABLE</c> sent them. The two reads are not atomic: another caller's command, or the
+    /// dialplan, can change the variable between them.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">
-    /// Asterisk replied with status <c>511</c>, to the first read, the count or the second read, as for every command.
+    /// Asterisk replied with status <c>511</c>, to the first read or the second, as for every command; or the connection
+    /// closed or failed (a reset, kept as <see cref="Exception.InnerException"/>) after the value's last line and a
+    /// <c>HANGUP</c> notice, before the fence's echo, which leaves the channel out of step. A failure with no notice
+    /// read is rethrown as the transport raised it, and also leaves the channel out of step.
     /// </exception>
     /// <exception cref="AgiException">
-    /// The reply is not a <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or
-    /// the connection closed before it arrived; or the value does not end on the reply line (it holds a line feed), which
-    /// leaves the channel out of step, as for <see cref="SendCommandAsync(string, CancellationToken)"/>. The reply to the
-    /// second read of a 1023-byte value is held to the rule of <see cref="GetFullVariableAsync"/>.
+    /// The reply is not a <c>200</c> success, or is a <c>200</c> that is neither <c>result=0</c> nor
+    /// <c>result=1 (…)</c>; a line other than a <c>HANGUP</c> notice came between a valueless reply and the echo; or the
+    /// value's last line does not end in <c>)</c> (the reply was cut). The channel stays in step in each of these cases.
+    /// Also thrown when the connection closed before the reply or the echo arrived, which leaves the channel out of step,
+    /// and, with nothing sent, by every call once the channel is out of step.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled. Before the command was handed to the connection nothing was
+    /// sent and the channel stays in step; after it, its flush included, the channel is out of step.
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
-        var reply = await SendCommandAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken).ConfigureAwait(false);
-        if (!reply.IsSuccess)
-            throw new AgiException($"GET VARIABLE {name} failed: {reply.RawLine}");
+        var read = await SendFencedAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken).ConfigureAwait(false);
+        if (!read.Reply.IsSuccess)
+            throw new AgiException($"GET VARIABLE {name} failed: {read.Reply.RawLine}");
 
-        var line = reply.RawLine.AsSpan().TrimEnd();
-        if (line.SequenceEqual(NoValueReply))
-            return null;
+        if (read.Value is not { } value)
+        {
+            if (read.Reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
+                return null;
 
-        if (!TryReadValue(reply, out var value, out var valueBytes))
-            throw new AgiException($"GET VARIABLE {name}: the reply carries no value form: {reply.RawLine}");
+            throw new AgiException($"GET VARIABLE {name}: the reply carries no value form: {read.Reply.RawLine}");
+        }
 
-        if (valueBytes != GetVariableMaxValueBytes || !IsPlainVariableName(name))
+        if (read.ValueBytes != GetVariableMaxValueBytes || !IsPlainVariableName(name))
             return value;
 
-        var fields = await CountLineFeedFieldsAsync(name, cancellationToken).ConfigureAwait(false);
-        if (fields == 1)
-            return await GetFullVariableAsync(string.Concat("${", name, "}"), channel: null, cancellationToken).ConfigureAwait(false);
-
-        if (_logger is not null) AgiChannelLog.LongValueReturnedCut(_logger, name, fields);
-        return value;
+        return await GetFullVariableAsync(string.Concat("${", name, "}"), channel: null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Asks Asterisk how many line-feed-separated fields the whole value of the plain variable <paramref name="name"/>
-    /// has, marked with a leading <c>=</c>: the count, <c>1</c> only for the exact reply <c>200 result=1 (=1)</c>, or
-    /// <c>-1</c> when the reply carries no marked count (a failure status, <c>result=0</c>, a value with no leading
-    /// <c>=</c> or no digits after it). <c>${URIDECODE(%0A)}</c> spells the line feed with no backslash, which AGI's
-    /// argument parser would otherwise consume; <c>${URIDECODE(%3D)}</c>, the <c>=</c>, comes from the same module, so a
-    /// server without <c>func_uri</c>, where the line feed expands to nothing and every non-empty value counts one field,
-    /// replies with no <c>=</c>.
-    /// </summary>
-    private async ValueTask<int> CountLineFeedFieldsAsync(string name, CancellationToken cancellationToken)
-    {
-        var expression = string.Concat(CountPrefix, name, CountSuffix);
-        var reply = await SendCommandAsync($"GET FULL VARIABLE {AgiArgument.Quote(expression)}", cancellationToken).ConfigureAwait(false);
-        if (string.Equals(reply.RawLine, MarkedOneFieldReply, StringComparison.Ordinal))
-            return 1;
-
-        if (!reply.IsSuccess || !TryReadValue(reply, out var count, out _) || !count.StartsWith('='))
-            return -1;
-
-        // Any other count is only logged: a value with no line feed is read again on the exact reply alone.
-        return int.TryParse(count.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var fields) && fields != 1 ? fields : -1;
-    }
-
-    /// <summary>The count's expression up to the variable name: the <c>=</c> marker, then <c>FIELDQTY(</c>.</summary>
-    private const string CountPrefix = "${URIDECODE(%3D)}${FIELDQTY(";
-
-    /// <summary>The count's expression after the variable name: the line feed as <c>FIELDQTY</c>'s delimiter.</summary>
-    private const string CountSuffix = ",${URIDECODE(%0A)})}";
-
-    /// <summary>Asterisk's reply to the count of a value with no line feed, on a server with <c>func_strings</c> and <c>func_uri</c>.</summary>
-    private const string MarkedOneFieldReply = "200 result=1 (=1)";
-
-    /// <summary>
-    /// The longest plain name, in UTF-8 bytes, whose count command fits in one line Asterisk reads whole:
-    /// <c>GET FULL VARIABLE "</c>, the expression, <c>"</c> and the line feed, at most 8191 bytes. A plain name holds no
+    /// The longest plain name, in UTF-8 bytes, whose second read fits in one line Asterisk reads whole:
+    /// <c>GET FULL VARIABLE "${</c>, the name, <c>}"</c> and the line feed, at most 8191 bytes. A plain name holds no
     /// <c>\</c> or <c>"</c>, so quoting adds nothing to it.
     /// </summary>
-    private static readonly int MaxCountedNameBytes =
-        FastAgiWriter.MaxLineBytes - ("GET FULL VARIABLE \"\"\n".Length + CountPrefix.Length + CountSuffix.Length);
+    private static readonly int MaxRereadNameBytes = FastAgiWriter.MaxLineBytes - "GET FULL VARIABLE \"${}\"\n".Length;
 
     /// <summary>The most bytes of a value Asterisk sends back to <c>GET VARIABLE</c>; a longer value arrives cut to them, unmarked.</summary>
     private const int GetVariableMaxValueBytes = 1023;
 
     /// <summary>
-    /// Whether <paramref name="name"/> reads inside <c>${…}</c>, and as the first argument of <c>FIELDQTY</c>, as the same
-    /// variable name: not a function (it would end in <c>)</c>) and holding no character that <c>${…}</c> reads as
-    /// syntax or that splits, escapes or nests a function argument (<c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>),
-    /// and no space or tab; and short enough that the count's command line is not refused as longer than Asterisk reads.
+    /// Whether <paramref name="name"/> reads inside <c>${…}</c> as the same variable name: not a function (it would end
+    /// in <c>)</c>) and holding no character that <c>${…}</c> reads as syntax (<c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>,
+    /// <c>)</c>, <c>:</c>), and none of <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space or a tab; and short
+    /// enough that the second read's command line is not refused as longer than Asterisk reads.
     /// </summary>
     private static bool IsPlainVariableName(string name) =>
         name.Length > 0 && name.AsSpan().IndexOfAny(NotInPlainName) < 0
-        && System.Text.Encoding.UTF8.GetByteCount(name) <= MaxCountedNameBytes;
+        && System.Text.Encoding.UTF8.GetByteCount(name) <= MaxRereadNameBytes;
 
     private static readonly System.Buffers.SearchValues<char> NotInPlainName = System.Buffers.SearchValues.Create("${}():,\\\"[] \t");
 
+    /// <summary>Asterisk's reply to <c>GET VARIABLE</c> when the variable has no value, or the function does not exist or failed.</summary>
+    private const string NoValueReply = "200 result=0";
+
     /// <summary>
-    /// Reads the value of a <c>200 result=1 (…)</c> reply, from the <c>(</c> after <c>result=1 </c> to the line's last
-    /// <c>)</c>, and its length in bytes as received (<c>-1</c> when the reply does not carry it).
+    /// What a fenced value read got: the first reply line, parsed as for every command, and, when that line opened a
+    /// value form (<c>200 result=1 (</c>), the whole value and its length in bytes as received.
     /// </summary>
-    private static bool TryReadValue(AgiReply reply, out string value, out int valueBytes)
+    private readonly record struct FencedReply(AgiReply Reply, string? Value, int ValueBytes);
+
+    /// <summary>
+    /// Sends <paramref name="command"/>, a value read, then, once the first line of its reply has been read and under
+    /// the same turn, <c>GET FULL VARIABLE "N"</c> with <c>N</c> 32 hexadecimal characters drawn for this call, and reads
+    /// every line up to Asterisk's echo of it, <c>200 result=1 (N)</c>. Everything between the value's first line and
+    /// the echo is the value, line feeds included, except <c>HANGUP</c> notices after its last line. A first reply that
+    /// is not a <c>200</c> is answered without the fence.
+    /// </summary>
+    private async ValueTask<FencedReply> SendFencedAsync(string command, CancellationToken cancellationToken)
     {
-        var raw = reply.RawLine;
-        var line = raw.AsSpan().TrimEnd();
-        value = string.Empty;
-        valueBytes = -1;
-        if (!line.StartsWith(ValueReplyStart, StringComparison.Ordinal))
+        await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var handedOver = false;
+        var settled = false;
+        var cause = UnreadReplyCause;
+        // The value's lines read so far, once its first line opened a value read: a cancel or a closed connection
+        // before the echo still records the HANGUP notices already read after the value's last line.
+        var lines = default(ReplyLines);
+        AgiReply? valueReply = null;
+        // Whether a HANGUP notice came before the reply's first line.
+        var noticed = false;
+        try
+        {
+            ThrowIfOutOfStep();
+            if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
+
+            // Every exception before the line is handed over leaves nothing on the connection: the channel stays in step.
+            _writer.BufferCommand(command, cancellationToken);
+            handedOver = true;
+            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            string first;
+            int firstBytes;
+            while (true)
+            {
+                var (line, bytes) = await ReadRawLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                {
+                    cause = ClosedCause;
+                    throw new AgiException("Connection closed while waiting for reply");
+                }
+
+                var text = DropOneCr(line);
+                if (text == HangupNotice)
+                {
+                    _reader.RecordHangupNotice();
+                    noticed = true;
+                    continue;
+                }
+
+                if (text.StartsWith(InterimReplyStart, StringComparison.Ordinal))
+                    continue;
+
+                if (text.StartsWith(UsageBlockStart, StringComparison.Ordinal))
+                {
+                    var block = await _reader.ReadUsageBlockAsync(text, cancellationToken).ConfigureAwait(false);
+                    if (block is null)
+                    {
+                        cause = ClosedCause;
+                        throw new AgiException("Connection closed while waiting for reply");
+                    }
+
+                    settled = true;
+                    LogReply(command, block);
+                    return new FencedReply(block, null, -1);
+                }
+
+                first = line;
+                firstBytes = bytes;
+                break;
+            }
+
+            var firstText = DropOneCr(first);
+            var reply = AgiReply.Parse(firstText, firstBytes - (first.Length - firstText.Length));
+            LogReply(command, reply);
+            if (!reply.IsSuccess)
+            {
+                // No value follows a refusal, so no fence is sent.
+                settled = true;
+                ThrowIfHangup(reply);
+                return new FencedReply(reply, null, -1);
+            }
+
+            // The first line, and a list only once a second one arrives: a one-line reply, the common case, needs none.
+            lines = new ReplyLines(first, firstBytes);
+            valueReply = reply;
+
+            var fence = NewFence();
+            _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
+            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            bool glued;
+            while (true)
+            {
+                var (line, bytes) = await ReadRawLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                {
+                    cause = ClosedCause;
+                    var held = RecordHeldNotices(in lines, reply);
+                    if (CompleteBeforeNotices(in lines, reply) && (noticed || held))
+                        throw new AgiHangupException($"{command}: the channel hung up and the connection closed after the reply");
+
+                    throw new AgiException("Connection closed while waiting for reply");
+                }
+
+                if (IsEcho(DropOneCr(line), fence, out glued))
+                    break;
+
+                lines.Add(line, bytes);
+            }
+
+            // The echo was read: whatever is thrown from here on leaves the channel in step.
+            settled = true;
+            var notices = TrailingNotices(in lines);
+            // HANGUP lines count as notices only after a complete value, as on a close or a cancel: before a cut
+            // value's last line they are value text.
+            if (noticed || (notices > 0 && !IsCutValue(firstText, glued, in lines, reply)))
+                _reader.RecordHangupNotice();
+            lines.RemoveLast(notices);
+
+            if (!firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal))
+            {
+                if (lines.Count > 1)
+                {
+                    // Only notices may follow a valueless reply: each HANGUP among the lines is one, wherever it falls.
+                    var stray = FirstLineNotANotice(in lines, out var strayNoticed);
+                    if (strayNoticed)
+                        _reader.RecordHangupNotice();
+                    throw new AgiException(
+                        $"{command}: a line that is neither a reply nor a HANGUP notice came between the reply ({reply.RawLine}) and the fence's echo: {stray}");
+                }
+
+                if (glued)
+                    throw new AgiException($"{command}: the reply was cut: the fence's echo arrived inside a line");
+
+                return new FencedReply(reply, null, -1);
+            }
+
+            if (glued || !CompleteBeforeNotices(in lines, reply))
+                throw new AgiException(
+                    $"{command}: the reply was cut: its value's last line does not end in ')'. The value is not returned; the channel is in step.");
+
+            return Assemble(reply, in lines);
+        }
+        catch (OperationCanceledException) when (handedOver && !settled)
+        {
+            cause = CancelledCause;
+            if (valueReply is not null)
+                RecordHeldNotices(in lines, valueReply);
+            throw;
+        }
+        catch (IOException ex) when (handedOver && !settled)
+        {
+            cause = ClosedCause;
+            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+                throw hangup;
+            throw;
+        }
+        catch (SocketException ex) when (handedOver && !settled)
+        {
+            cause = ClosedCause;
+            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+                throw hangup;
+            throw;
+        }
+        finally
+        {
+            if (handedOver && !settled)
+                _outOfStepCause ??= cause;
+            _turn.Release();
+        }
+    }
+
+    /// <summary>
+    /// When the connection fails (a reset, an I/O error) before the fence's echo: records the <c>HANGUP</c> notices
+    /// already read after a complete value, and returns the <see cref="AgiHangupException"/> a clean end of the stream
+    /// would have thrown there, carrying <paramref name="failure"/>, when the value's last line was read and a notice
+    /// came before the reply or after its value; otherwise <see langword="null"/>, and the failure is rethrown as is.
+    /// </summary>
+    private AgiHangupException? HangupOnFailedConnection(string command, in ReplyLines lines, AgiReply? valueReply,
+        bool noticed, Exception failure)
+    {
+        if (valueReply is null)
+            return null;
+
+        var held = RecordHeldNotices(in lines, valueReply);
+        return CompleteBeforeNotices(in lines, valueReply) && (noticed || held)
+            ? new AgiHangupException($"{command}: the channel hung up and the connection failed after the reply", failure)
+            : null;
+    }
+
+    private ValueTask<(string? Line, int ByteCount)> ReadRawLineAsync(CancellationToken cancellationToken) =>
+        _reader.ReadRawLineAsync(cancellationToken);
+
+    /// <summary>
+    /// The lines of one reply as read: the first, and a list of the others only once there is one, so a one-line reply
+    /// allocates nothing for them.
+    /// </summary>
+    private struct ReplyLines(string first, int firstBytes)
+    {
+        private List<(string Line, int Bytes)>? _more;
+
+        public readonly int Count => 1 + (_more?.Count ?? 0);
+
+        public readonly (string Line, int Bytes) this[int index] => index == 0 ? (first, firstBytes) : _more![index - 1];
+
+        public void Add(string line, int bytes) => (_more ??= []).Add((line, bytes));
+
+        public readonly void RemoveLast(int count)
+        {
+            if (count > 0)
+                _more!.RemoveRange(_more.Count - count, count);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> ends with the echo <c>200 result=1 (N)</c> of <paramref name="fence"/>, and
+    /// whether text came before it on the line (<paramref name="glued"/>), without building the echo's text.
+    /// </summary>
+    private static bool IsEcho(string text, string fence, out bool glued)
+    {
+        var span = text.AsSpan();
+        glued = false;
+        if (!span.EndsWith(')') || !span[..^1].EndsWith(fence, StringComparison.Ordinal))
             return false;
 
-        // Asterisk neither escapes nor balances the value's parentheses: the value ends at the line's last ')'.
-        var end = line.LastIndexOf(')');
-        if (end < ValueReplyStart.Length)
+        var before = span[..^(fence.Length + 1)];
+        if (!before.EndsWith(ValueReplyStart, StringComparison.Ordinal))
             return false;
 
-        value = line[ValueReplyStart.Length..end].ToString();
-        if (reply.RawLineByteCount >= 0)
-            valueBytes = reply.RawLineByteCount - ValueReplyStart.Length - System.Text.Encoding.UTF8.GetByteCount(raw.AsSpan(end));
+        glued = before.Length != ValueReplyStart.Length;
         return true;
     }
 
-    /// <summary>Asterisk's reply to <c>GET VARIABLE</c> when the variable has no value, or the function does not exist or failed.</summary>
-    private const string NoValueReply = "200 result=0";
+    /// <summary>
+    /// Whether the lines read, less the trailing <c>HANGUP</c> notices, end the reply: a value's last line ends in
+    /// <c>)</c>; a reply with no value form is one line.
+    /// </summary>
+    private static bool CompleteBeforeNotices(in ReplyLines lines, AgiReply reply)
+    {
+        var end = lines.Count - TrailingNotices(in lines);
+        if (!reply.RawLine.StartsWith(ValueReplyStart, StringComparison.Ordinal))
+            return end == 1;
+
+        var last = DropOneCr(lines[end - 1].Line);
+        return last.EndsWith(')') && (end > 1 || last.Length > ValueReplyStart.Length);
+    }
+
+    /// <summary>
+    /// Whether a reply that opened a value form was cut: the echo arrived inside a line, or the lines before the
+    /// trailing <c>HANGUP</c> lines do not end the value. A reply with no value form is never a cut value.
+    /// </summary>
+    private static bool IsCutValue(string firstText, bool glued, in ReplyLines lines, AgiReply reply) =>
+        firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal)
+        && (glued || !CompleteBeforeNotices(in lines, reply));
+
+    /// <summary>
+    /// When the echo will not be read (a closed connection, a cancel), records the <c>HANGUP</c> notices already read
+    /// after a complete reply's last line, as the echo would have; returns whether there were any.
+    /// </summary>
+    private bool RecordHeldNotices(in ReplyLines lines, AgiReply reply)
+    {
+        if (TrailingNotices(in lines) == 0 || !CompleteBeforeNotices(in lines, reply))
+            return false;
+
+        _reader.RecordHangupNotice();
+        return true;
+    }
+
+    /// <summary>
+    /// The first line after the reply that is not an exact <c>HANGUP</c> notice, line end dropped, and whether a notice
+    /// came among those lines; <paramref name="lines"/> holds at least two lines and is not all notices.
+    /// </summary>
+    private static string FirstLineNotANotice(in ReplyLines lines, out bool noticed)
+    {
+        noticed = false;
+        for (var i = 1; i < lines.Count; i++)
+        {
+            var text = DropOneCr(lines[i].Line);
+            if (text != HangupNotice)
+                return text;
+            noticed = true;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>The number of exact <c>HANGUP</c> lines at the end of <paramref name="lines"/>, the first line excluded.</summary>
+    private static int TrailingNotices(in ReplyLines lines)
+    {
+        var count = 0;
+        for (var i = lines.Count - 1; i > 0 && DropOneCr(lines[i].Line) == HangupNotice; i--)
+            count++;
+        return count;
+    }
+
+    /// <summary>
+    /// The value of a reply whose lines end in <c>)</c>: the text after <c>200 result=1 (</c>, then each later line after
+    /// a line feed, without the last line's one CR before its line feed and its closing <c>)</c>; and its length in bytes
+    /// as received, line feeds included.
+    /// </summary>
+    private static FencedReply Assemble(AgiReply reply, in ReplyLines lines)
+    {
+        var last = lines.Count - 1;
+        var (lastLine, lastBytes) = lines[last];
+        var lastText = DropOneCr(lastLine);
+        var bytes = -ValueReplyStart.Length - 1 - (lastLine.Length - lastText.Length);
+        if (last == 0)
+            return new FencedReply(reply, lastText[ValueReplyStart.Length..^1], bytes + lastBytes);
+
+        var value = new System.Text.StringBuilder();
+        for (var i = 0; i <= last; i++)
+        {
+            var (line, lineBytes) = lines[i];
+            var text = i == last ? lastText[..^1] : line;
+            if (i == 0)
+                value.Append(text, ValueReplyStart.Length, text.Length - ValueReplyStart.Length);
+            else
+                value.Append('\n').Append(text);
+            bytes += lineBytes + (i == 0 ? 0 : 1);
+        }
+
+        return new FencedReply(reply, value.ToString(), bytes);
+    }
+
+    private static string DropOneCr(string line) => line.EndsWith('\r') ? line[..^1] : line;
+
+    /// <summary>
+    /// 32 lowercase hexadecimal characters from a cryptographic random source, new for each read. The random bytes of
+    /// <see cref="FencesPerDraw"/> fences are drawn at once: one draw costs about as much as the rest of a fenced read in
+    /// process. Each fence's bytes are used once and cleared. Called only under the turn, so the buffer needs no lock.
+    /// </summary>
+    private string NewFence()
+    {
+        var pool = _fenceRandom ??= new byte[FenceRandomBytes * FencesPerDraw];
+        if (_fenceRandomUsed == FencesPerDraw)
+        {
+            System.Security.Cryptography.RandomNumberGenerator.Fill(pool);
+            _fenceRandomUsed = 0;
+        }
+
+        var random = pool.AsSpan(_fenceRandomUsed++ * FenceRandomBytes, FenceRandomBytes);
+        var fence = Convert.ToHexStringLower(random);
+        random.Clear();
+        return fence;
+    }
+
+    private const int FenceRandomBytes = 16;
+    private const int FencesPerDraw = 16;
+
+    // The random bytes of the next fences; null until the first value read. Read and written only under the turn.
+    private byte[]? _fenceRandom;
+    private int _fenceRandomUsed = FencesPerDraw;
+
+    private const string HangupNotice = "HANGUP";
+    private const string InterimReplyStart = "100 ";
+    private const string UsageBlockStart = "520-";
+
+    private const string UnreadReplyCause =
+        "a value read stopped before Asterisk's echo of its fence was read, so the rest of its reply may still be on the connection and would be read as the next reply";
+
+    private const string CancelledCause =
+        "a value read was cancelled after its command was handed to the connection, so its reply, or the rest of it, is still on the connection and would be read as the next reply";
+
+    private const string ClosedCause = "the connection closed during a value read";
 
     /// <summary>The start of Asterisk's reply to <c>GET VARIABLE</c> when it has a value, which follows in parentheses.</summary>
     private const string ValueReplyStart = "200 result=1 (";
@@ -392,21 +694,27 @@ public sealed class AgiChannel : IAgiChannel
     /// <inheritdoc />
     /// <remarks>
     /// Sends <c>GET FULL VARIABLE "expression"</c>, or <c>GET FULL VARIABLE "expression" "channel"</c>, each part in
-    /// double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as <c>\"</c>, and reads the value
-    /// from the reply line up to its last closing parenthesis, as <see cref="GetVariableAsync"/> does.
+    /// double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as <c>\"</c>, then the fence, and reads
+    /// the value up to its last closing parenthesis before the echo, as <see cref="GetVariableAsync"/> does, line feeds
+    /// included.
     /// </remarks>
     /// <exception cref="AgiChannelNotFoundException">
-    /// <paramref name="channel"/> was given and Asterisk replied <c>200 result=0</c>: it has no channel by that name or
-    /// uniqueid.
+    /// <paramref name="channel"/> was given and Asterisk replied <c>200 result=0</c>: almost certainly it has no channel
+    /// by that name or uniqueid, though Asterisk sends the same reply when it cannot allocate the buffer for the
+    /// expansion. The echo has been read, so the channel stays in step.
     /// </exception>
-    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the value
+    /// and a <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
+    /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
-    /// <c>result=0</c> above), or the connection closed before it arrived; or the value does not end on the reply line
-    /// (it holds a line feed anywhere: nothing is cut), which leaves the channel out of step, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. When the text before that line feed contains a
-    /// <c>)</c>, nothing is thrown: the text up to the line's last <c>)</c> is returned, the rest of that line is
-    /// dropped, and the text after the line feed is read as the next command's reply.
+    /// <c>result=0</c> above), or was cut, as for <see cref="GetVariableAsync"/>, with the channel in step; or the
+    /// connection closed before the reply or the echo arrived, which leaves the channel out of step.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled, with the channel in step or out of step as for
+    /// <see cref="GetVariableAsync"/>.
     /// </exception>
     public async ValueTask<string> GetFullVariableAsync(
         string expression, string? channel = null, CancellationToken cancellationToken = default)
@@ -419,15 +727,17 @@ public sealed class AgiChannel : IAgiChannel
         var command = channel is null
             ? $"GET FULL VARIABLE {AgiArgument.Quote(expression)}"
             : $"GET FULL VARIABLE {AgiArgument.Quote(expression)} {AgiArgument.Quote(channel)}";
-        var reply = await SendCommandAsync(command, cancellationToken).ConfigureAwait(false);
+        var read = await SendFencedAsync(command, cancellationToken).ConfigureAwait(false);
+        var reply = read.Reply;
         if (!reply.IsSuccess)
             throw new AgiException($"GET FULL VARIABLE {expression} failed: {reply.RawLine}");
 
-        if (TryReadValue(reply, out var value, out _))
+        if (read.Value is { } value)
             return value;
 
-        // Asterisk sends result=0 to GET FULL VARIABLE only when the channel named does not exist (res_agi); the
-        // script's own channel always does.
+        // Asterisk sends result=0 to GET FULL VARIABLE when the channel named does not exist, and also when it cannot
+        // allocate the expansion's buffer (res_agi); the first is by far the likely reading. The script's own channel
+        // always exists.
         if (channel is not null && reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
             throw new AgiChannelNotFoundException(channel);
 
@@ -522,36 +832,41 @@ public sealed class AgiChannel : IAgiChannel
     /// a <c>DATABASE GET</c> sent through <see cref="SendCommandAsync(string, CancellationToken)"/> reads <c>a</c> for
     /// <c>a)b</c> there.
     /// <para>
-    /// A value that contains a line feed is not reassembled: when the reply line holds no <c>)</c> after the opening
-    /// one, this method throws and the channel refuses every later command; when it holds one (the text before the line
-    /// feed contains a <c>)</c>), the text up to the line's last <c>)</c> is returned with no exception, the rest of
-    /// that line is dropped, and the text after the line feed is read as the next command's reply: <c>a)x</c> LF
-    /// <c>b)</c> returns <c>a</c>, and <c>b)</c> is the next command's reply.
+    /// The read is fenced, as <see cref="GetVariableAsync"/> describes, so a value holding line feeds comes back whole:
+    /// <c>a)x</c> LF <c>b</c> returns <c>a)x</c> LF <c>b</c>. For a key that does not exist the echo is read before
+    /// <see langword="null"/> is returned.
     /// </para>
     /// </remarks>
-    /// <exception cref="AgiHangupException">Asterisk replied with status <c>511</c>, as for every command.</exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the value
+    /// and a <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
+    /// </exception>
     /// <exception cref="AgiException">
     /// Asterisk replied <c>200 result=-1</c> (it could not allocate room for the value), or the reply is not a
-    /// <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or the connection
-    /// closed before it arrived; or the value holds a line feed and the reply line holds no <c>)</c> after the opening
-    /// one to close it, which leaves the channel out of step, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>. The message carries the reply line.
+    /// <c>200</c> success, is a <c>200</c> that is neither <c>result=0</c> nor <c>result=1 (…)</c>, or was cut, as for
+    /// <see cref="GetVariableAsync"/>, with the channel in step; or the connection closed before the reply or the echo
+    /// arrived, which leaves the channel out of step. The message carries the reply's first line.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled, with the channel in step or out of step as for
+    /// <see cref="GetVariableAsync"/>.
     /// </exception>
     public async ValueTask<string?> DatabaseGetAsync(string family, string key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(family);
         ArgumentNullException.ThrowIfNull(key);
 
-        var reply = await SendCommandAsync(
+        var read = await SendFencedAsync(
             $"DATABASE GET {AgiArgument.Quote(family)} {AgiArgument.Quote(key)}", cancellationToken).ConfigureAwait(false);
+        var reply = read.Reply;
         if (!reply.IsSuccess)
             throw new AgiException($"DATABASE GET {family} {key} failed: {reply.RawLine}");
 
+        if (read.Value is { } value)
+            return value;
+
         if (reply.RawLine.AsSpan().TrimEnd().SequenceEqual(NoValueReply))
             return null;
-
-        if (TryReadValue(reply, out var value, out _))
-            return value;
 
         throw new AgiException($"DATABASE GET {family} {key}: the reply carries no value form: {reply.RawLine}");
     }

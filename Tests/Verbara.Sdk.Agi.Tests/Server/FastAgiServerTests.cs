@@ -373,6 +373,33 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         }
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task HandleConnection_ShouldEndTheFencedReadAsAHangup_WhenAsteriskResetsTheConnectionAfterTheValueAndANotice()
+    {
+        // A real socket: the far end sends a complete value line and a HANGUP notice, reads the fence, then resets the
+        // connection (linger 0) instead of answering it. The script sees the hang-up, whatever the transport reports.
+        var ct = TestContext.Current.CancellationToken;
+        var thrown = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var strategy = Substitute.For<IMappingStrategy>();
+        strategy.Resolve(Arg.Any<AgiRequest>()).Returns(new FencedReadScript(thrown));
+        _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
+        await _sut.StartAsync(ct);
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, _sut.BoundPort, ct);
+        var stream = client.GetStream();
+        using var lines = new StreamReader(stream, System.Text.Encoding.UTF8, false, 1024, leaveOpen: true);
+        await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(AgiRequestHeaders), ct);
+        (await lines.ReadLineAsync(ct).AsTask().WaitAsync(SignalTimeout, ct)).Should().Be("GET FULL VARIABLE \"${V}\"");
+        await stream.WriteAsync("200 result=1 (abc)\nHANGUP\n"u8.ToArray(), ct);
+        (await lines.ReadLineAsync(ct).AsTask().WaitAsync(SignalTimeout, ct)).Should().StartWith("GET FULL VARIABLE \"", "the fence was written");
+        client.Client.LingerState = new LingerOption(true, 0);
+        client.Client.Close();
+
+        var seen = await thrown.Task.WaitAsync(SignalTimeout, ct);
+        seen.Should().BeOfType<AgiHangupException>("the value and a HANGUP notice were read before the reset");
+    }
+
     // ------------------------------------------------------------------------------------ helpers
 
     /// <summary>
@@ -454,6 +481,24 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         {
             _reached.TrySetResult();
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>A script that makes one fenced value read and reports what it threw, then rethrows it.</summary>
+    private sealed class FencedReadScript(TaskCompletionSource<Exception?> thrown) : IAgiScript
+    {
+        public async ValueTask ExecuteAsync(IAgiChannel channel, IAgiRequest request, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await channel.GetFullVariableAsync("${V}", cancellationToken: cancellationToken);
+                thrown.TrySetResult(null);
+            }
+            catch (Exception ex)
+            {
+                thrown.TrySetResult(ex);
+                throw;
+            }
         }
     }
 

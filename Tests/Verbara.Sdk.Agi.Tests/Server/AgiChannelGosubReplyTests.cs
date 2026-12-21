@@ -116,9 +116,10 @@ public sealed class AgiChannelGosubReplyTests
             await live.DeliverAsync(2..3, ct);
         await live.DeliverAsync(3..4, ct);
         await live.CloseAsync();
-        var value = await channel.GetVariableAsync("MARK", ct);
+        // Sent raw: the live replay delivers only the captured lines, and a value read would wait for its fence's echo.
+        var next = await channel.SendCommandAsync("GET VARIABLE \"MARK\"", ct);
 
-        value.Should().Be("alive", "the notice is not a reply, so the next command still reads its own");
+        next.RawLine.Should().Be(AliveLine, "the notice is not a reply, so the next command still reads its own");
         channel.HangupNoticeReceived.Should().BeTrue("the notice that came with or after the reply is read by the next read, not lost");
         (await live.Replay.SentCommandsAsync()).Should().Equal("GOSUB \"vsdk-hang\" \"s\" \"1\"", "GET VARIABLE \"MARK\"");
     }
@@ -162,7 +163,8 @@ public sealed class AgiChannelGosubReplyTests
         reply.RawLine.Should().Be(LabelNotFoundLine);
         value.Should().Be("alive");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();
-        (await replay.SentCommandsAsync()).Should().Equal("GOSUB \"vsdk-sub\" \"s\" \"nolabel\"", "GET VARIABLE \"MARK\"");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            "GOSUB \"vsdk-sub\" \"s\" \"nolabel\"", "GET VARIABLE \"MARK\"", "GET FULL VARIABLE \"<N>\"");
     }
 
     [Fact]

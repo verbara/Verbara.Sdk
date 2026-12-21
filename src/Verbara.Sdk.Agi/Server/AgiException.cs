@@ -5,8 +5,20 @@ namespace Verbara.Sdk.Agi.Server;
 public class AgiException(string message, Exception? innerException = null)
     : AsteriskException(message, innerException);
 
-public class AgiHangupException(string message = "Channel hung up")
-    : AgiException(message);
+public class AgiHangupException : AgiException
+{
+    public AgiHangupException(string message = "Channel hung up")
+        : base(message)
+    {
+    }
+
+    // The channel hung up, and innerException is how the connection failed afterwards: a reset or an I/O error read
+    // after Asterisk's HANGUP notice. Internal: a public overload would sit beside the optional-parameter one (RS0027).
+    internal AgiHangupException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 public class AgiNetworkException(string message, Exception? innerException = null)
     : AgiException(message, innerException);
@@ -24,8 +36,10 @@ public class AgiApplicationNotFoundException(string application)
 }
 
 /// <summary>
-/// Asterisk has no channel by the name or uniqueid a <c>GET FULL VARIABLE</c> named: it replied <c>200 result=0</c>,
-/// which it sends to that command only then, and read nothing. The channel may have hung up already.
+/// Asterisk has, almost certainly, no channel by the name or uniqueid a <c>GET FULL VARIABLE</c> named: it replied
+/// <c>200 result=0</c> and read nothing. Asterisk sends that reply to this command when the channel does not exist, and
+/// also when it cannot allocate the buffer for the expansion, which this reply cannot tell apart. The channel may have
+/// hung up already.
 /// </summary>
 /// <param name="channel">The channel name or uniqueid the command named.</param>
 public class AgiChannelNotFoundException(string channel)

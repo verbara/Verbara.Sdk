@@ -14,13 +14,14 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Ami` | [An AMI connection tells you which session it is on](#an-ami-connection-tells-you-which-session-it-is-on) | new member, additive (no action unless you wrap `IAmiConnection`) |
 | `Verbara.Sdk.Ari` | [An ARI connect after a loss does not wait for the lost connection's events](#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events) | behaviour, timing, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ari` | [An ARI client has one connection at a time](#an-ari-client-has-one-connection-at-a-time) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ari` | [A connect you end early throws, and so does one on a disposed ARI client](#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client) | exception type, behaviour (no compiler error) |
 | `Verbara.Sdk.Ari` | [Every ending of an ARI client waits for the event being handled](#every-ending-of-an-ari-client-waits-for-the-event-being-handled) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.Ari` | [Do not count on the thread that completes an ARI sequence on a disposal](#do-not-count-on-the-thread-that-completes-an-ari-sequence-on-a-disposal) | behaviour (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`ExecAsync` returns the application's value, and a missing application throws](#execasync-returns-the-applications-value-and-a-missing-application-throws) | return type, new exception, behaviour, BREAKING |
-| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel) | new exception, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Value reads return a value holding line feeds whole; raw `SendCommandAsync` still stops on one](#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one) | wire, new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`GetDataAsync` returns the digits and whether the read timed out](#getdataasync-returns-the-digits-and-whether-the-read-timed-out) | return type, new exception, behaviour, BREAKING |
@@ -539,6 +540,30 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
 }
 ```
 
+### An AMI connection tells you which session it is on
+
+**Who this reaches:** code that reads `IAmiConnection.State` to decide whether what it loaded is still current, and
+anyone who wraps or implements `IAmiConnection`.
+
+**What changed.** `IAmiConnection.StateAndSession` is new. It returns an `AmiConnectionSnapshot`: the connection's
+`State` and the `SessionNumber` of its most recent AMI session to reach `Connected`, read together at one instant. Two
+reads of one live session compare with `IsSameLiveSessionAs`; a loss and a reconnect between them make it `false` even
+while the `StateChanged` and `Reconnected` notices are still queued behind a slow handler. Nothing existing changes:
+`State`, `StateChanged` and `Reconnected` behave as before.
+
+**What to do.**
+
+- To detect a reconnect at the moment you read, keep the snapshot you read when you loaded and compare a later one with
+  `IsSameLiveSessionAs` ([troubleshooting](troubleshooting.md#detecting-an-ami-loss)). Read the member once into a
+  local; reading it once per property is two reads.
+- A class that implements `IAmiConnection` keeps compiling: the member has a default that answers its `State` with a
+  `SessionNumber` of `null` ("this connection does not number its sessions").
+- A wrapper or decorator whose inner connection never changes should forward it,
+  `public AmiConnectionSnapshot StateAndSession => _inner.StateAndSession;`, or its callers never see the same session
+  twice. A wrapper that looks its inner connection up on each call, so the connection behind it can be replaced, keeps
+  the default instead: numbers are per connection object, every new connection's first session is 1, and a forwarded
+  snapshot would read the same session across the replacement.
+
 ## ARI
 
 ### An ARI connect after a loss does not wait for the lost connection's events
@@ -694,30 +719,37 @@ public async ValueTask<int> ExecAsync(string application, string args = "", Canc
 }
 ```
 
-### A value reply that does not close on its line throws, and stops the channel
+### Value reads return a value holding line feeds whole; raw `SendCommandAsync` still stops on one
 
 **What changed.** Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b`
-is answered over two lines, `200 result=1 (a` and `b)`. Up to 2.11.x `SendCommandAsync` returned the first line with a
-cut value, and the next command read `b)` as its own reply, so every later reply on the channel was one behind. Both
-`SendCommandAsync` overloads, and every `IAgiChannel` helper, now throw `AgiException`, with the command and the reply
-line, when a `200` reply's value in parentheses does not end on its line. After that the channel is out of step: every
-later call throws `AgiException` with nothing sent. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
+is answered over two lines, `200 result=1 (a` and `b)`. Up to 2.11.x `GetVariableAsync` returned `a` and the next
+command read `b)` as its own reply: any value holding a line feed could forge the reply to the next command. In
+2.12.0, `GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync` send a second command after the value
+command, `GET FULL VARIABLE "N"` with a new random N, and read up to Asterisk's echo `200 result=1 (N)`. The value is
+everything between `200 result=1 (` and the last `)` before the echo, line feeds included, less the `HANGUP` notices
+that follow its last line, so it comes back whole and the channel stays in step. A carriage return right before the
+line feed that ends the reply's last line is dropped as part of the line ending; every other carriage return is kept,
+including one before a line feed inside the value (`a`, CR LF, `b` comes back as `a`, CR LF, `b`). Asterisk ends its
+lines with a line feed alone. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 
-One case cannot be detected: when the text before the line feed contains a `)`, the first line looks like a whole
-reply: the text up to its last `)` is returned, the rest of that line is dropped, and the line after it is still read
-as the next reply. A value can therefore forge the reply to the next
-command. Values that can hold a line feed are best not read over AGI.
+Raw `SendCommandAsync` is not fenced. A `200` reply whose value in parentheses does not end on its line throws
+`AgiException`, and the channel is then out of step: every later call throws `AgiException` with nothing sent. A
+value whose first line ends in `)` still looks like a whole reply there.
 
 **Who is affected.**
 
-- Scripts that read a variable, database entry or other value that can hold a line feed (text from a caller, a web form
-  or another system): the read now throws instead of returning part of the value.
-- Code that kept using the channel after such a read: every later call throws.
+- Scripts that read values through the three methods: nothing to change; a value with line feeds arrives whole.
+- Scripts that send `GET VARIABLE`, `GET FULL VARIABLE` or `DATABASE GET` through `SendCommandAsync`: move them to
+  the typed methods.
+- Tests that answer the SDK with a scripted or recorded FastAGI peer: each value read sends one more command, and
+  the peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received.
+- Code that cancels a value read: a cancel after the command was handed to the connection, or a connection that
+  closes during the read, leaves the channel out of step, as a cut reply does. In 2.11.x the next command was sent.
 - No signature changes, so nothing reports at compile time.
 
-**What to do.** Catch `AgiException` where such a value is read, and end the script there; the server then closes the
-connection. Do not send more commands on that channel. Where you control the value, keep line feeds out of it before it
-reaches the dialplan.
+**What to do.** Read values with the typed methods. In a scripted peer, echo each fence. A script that cancels a value
+read should end the session. Where `SendCommandAsync` must be used for a value command, catch `AgiException` and end
+the script.
 
 ### Asterisk's `HANGUP` notice is no longer read as a reply
 
@@ -859,23 +891,16 @@ as `"0"`, the same as a variable that holds the text `0`, and a value was cut at
 `QUEUESTATUS` on a queue call a member answered, is `null` where 2.11.x gave `"0"`.
 
 Two limits of Asterisk's were measured on the same versions. `GET VARIABLE` sends back at most the first 1023 bytes of
-a value, and nothing in the reply marks the cut. For a plain variable name, 2.12.0 now checks whether the whole value
-holds a line feed. If it holds none, the channel reads it again with `GET FULL VARIABLE` and returns it whole. A value
-holding a line feed past its first 1023 bytes still comes back cut, as before, and a warning naming the variable is
-logged. So does any long value on an Asterisk where the `func_strings` or `func_uri` module is not loaded. Nothing to
-change in a caller; code that worked around the cut can drop the workaround for values without line feeds. Three
-things to know:
+a value, and nothing in the reply marks the cut. When the value read is exactly 1023 bytes as received and the name is
+a plain variable name, 2.12.0 reads it again with `GET FULL VARIABLE "${name}"` and returns it whole. Nothing to
+change in a caller; code that worked around the cut can drop the workaround. Two things to know:
 
-- Such a read sends three commands instead of one, so a test peer that scripts one reply sees two more commands.
-- The commands are not atomic: a line feed written into the variable between them reaches the second read, which then
-  fails as any read of a value holding a line feed does.
-- A function's value, and a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or longer than 8122 bytes, is still
-  cut to 1023 bytes. Use `GetFullVariableAsync` to expand such an expression whole, keeping in mind that it cuts
-  nothing, so a line feed in the value splits its reply.
+- Such a read sends two fenced reads, four commands, so a test peer that scripts the replies sees them all.
+- A function's value, and a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or longer than 8167 UTF-8 bytes,
+  is still cut to 1023 bytes. Use `GetFullVariableAsync` to expand such an expression whole.
 
-A value that holds a line feed arrives over two reply lines. When the first line does not close the value, the method throws `AgiException` and the channel refuses
-every later command: see
-[A value reply that does not close on its line throws, and stops the channel](#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
+A value that holds line feeds arrives over several reply lines and is returned whole: see
+[Value reads return a value holding line feeds whole](#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
 
 **Who is affected.**
 

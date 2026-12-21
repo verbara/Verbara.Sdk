@@ -511,9 +511,11 @@ public sealed class AmiConnectionStateChangedTests : IAsyncLifetime
     /// An <see cref="IAmiConnection"/> written against 2.6.1, before <see cref="IAmiConnection.StateChanged"/> existed: it
     /// compiles against this version with warnings as errors, and its subscribers are never called.
     /// </summary>
-    private sealed class LegacyAmiConnection : IAmiConnection
+    /// <summary>An implementation written before the interface's default members existed.</summary>
+    /// <param name="state">What <see cref="State"/> answers.</param>
+    internal sealed class LegacyAmiConnection(AmiConnectionState state = AmiConnectionState.Initial) : IAmiConnection
     {
-        public AmiConnectionState State => AmiConnectionState.Initial;
+        public AmiConnectionState State => state;
 
         public string? AsteriskVersion => null;
 

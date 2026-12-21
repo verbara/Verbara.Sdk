@@ -1,5 +1,3 @@
-using System.IO.Pipelines;
-using System.Text;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Tests.Shared.Agi;
 using FluentAssertions;
@@ -47,7 +45,8 @@ public sealed class AgiChannelGetFullVariableTests
         var value = await replay.Channel.GetFullVariableAsync(expression, cancellationToken: ct);
 
         value.Should().Be(expected);
-        (await replay.SentCommandsAsync()).Should().Equal([$"GET FULL VARIABLE \"{expression}\""], "the expression is sent as one argument in double quotes");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            [$"GET FULL VARIABLE \"{expression}\"", FenceSent], "the expression is sent as one argument in double quotes, then the fence");
     }
 
     public static TheoryData<string, string, int> LongValuesByVersion()
@@ -77,7 +76,7 @@ public sealed class AgiChannelGetFullVariableTests
 
         // The dialplan built the value from the hex digits 0 to f, repeated.
         value.Should().HaveLength(length).And.Be(HexRun(length));
-        (await replay.SentCommandsAsync()).Should().Equal([$"GET FULL VARIABLE \"{expression}\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal($"GET FULL VARIABLE \"{expression}\"", FenceSent);
     }
 
     public static TheoryData<string, string, string> OtherChannelsByVersion()
@@ -103,7 +102,7 @@ public sealed class AgiChannelGetFullVariableTests
         var value = await replay.Channel.GetFullVariableAsync("${CELLMARK}", channel, ct);
 
         value.Should().Be("peer", "the variable was set to peer on the far leg and to alive on the AGI leg");
-        (await replay.SentCommandsAsync()).Should().Equal([$"GET FULL VARIABLE \"${{CELLMARK}}\" \"{channel}\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal($"GET FULL VARIABLE \"${{CELLMARK}}\" \"{channel}\"", FenceSent);
     }
 
     [Theory]
@@ -152,27 +151,24 @@ public sealed class AgiChannelGetFullVariableTests
 
     [Theory]
     [MemberData(nameof(Versions))]
-    public async Task GetFullVariableAsync_ShouldThrowAndLeaveTheChannelOutOfStep_WhenTheValueHoldsALineFeed(string version)
+    public async Task GetFullVariableAsync_ShouldReturnTheValueWhole_WhenTheValueHoldsALineFeed(string version)
     {
         // The GET VARIABLE capture of a variable set to a LF b: GET FULL VARIABLE of the same value got the same two
-        // reply lines in every session (README, "Values holding a line break").
+        // reply lines in every session (README, "Values holding a line break"); the fence's echo follows them.
         var ct = TestContext.Current.CancellationToken;
         var replay = await AgiExecCapture.OpenGetVariableAsync("line-feed", version, ct);
 
-        var act = async () => await replay.Channel.GetFullVariableAsync("${V_NL}", cancellationToken: ct);
-        var next = async () => await replay.Channel.GetFullVariableAsync("${CELLMARK}", cancellationToken: ct);
+        var value = await replay.Channel.GetFullVariableAsync("${V_NL}", cancellationToken: ct);
 
-        await act.Should().ThrowExactlyAsync<AgiException>().WithMessage("*does not end on its line*");
-        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
-        (await replay.SentCommandsAsync()).Should().Equal(["GET FULL VARIABLE \"${V_NL}\""]);
+        value.Should().Be("a\nb");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("GET FULL VARIABLE \"${V_NL}\"", FenceSent);
     }
 
     [Fact]
     public async Task GetFullVariableAsync_ShouldThrowAgiException_WhenTheReplyIsNotASuccess()
     {
         // Written for the test, not captured: no capture shows Asterisk refusing GET FULL VARIABLE.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "510 Invalid or unknown command");
+        var channel = (await AgiExecCapture.OverRepliesAsync("510 Invalid or unknown command\n", TestContext.Current.CancellationToken)).Channel;
 
         var act = async () => await channel.GetFullVariableAsync("${X}", cancellationToken: TestContext.Current.CancellationToken);
 
@@ -184,8 +180,7 @@ public sealed class AgiChannelGetFullVariableTests
     public async Task GetFullVariableAsync_ShouldThrowAgiException_WhenASuccessCarriesNoValueForm()
     {
         // Written for the test, not captured: a 200 that is neither result=0 nor result=1 (...).
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "200 result=1");
+        var channel = (await AgiExecCapture.OverRepliesAsync($"200 result=1\n{AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken)).Channel;
 
         var act = async () => await channel.GetFullVariableAsync("${X}", cancellationToken: TestContext.Current.CancellationToken);
 
@@ -198,8 +193,7 @@ public sealed class AgiChannelGetFullVariableTests
     {
         // Written for the test, not captured: Asterisk reads the script's own channel when none is named, which always
         // exists, so a 200 result=0 then is not a channel that does not exist.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "200 result=0");
+        var channel = (await AgiExecCapture.OverRepliesAsync($"200 result=0\n{AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken)).Channel;
 
         var act = async () => await channel.GetFullVariableAsync("${X}", cancellationToken: TestContext.Current.CancellationToken);
 
@@ -211,8 +205,7 @@ public sealed class AgiChannelGetFullVariableTests
     public async Task GetFullVariableAsync_ShouldThrowAgiHangupException_WhenTheReplyIs511()
     {
         // Written for the test, not captured.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "511 Command Not Permitted on a dead channel or intercept routine");
+        var channel = (await AgiExecCapture.OverRepliesAsync("511 Command Not Permitted on a dead channel or intercept routine\n", TestContext.Current.CancellationToken)).Channel;
 
         var act = async () => await channel.GetFullVariableAsync("${X}", "PJSIP/a-1", TestContext.Current.CancellationToken);
 
@@ -248,16 +241,5 @@ public sealed class AgiChannelGetFullVariableTests
                 span[i] = (char)(i % 16 < 10 ? '0' + (i % 16) : 'a' + (i % 16) - 10);
         });
 
-    private static (AgiChannel Channel, PipeWriter Replies) Open()
-    {
-        var commands = new Pipe();
-        var replies = new Pipe();
-        return (new AgiChannel(new FastAgiWriter(commands.Writer), new FastAgiReader(replies.Reader)), replies.Writer);
-    }
-
-    private static async Task WriteAsync(PipeWriter replies, string line)
-    {
-        await replies.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
-        await replies.CompleteAsync();
-    }
+    private const string FenceSent = "GET FULL VARIABLE \"<N>\"";
 }

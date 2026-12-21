@@ -42,6 +42,9 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
     private static readonly string[] FourNames = ["V_CLOSE", "V_PAREN", "V_ZERO", "V_UNSET"];
 
+    /// <summary>A value read's fence as <see cref="AgiExecCapture.MaskFences"/> writes it.</summary>
+    private const string FenceSent = "GET FULL VARIABLE \"<N>\"";
+
     public static TheoryData<string> Versions() => new(AgiExecCapture.Versions);
 
     [Theory]
@@ -61,7 +64,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
         (await first.WaitAsync(Limit, ct)).Should().Be("a)b", "the first caller reads the reply to its own command");
         (await second.WaitAsync(Limit, ct)).Should().Be("(x)", "the second caller reads the reply to its own command");
-        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"", "GET VARIABLE \"V_PAREN\"");
+        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"", FenceSent, "GET VARIABLE \"V_PAREN\"", FenceSent);
         await peer.StopAsync();
     }
 
@@ -98,7 +101,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         (await play.WaitAsync(Limit, ct)).RawLine.Should().Be(StreamFileReply, "the file played to its end");
         (await read.WaitAsync(Limit, ct)).Should().Be("a)b");
         peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0, "a command sent while the file plays would cut the playback");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"", FenceSent);
         await peer.StopAsync();
     }
 
@@ -159,7 +162,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         (await play.WaitAsync(Limit, ct)).RawLine.Should().Be(StreamFileReply);
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct))
             .Should().Be("a)b", "a caller cancelled before its turn sent nothing, so the channel stays in step");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"", FenceSent);
         await peer.StopAsync();
     }
 
@@ -174,7 +177,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct)).Should().Be("a)b");
-        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"");
+        peer.Received.Should().Equal("GET VARIABLE \"V_CLOSE\"", FenceSent);
         await peer.StopAsync();
     }
 
@@ -201,7 +204,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         hook.Cancelled.Should().BeTrue("the token was cancelled after the turn came, not before");
         (await channel.GetVariableAsync("V_CLOSE", ct).AsTask().WaitAsync(Limit, ct))
             .Should().Be("a)b", "a caller cancelled before it wrote sent nothing, so the channel stays in step");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"", FenceSent);
         peer.CommandsReceivedWhileOneWasUnanswered.Should().Be(0);
         await peer.StopAsync();
     }
@@ -223,7 +226,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
         var act = async () => await broken.WaitAsync(Limit, ct);
         await act.Should().ThrowAsync<ArgumentException>();
         (await read.WaitAsync(Limit, ct)).Should().Be("a)b");
-        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"");
+        peer.Received.Should().Equal(PlayCommand, "GET VARIABLE \"V_CLOSE\"", FenceSent);
         await peer.StopAsync();
     }
 
@@ -267,11 +270,11 @@ public sealed class AgiChannelOneCommandAtATimeTests
     }
 
     [Fact]
-    public async Task GetVariableAsync_ShouldReadTheCancelledCommandsReply_WhenTheCallerBeforeItWasCancelledAwaitingItsReply()
+    public async Task GetVariableAsync_ShouldRefuseTheNextCallerWithoutSendingIt_WhenTheCallerBeforeItWasCancelledAwaitingItsReply()
     {
         // Cancelling a caller whose command is on the wire stops its wait, not Asterisk: the reply it is owed is still
-        // coming, and the next caller, which gets its turn at once, reads it. The channel is out of step from there on,
-        // as after any cancelled read; this pins that the turn is given back, not that the reply is right.
+        // coming. The value read leaves the channel out of step, so the next caller, which gets its turn at once, is
+        // refused and sends nothing, instead of reading the reply owed to the cancelled command as its own.
         var ct = TestContext.Current.CancellationToken;
         var peer = await AgiPeer.OverCapturedVariablesAsync(AgiExecCapture.Versions[0], ct, holds: "GET VARIABLE \"V_PAREN\"");
         var channel = peer.Channel();
@@ -284,9 +287,10 @@ public sealed class AgiChannelOneCommandAtATimeTests
 
         var act = async () => await cancelled.WaitAsync(Limit, ct);
         await act.Should().ThrowAsync<OperationCanceledException>();
-        await peer.WhenReceivedAsync(2).WaitAsync(Limit, ct);
+        var refused = async () => await next.WaitAsync(Limit, ct);
+        (await refused.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("out of step");
         peer.ReleaseHeldReply();
-        (await next.WaitAsync(Limit, ct)).Should().Be("(x)", "the reply owed to the cancelled command comes first");
+        peer.Received.Should().Equal(["GET VARIABLE \"V_PAREN\""], "neither the cancelled read's fence nor the next command is sent");
         await peer.StopAsync();
     }
 
@@ -466,7 +470,7 @@ public sealed class AgiChannelOneCommandAtATimeTests
             get
             {
                 lock (_lock)
-                    return [.. _received];
+                    return AgiExecCapture.MaskFences(_received);
             }
         }
 
@@ -579,7 +583,11 @@ public sealed class AgiChannelOneCommandAtATimeTests
                     _unanswered--;
                 }
 
-                await _replies.Writer.WriteAsync(Encoding.UTF8.GetBytes(_replyTo[line] + "\n"));
+                // A value read's fence is echoed as Asterisk echoes it.
+                byte[] reply = AgiExecCapture.FenceTextOf(line) is { } fence
+                    ? [.. AgiExecCapture.EchoOf(fence), (byte)'\n']
+                    : Encoding.UTF8.GetBytes(_replyTo[line] + "\n");
+                await _replies.Writer.WriteAsync(reply);
                 lock (_lock)
                 {
                     _answered++;
