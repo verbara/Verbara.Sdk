@@ -883,7 +883,7 @@ patches, minors and security updates still come through. No package changes.
 still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
 that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
 
-### Changed: CI fails when a provider capture or a vendored contract has no provenance sidecar (#PRNUM)
+### Changed: CI fails when a provider capture or a vendored contract has no provenance sidecar (#815)
 
 A new check, `scripts/check-provenance-sidecars.py`, runs over the repository in the Audit Test Asserts job beside the
 recording redaction scan. Every capture under a `Recordings/` directory and every vendored file under `contracts/`
