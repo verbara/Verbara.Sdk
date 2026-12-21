@@ -467,6 +467,17 @@ class CheckProvenanceSidecarsTests(unittest.TestCase):
                 self._contract(sidecar=sidecar, license_text=text)
                 self._assert_passes(self._run())
 
+    def test_ShouldPass_WhenAKnownLicenceIsWrappedOrIndentedDifferently(self):
+        # Speechmatics publishes MIT as Markdown, wrapped at 65 columns, so a fingerprint phrase
+        # spans a line break. Whitespace differences must not hide a licence.
+        wrapped = (
+            "The MIT License (MIT)\n=====================\n\nCopyright 2025 Example Limited\n\n"
+            "Permission is hereby granted, free of charge, to any person\nobtaining a copy of this software.\n\n"
+            "The above copyright notice and this\n    permission notice shall be\n"
+            "included in all copies or substantial portions of the Software.\n")
+        self._contract(sidecar=_contract_sidecar("MIT"), license_text=wrapped)
+        self._assert_passes(self._run())
+
     def test_ShouldFail_WhenAContractHasNoSidecar(self):
         self._contract(sidecar=None)
         self._assert_fails(self._run(), "asyncapi.yml", "no provenance sidecar")

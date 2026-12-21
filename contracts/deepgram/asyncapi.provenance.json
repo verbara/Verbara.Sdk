@@ -1,0 +1,23 @@
+{
+  "schema": "verbara.contract-provenance/1",
+  "license_file": "LICENSE",
+  "read_utc": "2026-12-20",
+  "provider": "deepgram",
+  "surfaces": [
+    "deepgram-stt",
+    "deepgram-tts"
+  ],
+  "spec_source": "https://github.com/deepgram/deepgram-api-specs",
+  "spec_commit": "0ccc6f4680b3fe5b8f9002be6a78cd50e5b32116",
+  "spec_path": "asyncapi.yml",
+  "spec_url": "https://raw.githubusercontent.com/deepgram/deepgram-api-specs/0ccc6f4680b3fe5b8f9002be6a78cd50e5b32116/asyncapi.yml",
+  "spec_sha256": "d3bdcf2771c450d70a2610fffe001c0cf1e9110787fbfee211f53ff59fdda73f",
+  "format": "AsyncAPI 2.6.0 (YAML)",
+  "spec_license": "CC-BY-4.0",
+  "license_source_path": "LICENSE",
+  "license_sha256": "f5b745ef98087f531e719ee8ca6a96809444573ecc7173c6fa68eaad39b3cc3f",
+  "attribution": "Deepgram API specifications by Deepgram, https://github.com/deepgram/deepgram-api-specs (asyncapi.yml at commit 0ccc6f4680b3fe5b8f9002be6a78cd50e5b32116), licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+  "changes": "unmodified: asyncapi.yml is a byte-for-byte copy of the file at the pinned commit. normalized.json beside it is derived from it by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
+  "cadence": "Bot-synced (github-actions, 'sync from developers.deepgram.com'), roughly weekly: 4 commits to asyncapi.yml after the pin, the last bc4ddac4 on 2026-12-17, measured 2026-12-20. The pin is the commit the two Deepgram reply fences cite.",
+  "notes": "One AsyncAPI document covers every Deepgram socket; the SDK uses the /v1/listen and /v1/speak channels only. The /v1/speak server messages do not include an Error message, which the SDK still handles (a beyond-contract exclusion in contracts/coverage-exclusions.json). The UtteranceEnd and SpeechStarted messages carry `channel` as an integer array while Results carries an object."
+}

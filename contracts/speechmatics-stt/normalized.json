@@ -1,0 +1,1673 @@
+{
+  "asyncapi": "3.0.0",
+  "channels": {
+    "realtime": {
+      "address": "/",
+      "bindings": {
+        "ws": {
+          "method": "GET"
+        }
+      },
+      "messages": {
+        "AddAudio": {
+          "$ref": "#/components/messages/AddAudio"
+        },
+        "AddChannelAudio": {
+          "$ref": "#/components/messages/AddChannelAudio"
+        },
+        "AddPartialTranscript": {
+          "$ref": "#/components/messages/AddPartialTranscript"
+        },
+        "AddPartialTranslation": {
+          "$ref": "#/components/messages/AddPartialTranslation"
+        },
+        "AddTranscript": {
+          "$ref": "#/components/messages/AddTranscript"
+        },
+        "AddTranslation": {
+          "$ref": "#/components/messages/AddTranslation"
+        },
+        "AudioAdded": {
+          "$ref": "#/components/messages/AudioAdded"
+        },
+        "AudioEventEnded": {
+          "$ref": "#/components/messages/AudioEventEnded"
+        },
+        "AudioEventStarted": {
+          "$ref": "#/components/messages/AudioEventStarted"
+        },
+        "ChannelAudioAdded": {
+          "$ref": "#/components/messages/ChannelAudioAdded"
+        },
+        "EndOfChannel": {
+          "$ref": "#/components/messages/EndOfChannel"
+        },
+        "EndOfStream": {
+          "$ref": "#/components/messages/EndOfStream"
+        },
+        "EndOfTranscript": {
+          "$ref": "#/components/messages/EndOfTranscript"
+        },
+        "EndOfUtterance": {
+          "$ref": "#/components/messages/EndOfUtterance"
+        },
+        "Error": {
+          "$ref": "#/components/messages/Error"
+        },
+        "ForceEndOfUtterance": {
+          "$ref": "#/components/messages/ForceEndOfUtterance"
+        },
+        "GetSpeakers": {
+          "$ref": "#/components/messages/GetSpeakers"
+        },
+        "Info": {
+          "$ref": "#/components/messages/Info"
+        },
+        "LanguageInfo": {
+          "$ref": "#/components/messages/LanguageInfo"
+        },
+        "RecognitionStarted": {
+          "$ref": "#/components/messages/RecognitionStarted"
+        },
+        "SetRecognitionConfig": {
+          "$ref": "#/components/messages/SetRecognitionConfig"
+        },
+        "SpeakersResult": {
+          "$ref": "#/components/messages/SpeakersResult"
+        },
+        "StartRecognition": {
+          "$ref": "#/components/messages/StartRecognition"
+        },
+        "Warning": {
+          "$ref": "#/components/messages/Warning"
+        }
+      }
+    }
+  },
+  "components": {
+    "messages": {
+      "AddAudio": {
+        "contentType": "application/octet-stream",
+        "payload": {
+          "format": "binary",
+          "type": "string"
+        }
+      },
+      "AddChannelAudio": {
+        "payload": {
+          "$ref": "#/components/schemas/AddChannelAudio"
+        }
+      },
+      "AddPartialTranscript": {
+        "payload": {
+          "$ref": "#/components/schemas/AddPartialTranscript"
+        }
+      },
+      "AddPartialTranslation": {
+        "payload": {
+          "$ref": "#/components/schemas/AddPartialTranslation"
+        }
+      },
+      "AddTranscript": {
+        "payload": {
+          "$ref": "#/components/schemas/AddTranscript"
+        }
+      },
+      "AddTranslation": {
+        "payload": {
+          "$ref": "#/components/schemas/AddTranslation"
+        }
+      },
+      "AudioAdded": {
+        "payload": {
+          "$ref": "#/components/schemas/AudioAdded"
+        }
+      },
+      "AudioEventEnded": {
+        "payload": {
+          "$ref": "#/components/schemas/AudioEventEnded"
+        }
+      },
+      "AudioEventStarted": {
+        "payload": {
+          "$ref": "#/components/schemas/AudioEventStarted"
+        }
+      },
+      "ChannelAudioAdded": {
+        "payload": {
+          "$ref": "#/components/schemas/ChannelAudioAdded"
+        }
+      },
+      "EndOfChannel": {
+        "payload": {
+          "$ref": "#/components/schemas/EndOfChannel"
+        }
+      },
+      "EndOfStream": {
+        "payload": {
+          "$ref": "#/components/schemas/EndOfStream"
+        }
+      },
+      "EndOfTranscript": {
+        "payload": {
+          "$ref": "#/components/schemas/EndOfTranscript"
+        }
+      },
+      "EndOfUtterance": {
+        "payload": {
+          "$ref": "#/components/schemas/EndOfUtterance"
+        }
+      },
+      "Error": {
+        "payload": {
+          "$ref": "#/components/schemas/Error"
+        }
+      },
+      "ForceEndOfUtterance": {
+        "payload": {
+          "$ref": "#/components/schemas/ForceEndOfUtterance"
+        }
+      },
+      "GetSpeakers": {
+        "payload": {
+          "$ref": "#/components/schemas/GetSpeakers"
+        }
+      },
+      "Info": {
+        "payload": {
+          "$ref": "#/components/schemas/Info"
+        }
+      },
+      "LanguageInfo": {
+        "payload": {
+          "$ref": "#/components/schemas/LanguageInfo"
+        }
+      },
+      "RecognitionStarted": {
+        "payload": {
+          "$ref": "#/components/schemas/RecognitionStarted"
+        }
+      },
+      "SetRecognitionConfig": {
+        "payload": {
+          "$ref": "#/components/schemas/SetRecognitionConfig"
+        }
+      },
+      "SpeakersResult": {
+        "payload": {
+          "$ref": "#/components/schemas/SpeakersResult"
+        }
+      },
+      "StartRecognition": {
+        "payload": {
+          "$ref": "#/components/schemas/StartRecognition"
+        }
+      },
+      "Warning": {
+        "payload": {
+          "$ref": "#/components/schemas/Warning"
+        }
+      }
+    },
+    "schemas": {
+      "AddChannelAudio": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "message": {
+            "const": "AddChannelAudio"
+          }
+        },
+        "required": [
+          "message",
+          "channel",
+          "data"
+        ],
+        "type": "object"
+      },
+      "AddPartialTranscript": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string"
+          },
+          "message": {
+            "const": "AddPartialTranscript"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/RecognitionMetadata"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "metadata",
+          "results"
+        ],
+        "type": "object"
+      },
+      "AddPartialTranslation": {
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "message": {
+            "const": "AddPartialTranslation"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TranslatedSentence"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "language",
+          "results"
+        ],
+        "type": "object"
+      },
+      "AddTranscript": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string"
+          },
+          "message": {
+            "const": "AddTranscript"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/RecognitionMetadata"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "metadata",
+          "results"
+        ],
+        "type": "object"
+      },
+      "AddTranslation": {
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "message": {
+            "const": "AddTranslation"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TranslatedSentence"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "language",
+          "results"
+        ],
+        "type": "object"
+      },
+      "AdditionalVocabObject": {
+        "properties": {
+          "content": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sounds_like": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "type": "object"
+      },
+      "AttachesToEnum": {
+        "enum": [
+          "next",
+          "previous",
+          "none",
+          "both"
+        ],
+        "type": "string"
+      },
+      "AudioAdded": {
+        "properties": {
+          "message": {
+            "const": "AudioAdded"
+          },
+          "seq_no": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message",
+          "seq_no"
+        ],
+        "type": "object"
+      },
+      "AudioEventEndData": {
+        "properties": {
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AudioEventType"
+          }
+        },
+        "required": [
+          "type",
+          "end_time"
+        ],
+        "type": "object"
+      },
+      "AudioEventEnded": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/AudioEventEndData"
+          },
+          "message": {
+            "const": "AudioEventEnded"
+          }
+        },
+        "required": [
+          "message",
+          "event"
+        ],
+        "type": "object"
+      },
+      "AudioEventStartData": {
+        "properties": {
+          "confidence": {
+            "format": "float",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AudioEventType"
+          }
+        },
+        "required": [
+          "type",
+          "start_time",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "AudioEventStarted": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/AudioEventStartData"
+          },
+          "message": {
+            "const": "AudioEventStarted"
+          }
+        },
+        "required": [
+          "message",
+          "event"
+        ],
+        "type": "object"
+      },
+      "AudioEventType": {
+        "type": "string"
+      },
+      "AudioEventsConfig": {
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/AudioEventType"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AudioFilteringConfig": {
+        "properties": {
+          "volume_threshold": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "AudioFormat": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AudioFormatRaw"
+          },
+          {
+            "$ref": "#/components/schemas/AudioFormatFile"
+          }
+        ],
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AudioFormatFile": {
+        "properties": {
+          "type": {
+            "const": "file"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AudioFormatRaw": {
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/RawAudioEncodingEnum"
+          },
+          "sample_rate": {
+            "type": "integer"
+          },
+          "type": {
+            "const": "raw"
+          }
+        },
+        "required": [
+          "type",
+          "encoding",
+          "sample_rate"
+        ],
+        "type": "object"
+      },
+      "ChannelAudioAdded": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "message": {
+            "const": "ChannelAudioAdded"
+          },
+          "seq_no": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message",
+          "channel",
+          "seq_no"
+        ],
+        "type": "object"
+      },
+      "ConversationConfig": {
+        "properties": {
+          "end_of_utterance_silence_trigger": {
+            "default": 0,
+            "format": "float",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "DiarizationConfig": {
+        "default": "none",
+        "enum": [
+          "none",
+          "speaker",
+          "channel",
+          "channel_and_speaker"
+        ],
+        "type": "string"
+      },
+      "DirectionEnum": {
+        "enum": [
+          "ltr",
+          "rtl"
+        ],
+        "type": "string"
+      },
+      "EndOfChannel": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "last_seq_no": {
+            "type": "integer"
+          },
+          "message": {
+            "const": "EndOfChannel"
+          }
+        },
+        "required": [
+          "message",
+          "channel",
+          "last_seq_no"
+        ],
+        "type": "object"
+      },
+      "EndOfStream": {
+        "properties": {
+          "last_seq_no": {
+            "type": "integer"
+          },
+          "message": {
+            "const": "EndOfStream"
+          }
+        },
+        "required": [
+          "message",
+          "last_seq_no"
+        ],
+        "type": "object"
+      },
+      "EndOfTranscript": {
+        "properties": {
+          "message": {
+            "const": "EndOfTranscript"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "EndOfUtterance": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "message": {
+            "const": "EndOfUtterance"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/EndOfUtteranceMetadata"
+          }
+        },
+        "required": [
+          "message",
+          "metadata"
+        ],
+        "type": "object"
+      },
+      "EndOfUtteranceMetadata": {
+        "properties": {
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "const": "Error"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "seq_no": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ErrorTypeEnum"
+          }
+        },
+        "required": [
+          "message",
+          "type",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ErrorTypeEnum": {
+        "oneOf": [
+          {
+            "const": "invalid_message"
+          },
+          {
+            "const": "invalid_model"
+          },
+          {
+            "const": "invalid_language"
+          },
+          {
+            "const": "invalid_config"
+          },
+          {
+            "const": "invalid_audio_type"
+          },
+          {
+            "const": "invalid_output_format"
+          },
+          {
+            "const": "not_authorised"
+          },
+          {
+            "const": "not_allowed"
+          },
+          {
+            "const": "job_error"
+          },
+          {
+            "const": "protocol_error"
+          },
+          {
+            "const": "quota_exceeded"
+          },
+          {
+            "const": "timelimit_exceeded"
+          },
+          {
+            "const": "idle_timeout"
+          },
+          {
+            "const": "session_timeout"
+          },
+          {
+            "const": "unknown_error"
+          }
+        ],
+        "type": "string"
+      },
+      "ForceEndOfUtterance": {
+        "payload": null,
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "message": {
+            "const": "ForceEndOfUtterance"
+          },
+          "timestamp": {
+            "format": "float",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "GetSpeakers": {
+        "properties": {
+          "final": {
+            "type": "boolean"
+          },
+          "message": {
+            "const": "GetSpeakers"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "Info": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "last_updated": {
+            "type": "string"
+          },
+          "message": {
+            "const": "Info"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "quota": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "seq_no": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/InfoTypeEnum"
+          },
+          "usage": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "type",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "InfoTypeEnum": {
+        "oneOf": [
+          {
+            "const": "recognition_quality"
+          },
+          {
+            "const": "concurrent_session_usage"
+          }
+        ],
+        "type": "string"
+      },
+      "LanguageInfo": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "message": {
+            "const": "LanguageInfo"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "word_delimiter": {
+            "type": "string"
+          },
+          "writing_direction": {
+            "$ref": "#/components/schemas/WritingDirectionEnum"
+          }
+        },
+        "required": [
+          "message",
+          "language",
+          "word_delimiter",
+          "writing_direction"
+        ],
+        "type": "object"
+      },
+      "LanguagePackInfo": {
+        "properties": {
+          "adapted": {
+            "type": "boolean"
+          },
+          "itn": {
+            "type": "boolean"
+          },
+          "language_description": {
+            "type": "string"
+          },
+          "word_delimiter": {
+            "type": "string"
+          },
+          "writing_direction": {
+            "$ref": "#/components/schemas/WritingDirectionEnum"
+          }
+        },
+        "required": [
+          "word_delimiter"
+        ],
+        "type": "object"
+      },
+      "MaxDelayModeConfig": {
+        "default": "flexible",
+        "enum": [
+          "flexible",
+          "fixed"
+        ],
+        "type": "string"
+      },
+      "MidSessionTranscriptionConfig": {
+        "properties": {
+          "audio_filtering_config": {
+            "$ref": "#/components/schemas/AudioFilteringConfig"
+          },
+          "conversation_config": {
+            "$ref": "#/components/schemas/ConversationConfig"
+          },
+          "enable_partials": {
+            "default": false,
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          },
+          "max_delay": {
+            "default": 4,
+            "maximum": 4,
+            "minimum": 0.7,
+            "type": "number"
+          },
+          "max_delay_mode": {
+            "$ref": "#/components/schemas/MaxDelayModeConfig"
+          }
+        },
+        "type": "object"
+      },
+      "Model": {
+        "default": "standard",
+        "enum": [
+          "standard",
+          "enhanced",
+          "melia-1",
+          "oak-1"
+        ],
+        "type": "string"
+      },
+      "OperatingPoint": {
+        "deprecated": true,
+        "enum": [
+          "standard",
+          "enhanced",
+          "melia-1",
+          "oak-1"
+        ],
+        "type": "string"
+      },
+      "OutputLocale": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "PunctuationOverrides": {
+        "properties": {
+          "permitted_marks": {
+            "items": {
+              "pattern": "^(.|all)$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sensitivity": {
+            "format": "float",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "RawAudioEncodingEnum": {
+        "enum": [
+          "pcm_f32le",
+          "pcm_s16le",
+          "mulaw"
+        ],
+        "type": "string"
+      },
+      "RecognitionAlternative": {
+        "properties": {
+          "confidence": {
+            "format": "float",
+            "type": "number"
+          },
+          "content": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/RecognitionDisplay"
+          },
+          "language": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionAlternativeTagsEnum"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "RecognitionAlternativeTagsEnum": {
+        "enum": [
+          "disfluency",
+          "profanity"
+        ],
+        "type": "string"
+      },
+      "RecognitionDisplay": {
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/DirectionEnum"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      },
+      "RecognitionMetadata": {
+        "properties": {
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "transcript": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time",
+          "transcript"
+        ],
+        "type": "object"
+      },
+      "RecognitionResult": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionAlternative"
+            },
+            "type": "array"
+          },
+          "attaches_to": {
+            "$ref": "#/components/schemas/AttachesToEnum"
+          },
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "entity_class": {
+            "type": "string"
+          },
+          "is_eos": {
+            "type": "boolean"
+          },
+          "spoken_form": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenFormRecognitionResult"
+            },
+            "type": "array"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RecognitionResultTypeEnum"
+          },
+          "volume": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "written_form": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenFormRecognitionResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "start_time",
+          "end_time"
+        ],
+        "type": "object"
+      },
+      "RecognitionResultTypeEnum": {
+        "enum": [
+          "word",
+          "punctuation",
+          "entity"
+        ],
+        "type": "string"
+      },
+      "RecognitionStarted": {
+        "properties": {
+          "channel_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "language_pack_info": {
+            "$ref": "#/components/schemas/LanguagePackInfo"
+          },
+          "message": {
+            "const": "RecognitionStarted"
+          },
+          "orchestrator_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "SetRecognitionConfig": {
+        "properties": {
+          "message": {
+            "const": "SetRecognitionConfig"
+          },
+          "transcription_config": {
+            "$ref": "#/components/schemas/MidSessionTranscriptionConfig"
+          }
+        },
+        "required": [
+          "message",
+          "transcription_config"
+        ],
+        "type": "object"
+      },
+      "SpeakerDiarizationConfig": {
+        "properties": {
+          "get_speakers": {
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "minimum": 2,
+            "type": "integer"
+          },
+          "prefer_current_speaker": {
+            "default": false,
+            "type": "boolean"
+          },
+          "speaker_sensitivity": {
+            "format": "float",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakersInputItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SpeakersInputItem": {
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "not": {
+              "pattern": "^(S\\d+|UU|\\s+.*|\\S+.*\\s+)$"
+            },
+            "type": "string"
+          },
+          "speaker_identifiers": {
+            "items": {
+              "format": "bytes",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "label",
+          "speaker_identifiers"
+        ],
+        "type": "object"
+      },
+      "SpeakersResult": {
+        "properties": {
+          "message": {
+            "const": "SpeakersResult"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakersResultItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "speakers"
+        ],
+        "type": "object"
+      },
+      "SpeakersResultItem": {
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "speaker_identifiers": {
+            "items": {
+              "format": "bytes",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "label",
+          "speaker_identifiers"
+        ],
+        "type": "object"
+      },
+      "SpokenFormRecognitionResult": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionAlternative"
+            },
+            "type": "array"
+          },
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SpokenFormRecognitionResultTypeEnum"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time",
+          "type",
+          "alternatives"
+        ],
+        "type": "object"
+      },
+      "SpokenFormRecognitionResultTypeEnum": {
+        "enum": [
+          "word",
+          "punctuation"
+        ],
+        "type": "string"
+      },
+      "StartRecognition": {
+        "properties": {
+          "audio_events_config": {
+            "$ref": "#/components/schemas/AudioEventsConfig"
+          },
+          "audio_format": {
+            "$ref": "#/components/schemas/AudioFormat"
+          },
+          "message": {
+            "const": "StartRecognition"
+          },
+          "transcription_config": {
+            "$ref": "#/components/schemas/TranscriptionConfig"
+          },
+          "translation_config": {
+            "$ref": "#/components/schemas/TranslationConfig"
+          }
+        },
+        "required": [
+          "message",
+          "audio_format",
+          "transcription_config"
+        ],
+        "type": "object"
+      },
+      "TranscriptFilteringConfig": {
+        "properties": {
+          "remove_disfluencies": {
+            "type": "boolean"
+          },
+          "replacements": {
+            "items": {
+              "$ref": "#/components/schemas/WordReplacementItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TranscriptionConfig": {
+        "properties": {
+          "additional_vocab": {
+            "$ref": "#/components/schemas/VocabList"
+          },
+          "audio_filtering_config": {
+            "$ref": "#/components/schemas/AudioFilteringConfig"
+          },
+          "channel_diarization_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conversation_config": {
+            "$ref": "#/components/schemas/ConversationConfig"
+          },
+          "diarization": {
+            "$ref": "#/components/schemas/DiarizationConfig"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "enable_entities": {
+            "default": true,
+            "type": "boolean"
+          },
+          "enable_partials": {
+            "default": false,
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          },
+          "language_hints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_delay": {
+            "default": 4,
+            "maximum": 4,
+            "minimum": 0.7,
+            "type": "number"
+          },
+          "max_delay_mode": {
+            "$ref": "#/components/schemas/MaxDelayModeConfig"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model"
+          },
+          "operating_point": {
+            "$ref": "#/components/schemas/OperatingPoint"
+          },
+          "output_locale": {
+            "$ref": "#/components/schemas/OutputLocale"
+          },
+          "punctuation_overrides": {
+            "$ref": "#/components/schemas/PunctuationOverrides"
+          },
+          "speaker_diarization_config": {
+            "$ref": "#/components/schemas/SpeakerDiarizationConfig"
+          },
+          "transcript_filtering_config": {
+            "$ref": "#/components/schemas/TranscriptFilteringConfig"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "type": "object"
+      },
+      "TranslatedSentence": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "required": [
+          "content",
+          "start_time",
+          "end_time"
+        ],
+        "type": "object"
+      },
+      "TranslationConfig": {
+        "properties": {
+          "enable_partials": {
+            "default": false,
+            "type": "boolean"
+          },
+          "target_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "target_languages"
+        ],
+        "type": "object"
+      },
+      "VocabList": {
+        "items": {
+          "$ref": "#/components/schemas/VocabWord"
+        },
+        "maxItems": 20000,
+        "type": "array"
+      },
+      "VocabWord": {
+        "oneOf": [
+          {
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/AdditionalVocabObject"
+          }
+        ]
+      },
+      "Warning": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "duration_limit": {
+            "type": "number"
+          },
+          "message": {
+            "const": "Warning"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "seq_no": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/WarningTypeEnum"
+          }
+        },
+        "required": [
+          "message",
+          "type",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "WarningTypeEnum": {
+        "oneOf": [
+          {
+            "const": "duration_limit_exceeded"
+          },
+          {
+            "const": "unsupported_translation_pair"
+          },
+          {
+            "const": "idle_timeout"
+          },
+          {
+            "const": "session_timeout"
+          },
+          {
+            "const": "empty_translation_target_list"
+          },
+          {
+            "const": "add_audio_after_eos"
+          },
+          {
+            "const": "speaker_id"
+          }
+        ],
+        "type": "string"
+      },
+      "WordReplacementItem": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "WritingDirectionEnum": {
+        "enum": [
+          "left-to-right",
+          "right-to-left"
+        ],
+        "type": "string"
+      },
+      "WrittenFormRecognitionResult": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/RecognitionAlternative"
+            },
+            "type": "array"
+          },
+          "end_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "start_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/WrittenFormRecognitionResultTypeEnum"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time",
+          "type",
+          "alternatives"
+        ],
+        "type": "object"
+      },
+      "WrittenFormRecognitionResultTypeEnum": {
+        "enum": [
+          "word"
+        ],
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "apiKey": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "temporaryKey": {
+        "in": "query",
+        "name": "jwt",
+        "type": "httpApiKey"
+      }
+    }
+  },
+  "defaultContentType": "application/json",
+  "id": "urn:com:speechmatics:realtime-asr-api",
+  "info": {
+    "contact": {
+      "email": "support@speechmatics.com",
+      "name": "Speechmatics Support",
+      "url": "https://www.speechmatics.com/product/support/"
+    },
+    "externalDocs": {
+      "url": "https://docs.speechmatics.com/rt-api-ref"
+    },
+    "version": "2.0.0"
+  },
+  "operations": {
+    "receiveClientMessages": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/realtime"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/realtime/messages/StartRecognition"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddAudio"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddChannelAudio"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/EndOfStream"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/EndOfChannel"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/ForceEndOfUtterance"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/SetRecognitionConfig"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/GetSpeakers"
+        }
+      ]
+    },
+    "sendServerMessages": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/realtime"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/realtime/messages/RecognitionStarted"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AudioAdded"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/ChannelAudioAdded"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddPartialTranscript"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddTranscript"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddPartialTranslation"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AddTranslation"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/EndOfTranscript"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AudioEventStarted"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/AudioEventEnded"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/EndOfUtterance"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/LanguageInfo"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/Info"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/Warning"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/Error"
+        },
+        {
+          "$ref": "#/channels/realtime/messages/SpeakersResult"
+        }
+      ]
+    }
+  },
+  "servers": {
+    "default": {
+      "host": "global.rt.speechmatics.com",
+      "pathname": "/v2",
+      "protocol": "wss",
+      "protocolVersion": "v13 (RFC 6455)",
+      "security": [
+        {
+          "$ref": "#/components/securitySchemes/apiKey"
+        },
+        {
+          "$ref": "#/components/securitySchemes/temporaryKey"
+        }
+      ],
+      "variables": {
+        "ports": {
+          "default": "9000"
+        }
+      }
+    }
+  }
+}

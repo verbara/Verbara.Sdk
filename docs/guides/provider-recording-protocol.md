@@ -60,7 +60,10 @@ contracts/
     normalized.json, scope.json              # files this repository derives and authors
 ```
 
-The `<provider-slug>` follows the vocabulary above. Every other file under `contracts/` is treated as
+The `<provider-slug>` follows the vocabulary above, with one addition: a contract that covers more than
+one surface of the same vendor sits under the vendor's bare name (`deepgram` covers `deepgram-stt` and
+`deepgram-tts`; `openai` covers `openai-realtime` and `openai-whisper`), and its sidecar lists the surfaces
+in `surfaces` (§5). Every other file under `contracts/` is treated as
 vendored material and needs a sidecar; the locally authored names (`README.md`, `normalized.json`,
 `scope.json`, `message-inventory.json`, `coverage-exclusions.json`, `required-authority.json`) and the
 licence copies do not.
@@ -272,7 +275,8 @@ contract (the commit is a placeholder):
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `schema` | ✅ | `"verbara.contract-provenance/1"` |
-| `provider` | ✅ | The `<provider-slug>` from §2 |
+| `provider` | ✅ | The `<provider-slug>` from §2: a surface slug, or the vendor's bare name for a contract that covers several surfaces |
+| `surfaces` | ➖ | The §2 surface slugs the contract covers, e.g. `["deepgram-stt", "deepgram-tts"]` under `provider: "deepgram"`. Every vendored contract records it, because a vendor-named slug does not say which surfaces it is the authority for |
 | `spec_source` | ✅ | The upstream repository |
 | `spec_commit` | ✅ | The pinned upstream commit, as a hash |
 | `spec_path` | ✅ | The file's path in the upstream repository |
@@ -439,7 +443,7 @@ fixture is derived from that file instead and labelled `spec-derived` (§5).
 | Azure OpenAI Whisper (STT) | `permitted` | "Output Content is Customer Data. Microsoft does not own Customer's Output Content." | MIT (`Azure/azure-rest-api-specs`) |
 | Google Speech-to-Text (STT) | `permitted` | "Generated Output is Customer Data … Google does not assert any ownership rights" | Apache-2.0 (Discovery document, `googleapis/discovery-artifact-manager`) |
 | Azure TTS | `permitted-with-conditions` | Same Product Terms clause + synthetic-voice disclosure duty | None vendored |
-| Speechmatics TTS | `permitted-with-conditions` | ToS §10.3 assigns IP in outputs to the customer; §10.5 disclaims ownership of derivatives | MIT (`speechmatics/docs`), if it models this endpoint |
+| Speechmatics TTS | `permitted-with-conditions` | ToS §10.3 assigns IP in outputs to the customer; §10.5 disclaims ownership of derivatives | None vendored: `speechmatics/docs` (MIT) publishes no contract for the REST `/generate` endpoint at the pin |
 | LMNT HTTP (TTS) | **`not-cleared`** | No output-rights clause exists; the AUP restricts sharing synthesized speech | None vendored |
 | Cartesia STT + TTS (WS) | `permitted-with-conditions` | ToS §5.3 disclaims ownership of Outputs and §5.3(b) expressly permits use of Output outside the Services; AUP has no sharing restriction. Requires a commercial-use tier | Unconfirmed; none vendored |
 | Speechmatics STT (WS) | `permitted` | Same ToS §10.3 as the TTS row, and this is the direction it was actually **written about** — it assigns IP in **Transcripts**. The TTS verdict is the weaker inference of the two, not this one. *(Row added 2026-08-14: the finding existed in the §5 prose and in `wiremock-http-provider-substrate`'s task list but had no row here.)* | MIT (`speechmatics/docs`) |

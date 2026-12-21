@@ -1,0 +1,33 @@
+{
+  "schema": "verbara.contract-provenance/1",
+  "license_file": "LICENSE",
+  "read_utc": "2026-12-20",
+  "provider": "openai",
+  "surfaces": [
+    "openai-realtime",
+    "openai-whisper"
+  ],
+  "spec_source": "https://github.com/openai/openai-openapi",
+  "spec_commit": "5532232eae061f5d8096fa347f98beae8b043082",
+  "spec_path": "openapi.yaml",
+  "spec_url": "https://raw.githubusercontent.com/openai/openai-openapi/5532232eae061f5d8096fa347f98beae8b043082/openapi.yaml",
+  "spec_sha256": "89ebfd8e8bf9e0c75ededa3f8a7a9d0f2dde1f690934c9bdd34c31d8dd319a6f",
+  "format": "OpenAPI 3.1 subset, extracted (JSON)",
+  "spec_license": "MIT",
+  "license_source_path": "LICENSE",
+  "license_sha256": "bcba3de214851cce46ed5af42d6698044616eeace887c3231bc7a20474ab639e",
+  "extract": {
+    "script": "scripts/extract-openai-subtree.py",
+    "script_sha256": "6feb16b2885f03dcef895479f19bf910ddde829c981000963ab492588aa985fd",
+    "roots": [
+      "CreateTranscriptionResponseJson",
+      "RealtimeClientEvent",
+      "RealtimeServerEvent"
+    ],
+    "schemas_kept": 124,
+    "output_sha256": "06dbea153c6a84e42ce2fdc788330b78b8b87c8928694c347892aa160dae266c"
+  },
+  "changes": "modified: openapi-realtime.json keeps only the openapi and info header and the components/schemas reachable through $ref from the three roots, each schema as published, re-encoded from YAML to JSON with sorted keys by scripts/extract-openai-subtree.py; paths and every other schema are omitted. normalized.json beside it is derived from openapi-realtime.json by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
+  "cadence": "Bot-published (openai-openapi-publisher), several commits a day: 8 on 2026-12-18 alone, head a87fd4c7, measured 2026-12-20. The pin is the commit the OpenAI reply fences cite.",
+  "notes": "Describes event payloads, not transport framing: the WebSocket handshake, the model query parameter and the authentication headers are not in it. The SDK uses the GA RealtimeServerEvent schemas (no OpenAI-Beta header). response.cancelled, which the bridge handles, is not among RealtimeServerEvent's members at the pin (a beyond-contract exclusion)."
+}

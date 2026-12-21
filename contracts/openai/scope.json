@@ -1,0 +1,165 @@
+{
+  "schema": "verbara.contract-scope/1",
+  "contract": "openapi-realtime.json",
+  "subtrees": [
+    {
+      "id": "server-events",
+      "pointer": "/components/schemas/RealtimeServerEvent/anyOf"
+    },
+    {
+      "id": "client-events",
+      "pointer": "/components/schemas/RealtimeClientEvent/anyOf"
+    },
+    {
+      "id": "RealtimeServerEvent",
+      "pointer": "/components/schemas/RealtimeServerEvent",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "CreateTranscriptionResponseJson",
+      "pointer": "/components/schemas/CreateTranscriptionResponseJson",
+      "types": [
+        "WhisperTranscriptionResponse"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventError.error",
+      "pointer": "/components/schemas/RealtimeServerEventError/properties/error",
+      "types": [
+        "ServerError"
+      ]
+    },
+    {
+      "id": "RealtimeConversationItemFunctionCallOutput",
+      "pointer": "/components/schemas/RealtimeConversationItemFunctionCallOutput",
+      "types": [
+        "ConversationItem"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventError",
+      "pointer": "/components/schemas/RealtimeServerEventError",
+      "types": [
+        "ServerEventBase",
+        "ServerErrorEvent"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventInputAudioBufferSpeechStarted",
+      "pointer": "/components/schemas/RealtimeServerEventInputAudioBufferSpeechStarted",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventInputAudioBufferSpeechStopped",
+      "pointer": "/components/schemas/RealtimeServerEventInputAudioBufferSpeechStopped",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseCreated",
+      "pointer": "/components/schemas/RealtimeServerEventResponseCreated",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseDone",
+      "pointer": "/components/schemas/RealtimeServerEventResponseDone",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseFunctionCallArgumentsDone",
+      "pointer": "/components/schemas/RealtimeServerEventResponseFunctionCallArgumentsDone",
+      "types": [
+        "ServerEventBase",
+        "FunctionCallArgumentsDoneEvent"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseAudioDelta",
+      "pointer": "/components/schemas/RealtimeServerEventResponseAudioDelta",
+      "types": [
+        "ServerEventBase",
+        "ResponseAudioDeltaEvent"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseAudioTranscriptDelta",
+      "pointer": "/components/schemas/RealtimeServerEventResponseAudioTranscriptDelta",
+      "types": [
+        "ServerEventBase",
+        "ResponseAudioTranscriptDeltaEvent"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventResponseAudioTranscriptDone",
+      "pointer": "/components/schemas/RealtimeServerEventResponseAudioTranscriptDone",
+      "types": [
+        "ServerEventBase",
+        "ResponseAudioTranscriptDoneEvent"
+      ]
+    },
+    {
+      "id": "RealtimeServerEventSessionCreated",
+      "pointer": "/components/schemas/RealtimeServerEventSessionCreated",
+      "types": [
+        "ServerEventBase"
+      ]
+    },
+    {
+      "id": "RealtimeClientEventSessionUpdate",
+      "pointer": "/components/schemas/RealtimeClientEventSessionUpdate"
+    },
+    {
+      "id": "RealtimeSessionCreateRequestGA",
+      "pointer": "/components/schemas/RealtimeSessionCreateRequestGA"
+    },
+    {
+      "id": "RealtimeAudioFormats",
+      "pointer": "/components/schemas/RealtimeAudioFormats"
+    },
+    {
+      "id": "RealtimeTurnDetection",
+      "pointer": "/components/schemas/RealtimeTurnDetection"
+    },
+    {
+      "id": "RealtimeFunctionTool",
+      "pointer": "/components/schemas/RealtimeFunctionTool"
+    },
+    {
+      "id": "RealtimeClientEventInputAudioBufferAppend",
+      "pointer": "/components/schemas/RealtimeClientEventInputAudioBufferAppend",
+      "types": [
+        "InputAudioBufferAppendRequest"
+      ]
+    },
+    {
+      "id": "RealtimeClientEventConversationItemCreate",
+      "pointer": "/components/schemas/RealtimeClientEventConversationItemCreate",
+      "types": [
+        "ConversationItemCreateRequest"
+      ]
+    },
+    {
+      "id": "RealtimeClientEventResponseCreate",
+      "pointer": "/components/schemas/RealtimeClientEventResponseCreate",
+      "types": [
+        "ResponseCreateRequest"
+      ]
+    },
+    {
+      "id": "RealtimeClientEventInputAudioBufferCommit",
+      "pointer": "/components/schemas/RealtimeClientEventInputAudioBufferCommit",
+      "types": [
+        "InputAudioBufferCommitRequest"
+      ]
+    }
+  ]
+}
