@@ -827,7 +827,7 @@ application the notice never preceded the `-1` reply, and Asterisk answered ever
 sent at once after the `-1` reply got its value in 150 of 150. See
 [the migration guide](docs/guides/migration-2.12.0.md#execasync-returns-the-applications-value-and-a-missing-application-throws).
 
-### Added: Live passes on every dial's destination, each dialplan step and the transfer's channel ids (#PRNUM)
+### Added: Live passes on every dial's destination, each dialplan step and the transfer's channel ids (#814)
 
 `ChannelManager.DialBegan` and `ChannelManager.DialEnded` (`Verbara.Sdk.Live`) are raised for every `DialBegin` and
 `DialEnd` that names a destination channel. Each carries `ChannelDialInfo`: the dialing channel's `Uniqueid`, the
