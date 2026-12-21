@@ -14,6 +14,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Ami` | [An AMI header line too long for Asterisk, or holding a NUL, is refused before it is sent](#an-ami-header-line-too-long-for-asterisk-or-holding-a-nul-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [An AMI action with more than 128 header lines is refused before it is sent](#an-ami-action-with-more-than-128-header-lines-is-refused-before-it-is-sent) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ami` | [A connect to a peer that is not AMI fails at its first line](#a-connect-to-a-peer-that-is-not-ami-fails-at-its-first-line) (and a blocked caller no longer hangs) | exception type, timing, fix, BREAKING (no compiler error) |
+| `Verbara.Sdk`, `Verbara.Sdk.Ami` | [An AMI connection tells you which session it is on](#an-ami-connection-tells-you-which-session-it-is-on) | new member, additive (no action unless you wrap `IAmiConnection`) |
 | `Verbara.Sdk.Ari` | [An ARI connect after a loss does not wait for the lost connection's events](#an-ari-connect-after-a-loss-does-not-wait-for-the-lost-connections-events) | behaviour, timing, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ari` | [An ARI client has one connection at a time](#an-ari-client-has-one-connection-at-a-time) | new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Ari` | [A connect you end early throws, and so does one on a disposed ARI client](#a-connect-you-end-early-throws-and-so-does-one-on-a-disposed-ari-client) | exception type, behaviour (no compiler error) |
@@ -538,6 +539,30 @@ static async Task<string?> ConnectAsync(IAmiConnection connection, CancellationT
     }
 }
 ```
+
+### An AMI connection tells you which session it is on
+
+**Who this reaches:** code that reads `IAmiConnection.State` to decide whether what it loaded is still current, and
+anyone who wraps or implements `IAmiConnection`.
+
+**What changed.** `IAmiConnection.StateAndSession` is new. It returns an `AmiConnectionSnapshot`: the connection's
+`State` and the `SessionNumber` of its most recent AMI session to reach `Connected`, read together at one instant. Two
+reads of one live session compare with `IsSameLiveSessionAs`; a loss and a reconnect between them make it `false` even
+while the `StateChanged` and `Reconnected` notices are still queued behind a slow handler. Nothing existing changes:
+`State`, `StateChanged` and `Reconnected` behave as before.
+
+**What to do.**
+
+- To detect a reconnect at the moment you read, keep the snapshot you read when you loaded and compare a later one with
+  `IsSameLiveSessionAs` ([troubleshooting](troubleshooting.md#detecting-an-ami-loss)). Read the member once into a
+  local; reading it once per property is two reads.
+- A class that implements `IAmiConnection` keeps compiling: the member has a default that answers its `State` with a
+  `SessionNumber` of `null` ("this connection does not number its sessions").
+- A wrapper or decorator whose inner connection never changes should forward it,
+  `public AmiConnectionSnapshot StateAndSession => _inner.StateAndSession;`, or its callers never see the same session
+  twice. A wrapper that looks its inner connection up on each call, so the connection behind it can be replaced, keeps
+  the default instead: numbers are per connection object, every new connection's first session is 1, and a forwarded
+  snapshot would read the same session across the replacement.
 
 ## ARI
 

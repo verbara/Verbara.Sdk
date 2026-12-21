@@ -295,6 +295,16 @@ public sealed class AmiConnection : IAmiConnection
 
     public AmiConnectionState State => _state;
 
+    /// <inheritdoc cref="IAmiConnection.StateAndSession"/>
+    public AmiConnectionSnapshot StateAndSession
+    {
+        get
+        {
+            var session = Volatile.Read(ref _sessionOrdinal);
+            return new(_state, session);
+        }
+    }
+
     /// <summary>
     /// <see cref="State"/> and whether the caller wrote it, read together and synchronously: <see langword="true"/> when
     /// the caller's own <c>ConnectAsync</c>, <c>DisconnectAsync</c> or <c>DisposeAsync</c> made the last change, and

@@ -65,6 +65,8 @@ internal sealed class ForwardingAmiConnectionWrapper(AmiConnection inner) : Plai
 {
     public bool ReportsEventActionOutcome => Inner.ReportsEventActionOutcome;
 
+    public AmiConnectionSnapshot StateAndSession => Inner.StateAndSession;
+
     public IAsyncEnumerable<ManagerEvent> SendEventGeneratingActionAsync(ManagerAction action, EventActionOutcome? outcome,
         CancellationToken cancellationToken = default) =>
         Inner.SendEventGeneratingActionAsync(action, outcome, cancellationToken);
