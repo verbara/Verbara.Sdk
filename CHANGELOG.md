@@ -827,6 +827,22 @@ application the notice never preceded the `-1` reply, and Asterisk answered ever
 sent at once after the `-1` reply got its value in 150 of 150. See
 [the migration guide](docs/guides/migration-2.12.0.md#execasync-returns-the-applications-value-and-a-missing-application-throws).
 
+### Added: Live passes on every dial's destination, each dialplan step and the transfer's channel ids (#814)
+
+`ChannelManager.DialBegan` and `ChannelManager.DialEnded` (`Verbara.Sdk.Live`) are raised for every `DialBegin` and
+`DialEnd` that names a destination channel. Each carries `ChannelDialInfo`: the dialing channel's `Uniqueid`, the
+destination's `DestUniqueid` and, on the end, the `DialStatus`, as Asterisk reported them. A dial that names no dialing
+channel, which is the shape of every AMI `Originate`, is passed on with `CallerUniqueId` null instead of being dropped.
+A dial is identified by the pair of ids, so a `Dial` of several endpoints or a queue that rings several members reports
+one dial per destination. `ChannelDialBegin` and `ChannelDialEnd` are raised exactly as before, first.
+`ChannelManager.ChannelDialplanStep` is raised for each `Newexten` the channel table applies, after the channel's
+context, extension and priority have moved; Asterisk sends `Newexten` only to a manager user that reads the
+`dialplan` class. `BridgeTransferInfo` gains `TransfererUniqueId`, `SecondTransfererUniqueId` and
+`TransfereeUniqueId`, filled from the `AttendedTransfer` and `BlindTransfer` events (the second is always null on a
+blind transfer); its constructor and `Deconstruct` are unchanged, and the new `BridgeManager.OnAttendedTransfer` and
+`OnBlindTransfer` overloads take the ids. With no subscriber, none of the new notifications allocates or queues
+anything. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 captures of originates, blind and attended transfers.
+
 ### Added: `ConfBridgeActivity` joins a conference with ConfBridge's own arguments; `MeetmeActivity` is deprecated (#688)
 
 `MeetmeActivity` always ran ConfBridge, not app_meetme. `ConfBridgeActivity`, in the same namespace, is named for the
@@ -897,6 +913,15 @@ Dependabot's updates. That workflow judges benchmarks against a baseline and run
 never shows whether a commit was built. A hand-dispatched red performance run on the 2.11.0 candidate, already reviewed
 and accepted, had refused the publish. A performance regression on a candidate is now read from the performance
 workflow and its breach issue. No package changes.
+
+### Changed: the release provenance gate sets aside the .NET 11 canary (#807)
+
+The publish job's check that the tagged commit shipped through main now also ignores the check runs of
+`.github/workflows/dotnet11-canary.yml`, matched by workflow path as it already does for release hygiene, the
+performance workflow and Dependabot's updates. The canary builds, tests and publishes the tree on the next .NET major,
+a toolchain no package ships with, fails by design when a preview breaks it, and is not a required check; its weekly
+run attaches to whatever commit is main's HEAD, so a red canary on a release commit would have refused the publish of
+a green build. No package changes.
 
 ## [2.11.0] - 2026-11-26
 

@@ -3,10 +3,10 @@
 # tagged commit prove it was built green?
 #
 # THE RULE. Every COMPLETED check run on the commit concludes success, skipped or neutral, and at
-# least one exists — except the check runs of three workflows that say nothing about whether the
+# least one exists — except the check runs of four workflows that say nothing about whether the
 # commit was built, which are ignored: `.github/workflows/release-hygiene.yml`,
-# `.github/workflows/perf-regression.yml`, and Dependabot's update runs
-# (`dynamic/dependabot/dependabot-updates`). A run still in flight is evidence neither
+# `.github/workflows/perf-regression.yml`, `.github/workflows/dotnet11-canary.yml`, and Dependabot's
+# update runs (`dynamic/dependabot/dependabot-updates`). A run still in flight is evidence neither
 # way: it reports `conclusion: null`, and publish.yml's own job is always one of them.
 #
 # WHY RELEASE-HYGIENE. release-hygiene.yml runs on `push: main`, and a release commit reaches main by
@@ -27,6 +27,15 @@
 # red and accepted by the owner, refused the v2.11.0 publish until it was deleted. The trigger
 # premise is pinned by scripts/tests/test_release_provenance.sh, which fails if another trigger is added.
 #
+# WHY DOTNET11-CANARY. dotnet11-canary.yml builds, tests and publishes the tree on the next .NET major —
+# a toolchain no package ships with — and a preview or a new analyzer turning it red is the information
+# it exists to give, so it fails by design. It is no required check: it triggers on `schedule`,
+# `workflow_dispatch`, and `pull_request` only for a PR that edits the canary itself, whose run lands on
+# that PR's head and never on a commit of main; no `push`, no `merge_group`. Its weekly scheduled run
+# lands on whatever commit is main's HEAD — the release commit, when that is the one about to be tagged —
+# and counted, its red would refuse a release whose shipping build is green. The trigger set and the PR
+# path filter are pinned by scripts/tests/test_release_provenance.sh, which fails if either widens.
+#
 # WHY DEPENDABOT. Dependabot's scheduled version-update jobs run as dynamic workflows that attach to
 # whatever commit is the HEAD of main when they start, and they often end `cancelled`. They judge the
 # dependency graph against the registries, not this commit's build — but counted, a cancelled one
@@ -37,7 +46,7 @@
 # BY WORKFLOW PATH, NEVER BY NAME. Check-run names are not unique — on the 2.5.1 commit, `Analyze (C#)`
 # and `Docs-only gate (CodeQL)` each appear in two check suites — and any workflow can call a job
 # `Publish Liveness`. So a check run is ignored only when its check suite belongs to a workflow run
-# whose `path` is exactly one of the three above: check run -> check_suite.id -> the workflow run with
+# whose `path` is exactly one of the four above: check run -> check_suite.id -> the workflow run with
 # that check_suite_id -> path. A suite with no workflow run (a third-party app's check) is NOT ignored,
 # and neither is a suite that more than one path claims.
 #
@@ -64,6 +73,7 @@ set -euo pipefail
 
 HYGIENE_WORKFLOW='.github/workflows/release-hygiene.yml'
 PERF_WORKFLOW='.github/workflows/perf-regression.yml'
+CANARY_WORKFLOW='.github/workflows/dotnet11-canary.yml'
 DEPENDABOT_WORKFLOW='dynamic/dependabot/dependabot-updates'
 
 cannot_tell() { # cannot_tell <reason>
@@ -94,7 +104,8 @@ JQ_DEFS='
 sha="$1"; checks_file="$2"; runs_file="$3"
 [ -n "$sha" ] || cannot_tell "no commit sha was given"
 command -v jq >/dev/null 2>&1 || cannot_tell "jq is not on PATH"
-ignored_paths="$(jq -cn --arg h "$HYGIENE_WORKFLOW" --arg p "$PERF_WORKFLOW" --arg d "$DEPENDABOT_WORKFLOW" '[$h, $p, $d]')" \
+ignored_paths="$(jq -cn --arg h "$HYGIENE_WORKFLOW" --arg p "$PERF_WORKFLOW" --arg c "$CANARY_WORKFLOW" \
+                      --arg d "$DEPENDABOT_WORKFLOW" '[$h, $p, $c, $d]')" \
   || cannot_tell "the ignored workflow paths could not be assembled"
 
 # validate <what> <file> <predicate> <gh-jq-filter> — the file is readable, every value in it parses,
@@ -121,7 +132,7 @@ validate "workflow runs" "$runs_file" is_workflow_run '.workflow_runs[]'
 
 # Classify every check run by its own check suite. The workflow paths are looked up per check run, so
 # a name shared by two suites is judged twice, once per suite — never once for both. A check run is
-# ignored only when exactly one path owns its suite and that path is one of the ignored three.
+# ignored only when exactly one path owns its suite and that path is one of the ignored four.
 report="$(jq -cn --slurpfile runs "$runs_file" --argjson ignored "$ignored_paths" "$JQ_DEFS"'
   [ inputs as $c
     | ([ $runs[] | select(.check_suite_id == $c.check_suite.id) | .path ] | unique) as $paths
@@ -138,7 +149,8 @@ report="$(jq -cn --slurpfile runs "$runs_file" --argjson ignored "$ignored_paths
                 else "green" end)
 ' "$checks_file")" || cannot_tell "the check runs could not be evaluated"
 
-printf '%s' "$report" | jq -r --arg sha "$sha" --arg hygiene "$HYGIENE_WORKFLOW" --arg perf "$PERF_WORKFLOW" "$JQ_DEFS"'
+printf '%s' "$report" | jq -r --arg sha "$sha" --arg hygiene "$HYGIENE_WORKFLOW" --arg perf "$PERF_WORKFLOW" \
+                             --arg canary "$CANARY_WORKFLOW" "$JQ_DEFS"'
   def where:
     if (.paths | length) == 1 then .paths[0]
     elif (.paths | length) == 0 then "no workflow run" + (if .app then ", reported by app \(.app)" else "" end)
@@ -149,6 +161,8 @@ printf '%s' "$report" | jq -r --arg sha "$sha" --arg hygiene "$HYGIENE_WORKFLOW"
     then "they judge the repository against its tags (a release not cut, a baseline not moved), not whether \($s) was built"
     elif . == $perf
     then "they judge performance against a baseline and run only on a schedule or by hand, never on the way to main, so they say nothing about whether \($s) was built"
+    elif . == $canary
+    then "they measure the tree on the next .NET major, a toolchain no package ships with, fail by design when it breaks, and are no required check, so they say nothing about whether \($s) was built"
     else "Dependabot update runs attach to whatever commit is the HEAD of main and judge dependencies, not whether \($s) was built"
     end;
   ($sha | cmd) as $s
