@@ -21,7 +21,7 @@ ENFORCING guard behind the AMI-throughput claim and the rest of `README.md`'s Pe
 
 | | |
 |---|---|
-| `mean_ns` | mean-of-means across 13 real runs of `perf-regression.yml`, on **github-hosted `ubuntu-latest`**, in **nanoseconds** |
+| `mean_ns` | mean-of-means across 13 real runs of `perf-regression.yml` (29 for the four `AsyncEventPumpBenchmark` rows, `_async_event_pump_time_note`), on **github-hosted `ubuntu-latest`**, in **nanoseconds** |
 | `tolerance_pct` | a **two-sided** band, in percent, calibrated to cover the observed across-run spread with headroom |
 | `bytes` | BenchmarkDotNet's `Memory.BytesAllocatedPerOperation` — allocated bytes per operation, **independent of the CPU model and ISA, not of the core count** — read on the hosted runner |
 | `bytes_tolerance` | a **two-sided** absolute bound in bytes; `0` (the default) means exact |
@@ -74,9 +74,10 @@ report still records the machine's own `LogicalCoreCount`, so its breach message
 the pin. One run, then confirmed by the next. A row may carry `bytes` alone, without `mean_ns`/`tolerance_pct`, until
 two weekly runs give its time band: it is then gated on bytes and reports its time.
 
-A row whose allocation is **not** deterministic gets no `bytes` entry: a bimodal row (for example
-`AsyncEventPumpBenchmark.EnqueueAndConsume1000Events`, about 32 KB or about 50 KB by a
-writer/consumer race) is reported, never gated on bytes. A row with a fixed but small
+A row whose allocation is **not** deterministic gets no `bytes` entry: a row whose bytes a race
+decides (for example `AsyncEventPumpBenchmark.EnqueueAndConsume1000Events`, 21,330 to 35,697 B
+across 155 hosted readings by a writer/consumer race) is reported, never gated on bytes; its time
+can still carry a band. A row with a fixed but small
 non-deterministic part carries a bound and says why in `_bytes_note`.
 
 A bytes breach is reported as `MORE-BYTES` (the regression) or `FEWER-BYTES` (a stale baseline, or
@@ -203,12 +204,10 @@ unnoticed.
 Declared in `unbanded` today, on purpose:
 
 - `ObserverDispatchBenchmark.Dispatch_1Observer` — resolution floor, `_dispatch_1_observer_note`.
-- `AsyncEventPumpBenchmark.EnqueueAndConsume1000Events` — bimodal bytes, `_bytes_note`.
-- `AsyncEventPumpBenchmark.Refuse9000Of10000Events` — not yet read on the hosted runner.
 
 Banded on bytes only, time not yet banded: `ChannelManagerBenchmark.Update1000ChannelStates_OneSubscriber`
 (`_channel_manager_one_subscriber_note`), `ChannelManagerBenchmark.Create1000Channels_TwoLegCalls`,
-the two deterministic `AsyncEventPumpBenchmark` rows, every `QueueManagerBenchmark` row, the four
+every `QueueManagerBenchmark` row, the four
 `TurnDetectionBenchmark.EndOfUtteranceDecision` cases and the four `ConferenceManagerBenchmark` rows
 (renamed in 2.12.0; it was `MeetMeManagerBenchmark`). Their time bands come from two weekly runs.
 
@@ -239,6 +238,26 @@ turn-detection and conference row the same unpinned on 24 cores and under
 `DOTNET_PROCESSOR_COUNT=4`, while `ChannelManagerBenchmark.Create1000Channels` read 64,512 B apart
 in the same pair of runs. The workflow needs no pin for them: the hosted runner has 4 logical cores,
 and the comparator already fails closed on a report that shows another count.
+
+The four `AsyncEventPumpBenchmark` rows carry a time band read from 29 hosted runs (2026-11-13 to
+2026-12-13: the five scheduled runs on main in that window and 24 dispatches, all on runtime
+10.0.15 and 4 cores), pooled across the six CPU models those runs landed on, by the method in
+`_async_event_pump_time_note`:
+
+| row | `mean_ns` | `tolerance_pct` | absolute-pass range | headroom over the slowest reading |
+|---|--:|--:|--:|--:|
+| `AsyncEventPumpBenchmark.EnqueueAndConsume1000Events` | 121,436 | 65 | 82,185–178,164 | 14.5 pp |
+| `AsyncEventPumpBenchmark.Refuse9000Of10000Events` | 481,911 | 75 | 310,235–783,546 | 10.5 pp |
+| `AsyncEventPumpBenchmark.EnqueueOnly10000Events` | 494,976 | 60 | 407,205–695,521 | 14.6 pp |
+| `AsyncEventPumpBenchmark.Prefill10000ThenConsume` | 702,787 | 60 | 568,237–1,033,822 | 10.4 pp |
+
+These rows read up to 2.5× apart across the fleet (the slowest always a Xeon Platinum 8370C), so
+the bands are wide: on the fastest model the SLOWER bar sits 1.8× to 2.6× over its usual reading.
+They are a backstop against a gross regression. The in-job comparison judges three of the four rows
+at 10% on one host; `EnqueueAndConsume1000Events` is judged by this band only. Bands taken from the
+last three scheduled runs alone, which ran on two CPU models, would have read SLOWER on 14 of the
+29 runs. `Refuse9000Of10000Events` also carries `bytes` 34,464 with the class's 1 KB bound (every
+hosted reading since #630).
 
 ## Removing a band without removing the benchmark
 

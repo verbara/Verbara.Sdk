@@ -46,8 +46,8 @@ internal sealed record TestClassCleanupResult(
 /// </para>
 /// <para>
 /// <b>A test class</b> is a non-abstract class whose own direct members include a method carrying an
-/// attribute whose name ends in <c>Fact</c> or <c>Theory</c> (so the repo's custom
-/// <c>RequiresDockerFact</c> and the like count), or that derives from a class that does. A nested
+/// attribute whose name ends in <c>Fact</c> or <c>Theory</c> (so a custom attribute such as
+/// <c>RealtimeFact</c> counts), or that derives from a class that does. A nested
 /// class is judged on its own members. <b>A fixture</b> is a type named as the argument of an
 /// <c>IClassFixture&lt;T&gt;</c> or <c>ICollectionFixture&lt;T&gt;</c> in any base list. The
 /// interface names match in every spelling: simple, <c>System.</c> / <c>Xunit.</c> qualified,
