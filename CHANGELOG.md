@@ -917,6 +917,19 @@ patches, minors and security updates still come through. No package changes.
 still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
 that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
 
+### Changed: CI fails when a provider capture or a vendored contract has no provenance sidecar (#815)
+
+A new check, `scripts/check-provenance-sidecars.py`, runs over the repository in the Audit Test Asserts job beside the
+recording redaction scan. Every capture under a `Recordings/` directory and every vendored file under `contracts/`
+needs a sibling `*.provenance.json` that parses and carries the keys its class requires; a key recorded as null, an
+empty or a blank string counts as missing. A contract's sidecar names its upstream commit and a licence file, and the
+check fails when that file's licence is not the one the sidecar declares. Two Asterisk recording trees, whose
+provenance is recorded per directory, are excluded by exact path. The check runs a built-in valid tree and three broken
+ones first, so a check that finds nothing fails. The provider recording guide adds a third sidecar class,
+`spec-derived`, for a fixture whose field set comes from a vendor's published contract and whose values are written
+locally, and whose terms verdict must read `not-applicable`, because it holds no provider output; it also lists the
+licence of each provider's published contract beside the verdict on its output. No package changes.
+
 ### Changed: test runs that share one Docker daemon keep their networks and containers apart (#773)
 
 Every Docker network and container a functional, integration or realtime test run creates is now named
