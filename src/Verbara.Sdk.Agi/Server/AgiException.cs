@@ -5,8 +5,20 @@ namespace Verbara.Sdk.Agi.Server;
 public class AgiException(string message, Exception? innerException = null)
     : AsteriskException(message, innerException);
 
-public class AgiHangupException(string message = "Channel hung up")
-    : AgiException(message);
+public class AgiHangupException : AgiException
+{
+    public AgiHangupException(string message = "Channel hung up")
+        : base(message)
+    {
+    }
+
+    // The channel hung up, and innerException is how the connection failed afterwards: a reset or an I/O error read
+    // after Asterisk's HANGUP notice. Internal: a public overload would sit beside the optional-parameter one (RS0027).
+    internal AgiHangupException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 public class AgiNetworkException(string message, Exception? innerException = null)
     : AgiException(message, innerException);

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Pipelines;
+using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Agi.Server;
@@ -349,6 +350,92 @@ public sealed class AgiChannelFencedReadTests
             ["GET FULL VARIABLE \"${V_FORGE}\"", "GET FULL VARIABLE \"<N>\""], "nothing is written after the fence");
     }
 
+    /// <summary>
+    /// How the connection ends while the fenced read waits for the echo: a clean end of the stream, or a reset, as a
+    /// stream over a socket reports it (an <see cref="IOException"/> around a <see cref="SocketException"/>) or as a
+    /// reader over the socket itself does (the <see cref="SocketException"/> alone).
+    /// </summary>
+    public static TheoryData<string> ConnectionEnds() => new("end-of-stream", "reset-io", "reset-socket");
+
+    private static Exception? EndOf(string end) => end switch
+    {
+        "end-of-stream" => null,
+        "reset-io" => new IOException("Connection reset by peer", new SocketException((int)SocketError.ConnectionReset)),
+        "reset-socket" => new SocketException((int)SocketError.ConnectionReset),
+        _ => throw new ArgumentOutOfRangeException(nameof(end), end, null),
+    };
+
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(ConnectionEnds))]
+    public async Task GetFullVariableAsync_ShouldThrowHangupAndStopTheChannel_WhenTheConnectionEndsAfterACompleteValueAndANotice(string end)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // Each send returns once the channel has read every byte of it: the notice is read before the connection ends.
+        var peer = new LivePeer(sendWaitsUntilRead: true);
+        var error = EndOf(end);
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+        await peer.NextCommandAsync(ct);
+        await peer.SendAsync("200 result=1 (abc)\n", ct);
+        AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct)).Should().NotBeNull();
+        await peer.SendAsync("HANGUP\n", ct);
+        await peer.EndAsync(error);
+        var ended = async () => await read;
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
+
+        var thrown = (await ended.Should().ThrowExactlyAsync<AgiHangupException>(
+            "the value's last line and a HANGUP notice were read before the connection ended, clean or reset")).Which;
+        if (error is null)
+            thrown.InnerException.Should().BeNull();
+        else
+            thrown.InnerException.Should().BeSameAs(error, "the reset is kept as the cause");
+        peer.Channel.HangupNoticeReceived.Should().BeTrue();
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
+        (await peer.CommandWithinAsync(TimeSpan.FromMilliseconds(200), ct)).Should().BeNull("nothing is written after the fence");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldRethrowTheResetAndStopTheChannel_WhenTheConnectionResetsAfterACompleteValueWithNoNotice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer(sendWaitsUntilRead: true);
+        var reset = new IOException("Connection reset by peer", new SocketException((int)SocketError.ConnectionReset));
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+        await peer.NextCommandAsync(ct);
+        await peer.SendAsync("200 result=1 (abc)\n", ct);
+        AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct)).Should().NotBeNull();
+        await peer.EndAsync(reset);
+        var ended = async () => await read;
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
+
+        (await ended.Should().ThrowExactlyAsync<IOException>("no notice says the channel hung up: the failure is the connection's")).Which
+            .Should().BeSameAs(reset);
+        peer.Channel.HangupNoticeReceived.Should().BeFalse();
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task GetFullVariableAsync_ShouldRethrowTheResetWithoutRecordingANotice_WhenTheConnectionResetsAfterAHangupLineInsideACutValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer(sendWaitsUntilRead: true);
+        var reset = new SocketException((int)SocketError.ConnectionReset);
+
+        var read = peer.Channel.GetFullVariableAsync("${V}", cancellationToken: ct).AsTask();
+        await peer.NextCommandAsync(ct);
+        await peer.SendAsync("200 result=1 (abc\n", ct);
+        AgiExecCapture.FenceTextOf(await peer.NextCommandAsync(ct)).Should().NotBeNull();
+        await peer.SendAsync("HANGUP\n", ct);
+        await peer.EndAsync(reset);
+        var ended = async () => await read;
+
+        (await ended.Should().ThrowExactlyAsync<SocketException>()).Which.Should().BeSameAs(reset);
+        peer.Channel.HangupNoticeReceived.Should().BeFalse("before the value's last line a HANGUP line is value text");
+        var next = async () => await peer.Channel.GetVariableAsync("CELLMARK", ct).AsTask().WaitAsync(Limit, ct);
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage("*out of step*");
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task GetFullVariableAsync_ShouldNotRecordANotice_WhenTheStreamEndsAfterAHangupLineInsideACutValue()
     {
@@ -686,5 +773,8 @@ public sealed class AgiChannelFencedReadTests
 
         public async Task SendAsync(string text, CancellationToken ct) =>
             await _replies.Writer.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+
+        /// <summary>Ends the replies: a clean end of the stream when <paramref name="error"/> is null, else that failure.</summary>
+        public async Task EndAsync(Exception? error) => await _replies.Writer.CompleteAsync(error);
     }
 }

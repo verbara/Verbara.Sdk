@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using Verbara.Sdk;
 using Verbara.Sdk.Agi.Commands;
 using Microsoft.Extensions.Logging;
@@ -258,8 +259,9 @@ public sealed class AgiChannel : IAgiChannel
     /// </remarks>
     /// <exception cref="AgiHangupException">
     /// Asterisk replied with status <c>511</c>, to the first read or the second, as for every command; or the connection
-    /// closed after the value's last line and a <c>HANGUP</c> notice, before the fence's echo, which leaves the channel
-    /// out of step.
+    /// closed or failed (a reset, kept as <see cref="Exception.InnerException"/>) after the value's last line and a
+    /// <c>HANGUP</c> notice, before the fence's echo, which leaves the channel out of step. A failure with no notice
+    /// read is rethrown as the transport raised it, and also leaves the channel out of step.
     /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, or is a <c>200</c> that is neither <c>result=0</c> nor
@@ -340,6 +342,8 @@ public sealed class AgiChannel : IAgiChannel
         // before the echo still records the HANGUP notices already read after the value's last line.
         var lines = default(ReplyLines);
         AgiReply? valueReply = null;
+        // Whether a HANGUP notice came before the reply's first line.
+        var noticed = false;
         try
         {
             ThrowIfOutOfStep();
@@ -350,7 +354,6 @@ public sealed class AgiChannel : IAgiChannel
             handedOver = true;
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-            var noticed = false;
             string first;
             int firstBytes;
             while (true)
@@ -403,13 +406,13 @@ public sealed class AgiChannel : IAgiChannel
                 return new FencedReply(reply, null, -1);
             }
 
-            var fence = NewFence();
-            _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
-            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-
             // The first line, and a list only once a second one arrives: a one-line reply, the common case, needs none.
             lines = new ReplyLines(first, firstBytes);
             valueReply = reply;
+
+            var fence = NewFence();
+            _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
+            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             bool glued;
             while (true)
             {
@@ -470,11 +473,18 @@ public sealed class AgiChannel : IAgiChannel
                 RecordHeldNotices(in lines, valueReply);
             throw;
         }
-        catch (IOException) when (handedOver && !settled)
+        catch (IOException ex) when (handedOver && !settled)
         {
             cause = ClosedCause;
-            if (valueReply is not null)
-                RecordHeldNotices(in lines, valueReply);
+            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+                throw hangup;
+            throw;
+        }
+        catch (SocketException ex) when (handedOver && !settled)
+        {
+            cause = ClosedCause;
+            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+                throw hangup;
             throw;
         }
         finally
@@ -483,6 +493,24 @@ public sealed class AgiChannel : IAgiChannel
                 _outOfStepCause ??= cause;
             _turn.Release();
         }
+    }
+
+    /// <summary>
+    /// When the connection fails (a reset, an I/O error) before the fence's echo: records the <c>HANGUP</c> notices
+    /// already read after a complete value, and returns the <see cref="AgiHangupException"/> a clean end of the stream
+    /// would have thrown there, carrying <paramref name="failure"/>, when the value's last line was read and a notice
+    /// came before the reply or after its value; otherwise <see langword="null"/>, and the failure is rethrown as is.
+    /// </summary>
+    private AgiHangupException? HangupOnFailedConnection(string command, in ReplyLines lines, AgiReply? valueReply,
+        bool noticed, Exception failure)
+    {
+        if (valueReply is null)
+            return null;
+
+        var held = RecordHeldNotices(in lines, valueReply);
+        return CompleteBeforeNotices(in lines, valueReply) && (noticed || held)
+            ? new AgiHangupException($"{command}: the channel hung up and the connection failed after the reply", failure)
+            : null;
     }
 
     private ValueTask<(string? Line, int ByteCount)> ReadRawLineAsync(CancellationToken cancellationToken) =>
@@ -676,8 +704,8 @@ public sealed class AgiChannel : IAgiChannel
     /// expansion. The echo has been read, so the channel stays in step.
     /// </exception>
     /// <exception cref="AgiHangupException">
-    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed after the value and a
-    /// <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
+    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the value
+    /// and a <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
     /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, is a <c>200</c> that is not <c>result=1 (…)</c> (other than the
@@ -810,8 +838,8 @@ public sealed class AgiChannel : IAgiChannel
     /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">
-    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed after the value and a
-    /// <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
+    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the value
+    /// and a <c>HANGUP</c> notice, as for <see cref="GetVariableAsync"/>.
     /// </exception>
     /// <exception cref="AgiException">
     /// Asterisk replied <c>200 result=-1</c> (it could not allocate room for the value), or the reply is not a
