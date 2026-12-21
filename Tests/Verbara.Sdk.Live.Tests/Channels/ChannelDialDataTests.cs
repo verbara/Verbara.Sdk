@@ -1,7 +1,13 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Channels;
+using Verbara.Sdk.Live.Server;
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Extensions;
+using Verbara.Sdk.Sessions.Manager;
 
 namespace Verbara.Sdk.Live.Tests.Channels;
 
@@ -220,6 +226,38 @@ public sealed class ChannelDialDataTests
         manager.HasDialBeganSubscriber.Should().BeTrue("the server still forwards a dial with no caller to the notice");
     }
 
+    /// <summary>
+    /// The session engine hears a dial with no caller through the internal notice alone: once it is attached, a dial
+    /// whose dialing channel the table does not hold still queues nothing, so nothing in the engine listens on the
+    /// public <see cref="ChannelManager.DialBegan"/>.
+    /// </summary>
+    [Fact]
+    public async Task OnDialBeginReported_ShouldAllocateNothingForADialWithACaller_WhenOnlyASessionEngineIsAttached()
+    {
+        var server = new VerbaraServer(Substitute.For<IAmiConnection>(), NullLogger<VerbaraServer>.Instance);
+        await using (server)
+        {
+            var sessions = new CallSessionManager(
+                Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance, new NullStore());
+            await using (sessions)
+            {
+                sessions.AttachToServer(server, "srv-1");
+                var channels = server.Channels;
+
+                var allocated = Measure(() =>
+                {
+                    foreach (var id in UniqueIds)
+                        channels.OnDialBeginReported(id, "dest", "PJSIP/dest");
+                });
+
+                using var scope = new FluentAssertions.Execution.AssertionScope();
+                allocated.Should().Be(0,
+                    "the engine reads a dial with no caller from the internal notice, so a dial with one queues nothing");
+                channels.HasDialBeganSubscriber.Should().BeTrue("the attached engine still hears a dial with no caller");
+            }
+        }
+    }
+
     [Fact]
     public void ChannelDialplanStep_ShouldBeRaisedAfterTheLocationMoves_WhenANewextenIsApplied()
     {
@@ -269,6 +307,15 @@ public sealed class ChannelDialDataTests
         foreach (var id in UniqueIds)
             manager.OnNewChannel(id, "PJSIP/" + id, ChannelState.Ring);
         return manager;
+    }
+
+    /// <summary>A store that saves nothing; the test reads only the channel table's allocations.</summary>
+    private sealed class NullStore : SessionStoreBase
+    {
+        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
+
+        public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
+            ValueTask.FromResult<CallSession?>(null);
     }
 
     private static long Measure(Action round) => AllocationReadings.OnEmptyExecutionContext(() =>
