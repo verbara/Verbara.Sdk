@@ -22,7 +22,7 @@ against 2.11.x keeps running and gets `null`; with nullable reference types enab
 Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
 back cut to 1023 bytes with nothing marking the cut, which this release works around for a plain variable without a
 line feed (#804); and a value holding a line feed arrives over several reply lines, which the method now reads whole
-(#PRNUM). See
+(#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#804)
@@ -35,7 +35,7 @@ nothing; `GetVariableAsync` tells them apart. An empty or blank channel throws `
 sent. A channel Asterisk does not have throws the new `AgiChannelNotFoundException`, an `AgiException` that carries
 `Channel`. The interface member has a default implementation that throws `NotSupportedException`, so an
 `IAgiChannel` of your own that does not declare it still compiles. The read cuts nothing, and a value holding line
-feeds is returned whole, line feeds included (#PRNUM).
+feeds is returned whole, line feeds included (#812).
 
 ### Changed: AGI `GetVariableAsync` returns a long plain variable whole (#804)
 
@@ -45,7 +45,7 @@ feeds is returned whole, line feeds included (#PRNUM).
 `GET FULL VARIABLE "${name}"` and returns that. A function's value is still returned cut to its first 1023 bytes, and
 so is the value of a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or a name longer than 8167 UTF-8 bytes.
 Not breaking: every value 2.11.x returned is returned the same, or longer and whole. A test peer that scripts one
-reply to `GET VARIABLE` sees one more value read for a 1023-byte value (#PRNUM). See
+reply to `GET VARIABLE` sees one more value read for a 1023-byte value (#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Changed — BREAKING: AGI `GetDataAsync` returns the digits and whether the read timed out (#805)
@@ -69,7 +69,7 @@ that uses the result as a string gets `CS0029` or `CS0019`, and an `IAgiChannel`
 `DATABASE GET` with the family and key quoted and escaped, and return the value whole, up to the reply line's last
 `)`, so a value holding `)` is no longer cut; a 4096-byte value was measured arriving whole on Asterisk 22, 23 and 24.
 A key that does not exist returns `null`, and `200 result=-1` throws `AgiException`. A value holding line feeds is returned
-whole (#PRNUM). The interface member has a default implementation that throws
+whole (#812). The interface member has a default implementation that throws
 `NotSupportedException`, so an `IAgiChannel` of your own that does not declare it still compiles.
 `AgiReply.RecordFileReason` and `AgiReply.RecordFileEndPosition` (`Verbara.Sdk.Agi`) read a `RECORD FILE` reply's
 reason (`timeout`, `dtmf`, `hangup`, `writefile`, `randomerror`) and its `endpos=`, which `Extra` loses or cuts. A
@@ -82,7 +82,7 @@ silence stop and a timeout both send `(timeout)`, and the `result=` of a `(timeo
 and replies `-1` at once (read from Asterisk's source, not measured); set `Timeout` to wait for a text. Over PJSIP,
 `RECEIVE TEXT` was measured returning `-1` even when a SIP `MESSAGE` reached the channel.
 
-### Changed — BREAKING: AGI value reads send a second command and return a value holding line feeds whole (#PRNUM)
+### Changed — BREAKING: AGI value reads send a second command and return a value holding line feeds whole (#812)
 
 `GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync` (`IAgiChannel` and `AgiChannel`, `Verbara.Sdk`
 and `Verbara.Sdk.Agi`) now send two commands per read. After the value command's reply line, and before any other
@@ -534,7 +534,7 @@ Asterisk does not escape a line feed inside a value, so a variable holding `a`, 
 `200 result=1 (a` on one line and `b)` on the next, and the second line is still on the connection ahead of the reply
 to the next command. Up to 2.11.x `AgiChannel.SendCommandAsync` (`Verbara.Sdk.Agi`) returned the first line with a cut
 `Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, except the value reads
-`GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync`, which read the value whole (#PRNUM), now throw
+`GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync`, which read the value whole (#812), now throw
 `AgiException`, with the
 command and the reply line, when a `200` reply's value in parentheses has no `)` after it on the line. From then on the
 channel is out of step: every later call throws `AgiException` with nothing sent, and the script should end so the
