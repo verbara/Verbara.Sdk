@@ -48,7 +48,7 @@ internal static class ProviderContractScopeGuard
 
     // The normalizer's strip list (scripts/normalize-contract.py STRIP_KEYS and STRIP_PREFIX).
     private static readonly HashSet<string> StrippedKeys =
-        new HashSet<string>(["description", "example", "examples", "summary", "title"], StringComparer.Ordinal);
+        new HashSet<string>(["description", "enumDescriptions", "example", "examples", "summary", "title"], StringComparer.Ordinal);
 
     private const string StrippedPrefix = "x-";
 

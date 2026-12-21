@@ -46,8 +46,9 @@ in `coverage-exclusions.json` with the reason.
 ## The normalized form
 
 `normalized.json` is what every check reads. It is the contract with its documentation annotations removed
-(`description`, `example`, `examples`, `summary`, `title` and `x-*` keys, but only where they are
-annotations: a wire property called `description` stays), keys sorted and the whole re-encoded as JSON.
+(`description`, `enumDescriptions`, `example`, `examples`, `summary`, `title` and `x-*` keys, but only where
+they are annotations: a wire property called `description` stays), keys sorted and the whole re-encoded as
+JSON.
 Vendors edit prose far more often than structure, so comparing prose would bury the changes that matter.
 A unit test regenerates each `normalized.json` from its vendored file and fails if the bytes differ, so a
 re-pin that forgets to regenerate it fails CI.

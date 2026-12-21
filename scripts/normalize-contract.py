@@ -10,14 +10,15 @@ indentation and a final newline, so the same input bytes always give the same
 output bytes. contracts/<slug>/normalized.json is this script's output for the
 vendored file; a unit test regenerates it and requires byte equality.
 
-What the form drops: documentation annotations -- `description`, `example`,
-`examples`, `summary`, `title` and every `x-*` key -- because a vendor edits prose
-far more often than structure, and a diff that fires on prose stops being read.
-An annotation is dropped only where it IS an annotation. The keys of a name-indexed
-map (the values of `properties`, `schemas`, `messages`, `paths` and the others in
-NAME_MAP_KEYS, and every map directly under `components`) are names, never
-annotations: a wire property called `description` survives with its schema, so a
-change to it is still drift.
+What the form drops: documentation annotations -- `description`, `enumDescriptions`
+(Discovery's per-value prose), `example`, `examples`, `summary`, `title` and every
+`x-*` key -- because a vendor edits prose far more often than structure, and a diff
+that fires on prose stops being read. An annotation is dropped only where it IS an
+annotation. The keys of a name-indexed map (the values of `properties`, `schemas`,
+`messages`, `paths`, a discriminator's `mapping` and the others in NAME_MAP_KEYS,
+and every map directly under `components`) are names, never annotations: a wire
+property called `description` survives with its schema, so a change to it is still
+drift.
 
 What the form converts: YAML dates and timestamps become ISO-8601 strings, and
 non-string mapping keys become strings (`200` -> "200", `true` -> "true"), so the
@@ -37,16 +38,18 @@ import os
 import sys
 
 # Documentation-only annotation keys. A key is added only together with a test.
-STRIP_KEYS = ("description", "example", "examples", "summary", "title")
+# `enumDescriptions` is Google Discovery's per-value prose, parallel to `enum`.
+STRIP_KEYS = ("description", "enumDescriptions", "example", "examples", "summary", "title")
 STRIP_PREFIX = "x-"
 
-# Keys whose object value is a map from NAMES to objects. Its keys are kept; each
-# value is walked again as an ordinary object. `parameters` is a name map only when
+# Keys whose object value is a map from NAMES to objects (or, for a discriminator's
+# `mapping`, to reference strings). Its keys are kept; each value is walked again as
+# an ordinary object. `parameters` is a name map only when
 # it is an object (a list of parameter objects is walked element by element).
 NAME_MAP_KEYS = (
     "properties", "patternProperties", "definitions", "$defs", "schemas", "messages",
     "channels", "operations", "paths", "parameters", "headers", "responses", "servers",
-    "variables", "securitySchemes", "resources", "methods",
+    "variables", "securitySchemes", "resources", "methods", "mapping",
 )
 
 # Every map directly under this key is a name map, listed or not.

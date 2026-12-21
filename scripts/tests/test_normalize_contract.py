@@ -321,16 +321,33 @@ class AnnotationStripTests(_TempFiles):
         return document["components"]["schemas"]["S"]["properties"]["p"]["properties"]["q"]
 
     def test_ShouldStripEachAnnotationKey_WhenItSitsInAnnotationPositionAtDepth(self):
-        for key, value in (("description", "prose"), ("example", "x"), ("examples", ["x"]),
-                           ("summary", "prose"), ("title", "Q"), ("x-vendor-meta", {"a": 1})):
+        for key, value in (("description", "prose"), ("enumDescriptions", ["prose"]), ("example", "x"),
+                           ("examples", ["x"]), ("summary", "prose"), ("title", "Q"),
+                           ("x-vendor-meta", {"a": 1})):
             with self.subTest(key=key):
                 actual = self.normalized("doc.json", json.dumps(self._deep(key, value)))
                 self.assertEqual(self._q(actual), {"type": "string"})
 
     def test_ShouldListExactlyTheDesignStripKeys_WhenTheConstantIsRead(self):
         self.assertEqual(set(NORMALIZE.STRIP_KEYS),
-                         {"description", "example", "examples", "summary", "title"})
+                         {"description", "enumDescriptions", "example", "examples", "summary", "title"})
         self.assertEqual(NORMALIZE.STRIP_PREFIX, "x-")
+
+    def test_ShouldStripEnumDescriptionsAndKeepTheEnum_WhenInputIsDiscoveryJson(self):
+        # Discovery documents each enum value in a parallel `enumDescriptions` array of prose.
+        actual = self.normalized("speech.v1.json", json.dumps({
+            "kind": "discovery#restDescription",
+            "enumDescriptions": ["top-level prose"],
+            "schemas": {"RecognitionConfig": {"id": "RecognitionConfig", "type": "object", "properties": {
+                "encoding": {"type": "string", "enum": ["ENCODING_UNSPECIFIED", "LINEAR16"],
+                             "enumDescriptions": ["Not specified.", "Uncompressed 16-bit samples."]},
+                "enumDescriptions": {"type": "string"}}}}}))
+        self.assertEqual(actual, {
+            "kind": "discovery#restDescription",
+            "schemas": {"RecognitionConfig": {"id": "RecognitionConfig", "type": "object", "properties": {
+                "encoding": {"type": "string", "enum": ["ENCODING_UNSPECIFIED", "LINEAR16"]},
+                "enumDescriptions": {"type": "string"}}}},
+        })
 
     def test_ShouldKeepAnUnlistedKey_WhenItLooksLikeProse(self):
         actual = self.normalized("doc.json", json.dumps(self._deep("format", "uuid")))
@@ -365,7 +382,16 @@ class NameCollisionTests(_TempFiles):
         self.assertEqual(set(NORMALIZE.NAME_MAP_KEYS), {
             "properties", "patternProperties", "definitions", "$defs", "schemas", "messages",
             "channels", "operations", "paths", "parameters", "headers", "responses", "servers",
-            "variables", "securitySchemes", "resources", "methods"})
+            "variables", "securitySchemes", "resources", "methods", "mapping"})
+
+    def test_ShouldKeepADiscriminatorMappingKey_WhenItIsNamedLikeAnAnnotation(self):
+        mapping = {"description": "#/components/schemas/D", "title": "#/components/schemas/T",
+                   "x-kind": "#/components/schemas/X", "text": "#/components/schemas/Text"}
+        actual = self.normalized("doc.json", json.dumps({"components": {"schemas": {"U": {
+            "oneOf": [{"$ref": "#/components/schemas/D"}],
+            "discriminator": {"propertyName": "type", "mapping": mapping}}}}}))
+        self.assertEqual(actual["components"]["schemas"]["U"]["discriminator"],
+                         {"propertyName": "type", "mapping": mapping})
 
     def test_ShouldTreatEveryMapUnderComponentsAsNameIndexed_WhenItIsNotInTheList(self):
         actual = self.normalized("doc.json", json.dumps({"components": {
