@@ -759,6 +759,24 @@ rejection, an unreachable vendor or a vendor timeout, and a `switch` over `Speec
 default arm misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception).
 
+### Added: an AMI connection's state and session number in one read (#813)
+
+`IAmiConnection.StateAndSession` (`Verbara.Sdk`, `Verbara.Sdk.Ami`) returns an `AmiConnectionSnapshot`: the
+connection's `State` and the `SessionNumber` of its most recent AMI session to reach `Connected`, read together at one
+instant. The number is 0 before the first connect, 1 once the first session connects, and one more at each later
+session, whether `ConnectAsync` or the reconnect loop started it; it does not move on a loss, during the reconnect's
+attempts or on the caller's ending. `StateChanged` and `Reconnected` are delivered later, one handler at a time, so
+behind a slow handler a loss and a reconnect can both happen while `State` reads `Connected` again; comparing the
+snapshot taken at a load with a later one through `IsSameLiveSessionAs` tells the same session from a new one at the
+moment of the read. It is `true` only when both read `Connected` with the same number; snapshots of two connection
+objects are not comparable, since every connection numbers its first session 1. `AmiConnection` reads the pair from one
+atomic value, so a read never pairs `Connected` with an earlier session's number. The interface member has a default
+that answers the implementation's `State` with a `SessionNumber` of `null`, so an `IAmiConnection` of your own keeps
+compiling; a wrapper whose inner connection never changes should forward it, and one that can switch to another
+connection keeps the default, since its numbers would restart. Not breaking. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-ami-connection-tells-you-which-session-it-is-on) and
+[troubleshooting](docs/guides/troubleshooting.md#detecting-an-ami-loss).
+
 ### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#697)
 
 `PostgresSessionStoreOptions` gains `ActiveRecordTtl` (at least 30 seconds) and `CompletedRetention` (greater than

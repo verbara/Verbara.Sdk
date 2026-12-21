@@ -1,1 +1,2 @@
 #nullable enable
+Verbara.Sdk.Ami.Connection.AmiConnection.StateAndSession.get -> Verbara.Sdk.AmiConnectionSnapshot
