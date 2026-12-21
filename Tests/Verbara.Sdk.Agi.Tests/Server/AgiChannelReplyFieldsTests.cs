@@ -291,7 +291,7 @@ public sealed class AgiChannelReplyFieldsTests
         var value = await replay.Channel.DatabaseGetAsync("cellf", key, ct);
 
         value.Should().Be(expected);
-        (await replay.SentCommandsAsync()).Should().Equal([$"DATABASE GET \"cellf\" \"{key}\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal($"DATABASE GET \"cellf\" \"{key}\"", "GET FULL VARIABLE \"<N>\"");
     }
 
     [Theory]
@@ -303,8 +303,10 @@ public sealed class AgiChannelReplyFieldsTests
     public async Task DatabaseGetAsync_ShouldThrowAgiExceptionWithTheLine_WhenTheReplyIsNotAValueOrNoValue(string line)
     {
         // Written for the test, not captured: Asterisk sends result=-1 only when it cannot allocate the value's buffer.
+        // A 200 is followed by the fence's echo.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync(line + "\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            line.StartsWith("200 ", StringComparison.Ordinal) ? $"{line}\n{AgiExecCapture.Fence}\n" : line + "\n", ct);
 
         var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
 
@@ -312,17 +314,18 @@ public sealed class AgiChannelReplyFieldsTests
     }
 
     [Fact]
-    public async Task DatabaseGetAsync_ShouldDropTheLineAfterTheLastParenthesis_WhenTheValueHoldsALineFeedAfterIt()
+    public async Task DatabaseGetAsync_ShouldReturnTheWholeValue_WhenTheValueHoldsALineFeedAfterAParenthesis()
     {
-        // Written for the test from the documented shape: the value a)x LF b) arrives as two reply lines.
+        // Written for the test from the documented shape: the value a)x LF b arrives as two reply lines, then the
+        // fence's echo. Read one line per reply, b) would be the next command's reply.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (a)x\nb)\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync($"200 result=1 (a)x\nb)\n{AgiExecCapture.Fence}\n200 result=0\n", ct);
 
         var value = await replay.Channel.DatabaseGetAsync("f", "k", ct);
         var next = await replay.Channel.SendCommandAsync("NOOP", ct);
 
-        value.Should().Be("a", "the text after the reply line's last ')' is dropped");
-        next.RawLine.Should().Be("b)", "only the text after the line feed is read as the next command's reply");
+        value.Should().Be("a)x\nb", "every line before the fence's echo is the value");
+        next.RawLine.Should().Be("200 result=0", "the next command reads its own reply");
     }
 
     [Fact]
@@ -334,17 +337,18 @@ public sealed class AgiChannelReplyFieldsTests
         var act = async () => await replay.Channel.DatabaseGetAsync("f", "k", ct);
 
         await act.Should().ThrowExactlyAsync<AgiHangupException>("a 511 reply is a hang-up for every command");
+        (await replay.SentCommandsAsync()).Should().Equal(["DATABASE GET \"f\" \"k\""], "no value follows a refusal, so no fence is sent");
     }
 
     [Fact]
     public async Task DatabaseGetAsync_ShouldSendFamilyAndKeyQuotedAndEscaped_WhenTheyHoldASpaceOrAQuote()
     {
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result=0\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync($"200 result=0\n{AgiExecCapture.Fence}\n", ct);
 
         await replay.Channel.DatabaseGetAsync("vsdk fam", "k\"1\\x", ct);
 
-        (await replay.SentCommandsAsync()).Should().Equal(["DATABASE GET \"vsdk fam\" \"k\\\"1\\\\x\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("DATABASE GET \"vsdk fam\" \"k\\\"1\\\\x\"", "GET FULL VARIABLE \"<N>\"");
     }
 
     [Fact]

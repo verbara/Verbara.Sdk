@@ -47,6 +47,17 @@ public sealed class FastAgiWriter
     /// </exception>
     public async ValueTask SendCommandAsync(string command, CancellationToken ct = default)
     {
+        BufferCommand(command, ct);
+        await FlushAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Checks <paramref name="command"/> as <see cref="SendCommandAsync"/> does and, when it passes, hands its line to the
+    /// <see cref="PipeWriter"/> without flushing it. Every exception is thrown before any byte is handed over, the
+    /// cancellation of <paramref name="ct"/> included; once this returns, the line goes out with the next flush.
+    /// </summary>
+    internal void BufferCommand(string command, CancellationToken ct)
+    {
         // The NUL check is a second pass over the command and is all this guard costs: the length check reuses the
         // byte count the write needs anyway. One IndexOfAny('\r', '\n', '\0') pass instead was measured no cheaper on
         // a 1 KiB command and slower on an 8 KiB one, so the CR/LF and NUL searches stay separate.
@@ -69,8 +80,11 @@ public sealed class FastAgiWriter
         span[written] = (byte)'\n';
 
         _writer.Advance(written + 1);
-        await _writer.FlushAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>Flushes the lines <see cref="BufferCommand"/> handed over.</summary>
+    internal async ValueTask FlushAsync(CancellationToken ct) =>
+        await _writer.FlushAsync(ct).ConfigureAwait(false);
 
     [DoesNotReturn]
     private static void ThrowLineBreakInCommand(string paramName) =>
