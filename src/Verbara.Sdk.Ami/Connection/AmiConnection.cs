@@ -174,7 +174,8 @@ public sealed class AmiConnection : IAmiConnection
     private AsyncEventPump? _eventPump;
 
     // The ordinal of the current AMI session's event pump: 1 for the first session, one more at each session started.
-    // Written under _endingLock by StartSession; read without it.
+    // Written under _endingLock by StartSession; read without it. Published to StateAndSession's readers with the state,
+    // by SetStateLocked: a new ordinal reaches them only with the session's Connected.
     private long _sessionOrdinal;
 
     // The SystemName each of the most recent AMI sessions' logins read, newest last, at most SessionsNamed of them.
@@ -207,6 +208,13 @@ public sealed class AmiConnection : IAmiConnection
 
     // Written only by SetStateLocked, the funnel that announces each change on StateChanged.
     private volatile AmiConnectionState _state = AmiConnectionState.Initial;
+
+    // The state and the session ordinal as StateAndSession reads them, packed into one value so that one atomic read
+    // returns a pair the connection held: (ordinal << StateBits) | state. Written only by SetStateLocked, whole, with
+    // Interlocked.Exchange; read with Interlocked.Read, which is atomic on 32-bit targets too. Zero is (Initial, 0).
+    private long _stateAndSession;
+    private const int StateBits = 8;
+    private const long StateMask = (1L << StateBits) - 1;
 
     // Whether the caller's own ConnectAsync, DisconnectAsync or DisposeAsync wrote _state, rather than the reader, the
     // heartbeat or the reconnect loop. Written with _state, under _notifyLock; read with it by StateAndWriter.
@@ -300,8 +308,8 @@ public sealed class AmiConnection : IAmiConnection
     {
         get
         {
-            var session = Volatile.Read(ref _sessionOrdinal);
-            return new(_state, session);
+            var packed = Interlocked.Read(ref _stateAndSession);
+            return new((AmiConnectionState)(int)(packed & StateMask), packed >> StateBits);
         }
     }
 
@@ -1251,6 +1259,10 @@ public sealed class AmiConnection : IAmiConnection
         Debug.Assert(_endingLock.IsHeldByCurrentThread, "Every state write holds _endingLock.");
         lock (_notifyLock)
         {
+            // Published before the early return: a write that repeats the state stores the same pair again, and no
+            // session's number can reach readers without the state it was written with.
+            Interlocked.Exchange(ref _stateAndSession, ((long)Volatile.Read(ref _sessionOrdinal) << StateBits) | (long)next);
+
             var previous = _state;
             if (previous == next)
                 return;
