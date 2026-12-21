@@ -249,11 +249,14 @@ public sealed class CallerCauseLostProofTests
         await using var other = await Run.StartAsync(peer);
         rig.Manager.AttachToServer(other.Server, CallerCauseRig.ServerId);
         var after = other.Server.ReadSessionLossMark();
+        var sessionId = rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, Caller)!.SessionId;
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var endings = rig.Manager.Events.Subscribe(new Ended(sessionId, ended));
         foreach (var (type, fields) in EndFrames(Caller, Agent, callerCause: 16, agentCause: 21))
             (await peer.SendEventAsync(type, fields)).Should().BeTrue();
         await other.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask()
             .WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
-        await WaitEndedAsync(rig, Caller);
+        await ended.Task.WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
 
         using var scope = new AssertionScope();
         after?.Session.Should().Be(before?.Session, "premise: the new connection is on its first AMI session too");
@@ -443,14 +446,17 @@ public sealed class CallerCauseLostProofTests
             ("Cause", C(agentCause)), ("Cause-txt", "x")));
     }
 
-    private static async Task WaitEndedAsync(CallerCauseRig rig, string linkedId)
+    private sealed class Ended(string sessionId, TaskCompletionSource reached) : IObserver<SessionDomainEvent>
     {
-        var deadline = DateTime.UtcNow + CallerCauseRig.Bound;
-        while (!rig.Manager.GetRecentCompleted().Any(s => s.LinkedId == linkedId))
+        public void OnNext(SessionDomainEvent value)
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"The call of {linkedId} did not end.");
-            await Task.Delay(5, TestContext.Current.CancellationToken);
+            if (value is CallEndedEvent ended && ended.SessionId == sessionId)
+                reached.TrySetResult();
         }
+
+        public void OnError(Exception error) { }
+
+        public void OnCompleted() { }
     }
 
     private sealed class Tail(string userEvent, TaskCompletionSource reached) : IObserver<ManagerEvent>
