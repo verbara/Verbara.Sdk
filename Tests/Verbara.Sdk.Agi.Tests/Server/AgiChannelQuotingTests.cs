@@ -24,12 +24,15 @@ public sealed class AgiChannelQuotingTests
     public async Task GetVariableAsync_ShouldSendTheNameQuotedAndEscaped_WhenTheNameHoldsASpaceAQuoteOrABackslash(
         string name, string expected)
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await replyWriter.WriteAsync(Encoding.UTF8.GetBytes("200 result=1 (gv)\n"), TestContext.Current.CancellationToken);
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=1 (gv)\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        (await channel.GetVariableAsync(name, TestContext.Current.CancellationToken)).Should().Be("gv");
+        (await replay.Channel.GetVariableAsync(name, TestContext.Current.CancellationToken)).Should().Be("gv");
 
-        (await ReadSentBytes(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes(expected + "\n"));
+        var sent = await replay.SentCommandsAsync();
+        sent.Should().HaveCount(2);
+        Encoding.UTF8.GetBytes(sent[0] + "\n").Should().Equal(Encoding.UTF8.GetBytes(expected + "\n"));
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.FenceTextOf(sent[1]).Should().NotBeNull("the fence follows the read");
     }
 
     [Theory]

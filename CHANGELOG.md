@@ -21,8 +21,8 @@ against 2.11.x keeps running and gets `null`; with nullable reference types enab
 `string` reports `CS8603`, and an `IAgiChannel` of your own returning `ValueTask<string>` reports `CS8613`. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0, which also showed two limits of Asterisk's: a value longer than 1023 bytes comes
 back cut to 1023 bytes with nothing marking the cut, which this release works around for a plain variable without a
-line feed (#804); and a value holding a line feed arrives over two reply lines, which the method now refuses with
-`AgiException` when the first line does not close the value (#763). See
+line feed (#804); and a value holding a line feed arrives over several reply lines, which the method now reads whole
+(#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#804)
@@ -34,28 +34,18 @@ Asterisk 22, 23 and 24 up to 65536 bytes. The read returns `""` both for a varia
 nothing; `GetVariableAsync` tells them apart. An empty or blank channel throws `ArgumentException` before anything is
 sent. A channel Asterisk does not have throws the new `AgiChannelNotFoundException`, an `AgiException` that carries
 `Channel`. The interface member has a default implementation that throws `NotSupportedException`, so an
-`IAgiChannel` of your own that does not declare it still compiles. The read cuts nothing, so a line feed anywhere in
-the value splits the reply across lines: the call then throws and the channel refuses every later command, or, when
-the text before the line feed contains a `)`, it returns the text up to that line's last `)` with no error, drops the
-rest of that line, and the next command reads the text after the line feed. Do not use it on a value that may hold a line feed. To check first,
-`${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}` reads `=1` for a set variable with none; without the
-`func_uri` module the answer carries no `=`, so only `=1` means no line feed.
+`IAgiChannel` of your own that does not declare it still compiles. The read cuts nothing, and a value holding line
+feeds is returned whole, line feeds included (#812).
 
-### Changed: AGI `GetVariableAsync` returns a long plain variable whole when it holds no line feed (#804)
+### Changed: AGI `GetVariableAsync` returns a long plain variable whole (#804)
 
-`AgiChannel.GetVariableAsync` (`Verbara.Sdk.Agi`) returns a plain variable longer than 1023 bytes whole when it holds
-no line feed. `GET VARIABLE` sends back at most the first 1023 bytes of a value, unmarked. When the reply carries
-exactly 1023 bytes and the name is a plain variable name, the channel first asks Asterisk how many line-feed-separated
-fields the whole value has, marked with a leading `=`
-(`GET FULL VARIABLE "${URIDECODE(%3D)}${FIELDQTY(name,${URIDECODE(%0A)})}"`). It reads the value again with
-`GET FULL VARIABLE` only on the exact answer `=1`. On any other answer it returns the first 1023 bytes, as 2.11.x did,
-and logs one warning that names the variable and carries none of its value. That includes an Asterisk without the
-`func_uri` or `func_strings` module, measured answering with no marked count. A long read therefore costs three
-commands instead of one. A function's value is still returned cut to its first 1023 bytes, with no further command.
-So is the value of a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or a name longer than 8122 bytes. Not
-breaking: every value 2.11.x returned is returned the same, or longer and whole, and the channel stays in step. The
-one exception is a line feed written into the variable by someone else between the count and the second read. A test
-peer that scripts one reply to `GET VARIABLE` sees two more commands for a 1023-byte value. See
+`AgiChannel.GetVariableAsync` (`Verbara.Sdk.Agi`) returns a plain variable longer than 1023 bytes whole.
+`GET VARIABLE` sends back at most the first 1023 bytes of a value, unmarked. When the value it returns is exactly
+1023 bytes as received, line feeds included, and the name is a plain variable name, the channel reads it again with
+`GET FULL VARIABLE "${name}"` and returns that. A function's value is still returned cut to its first 1023 bytes, and
+so is the value of a name holding `$ { } ( ) : , \ " [ ]`, a space or a tab, or a name longer than 8167 UTF-8 bytes.
+Not breaking: every value 2.11.x returned is returned the same, or longer and whole. A test peer that scripts one
+reply to `GET VARIABLE` sees one more value read for a 1023-byte value (#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
 ### Changed — BREAKING: AGI `GetDataAsync` returns the digits and whether the read timed out (#805)
@@ -78,8 +68,8 @@ that uses the result as a string gets `CS0029` or `CS0019`, and an `IAgiChannel`
 `IAgiChannel.DatabaseGetAsync` and `AgiChannel.DatabaseGetAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
 `DATABASE GET` with the family and key quoted and escaped, and return the value whole, up to the reply line's last
 `)`, so a value holding `)` is no longer cut; a 4096-byte value was measured arriving whole on Asterisk 22, 23 and 24.
-A key that does not exist returns `null`, and `200 result=-1` throws `AgiException`. A value holding a line feed is not
-reassembled, with the limits of `GetVariableAsync`. The interface member has a default implementation that throws
+A key that does not exist returns `null`, and `200 result=-1` throws `AgiException`. A value holding line feeds is returned
+whole (#812). The interface member has a default implementation that throws
 `NotSupportedException`, so an `IAgiChannel` of your own that does not declare it still compiles.
 `AgiReply.RecordFileReason` and `AgiReply.RecordFileEndPosition` (`Verbara.Sdk.Agi`) read a `RECORD FILE` reply's
 reason (`timeout`, `dtmf`, `hangup`, `writefile`, `randomerror`) and its `endpos=`, which `Extra` loses or cuts. A
@@ -91,6 +81,36 @@ silence stop and a timeout both send `(timeout)`, and the `result=` of a `(timeo
 2.11.x sent the bare `RECEIVE TEXT`, which Asterisk refuses with a `520` usage reply. With `0` Asterisk does not wait
 and replies `-1` at once (read from Asterisk's source, not measured); set `Timeout` to wait for a text. Over PJSIP,
 `RECEIVE TEXT` was measured returning `-1` even when a SIP `MESSAGE` reached the channel.
+
+### Changed — BREAKING: AGI value reads send a second command and return a value holding line feeds whole (#812)
+
+`GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync` (`IAgiChannel` and `AgiChannel`, `Verbara.Sdk`
+and `Verbara.Sdk.Agi`) now send two commands per read. After the value command's reply line, and before any other
+command on the channel, the channel sends `GET FULL VARIABLE "N"`, where N is 32 random lower-case hexadecimal
+characters, and reads up to the line that ends with Asterisk's echo `200 result=1 (N)`. Asterisk does not escape a
+value, so a value holding a line feed arrives over several reply lines, and up to 2.11.x the line after the first was
+read as the next command's reply. A value cannot forge the echo: N is drawn from a cryptographic random source, used
+for this read alone, and sent only after the value's reply line has been read. The value is everything between
+`200 result=1 (` and the last `)` before the echo, line feeds included, less the `HANGUP` notices that follow its last
+line: it is returned whole, and the next command reads its own reply. A carriage return right before the line feed
+that ends the reply's last line is dropped as part of the line ending; every other carriage return is kept,
+including one before a line feed inside the value. A `HANGUP` notice after the value is recorded, not returned, also
+when the read then ends on a closed connection or a cancel. A reply that ends before its value's closing `)` throws
+`AgiException` and leaves the channel in step. A connection that closes before the echo throws `AgiHangupException`
+when the reply was whole and a notice was seen, and `AgiException` otherwise. One that fails instead (a reset)
+throws `AgiHangupException` carrying the failure as its inner exception in the same case, and otherwise rethrows the
+failure. Each leaves the channel out of step.
+A value read that is cancelled, or whose connection closes, after its command was handed to the connection leaves the
+channel out of step: every later call throws `AgiException` and sends nothing, where 2.11.x sent the next command,
+so a script that cancels a value read should end the session. A cancel before any byte was handed over leaves the
+channel in step. `GetVariableAsync` no longer counts a long value's line feeds first, so it no longer needs the
+`func_uri` or `func_strings` module, sends at most four commands for a 1023-byte value instead of three, and logs no
+warning. Raw `SendCommandAsync` is unchanged and unfenced: a value command sent through it still throws on a reply
+that does not close on its line and stops the channel, and a value whose first line closes with `)` can still forge
+the next reply there. Public signatures do not change. A test peer or recorded FastAGI peer that scripts the replies
+must answer each `GET FULL VARIABLE "N"` with `200 result=1 (N)`. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
+about 0.018 ms more per read on loopback, and about 0.5 µs and 520 bytes more per read in the SDK. See
+[the migration guide](docs/guides/migration-2.12.0.md#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
 
@@ -513,15 +533,17 @@ reported once. No public API changes.
 Asterisk does not escape a line feed inside a value, so a variable holding `a`, a line feed and `b` is answered
 `200 result=1 (a` on one line and `b)` on the next, and the second line is still on the connection ahead of the reply
 to the next command. Up to 2.11.x `AgiChannel.SendCommandAsync` (`Verbara.Sdk.Agi`) returned the first line with a cut
-`Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, now throw `AgiException`, with the
+`Extra`, and the next command read `b)` as its own reply. Both `SendCommandAsync` overloads, and every helper that goes through them, except the value reads
+`GetVariableAsync`, `GetFullVariableAsync` and `DatabaseGetAsync`, which read the value whole (#812), now throw
+`AgiException`, with the
 command and the reply line, when a `200` reply's value in parentheses has no `)` after it on the line. From then on the
 channel is out of step: every later call throws `AgiException` with nothing sent, and the script should end so the
-server closes the connection. A value whose text before the line feed contains a `)` cannot be told from a whole
-reply: the text up to that line's last `)` is returned, the rest of the line is dropped, and the line after it is still
-read as the next reply; the `IAgiChannel` documentation states that limit, the
+server closes the connection. Through raw `SendCommandAsync`, a value whose text before the line feed contains a `)`
+cannot be told from a whole reply: the text up to that line's last `)` is returned, the rest of the line is dropped,
+and the line after it is still read as the next reply; the `IAgiChannel` documentation states that limit, the
 1023-byte cut that can fall inside a UTF-8 character, and that a trailing carriage return is not kept. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0. No signature changes. See
-[the migration guide](docs/guides/migration-2.12.0.md#a-value-reply-that-does-not-close-on-its-line-throws-and-stops-the-channel).
+[the migration guide](docs/guides/migration-2.12.0.md#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
 
 ### Changed — BREAKING: AGI `EXEC` sends the application and its argument string quoted and escaped (#764)
 
@@ -737,6 +759,24 @@ rejection, an unreachable vendor or a vendor timeout, and a `switch` over `Speec
 default arm misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception).
 
+### Added: an AMI connection's state and session number in one read (#813)
+
+`IAmiConnection.StateAndSession` (`Verbara.Sdk`, `Verbara.Sdk.Ami`) returns an `AmiConnectionSnapshot`: the
+connection's `State` and the `SessionNumber` of its most recent AMI session to reach `Connected`, read together at one
+instant. The number is 0 before the first connect, 1 once the first session connects, and one more at each later
+session, whether `ConnectAsync` or the reconnect loop started it; it does not move on a loss, during the reconnect's
+attempts or on the caller's ending. `StateChanged` and `Reconnected` are delivered later, one handler at a time, so
+behind a slow handler a loss and a reconnect can both happen while `State` reads `Connected` again; comparing the
+snapshot taken at a load with a later one through `IsSameLiveSessionAs` tells the same session from a new one at the
+moment of the read. It is `true` only when both read `Connected` with the same number; snapshots of two connection
+objects are not comparable, since every connection numbers its first session 1. `AmiConnection` reads the pair from one
+atomic value, so a read never pairs `Connected` with an earlier session's number. The interface member has a default
+that answers the implementation's `State` with a `SessionNumber` of `null`, so an `IAmiConnection` of your own keeps
+compiling; a wrapper whose inner connection never changes should forward it, and one that can switch to another
+connection keeps the default, since its numbers would restart. Not breaking. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-ami-connection-tells-you-which-session-it-is-on) and
+[troubleshooting](docs/guides/troubleshooting.md#detecting-an-ami-loss).
+
 ### Added: a Postgres session row whose process died is ended, and ended rows can be deleted (#697)
 
 `PostgresSessionStoreOptions` gains `ActiveRecordTtl` (at least 30 seconds) and `CompletedRetention` (greater than
@@ -860,6 +900,19 @@ patches, minors and security updates still come through. No package changes.
 `SessionReconciliationService.Dispose()` released its cancellation source without cancelling it, so a sweep that was
 still running kept going on a token nothing could cancel. It now cancels the sweep, then releases the source. A disposal
 that races `StopAsync`, or comes twice, still throws nothing to either caller. No public API changes.
+
+### Changed: CI fails when a provider capture or a vendored contract has no provenance sidecar (#815)
+
+A new check, `scripts/check-provenance-sidecars.py`, runs over the repository in the Audit Test Asserts job beside the
+recording redaction scan. Every capture under a `Recordings/` directory and every vendored file under `contracts/`
+needs a sibling `*.provenance.json` that parses and carries the keys its class requires; a key recorded as null, an
+empty or a blank string counts as missing. A contract's sidecar names its upstream commit and a licence file, and the
+check fails when that file's licence is not the one the sidecar declares. Two Asterisk recording trees, whose
+provenance is recorded per directory, are excluded by exact path. The check runs a built-in valid tree and three broken
+ones first, so a check that finds nothing fails. The provider recording guide adds a third sidecar class,
+`spec-derived`, for a fixture whose field set comes from a vendor's published contract and whose values are written
+locally, and whose terms verdict must read `not-applicable`, because it holds no provider output; it also lists the
+licence of each provider's published contract beside the verdict on its output. No package changes.
 
 ### Changed: test runs that share one Docker daemon keep their networks and containers apart (#773)
 

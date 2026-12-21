@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.IO.Pipelines;
-using System.Text;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Tests.Shared.Agi;
 using FluentAssertions;
@@ -128,25 +126,23 @@ public sealed class AgiChannelGetVariableTests
         string kind, string version, int bytesBeforeTheCharacter, string name, string character)
     {
         // Captured: the GET VARIABLE reply, cut to its first 1023 bytes inside the character, and the reply to the
-        // GET VARIABLE CELLMARK sent after it. Written for the test: the replies to the two commands the channel sends
-        // because the cut reply is 1023 bytes long, which those capture runs did not send for these variables. The marked
-        // line-feed field count reads =1, as it was measured reading for every value with no line feed; the second read holds the
+        // GET VARIABLE CELLMARK sent after it. Written for the test: the reply to the second read the channel sends
+        // because the cut reply is 1023 bytes long, which those capture runs did not send for these variables. It holds the
         // value as the dialplan set it, whole, as GET FULL VARIABLE was measured returning values of 2000 to 65536 bytes
-        // whole and UTF-8 text as its bytes (Recordings/agi-exec-reply/README.md).
+        // whole and UTF-8 text as its bytes (Recordings/agi-exec-reply/README.md). Each read's fence is echoed.
         var ct = TestContext.Current.CancellationToken;
         // The run the dialplan built the value from: the hex digits 0 to f, repeated.
         var run = string.Concat(Enumerable.Range(0, 1024).Select(i => (i % 16).ToString("x", CultureInfo.InvariantCulture)));
         var whole = run[..bytesBeforeTheCharacter] + character;
-        var replay = await AgiExecCapture.OpenGetVariableWithWrittenReplyAsync(kind, version, $"200 result=1 (=1)\n200 result=1 ({whole})", ct);
+        var replay = await AgiExecCapture.OpenGetVariableWithWrittenReplyAsync(kind, version, $"200 result=1 ({whole})", ct);
 
         var value = await replay.Channel.GetVariableAsync(name, ct);
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
 
         value.Should().Be(whole, "the cut reply is 1023 bytes, so the value is read again whole");
         next.Should().Be("alive", "each command read its own reply");
-        (await replay.SentCommandsAsync()).Should().Equal(
-            [$"GET VARIABLE \"{name}\"", $"GET FULL VARIABLE \"${{URIDECODE(%3D)}}${{FIELDQTY({name},${{URIDECODE(%0A)}})}}\"",
-                $"GET FULL VARIABLE \"${{{name}}}\"", "GET VARIABLE \"CELLMARK\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            $"GET VARIABLE \"{name}\"", FenceSent, $"GET FULL VARIABLE \"${{{name}}}\"", FenceSent, "GET VARIABLE \"CELLMARK\"", FenceSent);
     }
 
     /// <summary>The same three captures, each with how many bytes of the value come before the cut character.</summary>
@@ -181,7 +177,8 @@ public sealed class AgiChannelGetVariableTests
 
         value.Should().Be(run[..bytesBeforeTheCharacter] + "\ufffd", "the partial character reads as one replacement character");
         next.Should().Be("alive", "the cut value ends on its line, so the channel stays in step");
-        (await replay.SentCommandsAsync()).Should().Equal(["GET VARIABLE \"CUT(V,-,1)\"", "GET VARIABLE \"CELLMARK\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            "GET VARIABLE \"CUT(V,-,1)\"", FenceSent, "GET VARIABLE \"CELLMARK\"", FenceSent);
     }
 
     /// <summary>
@@ -219,8 +216,7 @@ public sealed class AgiChannelGetVariableTests
     public async Task GetVariableAsync_ShouldThrowAgiException_WhenTheReplyIsNotASuccess()
     {
         // Written for the test, not captured: a status other than 200 is refused, whatever Asterisk sends with it.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "510 Invalid or unknown command");
+        var channel = await OpenOverAsync("510 Invalid or unknown command");
 
         var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
 
@@ -232,8 +228,7 @@ public sealed class AgiChannelGetVariableTests
     public async Task GetVariableAsync_ShouldReportAFailedCommand_WhenTheReplyIs510()
     {
         // Written for the test, not captured: a 510 is a refused command, not a 200 whose value form is unreadable.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "510 Invalid or unknown command");
+        var channel = await OpenOverAsync("510 Invalid or unknown command");
 
         var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
 
@@ -246,8 +241,7 @@ public sealed class AgiChannelGetVariableTests
     public async Task GetVariableAsync_ShouldThrowAgiException_WhenASuccessCarriesNoValueForm()
     {
         // Written for the test, not captured: a 200 that is neither result=0 nor result=1 (...), never seen from Asterisk.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "200 result=1");
+        var channel = await OpenOverAsync("200 result=1");
 
         var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
 
@@ -259,24 +253,18 @@ public sealed class AgiChannelGetVariableTests
     public async Task GetVariableAsync_ShouldThrowAgiHangupException_WhenTheReplyIs511()
     {
         // Written for the test, not captured.
-        var (channel, replies) = Open();
-        await WriteAsync(replies, "511 Command Not Permitted on a dead channel or intercept routine");
+        var channel = await OpenOverAsync("511 Command Not Permitted on a dead channel or intercept routine");
 
         var act = async () => await channel.GetVariableAsync("ANY", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowExactlyAsync<AgiHangupException>();
     }
 
-    private static (AgiChannel Channel, PipeWriter Replies) Open()
-    {
-        var commands = new Pipe();
-        var replies = new Pipe();
-        return (new AgiChannel(new FastAgiWriter(commands.Writer), new FastAgiReader(replies.Reader)), replies.Writer);
-    }
+    private const string FenceSent = "GET FULL VARIABLE \"<N>\"";
 
-    private static async Task WriteAsync(PipeWriter replies, string line)
-    {
-        await replies.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
-        await replies.CompleteAsync();
-    }
+    /// <summary>A channel over one written reply line; a 200 is followed by the fence's echo, as Asterisk sends it.</summary>
+    private static async Task<AgiChannel> OpenOverAsync(string line) =>
+        (await AgiExecCapture.OverRepliesAsync(
+            line.StartsWith("200 ", StringComparison.Ordinal) ? $"{line}\n{AgiExecCapture.Fence}\n" : line + "\n",
+            TestContext.Current.CancellationToken)).Channel;
 }
