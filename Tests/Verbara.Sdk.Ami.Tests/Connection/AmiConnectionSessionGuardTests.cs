@@ -140,6 +140,25 @@ public sealed class AmiConnectionSessionGuardTests
         rig.Connection.SessionShapingActions(rig.Session).Should().Be(0, "the new session has had none");
     }
 
+    [Fact]
+    public async Task SessionShapingActions_ShouldNotCount_WhenTheSendFindsTheSessionEnded()
+    {
+        await using var rig = await Rig.StartAsync();
+        var session = rig.Session;
+        rig.Peer.CloseFromPeer();
+        var deadline = DateTime.UtcNow + Bound;
+        while (rig.Connection.StateAndSession.State == AmiConnectionState.Connected && DateTime.UtcNow < deadline)
+            await Task.Yield();
+
+        var send = async () => await rig.Connection
+            .SendActionAsync(new FilterAction { Operation = "Add", Filter = "!Event: Newexten" },
+                TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        await send.Should().ThrowAsync<AmiNotConnectedException>("premise: the session is over");
+        rig.Connection.SessionShapingActions(session).Should().Be(0,
+            "a send counts only on the session its one state-and-session read found connected");
+    }
+
     private static async Task BoundedReconnectAsync(Rig rig)
     {
         var deadline = DateTime.UtcNow + Bound;

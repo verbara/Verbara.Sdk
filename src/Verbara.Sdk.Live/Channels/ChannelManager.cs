@@ -696,8 +696,19 @@ public sealed class ChannelManager
     /// </summary>
     public event Action<AsteriskChannel>? ChannelDialplanStep;
 
-    /// <summary>Whether anyone subscribes to <see cref="DialBegan"/>: the server's test before a dial with no caller.</summary>
-    internal bool HasDialBeganSubscriber => DialBegan is not null;
+    /// <summary>
+    /// Fires for each <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
+    /// <c>Originate</c>), with the destination's unique id as reported. Read by Verbara.Sdk.Sessions, which needs only
+    /// that shape: unlike a subscriber to <see cref="DialBegan"/>, a subscriber here queues nothing for a dial that names
+    /// a dialing channel. Raised after <see cref="DialBegan"/> for the same dial, each subscriber isolated as there.
+    /// </summary>
+    internal event Action<string>? NoCallerDialBegan;
+
+    /// <summary>
+    /// Whether anyone hears a dial with no caller, on <see cref="DialBegan"/> or <see cref="NoCallerDialBegan"/>: the
+    /// server's test before such a dial.
+    /// </summary>
+    internal bool HasDialBeganSubscriber => DialBegan is not null || NoCallerDialBegan is not null;
 
     /// <summary>Whether anyone subscribes to <see cref="DialEnded"/>: the server's test before a dial with no caller.</summary>
     internal bool HasDialEndedSubscriber => DialEnded is not null;
@@ -732,9 +743,14 @@ public sealed class ChannelManager
             return;
         }
 
-        if (!announce)
+        // A dial with no dialing channel is also the internal notice's: the only dial it queues.
+        var noCaller = uniqueId is null && destUniqueId is not null && NoCallerDialBegan is not null;
+        if (!announce && !noCaller)
             return;
-        PostDialBegan(uniqueId, destUniqueId!);
+        if (announce)
+            PostDialBegan(uniqueId, destUniqueId!);
+        if (noCaller)
+            PostNoCallerDialBegan(destUniqueId!);
         _events.Drain();
     }
 
@@ -775,6 +791,13 @@ public sealed class ChannelManager
             manager.RaiseDial(manager.DialBegan, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
         }, this, uniqueId, destUniqueId, null);
 
+    private void PostNoCallerDialBegan(string destUniqueId) =>
+        _events.Post(static (m, dest, _) =>
+        {
+            var manager = (ChannelManager)m;
+            manager.RaiseNoCallerDial(manager.NoCallerDialBegan, (string)dest!);
+        }, this, destUniqueId, null);
+
     private void PostDialEnded(string? uniqueId, string destUniqueId, string? dialStatus) =>
         _events.Post(static (m, caller, dest, status) =>
         {
@@ -798,6 +821,26 @@ public sealed class ChannelManager
             {
                 LiveMetrics.ChannelSubscriberFaults.Add(1);
                 ReportSubscriberFailure(ex, eventName, dial.CallerUniqueId ?? dial.DestinationUniqueId);
+            }
+        }
+    }
+
+    /// <summary>The <see cref="NoCallerDialBegan"/> shape of <see cref="Raise"/>: each subscriber in its own guard.</summary>
+    private void RaiseNoCallerDial(Action<string>? handlers, string destUniqueId)
+    {
+        if (handlers is null)
+            return;
+
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                handler(destUniqueId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LiveMetrics.ChannelSubscriberFaults.Add(1);
+                ReportSubscriberFailure(ex, nameof(NoCallerDialBegan), destUniqueId);
             }
         }
     }

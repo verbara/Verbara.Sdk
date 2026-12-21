@@ -478,6 +478,29 @@ public sealed class AmiConnection : IAmiConnection
         Volatile.Read(ref _lastApplied)?.LossMark ?? new AmiEventLossMark(Volatile.Read(ref _sessionOrdinal), 0);
 
     /// <summary>
+    /// How many times an observer of this connection threw on an event it was handed, since this instance was built: every
+    /// observer counts, the host's included. A fault is otherwise counted only on the process-wide metric, and the
+    /// observer that threw lost the event while the dispatch went on.
+    /// </summary>
+    internal long ObserverFaultCount => Interlocked.Read(ref _observerFaults);
+
+    /// <summary>
+    /// How many <c>Events</c> or <c>Filter</c> actions (the name compared without case, raw actions included) were written
+    /// on AMI session <paramref name="session"/>: an action that can change what Asterisk sends on the session for as
+    /// long as it lasts. 0 for a session on which none was written. Counted under the write lock, on each of the three
+    /// send paths, on the session of the one <see cref="StateAndSession"/> read that found the connection connected after
+    /// the send took its writer: the session that writer belongs to, never one a reconnect started meanwhile.
+    /// </summary>
+    internal long SessionShapingActions(long session) =>
+        Volatile.Read(ref _sessionShaping) is { } count && count.Session == session ? count.Actions : 0;
+
+    private sealed record SessionShapingCount(long Session, long Actions);
+
+    private static bool IsSessionShaping(string actionName) =>
+        string.Equals(actionName, "Events", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(actionName, "Filter", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// What this connection has lost now: the current AMI session and how many events its buffer has dropped because it
     /// was full, read the same inside and outside a dispatch. Unlike <see cref="EventLossMark"/>, which inside an
     /// observer's <c>OnNext</c> or an <c>OnEvent</c> handler is the mark the delivered event carried when it arrived, this
@@ -495,28 +518,6 @@ public sealed class AmiConnection : IAmiConnection
     /// any newer Ami.
     /// </para>
     /// </remarks>
-    /// <summary>
-    /// How many times an observer of this connection threw on an event it was handed, since this instance was built: every
-    /// observer counts, the host's included. A fault is otherwise counted only on the process-wide metric, and the
-    /// observer that threw lost the event while the dispatch went on.
-    /// </summary>
-    internal long ObserverFaultCount => Interlocked.Read(ref _observerFaults);
-
-    /// <summary>
-    /// How many <c>Events</c> or <c>Filter</c> actions (the name compared without case, raw actions included) were written
-    /// on AMI session <paramref name="session"/>: an action that can change what Asterisk sends on the session for as
-    /// long as it lasts. 0 for a session on which none was written. Counted under the write lock, after the send's
-    /// connected check, on each of the three send paths.
-    /// </summary>
-    internal long SessionShapingActions(long session) =>
-        Volatile.Read(ref _sessionShaping) is { } count && count.Session == session ? count.Actions : 0;
-
-    private sealed record SessionShapingCount(long Session, long Actions);
-
-    private static bool IsSessionShaping(string actionName) =>
-        string.Equals(actionName, "Events", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(actionName, "Filter", StringComparison.OrdinalIgnoreCase);
-
     internal AmiEventLossMark CurrentEventLossMark
     {
         get
@@ -1802,19 +1803,24 @@ public sealed class AmiConnection : IAmiConnection
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // The writer is taken first, then the state and the session are read once, as one pair. Under this lock the
+            // writer taken cannot be cleared (the release clears it here), and a new session's writer is published only
+            // after the previous one was cleared and while the state is not Connected: a pair read afterwards that says
+            // Connected names the session this writer belongs to. Reading the state, the ordinal and the writer apart
+            // could count a write on a session other than the one it went to.
+            var writer = Volatile.Read(ref _writer) ?? throw NotConnected();
             if (sending)
             {
-                EnsureConnected();
+                if (StateAndSession is not { State: AmiConnectionState.Connected, SessionNumber: { } session })
+                    throw NotConnected();
                 if (IsSessionShaping(actionName))
                 {
-                    var session = Volatile.Read(ref _sessionOrdinal);
                     var before = Volatile.Read(ref _sessionShaping);
                     Volatile.Write(ref _sessionShaping,
                         new SessionShapingCount(session, before is { } b && b.Session == session ? b.Actions + 1 : 1));
                 }
             }
 
-            var writer = _writer ?? throw NotConnected();
             if (await writer.WriteActionFlushAsync(actionName, actionId, fields, cancellationToken).ConfigureAwait(false))
                 throw NotConnected();
         }

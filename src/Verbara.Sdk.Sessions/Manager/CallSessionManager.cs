@@ -391,7 +391,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onRemoved = Gated<AsteriskChannel>(gate, ch => OnChannelRemoved(ch, serverId, index, attachment));
         var onStateChanged = Gated<AsteriskChannel>(gate, arg => OnChannelStateChanged(arg, serverId, index, attachment));
         var onDialBegin = Gated<AsteriskChannel>(gate, arg => OnChannelDialBegin(arg, serverId, index));
-        var onDialBegan = Gated<ChannelDialInfo>(gate, dial => OnDialBegan(dial, index, attachment));
+        var onNoCallerDialBegan = Gated<string>(gate, destination => OnNoCallerDialBegan(destination, index, attachment));
         var onDialEnd = Gated<AsteriskChannel>(gate, arg => OnChannelDialEnd(arg, serverId, index, attachment));
         var onHeld = Gated<AsteriskChannel>(gate, arg => OnChannelHeld(arg, serverId, index, attachment));
         var onUnheld = Gated<AsteriskChannel>(gate, arg => OnChannelUnheld(arg, serverId, index, attachment));
@@ -428,7 +428,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             onAdded, onRemoved, onStateChanged, onDialBegin, onDialEnd,
             onHeld, onUnheld, onBridgeEntered, onBridgeDestroyed, onTransfer, onCallerJoined,
             onCallerLeft, onAbandonReported, onQueueStatus, onSnapshotCompleted, onAgentConnected, onQueueCallerConnected,
-            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onDialBegan);
+            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan);
         if (Subscribe(serverId, attachment))
         {
             Step(HandlerStep.AttachmentReadyToDecide, serverId, string.Empty);
@@ -2568,14 +2568,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     // --- Dial event handlers ---
 
     /// <summary>
-    /// A dial that names no dialing channel (an originate's): the call holding its destination was originated, so its
-    /// caller's own cause no longer decides its ending. Recorded whatever the call's ownership; a destination the index
-    /// does not resolve is counted on the attachment as a marker it could not place.
+    /// A dial that names no dialing channel (an originate's), heard on Live's internal notice that carries only that
+    /// shape: the call holding its destination was originated, so its caller's own cause no longer decides its ending.
+    /// Recorded whatever the call's ownership; a destination the index does not resolve is counted on the attachment as a
+    /// marker it could not place.
     /// </summary>
-    private static void OnDialBegan(ChannelDialInfo dial, ServerIndex index, ServerSubscriptions attachment)
+    private static void OnNoCallerDialBegan(string destinationUniqueId, ServerIndex index, ServerSubscriptions attachment)
     {
-        if (dial.CallerUniqueId is not null) return;
-        if (!index.ByChannelId.TryGetValue(dial.DestinationUniqueId, out var session))
+        if (!index.ByChannelId.TryGetValue(destinationUniqueId, out var session))
         {
             attachment.Gate.CountUnattributedMarker();
             return;
@@ -2792,7 +2792,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Action<QueueCallerCompletion> onQueueCallerCompleted,
         Action<QueueMemberRingNoAnswer> onQueueMemberRingNoAnswer,
         Action<ChannelSnapshotCompletion> onChannelSnapshotCompleted,
-        Action<ChannelDialInfo> onDialBegan)
+        Action<string> onNoCallerDialBegan)
     {
         /// <summary>The gate every handler of this attachment runs through.</summary>
         public AttachmentGate Gate { get; } = gate;
@@ -2844,7 +2844,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelRemoved += onRemoved;
             Server.Channels.ChannelStateChanged += onStateChanged;
             Server.Channels.ChannelDialBegin += onDialBegin;
-            Server.Channels.DialBegan += onDialBegan;
+            Server.Channels.NoCallerDialBegan += onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd += onDialEnd;
             Server.Channels.ChannelHeld += onHeld;
             Server.Channels.ChannelUnheld += onUnheld;
@@ -2875,7 +2875,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelRemoved -= onRemoved;
             Server.Channels.ChannelStateChanged -= onStateChanged;
             Server.Channels.ChannelDialBegin -= onDialBegin;
-            Server.Channels.DialBegan -= onDialBegan;
+            Server.Channels.NoCallerDialBegan -= onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd -= onDialEnd;
             Server.Channels.ChannelHeld -= onHeld;
             Server.Channels.ChannelUnheld -= onUnheld;
