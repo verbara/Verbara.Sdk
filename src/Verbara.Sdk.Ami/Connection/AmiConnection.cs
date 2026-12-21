@@ -1803,11 +1803,14 @@ public sealed class AmiConnection : IAmiConnection
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // The writer is taken first, then the state and the session are read once, as one pair. Under this lock the
-            // writer taken cannot be cleared (the release clears it here), and a new session's writer is published only
-            // after the previous one was cleared and while the state is not Connected: a pair read afterwards that says
-            // Connected names the session this writer belongs to. Reading the state, the ordinal and the writer apart
-            // could count a write on a session other than the one it went to.
+            // The writer is taken first, then the state and the session are read once, as one pair. A session's release
+            // clears the writer under this lock, so it cannot clear the one taken here, and a new session's writer is
+            // published only after the previous one was cleared and while the state is not Connected: a pair read
+            // afterwards that says Connected names the session this writer belongs to. One path clears the writer
+            // without this lock: ReleaseFailedAttemptAsync takes back a failed connect attempt's writer under
+            // _endingLock only. That attempt never reached Connected, so the most it can do here is count one action
+            // too many, whose write then fails with NotConnected; it never counts a write on a session it did not go
+            // to. Reading the state, the ordinal and the writer apart could.
             var writer = Volatile.Read(ref _writer) ?? throw NotConnected();
             if (sending)
             {
