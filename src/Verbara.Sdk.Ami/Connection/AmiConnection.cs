@@ -1261,7 +1261,7 @@ public sealed class AmiConnection : IAmiConnection
         {
             // Published before the early return: a write that repeats the state stores the same pair again, and no
             // session's number can reach readers without the state it was written with.
-            Interlocked.Exchange(ref _stateAndSession, ((long)Volatile.Read(ref _sessionOrdinal) << StateBits) | (long)next);
+            Interlocked.Exchange(ref _stateAndSession, (Volatile.Read(ref _sessionOrdinal) << StateBits) | (long)next);
 
             var previous = _state;
             if (previous == next)
