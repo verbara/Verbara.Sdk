@@ -1,0 +1,176 @@
+{
+  "schema": "verbara.contract-scope/1",
+  "contract": "asyncapi.yml",
+  "subtrees": [
+    {
+      "id": "listen-server-messages",
+      "pointer": "/channels/~1v1~1listen/publish/message/oneOf"
+    },
+    {
+      "id": "listen-client-messages",
+      "pointer": "/channels/~1v1~1listen/subscribe/message/oneOf"
+    },
+    {
+      "id": "speak-server-messages",
+      "pointer": "/channels/~1v1~1speak/publish/message/oneOf"
+    },
+    {
+      "id": "speak-client-messages",
+      "pointer": "/channels/~1v1~1speak/subscribe/message/oneOf"
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1ResultsChannel",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1ResultsChannel",
+      "types": [
+        "DeepgramChannel"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItems",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItems",
+      "types": [
+        "DeepgramAlternative"
+      ]
+    },
+    {
+      "id": "ListenV1_ListenV1ConfigureFailure",
+      "pointer": "/components/schemas/ListenV1_ListenV1ConfigureFailure",
+      "types": [
+        "DeepgramResultMessage"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1ConfigureFailureType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1ConfigureFailureType"
+    },
+    {
+      "id": "ListenV1_ListenV1Error",
+      "pointer": "/components/schemas/ListenV1_ListenV1Error",
+      "types": [
+        "DeepgramResultMessage"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1ErrorType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1ErrorType"
+    },
+    {
+      "id": "ListenV1_ListenV1Results",
+      "pointer": "/components/schemas/ListenV1_ListenV1Results",
+      "types": [
+        "DeepgramResultMessage"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1ResultsType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1ResultsType"
+    },
+    {
+      "id": "ListenV1_ListenV1SpeechStarted",
+      "pointer": "/components/schemas/ListenV1_ListenV1SpeechStarted",
+      "types": [
+        "DeepgramResultMessage"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1SpeechStartedType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1SpeechStartedType"
+    },
+    {
+      "id": "ListenV1_ListenV1UtteranceEnd",
+      "pointer": "/components/schemas/ListenV1_ListenV1UtteranceEnd",
+      "types": [
+        "DeepgramResultMessage"
+      ]
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1UtteranceEndType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1UtteranceEndType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Cleared",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Cleared",
+      "types": [
+        "DeepgramTtsServerMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1ClearedType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1ClearedType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Flushed",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Flushed",
+      "types": [
+        "DeepgramTtsServerMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1FlushedType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1FlushedType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Metadata",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Metadata",
+      "types": [
+        "DeepgramTtsServerMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1MetadataType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1MetadataType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Warning",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Warning",
+      "types": [
+        "DeepgramTtsServerMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1WarningType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1WarningType"
+    },
+    {
+      "id": "ListenV1_ListenV1CloseStream",
+      "pointer": "/components/schemas/ListenV1_ListenV1CloseStream"
+    },
+    {
+      "id": "ChannelsListenV1MessagesListenV1CloseStreamType",
+      "pointer": "/components/schemas/ChannelsListenV1MessagesListenV1CloseStreamType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Text",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Text",
+      "types": [
+        "DeepgramSpeakMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1TextType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1TextType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Flush",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Flush",
+      "types": [
+        "DeepgramControlMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1FlushType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1FlushType"
+    },
+    {
+      "id": "SpeakV1_SpeakV1Close",
+      "pointer": "/components/schemas/SpeakV1_SpeakV1Close",
+      "types": [
+        "DeepgramControlMessage"
+      ]
+    },
+    {
+      "id": "ChannelsSpeakV1MessagesSpeakV1CloseType",
+      "pointer": "/components/schemas/ChannelsSpeakV1MessagesSpeakV1CloseType"
+    }
+  ]
+}

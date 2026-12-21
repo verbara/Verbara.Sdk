@@ -925,6 +925,18 @@ The test helper that stops, starts, pauses or kills the Asterisk container no lo
 name, which could reach a container of a manual compose stack. `CONTRIBUTING.md` documents both variables. No package
 changes.
 
+### Changed: provider contracts are vendored and the SDK's use of them is checked (#816)
+
+The repository now keeps, at pinned upstream commits, the API contracts that Deepgram, Speechmatics (realtime), Google
+Speech-to-Text v1, OpenAI (the Realtime events and the transcription response) and Azure OpenAI (api-version
+2024-02-01) publish, each with its licence and a provenance record, under `contracts/`. A governance test fails when a
+provider model, a text frame the SDK sends or a message kind it receives has no entry saying which part of a contract
+it depends on or why it is not watched. `contracts/` is repository-only material under its publishers' licences (one is
+CC BY 4.0), and the pack job now fails if any package carries a file from it. CI installs PyYAML pinned to the version
+that generated the checked-in normalized forms. No code or API change: the only package change is that every package's
+`NOTICE` and `THIRD-PARTY-NOTICES.md` now state that `contracts/` is outside the MIT License and ships in no package,
+and list each contract with its source, licence and the normalized form derived from it.
+
 ### Changed: the coverage lane fails when a shipped assembly is not measured (#774)
 
 The coverage lane read only the aggregate rates, so any shipped assembly smaller than the margin over the

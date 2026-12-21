@@ -25,3 +25,7 @@ Tests/Verbara.Sdk.TestInfrastructure.Wire/AmiStatus/*.raw binary
 
 # Captured AMI actions written by name and their replies (AmiActionByNameWireCapture). CRLF is the AMI framing.
 Tests/Verbara.Sdk.TestInfrastructure.Wire/AmiActionByName/*.raw binary
+
+# Vendored provider contracts (contracts/README.md): byte-for-byte copies whose sha256 the provenance
+# sidecars record, and the normalized forms a test regenerates byte for byte. Never line-ending converted.
+contracts/** text eol=lf

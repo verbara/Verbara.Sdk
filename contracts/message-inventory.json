@@ -1,0 +1,689 @@
+{
+  "schema": "verbara.message-inventory/1",
+  "surfaces": {
+    "deepgram-stt": {
+      "contract": "deepgram",
+      "discriminator": "type",
+      "server_messages": "listen-server-messages",
+      "client_messages": "listen-client-messages",
+      "non_text": [
+        "ListenV1Media"
+      ]
+    },
+    "deepgram-tts": {
+      "contract": "deepgram",
+      "discriminator": "type",
+      "server_messages": "speak-server-messages",
+      "client_messages": "speak-client-messages",
+      "non_text": [
+        "SpeakV1Audio"
+      ]
+    },
+    "speechmatics-stt": {
+      "contract": "speechmatics-stt",
+      "discriminator": "message",
+      "server_messages": "server-messages",
+      "client_messages": "client-messages",
+      "non_text": [
+        "AddAudio"
+      ]
+    },
+    "openai-realtime": {
+      "contract": "openai",
+      "discriminator": "type",
+      "server_messages": "server-events",
+      "client_messages": "client-events",
+      "non_text": []
+    },
+    "assemblyai-stt": {},
+    "cartesia-stt": {},
+    "cartesia-tts": {},
+    "elevenlabs-tts": {},
+    "lmnt-ws": {}
+  },
+  "send": [
+    {
+      "surface": "deepgram-stt",
+      "file": "src/Verbara.Sdk.VoiceAi.Stt/Deepgram/DeepgramSpeechRecognizer.cs",
+      "payload": "CloseStreamFrame",
+      "messages": [
+        {
+          "name": "CloseStream",
+          "mapped": [
+            "ListenV1_ListenV1CloseStream",
+            "ChannelsListenV1MessagesListenV1CloseStreamType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "deepgram-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Deepgram/DeepgramSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(speakJson).AsMemory()",
+      "messages": [
+        {
+          "name": "Speak",
+          "mapped": [
+            "SpeakV1_SpeakV1Text",
+            "ChannelsSpeakV1MessagesSpeakV1TextType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "deepgram-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Deepgram/DeepgramSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(flushJson).AsMemory()",
+      "messages": [
+        {
+          "name": "Flush",
+          "mapped": [
+            "SpeakV1_SpeakV1Flush",
+            "ChannelsSpeakV1MessagesSpeakV1FlushType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "deepgram-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Deepgram/DeepgramSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(closeJson).AsMemory()",
+      "messages": [
+        {
+          "name": "Close",
+          "mapped": [
+            "SpeakV1_SpeakV1Close",
+            "ChannelsSpeakV1MessagesSpeakV1CloseType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "speechmatics-stt",
+      "file": "src/Verbara.Sdk.VoiceAi.Stt/Speechmatics/SpeechmaticsSpeechRecognizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(startJson).AsMemory()",
+      "messages": [
+        {
+          "name": "StartRecognition",
+          "mapped": [
+            "StartRecognition"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "speechmatics-stt",
+      "file": "src/Verbara.Sdk.VoiceAi.Stt/Speechmatics/SpeechmaticsSpeechRecognizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(endOfStreamJson).AsMemory()",
+      "messages": [
+        {
+          "name": "EndOfStream",
+          "mapped": [
+            "EndOfStream"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "openai-realtime",
+      "file": "src/Verbara.Sdk.VoiceAi.OpenAiRealtime/OpenAiRealtimeBridge.cs",
+      "payload": "sessionUpdateBytes",
+      "messages": [
+        {
+          "name": "session.update",
+          "mapped": [
+            "RealtimeClientEventSessionUpdate",
+            "RealtimeSessionCreateRequestGA",
+            "RealtimeAudioFormats",
+            "RealtimeTurnDetection",
+            "RealtimeFunctionTool"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "openai-realtime",
+      "file": "src/Verbara.Sdk.VoiceAi.OpenAiRealtime/OpenAiRealtimeBridge.cs",
+      "payload": "bytes",
+      "messages": [
+        {
+          "name": "input_audio_buffer.append",
+          "mapped": [
+            "RealtimeClientEventInputAudioBufferAppend"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "openai-realtime",
+      "file": "src/Verbara.Sdk.VoiceAi.OpenAiRealtime/OpenAiRealtimeBridge.cs",
+      "payload": "itemCreateBytes",
+      "messages": [
+        {
+          "name": "conversation.item.create",
+          "mapped": [
+            "RealtimeClientEventConversationItemCreate"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "openai-realtime",
+      "file": "src/Verbara.Sdk.VoiceAi.OpenAiRealtime/OpenAiRealtimeBridge.cs",
+      "payload": "responseCreateBytes",
+      "messages": [
+        {
+          "name": "response.create",
+          "mapped": [
+            "RealtimeClientEventResponseCreate"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "assemblyai-stt",
+      "file": "src/Verbara.Sdk.VoiceAi.Stt/AssemblyAi/AssemblyAiSpeechRecognizer.cs",
+      "payload": "TerminateFrame",
+      "messages": [
+        {
+          "name": "Terminate"
+        }
+      ]
+    },
+    {
+      "surface": "cartesia-stt",
+      "file": "src/Verbara.Sdk.VoiceAi.Stt/Cartesia/CartesiaSpeechRecognizer.cs",
+      "payload": "DoneFrame",
+      "messages": [
+        {
+          "name": "done"
+        }
+      ]
+    },
+    {
+      "surface": "elevenlabs-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/ElevenLabs/ElevenLabsSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(json).AsMemory()",
+      "messages": [
+        {
+          "name": "text-chunk"
+        }
+      ]
+    },
+    {
+      "surface": "elevenlabs-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/ElevenLabs/ElevenLabsSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(flushJson).AsMemory()",
+      "messages": [
+        {
+          "name": "flush-chunk"
+        }
+      ]
+    },
+    {
+      "surface": "elevenlabs-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/ElevenLabs/ElevenLabsSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(closeJson).AsMemory()",
+      "messages": [
+        {
+          "name": "end-of-input-chunk"
+        }
+      ]
+    },
+    {
+      "surface": "lmnt-ws",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Lmnt/LmntSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(initJson).AsMemory()",
+      "messages": [
+        {
+          "name": "init"
+        }
+      ]
+    },
+    {
+      "surface": "lmnt-ws",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Lmnt/LmntSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(textJson).AsMemory()",
+      "messages": [
+        {
+          "name": "text"
+        }
+      ]
+    },
+    {
+      "surface": "lmnt-ws",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Lmnt/LmntSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(flushJson).AsMemory()",
+      "messages": [
+        {
+          "name": "flush"
+        }
+      ]
+    },
+    {
+      "surface": "lmnt-ws",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Lmnt/LmntSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(eofJson).AsMemory()",
+      "messages": [
+        {
+          "name": "eof"
+        }
+      ]
+    },
+    {
+      "surface": "cartesia-tts",
+      "file": "src/Verbara.Sdk.VoiceAi.Tts/Cartesia/CartesiaSpeechSynthesizer.cs",
+      "payload": "Encoding.UTF8.GetBytes(json).AsMemory()",
+      "messages": [
+        {
+          "name": "generation-request"
+        }
+      ]
+    }
+  ],
+  "receive": [
+    {
+      "surface": "deepgram-stt",
+      "union": "DeepgramResultMessage",
+      "member": "Type",
+      "dispatch": [
+        "src/Verbara.Sdk.VoiceAi.Stt/Deepgram/DeepgramSpeechRecognizer.cs"
+      ],
+      "kinds": [
+        {
+          "name": "ConfigureFailure",
+          "mapped": [
+            "ListenV1_ListenV1ConfigureFailure",
+            "ChannelsListenV1MessagesListenV1ConfigureFailureType"
+          ]
+        },
+        {
+          "name": "ConfigureSuccess",
+          "listed": true
+        },
+        {
+          "name": "Error",
+          "mapped": [
+            "ListenV1_ListenV1Error",
+            "ChannelsListenV1MessagesListenV1ErrorType"
+          ]
+        },
+        {
+          "name": "Metadata",
+          "listed": true
+        },
+        {
+          "name": "Results",
+          "mapped": [
+            "ListenV1_ListenV1Results",
+            "ChannelsListenV1MessagesListenV1ResultsType"
+          ]
+        },
+        {
+          "name": "SpeechStarted",
+          "mapped": [
+            "ListenV1_ListenV1SpeechStarted",
+            "ChannelsListenV1MessagesListenV1SpeechStartedType"
+          ]
+        },
+        {
+          "name": "UtteranceEnd",
+          "mapped": [
+            "ListenV1_ListenV1UtteranceEnd",
+            "ChannelsListenV1MessagesListenV1UtteranceEndType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "deepgram-tts",
+      "union": "DeepgramTtsServerMessage",
+      "member": "Type",
+      "dispatch": [
+        "src/Verbara.Sdk.VoiceAi.Tts/Deepgram/DeepgramSpeechSynthesizer.cs"
+      ],
+      "kinds": [
+        {
+          "name": "Cleared",
+          "mapped": [
+            "SpeakV1_SpeakV1Cleared",
+            "ChannelsSpeakV1MessagesSpeakV1ClearedType"
+          ]
+        },
+        {
+          "name": "Error"
+        },
+        {
+          "name": "Flushed",
+          "mapped": [
+            "SpeakV1_SpeakV1Flushed",
+            "ChannelsSpeakV1MessagesSpeakV1FlushedType"
+          ]
+        },
+        {
+          "name": "Metadata",
+          "mapped": [
+            "SpeakV1_SpeakV1Metadata",
+            "ChannelsSpeakV1MessagesSpeakV1MetadataType"
+          ]
+        },
+        {
+          "name": "Warning",
+          "mapped": [
+            "SpeakV1_SpeakV1Warning",
+            "ChannelsSpeakV1MessagesSpeakV1WarningType"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "speechmatics-stt",
+      "union": "SpeechmaticsTranscriptMessage",
+      "member": "Message",
+      "dispatch": [
+        "src/Verbara.Sdk.VoiceAi.Stt/Speechmatics/SpeechmaticsSpeechRecognizer.cs"
+      ],
+      "kinds": [
+        {
+          "name": "AddPartialTranscript",
+          "mapped": [
+            "AddPartialTranscript"
+          ]
+        },
+        {
+          "name": "AddPartialTranslation",
+          "mapped": [
+            "AddPartialTranslation"
+          ]
+        },
+        {
+          "name": "AddTranscript",
+          "mapped": [
+            "AddTranscript"
+          ]
+        },
+        {
+          "name": "AddTranslation",
+          "mapped": [
+            "AddTranslation"
+          ]
+        },
+        {
+          "name": "AudioAdded",
+          "listed": true
+        },
+        {
+          "name": "AudioEventEnded",
+          "listed": true
+        },
+        {
+          "name": "AudioEventStarted",
+          "listed": true
+        },
+        {
+          "name": "ChannelAudioAdded",
+          "listed": true
+        },
+        {
+          "name": "EndOfTranscript",
+          "listed": true
+        },
+        {
+          "name": "EndOfUtterance",
+          "mapped": [
+            "EndOfUtterance"
+          ]
+        },
+        {
+          "name": "Error",
+          "mapped": [
+            "Error"
+          ]
+        },
+        {
+          "name": "Info",
+          "mapped": [
+            "Info"
+          ]
+        },
+        {
+          "name": "LanguageInfo",
+          "listed": true
+        },
+        {
+          "name": "RecognitionStarted",
+          "mapped": [
+            "RecognitionStarted"
+          ]
+        },
+        {
+          "name": "SpeakersResult",
+          "listed": true
+        },
+        {
+          "name": "Warning",
+          "mapped": [
+            "Warning"
+          ]
+        }
+      ]
+    },
+    {
+      "surface": "openai-realtime",
+      "union": "ServerEventBase",
+      "member": "Type",
+      "dispatch": [
+        "src/Verbara.Sdk.VoiceAi.OpenAiRealtime/OpenAiRealtimeBridge.cs"
+      ],
+      "kinds": [
+        {
+          "name": "conversation.created",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.added",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.created",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.deleted",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.done",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.input_audio_transcription.completed",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.input_audio_transcription.delta",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.input_audio_transcription.failed",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.input_audio_transcription.segment",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.retrieved",
+          "listed": true
+        },
+        {
+          "name": "conversation.item.truncated",
+          "listed": true
+        },
+        {
+          "name": "error",
+          "mapped": [
+            "RealtimeServerEventError"
+          ]
+        },
+        {
+          "name": "input_audio_buffer.cleared",
+          "listed": true
+        },
+        {
+          "name": "input_audio_buffer.committed",
+          "listed": true
+        },
+        {
+          "name": "input_audio_buffer.dtmf_event_received",
+          "listed": true
+        },
+        {
+          "name": "input_audio_buffer.speech_started",
+          "mapped": [
+            "RealtimeServerEventInputAudioBufferSpeechStarted"
+          ]
+        },
+        {
+          "name": "input_audio_buffer.speech_stopped",
+          "mapped": [
+            "RealtimeServerEventInputAudioBufferSpeechStopped"
+          ]
+        },
+        {
+          "name": "input_audio_buffer.timeout_triggered",
+          "listed": true
+        },
+        {
+          "name": "mcp_list_tools.completed",
+          "listed": true
+        },
+        {
+          "name": "mcp_list_tools.failed",
+          "listed": true
+        },
+        {
+          "name": "mcp_list_tools.in_progress",
+          "listed": true
+        },
+        {
+          "name": "output_audio_buffer.cleared",
+          "listed": true
+        },
+        {
+          "name": "output_audio_buffer.started",
+          "listed": true
+        },
+        {
+          "name": "output_audio_buffer.stopped",
+          "listed": true
+        },
+        {
+          "name": "rate_limits.updated",
+          "listed": true
+        },
+        {
+          "name": "response.cancelled"
+        },
+        {
+          "name": "response.content_part.added",
+          "listed": true
+        },
+        {
+          "name": "response.content_part.done",
+          "listed": true
+        },
+        {
+          "name": "response.created",
+          "mapped": [
+            "RealtimeServerEventResponseCreated"
+          ]
+        },
+        {
+          "name": "response.done",
+          "mapped": [
+            "RealtimeServerEventResponseDone"
+          ]
+        },
+        {
+          "name": "response.function_call_arguments.delta",
+          "listed": true
+        },
+        {
+          "name": "response.function_call_arguments.done",
+          "mapped": [
+            "RealtimeServerEventResponseFunctionCallArgumentsDone"
+          ]
+        },
+        {
+          "name": "response.mcp_call.completed",
+          "listed": true
+        },
+        {
+          "name": "response.mcp_call.failed",
+          "listed": true
+        },
+        {
+          "name": "response.mcp_call.in_progress",
+          "listed": true
+        },
+        {
+          "name": "response.mcp_call_arguments.delta",
+          "listed": true
+        },
+        {
+          "name": "response.mcp_call_arguments.done",
+          "listed": true
+        },
+        {
+          "name": "response.output_audio.delta",
+          "mapped": [
+            "RealtimeServerEventResponseAudioDelta"
+          ]
+        },
+        {
+          "name": "response.output_audio.done",
+          "listed": true
+        },
+        {
+          "name": "response.output_audio_transcript.delta",
+          "mapped": [
+            "RealtimeServerEventResponseAudioTranscriptDelta"
+          ]
+        },
+        {
+          "name": "response.output_audio_transcript.done",
+          "mapped": [
+            "RealtimeServerEventResponseAudioTranscriptDone"
+          ]
+        },
+        {
+          "name": "response.output_item.added",
+          "listed": true
+        },
+        {
+          "name": "response.output_item.done",
+          "listed": true
+        },
+        {
+          "name": "response.output_text.delta",
+          "listed": true
+        },
+        {
+          "name": "response.output_text.done",
+          "listed": true
+        },
+        {
+          "name": "session.created",
+          "mapped": [
+            "RealtimeServerEventSessionCreated"
+          ]
+        },
+        {
+          "name": "session.updated",
+          "listed": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "schema": "verbara.contract-scope/1",
+  "contract": "realtime.yaml",
+  "subtrees": [
+    {
+      "id": "server-messages",
+      "pointer": "/operations/sendServerMessages/messages"
+    },
+    {
+      "id": "client-messages",
+      "pointer": "/operations/receiveClientMessages/messages"
+    },
+    {
+      "id": "AudioFormatRaw",
+      "pointer": "/components/schemas/AudioFormatRaw",
+      "types": [
+        "SpeechmaticsAudioFormat"
+      ]
+    },
+    {
+      "id": "RawAudioEncodingEnum",
+      "pointer": "/components/schemas/RawAudioEncodingEnum"
+    },
+    {
+      "id": "TranscriptionConfig",
+      "pointer": "/components/schemas/TranscriptionConfig",
+      "types": [
+        "SpeechmaticsTranscriptionConfig"
+      ]
+    },
+    {
+      "id": "OperatingPoint",
+      "pointer": "/components/schemas/OperatingPoint"
+    },
+    {
+      "id": "LanguagePackInfo",
+      "pointer": "/components/schemas/LanguagePackInfo",
+      "types": [
+        "SpeechmaticsLanguagePackInfo"
+      ]
+    },
+    {
+      "id": "RecognitionMetadata",
+      "pointer": "/components/schemas/RecognitionMetadata",
+      "types": [
+        "SpeechmaticsTranscriptMetadata"
+      ]
+    },
+    {
+      "id": "RecognitionResult",
+      "pointer": "/components/schemas/RecognitionResult",
+      "types": [
+        "SpeechmaticsResult"
+      ]
+    },
+    {
+      "id": "RecognitionAlternative",
+      "pointer": "/components/schemas/RecognitionAlternative",
+      "types": [
+        "SpeechmaticsAlternative"
+      ]
+    },
+    {
+      "id": "AddPartialTranscript",
+      "pointer": "/components/schemas/AddPartialTranscript",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "AddPartialTranslation",
+      "pointer": "/components/schemas/AddPartialTranslation",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "AddTranscript",
+      "pointer": "/components/schemas/AddTranscript",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "AddTranslation",
+      "pointer": "/components/schemas/AddTranslation",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "EndOfUtterance",
+      "pointer": "/components/schemas/EndOfUtterance",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "Error",
+      "pointer": "/components/schemas/Error",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "Info",
+      "pointer": "/components/schemas/Info",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "RecognitionStarted",
+      "pointer": "/components/schemas/RecognitionStarted",
+      "types": [
+        "SpeechmaticsTranscriptMessage",
+        "SpeechmaticsRecognitionStartedMessage"
+      ]
+    },
+    {
+      "id": "Warning",
+      "pointer": "/components/schemas/Warning",
+      "types": [
+        "SpeechmaticsTranscriptMessage"
+      ]
+    },
+    {
+      "id": "StartRecognition",
+      "pointer": "/components/schemas/StartRecognition",
+      "types": [
+        "SpeechmaticsStartRecognitionMessage"
+      ]
+    },
+    {
+      "id": "EndOfStream",
+      "pointer": "/components/schemas/EndOfStream",
+      "types": [
+        "SpeechmaticsEndOfStreamMessage"
+      ]
+    }
+  ]
+}
