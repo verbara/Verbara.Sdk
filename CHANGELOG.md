@@ -737,7 +737,7 @@ rejection, an unreachable vendor or a vendor timeout, and a `switch` over `Speec
 default arm misses `HttpStatus`. Through `VoiceAiPipeline` nothing changes. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-rejected-or-unanswered-request-to-an-http-speech-provider-throws-speechproviderfailureexception).
 
-### Added: an AMI connection's state and session number in one read (#PRNUM)
+### Added: an AMI connection's state and session number in one read (#813)
 
 `IAmiConnection.StateAndSession` (`Verbara.Sdk`, `Verbara.Sdk.Ami`) returns an `AmiConnectionSnapshot`: the
 connection's `State` and the `SessionNumber` of its most recent AMI session to reach `Connected`, read together at one
