@@ -195,8 +195,11 @@ jobs:
     # (they self-skip when it is absent, but CI always has it).
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Install diff-cover (pinned)
-        run: pip install --disable-pip-version-check diff_cover==10.3.0
+      # PyYAML is pinned to the version that generated the committed contracts/*/normalized.json files: the
+      # normalizer tests regenerate them byte for byte, so a runner image that ships another PyYAML, or none,
+      # must not decide whether they pass.
+      - name: Install diff-cover and PyYAML (pinned)
+        run: pip install --disable-pip-version-check diff_cover==10.3.0 PyYAML==6.0.2
       - name: Run coverage-script unit tests
         run: python3 -m unittest discover scripts/tests
       # Docs/data-only fast-path classifier unit tests (verbara-meta/ADR-0016 §3.4). This job

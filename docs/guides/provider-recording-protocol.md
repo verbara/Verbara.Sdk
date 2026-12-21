@@ -60,7 +60,10 @@ contracts/
     normalized.json, scope.json              # files this repository derives and authors
 ```
 
-The `<provider-slug>` follows the vocabulary above. Every other file under `contracts/` is treated as
+The `<provider-slug>` follows the vocabulary above, with one addition: a contract that covers more than
+one surface of the same vendor sits under the vendor's bare name (`deepgram` covers `deepgram-stt` and
+`deepgram-tts`; `openai` covers `openai-realtime` and `openai-whisper`), and its sidecar lists the surfaces
+in `surfaces` (§5). Every other file under `contracts/` is treated as
 vendored material and needs a sidecar; the locally authored names (`README.md`, `normalized.json`,
 `scope.json`, `message-inventory.json`, `coverage-exclusions.json`, `required-authority.json`) and the
 licence copies do not.
@@ -272,7 +275,8 @@ contract (the commit is a placeholder):
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `schema` | ✅ | `"verbara.contract-provenance/1"` |
-| `provider` | ✅ | The `<provider-slug>` from §2 |
+| `provider` | ✅ | The `<provider-slug>` from §2: a surface slug, or the vendor's bare name for a contract that covers several surfaces |
+| `surfaces` | ➖ | The §2 surface slugs the contract covers, e.g. `["deepgram-stt", "deepgram-tts"]` under `provider: "deepgram"`. Every vendored contract records it, because a vendor-named slug does not say which surfaces it is the authority for |
 | `spec_source` | ✅ | The upstream repository |
 | `spec_commit` | ✅ | The pinned upstream commit, as a hash |
 | `spec_path` | ✅ | The file's path in the upstream repository |
