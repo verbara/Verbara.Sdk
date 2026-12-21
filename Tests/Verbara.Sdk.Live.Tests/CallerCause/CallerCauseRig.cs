@@ -56,11 +56,27 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     /// <paramref name="wrapped"/>, the manager's server runs over a plain wrapper of the connection (a host that wraps
     /// its connection), which forwards every event but hides the connection's own readings.
     /// </summary>
+    /// <param name="attach">Whether the manager attaches once the server has started.</param>
+    /// <param name="wrapped">Whether the manager's server runs over a plain wrapper of the connection.</param>
+    /// <param name="second">The peer of the reconnect's socket, which turns automatic reconnection on.</param>
+    /// <param name="first">The peer of the first socket; <see langword="null"/>, the default, is a booted one.</param>
+    /// <param name="eventPumpCapacity">The connection's event buffer; 0, the default, keeps the SDK's.</param>
     public static async Task<CallerCauseRig> StartAsync(bool attach = true, bool wrapped = false,
-        BootingAsterisk? second = null)
+        BootingAsterisk? second = null, BootingAsterisk? first = null, int eventPumpCapacity = 0)
     {
-        var peer = new BootingAsterisk { BootedAtLogin = true };
-        var run = await Run.StartAsync(peer, second, autoReconnect: second is not null);
+        var peer = first ?? new BootingAsterisk { BootedAtLogin = true };
+        var run = await Run.ConnectAsync(peer, second, autoReconnect: second is not null,
+            eventPumpCapacity: eventPumpCapacity);
+        try
+        {
+            await run.StartServerAsync();
+        }
+        catch
+        {
+            await run.DisposeAsync();
+            throw;
+        }
+
         VerbaraServer? own = null;
         try
         {
