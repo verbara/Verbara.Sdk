@@ -471,7 +471,8 @@ whose server read a variable with `GET VARIABLE`, then, about 800 ms later, with
 sessions per version. Every session on every version got the same bytes. Each file holds the request header of the
 session with the lowest id, the reply to the `GET VARIABLE`, the reply to the `GET FULL VARIABLE` and the reply to the
 `GET VARIABLE CELLMARK` sent after it, `200 result=1 (alive)`, byte for byte; the marker and follow-up replies between
-the two reads are left out. `AgiChannelGetVariableRereadTests` replays them.
+the two reads are left out. `AgiChannelGetVariableRereadTests` replays them; the SDK now follows each read with a
+fence (see "Value reads with an echo fence"), whose echo the replay writes after each read's reply.
 
 | Case | Variable set to | Reply to `GET VARIABLE` | Reply to `GET FULL VARIABLE` |
 |---|---|---|---|
@@ -491,6 +492,10 @@ second read of a function (the SDK never sends one: reading a function runs it a
 | `getvar-reread-1023-bytes-asterisk-24.0.0.raw` | 2578 | `729902e08db2ca0226cd897975ce7824b1cde13d0f630e53f883412f18b19f1a` |
 
 ## Counting a long value's line feeds first
+
+Kept as evidence of how Asterisk answers these commands. The SDK no longer sends the count: every value read is now
+fenced (see "Value reads with an echo fence"), so a second read of a value holding a line feed comes back whole, and no
+test replays these files.
 
 A value longer than 1023 bytes that holds a line feed after its first 1023 bytes is cut by `GET VARIABLE` before the
 line feed, so the reply closes on its line, but `GET FULL VARIABLE "${name}"` sends it whole and splits it at the line
@@ -711,3 +716,137 @@ sessions of each hang-up case it came in the same read of the connection. A sile
 | `receivetext-sip-message-asterisk-22.12.0.raw` | 494 | `9c87d234cae11e34d3ae0b54aa66e492d83a5008a126f423678de4d77cd9a335` |
 | `receivetext-sip-message-asterisk-23.6.0.raw` | 493 | `8742c60e3720d2d05ad676cbcb3490812cb2a14aaf053274703a404b29f61aaa` |
 | `receivetext-sip-message-asterisk-24.0.0.raw` | 493 | `18c4ae6e411f4a5b7cb5faa0dd148f761d025645868bcea954119cec9f4ec804` |
+
+## Value reads with an echo fence
+
+Since 2.12.0 the channel follows the command of every value read (`GET VARIABLE`, `GET FULL VARIABLE`,
+`DATABASE GET`) with a second command, `GET FULL VARIABLE "<N>"`, where `<N>` is 32 random hexadecimal characters,
+and reads everything up to the line Asterisk echoes for it, `200 result=1 (<N>)`. The `fence-*` files are from a
+capture run (2026-12-20, same base digests) whose server sent the value command, then the fence, then
+`GET VARIABLE CELLMARK`, on variables and astdb entries a dialplan had set before the AGI call; ten sessions per
+version, every case in each session. Every session on every version got the same bytes for each case, with only `<N>`
+differing; in every session an Asterisk `SHA1()` of each value matched the value the case names. Each file holds the
+request header of the session with the lowest id and, after it, every byte Asterisk sent from the value command up to
+the reply to `GET VARIABLE CELLMARK`, `200 result=1 (alive)`, with one change: the 32 characters of `<N>` in the echo
+are replaced by 32 zeros, the placeholder of the recording-redaction guard (they are a random number, not a secret,
+but have a key's shape). The replay harness answers the fence by echoing the text the channel sent in that line's
+place. `AgiChannelFencedReadTests` replays them.
+
+| Case | Command | Value as set | Reply lines before the echo |
+|---|---|---|---|
+| `fullvar-plain`, `getvar-plain` | `GET FULL VARIABLE "${V}"`, `GET VARIABLE "V"` | `abc` | `200 result=1 (abc)` |
+| `fullvar-forge`, `getvar-forge`, `dbget-forge` | the same, and `DATABASE GET` | `x)` LF `200 result=1 (forged` | `200 result=1 (x)`, `200 result=1 (forged)` |
+| `*-line-feed` | the same | `abc` LF `def` | `200 result=1 (abc`, `def)` |
+| `*-three-line-feeds` | `GET FULL VARIABLE`, `GET VARIABLE` | three LFs | `200 result=1 (`, two empty lines, `)` |
+| `*-carriage-return-line-feed` | the same | `a` CR LF `b` | `200 result=1 (a` CR, `b)` |
+| `*-trailing-line-feed` | the same | `abc` LF | `200 result=1 (abc`, `)` |
+| `*-hangup-line` | the same | `x)` LF `HANGUP` | `200 result=1 (x)`, `HANGUP)` |
+| `*-usage-line` | the same | `x)` LF `520-x` | `200 result=1 (x)`, `520-x)` |
+| `*-empty`, `dbget-empty` | the three | nothing | `200 result=1 ()` |
+| `*-65536-bytes-line-feeds` | `GET FULL VARIABLE`, `GET VARIABLE` | LF, 1023 bytes of `0123456789abcdef` repeated, then 63 times `a` LF and 1022 bytes of the same run (65536 bytes, 64 LFs) | the whole value over 65 lines; `GET VARIABLE` sends its first 1023 bytes, over two lines |
+| `*-line-feed-past-1023` | the same | 1095 bytes of the same run, LF, `tail` (1100 bytes) | the whole value over two lines; `GET VARIABLE` sends its first 1023 bytes, on one line |
+| `dbget-missing-key` | `DATABASE GET` of a key that does not exist | — | `200 result=0` |
+| `fullvar-missing-channel` | `GET FULL VARIABLE "${V}" "PJSIP/nosuchcell-00000000"` | — | `200 result=0` |
+| `hangup-between` | `GET FULL VARIABLE "${V_FORGE}"`; the far end hangs up (AMI `Hangup`) once the reply has arrived, and the fence goes out 500 ms later | `x)` LF `200 result=1 (forged` | `200 result=1 (x)`, `200 result=1 (forged)`, `HANGUP` |
+| `hangup-before` | `EXEC Wait 5`, then `GET FULL VARIABLE "${V_FORGE}"`; the far end hangs up while Asterisk still holds the value command unread | the same | `200 result=-1` (the reply to `EXEC`), `HANGUP`, `200 result=1 (x)`, `200 result=1 (forged)` |
+| `hangup-exit` | as `hangup-between`, with `AGIEXITONHANGUP=yes` set; the fence goes out once the stream has ended | the same | `200 result=1 (x)`, `200 result=1 (forged)`, `HANGUP`, `HANGUP`, then the end of the stream: no echo and no reply to `CELLMARK` |
+
+The echo always followed the value's last line, with nothing but a `HANGUP` notice between them (0 of 900 replies),
+and Asterisk answered the fence on a channel that had hung up. A fence sent in the same write as the value command was
+not read until another byte arrived (30 of 30 sessions), which is why the channel sends it only once the value's first
+reply line has been read. What these captures do not show: a reply Asterisk cut short, and a `HANGUP` notice arriving
+while a value reply's lines were still being written (in every `hangup-between` session the whole reply had arrived
+before the far end hung up).
+
+| File | Bytes | sha256 | sha256 as received, before the 32 zeros |
+|---|---|---|---|
+| `fence-dbget-empty-asterisk-22.12.0.raw` | 565 | `7d1cd2ca52699b05d8828da57c8cd5237ee48c0176b078c1477f0f8a43de9eef` | `1104665c9ccff8114da5b93d97fa77b644e9a2e2e305b5825eb7c315b8c67021` |
+| `fence-dbget-empty-asterisk-23.6.0.raw` | 564 | `3e38eed10b63207ca630c9589c851c22d75e758da9f1b5e62840a4fb91cb8866` | `49a66ded973c650fffce2b2ef94a8dbfdb761eb30934ca8c6f7110ad0359d2ee` |
+| `fence-dbget-empty-asterisk-24.0.0.raw` | 564 | `78982b535ddfbe596331027467e5d3c5bf9c07ce1144a53b0a8f99cdf9c4659a` | `2b15aa8ed3c9a303f197ab5c88ca36f570aa80534d8e0ef5dfc2a77c10b84ffc` |
+| `fence-dbget-forge-asterisk-22.12.0.raw` | 588 | `20252e7d016a32b5c8d62a8e72684c05aa31394faee3577bb4f5d6769c4116f0` | `c27976bbb9fb5eb711a442e621463350548ae0621074028d6d053f2d39becbff` |
+| `fence-dbget-forge-asterisk-23.6.0.raw` | 587 | `447f24261299c6b66f58c0168911329c4607cede81b813ac5943f29092df833f` | `d99ae6a6dd49109e29cc0fa257f0196d0a8238d5fc566d30c6a91102b71a6a56` |
+| `fence-dbget-forge-asterisk-24.0.0.raw` | 587 | `7383535108f4bf1f468993b0794a225eea7c79593aae70f4c4e501ba7ddf6706` | `fd97fca902dfdb7a2c1cab81a09a06a50e58ecb7f0614fe87a4a86915ee78afd` |
+| `fence-dbget-line-feed-asterisk-22.12.0.raw` | 572 | `926d52374a97c0b1eb89e2374eb6162b1f8134127ce1947f33dfb485a6736d99` | `59d2cf95776bcfaf85322b73186628b1620ab1e55973bc091ebb8f40236f69a0` |
+| `fence-dbget-line-feed-asterisk-23.6.0.raw` | 571 | `53b2b7df3208bd729837edb635e375bd1d2c4ae62f3c7b2fad985b6e95072df1` | `f26a7a4c6a306c512e551d68750ede5c86baa2e325dcd2fec97453f8954b4d74` |
+| `fence-dbget-line-feed-asterisk-24.0.0.raw` | 571 | `7a3a537aafc95d16a1c438370d213291f1d52952279550143aa8c6eef42aeb65` | `60f6c439a29c5226c0c0be50743dca3342f707a5df4935f8a9f68f96ef0c240b` |
+| `fence-dbget-missing-key-asterisk-22.12.0.raw` | 562 | `4b67f6c088cbc6aaa797cdea62a72aa6a8c2093dd5717f50ff6560de248e1363` | `f95df47d8f6fd109c7df9fe38b2a191e0b278ab90076814d6c892198c96c550c` |
+| `fence-dbget-missing-key-asterisk-23.6.0.raw` | 561 | `b98a7181c5f70fafb84fe708beb1f18f148d834007d5cebd5ac700df25d22728` | `7a1a7ce5a78109bca74e3c9abd291dba8a7864243d31c5fd1c41011f6cf796db` |
+| `fence-dbget-missing-key-asterisk-24.0.0.raw` | 561 | `1b5559ba0414ddcc4fc4dbe4f071e41c55ee067dd0e0403a9cd5970ad4cc7add` | `3f95b687ee1762c815fb1d6a9f25a344b43f431861f2b00d0612ae6752ece1ce` |
+| `fence-fullvar-65536-bytes-line-feeds-asterisk-22.12.0.raw` | 66101 | `b498b80cfcbc6a713f6b31e3146bfb499c7b92f82f818c8f63080aa5d55da776` | `cb5ab3e028ff32042e4280e18451888b7493ddca821822f6eb5292062f5548b9` |
+| `fence-fullvar-65536-bytes-line-feeds-asterisk-23.6.0.raw` | 66100 | `b1b1e280fb6d799036ac81bba33386231cb1eb6316ef320ab0afc7f65465d046` | `fda1eb77a48bb491416306014f81365dc36a4886a3376794b67cebedbd4485ac` |
+| `fence-fullvar-65536-bytes-line-feeds-asterisk-24.0.0.raw` | 66100 | `52ad46232a6554bc6e1d65c902dfe45e070e42de8b5e7ed17ba439cc45d60cde` | `0cf65bab7d4543f72f724c04123d62a833ca28cafe72d386841d7fc9666e3345` |
+| `fence-fullvar-carriage-return-line-feed-asterisk-22.12.0.raw` | 569 | `2f934b0e3528ac6bcc971e79017d2ecfc6004eab545c92bdc1ee889e3b47d2a0` | `d199a64283799c11be70be699c6fafc55bd93dcced7f15484f8bd57b2a58f59e` |
+| `fence-fullvar-carriage-return-line-feed-asterisk-23.6.0.raw` | 568 | `badd914c559edf8f24ea0d66b985a8a8f25ab96f80dc8c1ca16b06e66e02da28` | `c65eb02a3e9cbde76095ef3d975051534a8ada04d15e53117f6a4104c3a76e45` |
+| `fence-fullvar-carriage-return-line-feed-asterisk-24.0.0.raw` | 568 | `c1ad3b08c9263ea15c671fb77f6a21823894ebdf81bce5df3a9092cb94a09ef0` | `cbb4136a57f3e8c8a2f95b02efe31cd4668b8b5991299ab8a70da089b06f54ad` |
+| `fence-fullvar-empty-asterisk-22.12.0.raw` | 565 | `7d1cd2ca52699b05d8828da57c8cd5237ee48c0176b078c1477f0f8a43de9eef` | `3daf97f23abeafcabd75a9566cd07ba7335851b3da2433172c22d3193631f0f8` |
+| `fence-fullvar-empty-asterisk-23.6.0.raw` | 564 | `3e38eed10b63207ca630c9589c851c22d75e758da9f1b5e62840a4fb91cb8866` | `fdb51ef68a6d729256201f62582b85a8fa7dbc2075180a0e3d7805f29efc792d` |
+| `fence-fullvar-empty-asterisk-24.0.0.raw` | 564 | `78982b535ddfbe596331027467e5d3c5bf9c07ce1144a53b0a8f99cdf9c4659a` | `73191f12dddb330c3b8d3781a40ea4133f91db8cd9493d81f7650912729d7499` |
+| `fence-fullvar-forge-asterisk-22.12.0.raw` | 588 | `20252e7d016a32b5c8d62a8e72684c05aa31394faee3577bb4f5d6769c4116f0` | `b553fca2c719d06d41243e58de4df35598db6a068bc115e8b09d39e73963dafb` |
+| `fence-fullvar-forge-asterisk-23.6.0.raw` | 587 | `447f24261299c6b66f58c0168911329c4607cede81b813ac5943f29092df833f` | `d9a92e43365aec8c3f40b868846e7839a71a841d12cb9e1758d21f509648a7eb` |
+| `fence-fullvar-forge-asterisk-24.0.0.raw` | 587 | `7383535108f4bf1f468993b0794a225eea7c79593aae70f4c4e501ba7ddf6706` | `91b0745b9cd67e1c0ec5b188b4ae5bfdec77b900c8210ec388eca1567a5f364e` |
+| `fence-fullvar-hangup-line-asterisk-22.12.0.raw` | 574 | `b765422ff5acef7e8be2961768182c7a9a67a1fa9c5fc6aa80e2894dd34442c9` | `ec5c090cadb2f2a6fccf073d1d9b19f902eb672596b505b79df02868654f5b98` |
+| `fence-fullvar-hangup-line-asterisk-23.6.0.raw` | 573 | `cc9af61438896cc94f3d64156647b189a52532f13cceee62d0c82fc61a7c2650` | `b377be0a0bf4ceaac94198d0590ab58875c1e3dbed18a592325e98ee570c3f90` |
+| `fence-fullvar-hangup-line-asterisk-24.0.0.raw` | 573 | `fbd72c08b1ff6e90ec5f03ba6e4a3e0714925352ab4e2379d8bce6e91098f154` | `ec3e2bbca58dff7d8fb95d6ed6e6e31f1d8f1596f269d5984ccd1e4ca309e84e` |
+| `fence-fullvar-line-feed-asterisk-22.12.0.raw` | 572 | `926d52374a97c0b1eb89e2374eb6162b1f8134127ce1947f33dfb485a6736d99` | `c6d54a1f33d51b5351017b2175cb29b25787ce518a6d30515024a541d27b54e6` |
+| `fence-fullvar-line-feed-asterisk-23.6.0.raw` | 571 | `53b2b7df3208bd729837edb635e375bd1d2c4ae62f3c7b2fad985b6e95072df1` | `3d8093200ecd452a0283ab0393b29bd395ab49664bacee7a83f9c59a83e09a3e` |
+| `fence-fullvar-line-feed-asterisk-24.0.0.raw` | 571 | `7a3a537aafc95d16a1c438370d213291f1d52952279550143aa8c6eef42aeb65` | `8ccab9ab6399fd721b23919266ca3e07c3ff4e63288d3e82e0f05784d3f7f0cb` |
+| `fence-fullvar-line-feed-past-1023-asterisk-22.12.0.raw` | 1665 | `daf3df8bc0f8ee6a7aec319d57b9912b0fb853d13fe102529fbc6785fae7249a` | `1134d4cc23d0ad54382df76f3dd4fb55a3309c7c95b5652663dfe33f52671f88` |
+| `fence-fullvar-line-feed-past-1023-asterisk-23.6.0.raw` | 1664 | `81ec54ab04379077460d395c4f5a218ffc9dbc235d11b4de4d2dde08df9ec39f` | `d4de517b55092ab6560edab9e270149ae54176bc95fb1afcdbebf20195617266` |
+| `fence-fullvar-line-feed-past-1023-asterisk-24.0.0.raw` | 1664 | `180c33f70d95098afbb568a11da2699a56f19dcdaa4415f7a6505dc4b1f75049` | `ce71b627850523f50165e8d7b951375e3618d59aaad7845bb1e46b847a69f923` |
+| `fence-fullvar-missing-channel-asterisk-22.12.0.raw` | 562 | `4b67f6c088cbc6aaa797cdea62a72aa6a8c2093dd5717f50ff6560de248e1363` | `e2bedcc7adbdfa5c1e9f39bc03c1cbbf9a15063103035af1f0d256495da4a974` |
+| `fence-fullvar-missing-channel-asterisk-23.6.0.raw` | 561 | `b98a7181c5f70fafb84fe708beb1f18f148d834007d5cebd5ac700df25d22728` | `d48dec535db128694449d6e704cee7ccb64b695ee93c164da6e7aafc40bc5dba` |
+| `fence-fullvar-missing-channel-asterisk-24.0.0.raw` | 561 | `1b5559ba0414ddcc4fc4dbe4f071e41c55ee067dd0e0403a9cd5970ad4cc7add` | `02bcd16df160b4da09e2b61da4d46bfcadb9e71d9826366d7923faee88014b22` |
+| `fence-fullvar-plain-asterisk-22.12.0.raw` | 568 | `ff5ea9bf7f6b26984687c68d010bee7ed58242c00726ccf2baa4d0164e5fe6b5` | `e4b5570598580583dd711039d319d9bfc2c977e0b1f73bcee3c148f81644128f` |
+| `fence-fullvar-plain-asterisk-23.6.0.raw` | 567 | `4f5b23ec1876308b2730e73da5fd6e24e97a7692439ca09c520ca8ba01932033` | `26b7c6ae7238797ca544c5e978b7ba970ed7e249acdb05cf3cf7660b28f749bd` |
+| `fence-fullvar-plain-asterisk-24.0.0.raw` | 567 | `6d431e6ddbe6cab4394db3bc328c7c9ec45e425ac9b3165a8fcc27451fba7b86` | `444efcf9b45cf5c03bf57ffc4f562babc834f6966f668060d88b361b2edb58bb` |
+| `fence-fullvar-three-line-feeds-asterisk-22.12.0.raw` | 568 | `47b113f05b487b033222b9932bbffd842cf9612a4ee2cbb1fb2d9e4d178414af` | `8d95adebc0d19ca2fdd42756d2439712ced1df459e6e78603f5b841b9119055a` |
+| `fence-fullvar-three-line-feeds-asterisk-23.6.0.raw` | 567 | `6c8b778068cf250c76f4b1408d0e6515aad8d1b6c0fc4f7597aa9b4a901da8ae` | `746c1dc7d4d8c7bad7986432681de3326b806a209b765ce955c48122826213ab` |
+| `fence-fullvar-three-line-feeds-asterisk-24.0.0.raw` | 567 | `4ffe4f95718cd7c1e7dd96ef1b13f50e83cae2943c98951d44bb2aecce081487` | `40d2c065a17b8d6814f4d05599e157ea3f616deec62bf0a785a40d6a0d3e4b33` |
+| `fence-fullvar-trailing-line-feed-asterisk-22.12.0.raw` | 569 | `dd1c155c449a12ccf042e65b6046cf055662396c70658c977609cd688dbc9887` | `e526a8097f380b0246e489a830d2c10e927527c6256784ef4f7f183ce5533e65` |
+| `fence-fullvar-trailing-line-feed-asterisk-23.6.0.raw` | 568 | `a7a27af1b466ce3a14b9eb1135e4b93142a1e55f7055528110f6a8404b4af890` | `d079ff7e086bd6ca315f20da817d74a06f98085ff7581918453f581cda91f558` |
+| `fence-fullvar-trailing-line-feed-asterisk-24.0.0.raw` | 568 | `149f545ff7b1fa5422fed045cf7bdb6e8ae24b86835032f3bf13837b914a5a1b` | `b2309605b3324e8a40e3f0d6bfca4dca51f682dff1c14ef83cc6a6c5a14cda0a` |
+| `fence-fullvar-usage-line-asterisk-22.12.0.raw` | 573 | `8c8019d9231c8148469165c6bbb01be6bab8e2c279e50242bcb5ddf0995fd823` | `703513aaec6a9ead20be39a3171be9ef6419f66446d7b1f7b15d949ef3ae4241` |
+| `fence-fullvar-usage-line-asterisk-23.6.0.raw` | 572 | `c832c632721dec66825d426c7aea8bcc73c0945989f0a074fa62fb6f24626878` | `f4588a3eefcd6229bc693ce1a6db0d325a49766305d5f01ba51e41d48bfcc2ed` |
+| `fence-fullvar-usage-line-asterisk-24.0.0.raw` | 572 | `74b20dd20f1f48c9a0952b0a00bbf16355d504f626466086ea9fab5d38aecba7` | `587103ae2109cdd790904dd34b233e20a42e69fd440ed2606f7bcf75aef2a036` |
+| `fence-getvar-65536-bytes-line-feeds-asterisk-22.12.0.raw` | 1588 | `a4612e41218cbcb018f4fb5ca1f588e3f0178e45fe5b1eff92a867474569f460` | `423b63a6b866bdca4bcdfcf3439355814ccd094104f18fd646706a2e079476ad` |
+| `fence-getvar-65536-bytes-line-feeds-asterisk-23.6.0.raw` | 1587 | `915280200619332413c1b00dd1c277cf78180ee6638dfe22abd7cc4deae82bb0` | `0a8837843ce3feb4c8f75d4af7ccbbd6802e6f30aece185f47cf44ed385ee258` |
+| `fence-getvar-65536-bytes-line-feeds-asterisk-24.0.0.raw` | 1587 | `4ba972cd36b2a202a5d6c66de95ffdf83047504974347e1d011b4ee57eefad31` | `dfc883d256733d97ce470b5ed4a5e4fb2bac7bdc51a900818823da247ea7a1d3` |
+| `fence-getvar-carriage-return-line-feed-asterisk-22.12.0.raw` | 569 | `2f934b0e3528ac6bcc971e79017d2ecfc6004eab545c92bdc1ee889e3b47d2a0` | `7116dc33cef76305f6bec2fa2f16ecf42a749130b0a787e134d10a0325f9b258` |
+| `fence-getvar-carriage-return-line-feed-asterisk-23.6.0.raw` | 568 | `badd914c559edf8f24ea0d66b985a8a8f25ab96f80dc8c1ca16b06e66e02da28` | `2cdaf1a5cb145eb7682a9870597860ed287e43f9178dc99ac554f410ebc58a3f` |
+| `fence-getvar-carriage-return-line-feed-asterisk-24.0.0.raw` | 568 | `c1ad3b08c9263ea15c671fb77f6a21823894ebdf81bce5df3a9092cb94a09ef0` | `71e726d1504eae5b6028a7c530a2f01798107ea25dbcf690f2a8972c1acc66aa` |
+| `fence-getvar-empty-asterisk-22.12.0.raw` | 565 | `7d1cd2ca52699b05d8828da57c8cd5237ee48c0176b078c1477f0f8a43de9eef` | `5bfd4e491c41ce8d098a3e3f37325e34b1f161f03f07f2e1970e0912452be282` |
+| `fence-getvar-empty-asterisk-23.6.0.raw` | 564 | `3e38eed10b63207ca630c9589c851c22d75e758da9f1b5e62840a4fb91cb8866` | `78bcb06f7f3f43c3ac3b7238f44c4048e10f6d36121b5238afd206f2654c653a` |
+| `fence-getvar-empty-asterisk-24.0.0.raw` | 564 | `78982b535ddfbe596331027467e5d3c5bf9c07ce1144a53b0a8f99cdf9c4659a` | `a96dee9e7f269b3651f176a34d4a47d8f1b67f0bbb036f753966537c694b8c24` |
+| `fence-getvar-forge-asterisk-22.12.0.raw` | 588 | `20252e7d016a32b5c8d62a8e72684c05aa31394faee3577bb4f5d6769c4116f0` | `451fcd8bf02b0ca7614930bbe15c1b317779014bbca09586e4cf472e034dcb83` |
+| `fence-getvar-forge-asterisk-23.6.0.raw` | 587 | `447f24261299c6b66f58c0168911329c4607cede81b813ac5943f29092df833f` | `ea25b8f8eec92e180980a0980ed0166472180ccd23e01cbc53ffbfaaa940505e` |
+| `fence-getvar-forge-asterisk-24.0.0.raw` | 587 | `7383535108f4bf1f468993b0794a225eea7c79593aae70f4c4e501ba7ddf6706` | `44c4f3370968d67237eecbf7c65f25cf3e39a4023a20791f5136f5cfccd2ab71` |
+| `fence-getvar-hangup-line-asterisk-22.12.0.raw` | 574 | `b765422ff5acef7e8be2961768182c7a9a67a1fa9c5fc6aa80e2894dd34442c9` | `db9beeaf645336deab76f322f2859d3897a130e4c737a3406db4961d6896916e` |
+| `fence-getvar-hangup-line-asterisk-23.6.0.raw` | 573 | `cc9af61438896cc94f3d64156647b189a52532f13cceee62d0c82fc61a7c2650` | `5c173d5b140e1e53b7d393814db0f7269e32fb1eea0ef7a890d88c84614ca69d` |
+| `fence-getvar-hangup-line-asterisk-24.0.0.raw` | 573 | `fbd72c08b1ff6e90ec5f03ba6e4a3e0714925352ab4e2379d8bce6e91098f154` | `f44e7cb384c6f8dbb0def46a0ce5708bb5d01c5546c911856a2bdc693ee6898c` |
+| `fence-getvar-line-feed-asterisk-22.12.0.raw` | 572 | `926d52374a97c0b1eb89e2374eb6162b1f8134127ce1947f33dfb485a6736d99` | `e865b6c8a4abb7521ce5dd1c3f89b6c31724a9837fa4a7d1c16efbbab45f51f8` |
+| `fence-getvar-line-feed-asterisk-23.6.0.raw` | 571 | `53b2b7df3208bd729837edb635e375bd1d2c4ae62f3c7b2fad985b6e95072df1` | `cb6febcfdc4d0387fa0d518e37ae435c5cad5f465ae4ab7c7b70c18afa447975` |
+| `fence-getvar-line-feed-asterisk-24.0.0.raw` | 571 | `7a3a537aafc95d16a1c438370d213291f1d52952279550143aa8c6eef42aeb65` | `36b5116807e977d48f974a5d3b5d418c6fc9a9042409cdedeb8ca1894af23c24` |
+| `fence-getvar-line-feed-past-1023-asterisk-22.12.0.raw` | 1588 | `e72b99db743d839376c1361e74795dcc1983d2b4887adab5921718475c725189` | `e0807d34cdaf7e473701b3ebcb87ff01cfd77ee1fea4238dfea714301dea38df` |
+| `fence-getvar-line-feed-past-1023-asterisk-23.6.0.raw` | 1587 | `7f3f43e4cc3f08c79330b2e8de3a878b50a92bcf6b6bd813de0116eb59f7ab86` | `4c749dd54b33c04d2d6011d9dc3a4d4fac7d23df3d1dc1ceddb0c65b047d29bd` |
+| `fence-getvar-line-feed-past-1023-asterisk-24.0.0.raw` | 1587 | `f48c29e2ab7f0b313dc2fa145cadec438e0aaa55f1592aace189d8cbfc01a204` | `cd7841aa893de4c4931e20684985f34c378c1dfa9d4ae19a9b14ac76e87955c8` |
+| `fence-getvar-plain-asterisk-22.12.0.raw` | 568 | `ff5ea9bf7f6b26984687c68d010bee7ed58242c00726ccf2baa4d0164e5fe6b5` | `c2f15838ff12e75023d86b2ac9d23a5d5ec95d2765071895b321329ed10da705` |
+| `fence-getvar-plain-asterisk-23.6.0.raw` | 567 | `4f5b23ec1876308b2730e73da5fd6e24e97a7692439ca09c520ca8ba01932033` | `5de74c17c3143c29b9c44345dd5ec3f33c1e55c4946822c3257b6a46668dacc4` |
+| `fence-getvar-plain-asterisk-24.0.0.raw` | 567 | `6d431e6ddbe6cab4394db3bc328c7c9ec45e425ac9b3165a8fcc27451fba7b86` | `71fe9be82addeeab5bc2bdb9b536dd93b0b29337ab4e9111aa4cd243902d8f31` |
+| `fence-getvar-three-line-feeds-asterisk-22.12.0.raw` | 568 | `47b113f05b487b033222b9932bbffd842cf9612a4ee2cbb1fb2d9e4d178414af` | `5186d1e159a311f4346afa2f9f1cad02ab960fbb6f4095ed9b00e6feb8dd0cd2` |
+| `fence-getvar-three-line-feeds-asterisk-23.6.0.raw` | 567 | `6c8b778068cf250c76f4b1408d0e6515aad8d1b6c0fc4f7597aa9b4a901da8ae` | `f854a3ccba2514889dcd46c42df2e1d447d90ba50c9cb4ead3923792f09ca239` |
+| `fence-getvar-three-line-feeds-asterisk-24.0.0.raw` | 567 | `4ffe4f95718cd7c1e7dd96ef1b13f50e83cae2943c98951d44bb2aecce081487` | `a3232ac6aa439db0d68effebd9041e5e4f8966f92d38bc552e83460a4d4d2c10` |
+| `fence-getvar-trailing-line-feed-asterisk-22.12.0.raw` | 569 | `dd1c155c449a12ccf042e65b6046cf055662396c70658c977609cd688dbc9887` | `a9250a62c6b776b2cb802bb063191974dad730ff0bdcfc977226971e46bb0f63` |
+| `fence-getvar-trailing-line-feed-asterisk-23.6.0.raw` | 568 | `a7a27af1b466ce3a14b9eb1135e4b93142a1e55f7055528110f6a8404b4af890` | `9e2f370733248bc7f14e1d33d791a449c0f7827d2205ee2e62d837afc4403691` |
+| `fence-getvar-trailing-line-feed-asterisk-24.0.0.raw` | 568 | `149f545ff7b1fa5422fed045cf7bdb6e8ae24b86835032f3bf13837b914a5a1b` | `3a68e2fc617b0d372e8c383b74c5c14206a08e72f87913562cdd1767ef95a3a6` |
+| `fence-getvar-usage-line-asterisk-22.12.0.raw` | 573 | `8c8019d9231c8148469165c6bbb01be6bab8e2c279e50242bcb5ddf0995fd823` | `18ccbfc082131afc7aecfc161a4f9495ed2f5e33e082b99f2f92ce10f9e44982` |
+| `fence-getvar-usage-line-asterisk-23.6.0.raw` | 572 | `c832c632721dec66825d426c7aea8bcc73c0945989f0a074fa62fb6f24626878` | `2dbe311c9384fb7e4e16ffc75da782cdcc78a313027aaeebe4a79dd982a0ff06` |
+| `fence-getvar-usage-line-asterisk-24.0.0.raw` | 572 | `74b20dd20f1f48c9a0952b0a00bbf16355d504f626466086ea9fab5d38aecba7` | `0f5a3ebc7ecaa6da15b2c2ef3173feb17503552869bed87afb68b4d1ef63f0ff` |
+| `fence-hangup-before-asterisk-22.12.0.raw` | 609 | `7125395947d8d1693bf4e4635e9c6c5f73bf18bf86cd83c6a29ac16520af5f2c` | `444875f5dd0a703fdc1d206ebbc2b7bd0b6253babc0c468f3f6a57241c5629f8` |
+| `fence-hangup-before-asterisk-23.6.0.raw` | 608 | `76530bb87dd3cd91ccb97fd987244e7d1de1c75fd0621911429ba0ebeb83f74b` | `867c39ecd36df91193d2451f1c4daa840d2ab4827dd5fbc820a948e086edfa1d` |
+| `fence-hangup-before-asterisk-24.0.0.raw` | 608 | `0432df0ef659967bf90f34f9c6fa1c64ce7d23a8bde88eae6d092e1e6a0cb208` | `7dce2c266feafb581874047df4959dcd2503a600591f8c25f99d5bb189653e59` |
+| `fence-hangup-between-asterisk-22.12.0.raw` | 595 | `dc699a4e9102d4cb0cfd15f7543e16edf64c009f64b44949a8d5dbcaea46444e` | `46517eb705d8b6d8db4670005326c1e12dd018cb0b3cdf953dde553fe0e15efc` |
+| `fence-hangup-between-asterisk-23.6.0.raw` | 594 | `abcd239cd3669c6166b358d47920053cfe97f826a8ae4b70384e95ea37c2d674` | `a6812cdf5b8615c0bc771fa5f3188151d4289654a6281e6a8418a9c64e7e3f3c` |
+| `fence-hangup-between-asterisk-24.0.0.raw` | 594 | `ea341c86aff647358164741c8573e7870b5dd093c8df4b198ea52ba78676f4fc` | `1d9a632416587a1bede04defac22be34ef46b4fbd8032be788957446b7cf05e7` |
+| `fence-hangup-exit-asterisk-22.12.0.raw` | 533 | `2d02d1cae4c34f45408e8fe5502d0349270afbd7ab5a43b07810e9a7a30c1109` | `2d02d1cae4c34f45408e8fe5502d0349270afbd7ab5a43b07810e9a7a30c1109` |
+| `fence-hangup-exit-asterisk-23.6.0.raw` | 532 | `e3f0ec0f9d3ca567c505048221af97b004f0b2732dab3e9ed6c83d664bf49b30` | `e3f0ec0f9d3ca567c505048221af97b004f0b2732dab3e9ed6c83d664bf49b30` |
+| `fence-hangup-exit-asterisk-24.0.0.raw` | 532 | `1ac9bc8028a88b8195361dc9e2560883170b7da4c33439db684e4b064007f63f` | `1ac9bc8028a88b8195361dc9e2560883170b7da4c33439db684e4b064007f63f` |

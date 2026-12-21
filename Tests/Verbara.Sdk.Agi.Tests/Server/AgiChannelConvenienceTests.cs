@@ -76,10 +76,10 @@ public class AgiChannelConvenienceTests
     [Fact]
     public async Task GetVariableAsync_ShouldReturnExtra_WhenPresent()
     {
-        var (channel, _, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=1 (myValue)");
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=1 (myValue)\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        var result = await channel.GetVariableAsync("MY_VAR", TestContext.Current.CancellationToken);
+        var result = await replay.Channel.GetVariableAsync("MY_VAR", TestContext.Current.CancellationToken);
 
         result.Should().Be("myValue");
     }
@@ -87,13 +87,13 @@ public class AgiChannelConvenienceTests
     [Fact]
     public async Task GetVariableAsync_ShouldSendCorrectCommand()
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=0");
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=0\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        await channel.GetVariableAsync("CALLERID", TestContext.Current.CancellationToken);
+        await replay.Channel.GetVariableAsync("CALLERID", TestContext.Current.CancellationToken);
 
-        var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET VARIABLE \"CALLERID\"");
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(await replay.SentCommandsAsync())
+            .Should().Equal("GET VARIABLE \"CALLERID\"", "GET FULL VARIABLE \"<N>\"");
     }
 
     // ── SetVariableAsync ────────────────────────────────────────────
