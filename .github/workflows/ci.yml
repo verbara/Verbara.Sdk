@@ -367,6 +367,16 @@ jobs:
         # (Git-LFS, ADR-0041 D6), this job's checkout needs `lfs: true` — the
         # script refuses to scan an unfetched pointer rather than false-greening.
         run: python3 scripts/check-recording-redaction.py .
+      - name: Enforce provenance sidecars on captures and vendored contracts
+        # Every capture in a Recordings/ tree and every vendored contract under
+        # contracts/ carries a *.provenance.json sidecar with the keys its class
+        # requires; a contract's sidecar names its upstream commit and a licence
+        # file whose SPDX identifier it must match. Two Asterisk recording trees
+        # are excluded by exact path, with their reasons, in the script. It runs
+        # over the checked-out tree so deleting a real sidecar fails here, not
+        # only in the script's own unit tests (which run in "Coverage Script
+        # Tests" via unittest discovery). Stdlib python, no build.
+        run: python3 scripts/check-provenance-sidecars.py .
 
   functional-tests:
     name: Functional Tests (Testcontainers)
