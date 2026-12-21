@@ -925,7 +925,7 @@ The test helper that stops, starts, pauses or kills the Asterisk container no lo
 name, which could reach a container of a manual compose stack. `CONTRIBUTING.md` documents both variables. No package
 changes.
 
-### Changed: provider contracts are vendored and the SDK's use of them is checked (#PRNUM)
+### Changed: provider contracts are vendored and the SDK's use of them is checked (#816)
 
 The repository now keeps, at pinned upstream commits, the API contracts that Deepgram, Speechmatics (realtime), Google
 Speech-to-Text v1, OpenAI (the Realtime events and the transcription response) and Azure OpenAI (api-version
