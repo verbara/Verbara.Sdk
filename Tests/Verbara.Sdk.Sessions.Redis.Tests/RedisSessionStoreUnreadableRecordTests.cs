@@ -86,25 +86,30 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
         _log.Keys.Should().Equal(["s-2"], "a record that parses but names no server is unreadable too, and logged");
     }
 
-    [Fact]
-    public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(bool namesNoServer)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilAsync("s-1");
+        await SpoilAsync("s-1", record: namesNoServer ? NoServer : Unreadable);
 
         var read = async () => await store.GetAsync("s-1", CancellationToken.None);
 
         await read.Should().ThrowAsync<JsonException>("a read of one record still fails: the caller asked for that record");
     }
 
-    [Fact]
-    public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead(
+        bool namesNoServer)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-a", "L-shared", "server-a"), CancellationToken.None);
         await store.SaveAsync(Connected("s-b", "L-shared", "server-b"), CancellationToken.None);
-        await SpoilAsync("s-b", "L-shared", "server-b");
+        await SpoilAsync("s-b", "L-shared", "server-b", namesNoServer ? NoServer : Unreadable);
 
         CallSession? found = null;
         var lookup = async () => found = await store.GetByLinkedIdAsync("L-shared", CancellationToken.None);
@@ -112,6 +117,19 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
         // Skipping the unreadable candidate would make server-a's call the unique answer for an id two servers hold.
         await lookup.Should().ThrowAsync<JsonException>("a lookup is a read of one call: an unreadable candidate fails it");
         found.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetByLinkedIdAsync_ShouldThrow_WhenTheServersOwnRecordNamesNoServer()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-b", "L-shared", "server-b"), CancellationToken.None);
+        await SpoilAsync("s-b", "L-shared", "server-b", NoServer);
+
+        var lookup = async () => await store.GetByLinkedIdAsync("server-b", "L-shared", CancellationToken.None);
+
+        await lookup.Should().ThrowAsync<JsonException>(
+            "the server's own call is unreadable, not absent: reading it as absent would open a second call for it");
     }
 
     [Fact]

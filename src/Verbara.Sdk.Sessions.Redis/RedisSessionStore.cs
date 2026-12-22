@@ -319,7 +319,7 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     private static CallSessionSnapshot? Deserialize(RedisValue value) =>
         value.IsNullOrEmpty
             ? null
-            : JsonSerializer.Deserialize(value.ToString(), SessionJsonContext.Default.CallSessionSnapshot);
+            : CallSessionSnapshot.ReadOne(value.ToString());
 
     /// <summary>
     /// One record of a list read or of the maintenance's reads: <see langword="null"/> for an empty value, and for a

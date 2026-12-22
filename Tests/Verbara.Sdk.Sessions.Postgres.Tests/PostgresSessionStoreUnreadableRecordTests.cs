@@ -143,16 +143,31 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         _log.Keys.Should().Equal(["s-2"], "its key is logged");
     }
 
-    [Fact]
-    public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead(bool namesNoServer)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilAsync("session_id = 's-1'");
+        await SpoilAsync("session_id = 's-1'", namesNoServer ? NoServer : Unreadable);
 
         var read = async () => await store.GetAsync("s-1", CancellationToken.None);
 
         await read.Should().ThrowAsync<JsonException>("a read of one record still fails: the caller asked for that record");
+    }
+
+    [Fact]
+    public async Task GetByLinkedIdAsync_ShouldThrow_WhenTheServersOwnRowNamesNoServer()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
+        await SpoilAsync("session_id = 's-1'", NoServer);
+
+        var lookup = async () => await store.GetByLinkedIdAsync("server-a", "L-s-1", CancellationToken.None);
+
+        await lookup.Should().ThrowAsync<JsonException>(
+            "the server's own call is unreadable, not absent: reading it as absent would open a second call for it");
     }
 
     [Fact]
@@ -196,6 +211,8 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         (await ActiveCountAsync("session_id LIKE 'z-%'")).Should().Be(0,
             "the sweep pages past the unreadable rows to the readable ones");
         (await ActiveCountAsync("session_id LIKE 'a-%'")).Should().Be(520);
+        _log.Keys.Should().HaveCount(520, "each unreadable row's key is logged, on every page")
+            .And.OnlyHaveUniqueItems().And.AllSatisfy(k => k.Should().StartWith("a-"));
     }
 
     [Fact]

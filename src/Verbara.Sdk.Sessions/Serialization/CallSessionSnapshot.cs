@@ -200,13 +200,26 @@ internal sealed class CallSessionSnapshot
             return false;
         }
 
-        error = MissingKey(snapshot) is { } missing
-            ? new JsonException($"The stored record holds no value for {missing}, so no call can be rebuilt from it.")
-            : null;
+        error = MissingKey(snapshot) is { } missing ? NoCall(missing) : null;
         if (error is null) return true;
         snapshot = null;
         return false;
     }
+
+    /// <summary>
+    /// Reads one record asked for by its key, or one candidate of a lookup: a record that cannot be read throws, the
+    /// one that parses but holds no session id, LinkedID or server id included. A JSON <c>null</c> reads as no record.
+    /// </summary>
+    internal static CallSessionSnapshot? ReadOne(string json)
+    {
+        var snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
+        if (snapshot is not null && MissingKey(snapshot) is { } missing)
+            throw NoCall(missing);
+        return snapshot;
+    }
+
+    private static JsonException NoCall(string missing) =>
+        new($"The stored record holds no value for {missing}, so no call can be rebuilt from it.");
 
     /// <summary>
     /// The first key member <paramref name="snapshot"/> holds as null, or <see langword="null"/> when it holds all.

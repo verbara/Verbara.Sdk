@@ -307,7 +307,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private static CallSessionSnapshot? Deserialize(string? json) =>
         string.IsNullOrEmpty(json)
             ? null
-            : JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
+            : CallSessionSnapshot.ReadOne(json);
 
     /// <summary>The live rows' owner while the store is armed with an expiry, else <see langword="null"/>.</summary>
     private string? ArmedOwner => _armed && _options.ActiveRecordTtl is not null ? OwnerId : null;
