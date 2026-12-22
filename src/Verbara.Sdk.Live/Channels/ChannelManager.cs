@@ -501,10 +501,11 @@ public sealed class ChannelManager
     /// <summary>
     /// Handle a <c>Newexten</c> event: the held channel moves to the reported dialplan step. <see cref="AsteriskChannel.Context"/>,
     /// <see cref="AsteriskChannel.Extension"/> and <see cref="AsteriskChannel.Priority"/> take the reported values and
-    /// <see cref="AsteriskChannel.ExtensionHistory"/> records the visit, keeping the last 100. No channel event is raised.
+    /// <see cref="AsteriskChannel.ExtensionHistory"/> records the visit, keeping the last 100. Then
+    /// <see cref="ChannelDialplanStep"/> is raised, when it has a subscriber; with none, the step queues nothing.
     /// <para>
-    /// A report for a channel the table does not hold, or one missing any of the three values, changes nothing and
-    /// allocates nothing. Asterisk sends <c>Newexten</c> only to a manager user that reads the <c>dialplan</c> class
+    /// A report for a channel the table does not hold, or one missing any of the three values, changes nothing, raises
+    /// nothing and allocates nothing. Asterisk sends <c>Newexten</c> only to a manager user that reads the <c>dialplan</c> class
     /// and whose filter lets it through; on any other connection the channel keeps the location it was admitted with.
     /// </para>
     /// </summary>
@@ -515,6 +516,7 @@ public sealed class ChannelManager
         if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
             return;
 
+        var posted = false;
         lock (channel.SyncRoot)
         {
             // A repeated value keeps the string the channel already holds, so the history does not retain one copy per
@@ -525,7 +527,16 @@ public sealed class ChannelManager
             channel.Extension = heldExten;
             channel.Priority = step;
             channel.AddExtensionHistory(new ExtensionHistoryEntry(heldContext, heldExten, step, DateTimeOffset.UtcNow));
+            if (ChannelDialplanStep is not null)
+            {
+                _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialplanStep, nameof(ChannelDialplanStep), (AsteriskChannel)c!), this, channel, null);
+                posted = true;
+            }
         }
+
+        // Only a step someone hears drains: the most frequent AMI event pays nothing more when no one does.
+        if (posted)
+            _events.Drain();
     }
 
     /// <summary>
@@ -652,28 +663,143 @@ public sealed class ChannelManager
     public event Action<AsteriskChannel>? ChannelHeld;
     public event Action<AsteriskChannel>? ChannelUnheld;
 
-    public void OnDialBegin(string uniqueId, string destUniqueId, string destChannel, string? dialString)
+    /// <summary>
+    /// Fires for every <c>DialBegin</c> that names a destination channel (<c>DestUniqueid</c>), with the dialing
+    /// channel's and the destination's unique ids as reported (<see cref="ChannelDialInfo"/>).
+    /// <para>
+    /// Unlike <see cref="ChannelDialBegin"/>, which is raised only for a dialing channel the table holds, it is raised
+    /// whether or not the table holds either channel, and for a dial that names no dialing channel, the shape of every
+    /// AMI <c>Originate</c> (<see cref="ChannelDialInfo.CallerUniqueId"/> is then <see langword="null"/>). A dial whose
+    /// dialing channel the table holds raises <see cref="ChannelDialBegin"/> first, then this event. A <c>DialBegin</c>
+    /// that names no destination raises nothing here. Like every channel event, each subscriber is isolated: one that
+    /// throws is logged and counted, and the later ones still receive the dial.
+    /// </para>
+    /// </summary>
+    public event Action<ChannelDialInfo>? DialBegan;
+
+    /// <summary>
+    /// Fires for every <c>DialEnd</c> that names a destination channel (<c>DestUniqueid</c>), with the two unique ids and
+    /// the <c>DialStatus</c> as reported (<see cref="ChannelDialInfo"/>): the dial it closes is the
+    /// <see cref="DialBegan"/> with the same two ids. Raised under the same rules as <see cref="DialBegan"/>, after
+    /// <see cref="ChannelDialEnd"/> when that one is raised.
+    /// </summary>
+    public event Action<ChannelDialInfo>? DialEnded;
+
+    /// <summary>
+    /// Fires when a held channel moves to a dialplan step: once for each <c>Newexten</c> that
+    /// <see cref="OnNewExten"/> applies, after the channel's <see cref="AsteriskChannel.Context"/>,
+    /// <see cref="AsteriskChannel.Extension"/> and <see cref="AsteriskChannel.Priority"/> took the reported values. A
+    /// report <see cref="OnNewExten"/> ignores (a channel the table does not hold, a missing value) raises nothing.
+    /// Asterisk sends <c>Newexten</c> only to a manager user that reads the <c>dialplan</c> class and whose filter lets
+    /// it through, so on any other connection this event never fires. The channel's location may have moved on by the
+    /// time a subscriber reads it; <see cref="AsteriskChannel.ExtensionHistory"/> keeps each step.
+    /// </summary>
+    public event Action<AsteriskChannel>? ChannelDialplanStep;
+
+    /// <summary>Whether anyone subscribes to <see cref="DialBegan"/>: the server's test before a dial with no caller.</summary>
+    internal bool HasDialBeganSubscriber => DialBegan is not null;
+
+    /// <summary>Whether anyone subscribes to <see cref="DialEnded"/>: the server's test before a dial with no caller.</summary>
+    internal bool HasDialEndedSubscriber => DialEnded is not null;
+
+    public void OnDialBegin(string uniqueId, string destUniqueId, string destChannel, string? dialString) =>
+        OnDialBeginReported(uniqueId, destUniqueId, destChannel);
+
+    public void OnDialEnd(string uniqueId, string? dialStatus) =>
+        OnDialEndReported(uniqueId, destUniqueId: null, dialStatus);
+
+    /// <summary>
+    /// The server's entry for a <c>DialBegin</c>, with each value as reported: a dialing channel the table holds takes
+    /// <paramref name="destChannel"/> as its <see cref="AsteriskChannel.DialedChannel"/> and raises
+    /// <see cref="ChannelDialBegin"/>, as <see cref="OnDialBegin(string, string, string, string?)"/> always did; then
+    /// <see cref="DialBegan"/> is raised for any dial that names a destination, a dial with no dialing channel included.
+    /// </summary>
+    internal void OnDialBeginReported(string? uniqueId, string? destUniqueId, string? destChannel)
     {
-        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel)) return;
-        lock (channel.SyncRoot)
+        // Read once: a dial no one hears is neither queued nor costs more than this test.
+        var announce = destUniqueId is not null && DialBegan is not null;
+        if (uniqueId is not null && _channelsByUniqueId.TryGetValue(uniqueId, out var channel))
         {
-            channel.DialedChannel = destChannel;
-            if (ChannelDialBegin is not null)
-                _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialBegin, nameof(ChannelDialBegin), (AsteriskChannel)c!), this, channel, null);
+            lock (channel.SyncRoot)
+            {
+                channel.DialedChannel = destChannel;
+                if (ChannelDialBegin is not null)
+                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialBegin, nameof(ChannelDialBegin), (AsteriskChannel)c!), this, channel, null);
+                if (announce)
+                    PostDialBegan(uniqueId, destUniqueId!);
+            }
+            _events.Drain();
+            return;
         }
+
+        if (!announce)
+            return;
+        PostDialBegan(uniqueId, destUniqueId!);
         _events.Drain();
     }
 
-    public void OnDialEnd(string uniqueId, string? dialStatus)
+    /// <summary>
+    /// The server's entry for a <c>DialEnd</c>, with each value as reported: a dialing channel the table holds takes
+    /// <paramref name="dialStatus"/> as its <see cref="AsteriskChannel.DialStatus"/> and raises
+    /// <see cref="ChannelDialEnd"/>, as <see cref="OnDialEnd(string, string?)"/> always did; then
+    /// <see cref="DialEnded"/> is raised for any dial that names a destination, a dial with no dialing channel included.
+    /// </summary>
+    internal void OnDialEndReported(string? uniqueId, string? destUniqueId, string? dialStatus)
     {
-        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel)) return;
-        lock (channel.SyncRoot)
+        var announce = destUniqueId is not null && DialEnded is not null;
+        if (uniqueId is not null && _channelsByUniqueId.TryGetValue(uniqueId, out var channel))
         {
-            channel.DialStatus = dialStatus;
-            if (ChannelDialEnd is not null)
-                _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialEnd, nameof(ChannelDialEnd), (AsteriskChannel)c!), this, channel, null);
+            lock (channel.SyncRoot)
+            {
+                channel.DialStatus = dialStatus;
+                if (ChannelDialEnd is not null)
+                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialEnd, nameof(ChannelDialEnd), (AsteriskChannel)c!), this, channel, null);
+                if (announce)
+                    PostDialEnded(uniqueId, destUniqueId!, dialStatus);
+            }
+            _events.Drain();
+            return;
         }
+
+        if (!announce)
+            return;
+        PostDialEnded(uniqueId, destUniqueId!, dialStatus);
         _events.Drain();
+    }
+
+    // The three values travel as the outbox's own arguments, so a queued dial costs the entry and nothing else.
+    private void PostDialBegan(string? uniqueId, string destUniqueId) =>
+        _events.Post(static (m, caller, dest, _) =>
+        {
+            var manager = (ChannelManager)m;
+            manager.RaiseDial(manager.DialBegan, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
+        }, this, uniqueId, destUniqueId, null);
+
+    private void PostDialEnded(string? uniqueId, string destUniqueId, string? dialStatus) =>
+        _events.Post(static (m, caller, dest, status) =>
+        {
+            var manager = (ChannelManager)m;
+            manager.RaiseDial(manager.DialEnded, nameof(DialEnded), new ChannelDialInfo((string?)caller, (string)dest!, (string?)status));
+        }, this, uniqueId, destUniqueId, dialStatus);
+
+    /// <summary>The <see cref="ChannelDialInfo"/> shape of <see cref="Raise"/>: each subscriber in its own guard.</summary>
+    private void RaiseDial(Action<ChannelDialInfo>? handlers, string eventName, ChannelDialInfo dial)
+    {
+        if (handlers is null)
+            return;
+
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                handler(dial);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LiveMetrics.ChannelSubscriberFaults.Add(1);
+                ReportSubscriberFailure(ex, eventName, dial.CallerUniqueId ?? dial.DestinationUniqueId);
+            }
+        }
     }
 
     public void OnHold(string uniqueId, string? musicClass)
