@@ -11,7 +11,7 @@ namespace Verbara.Sdk.Sessions.Tests.Manager;
 /// stays on hold until the last held channel's end of hold, with one call-resumed event then.
 /// </summary>
 /// <remarks>
-/// Synthetic frames over <see cref="WrapUpRig"/>, in the order the phase-0b <c>h2</c> captures show for the two holds
+/// Synthetic frames over <see cref="WrapUpRig"/>, in the order the recorded overlapping-hold captures show for the two holds
 /// (the caller's <c>Hold</c>, then the agent's, before any <c>Unhold</c>); no capture holds an <c>Unhold</c> of either,
 /// so both orders of the two ends of hold are synthetic. The hold clock reads the wall clock: each test moves the first
 /// hold's start back by <see cref="HeldBefore"/> under the session's lock, so a clock the second hold restarted, or the
