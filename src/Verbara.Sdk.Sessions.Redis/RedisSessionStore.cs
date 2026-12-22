@@ -321,6 +321,19 @@ public sealed partial class RedisSessionStore : SessionStoreBase
             ? null
             : JsonSerializer.Deserialize(value.ToString(), SessionJsonContext.Default.CallSessionSnapshot);
 
+    /// <summary>
+    /// One record of a list read or of the maintenance's reads: <see langword="null"/> for an empty value, and for a
+    /// record that cannot be read, which is logged with its session id. A read of one session, and each candidate of a
+    /// LinkedID lookup, deserialize with <see cref="Deserialize"/> instead and fail on such a record.
+    /// </summary>
+    private CallSessionSnapshot? ReadOneOfMany(RedisValue value, string sessionId)
+    {
+        if (value.IsNullOrEmpty) return null;
+        if (CallSessionSnapshot.TryReadOneOfMany(value.ToString(), out var snapshot, out var error)) return snapshot;
+        LogUnreadableRecord(MaintenanceLogger, error, sessionId);
+        return null;
+    }
+
     /// <inheritdoc />
     public override async ValueTask SaveAsync(CallSession session, CancellationToken ct)
     {
@@ -525,10 +538,13 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         batch.Execute();
         var values = await Task.WhenAll(getTasks).WaitAsync(ct).ConfigureAwait(false);
 
-        sessions.AddRange(values
-            .Select(Deserialize)
-            .OfType<CallSessionSnapshot>()
-            .Select(static snapshot => snapshot.ToSession()));
+        // Each record on its own: one that cannot be read (a later release's shape, a damaged value) is skipped and its
+        // key logged, and the rest of the list is returned.
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (ReadOneOfMany(values[i], memberIds[i].ToString()) is { } snapshot)
+                sessions.Add(snapshot.ToSession());
+        }
 
         return sessions;
     }
@@ -773,8 +789,10 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         var expiries = new List<Task<bool>>();
         batch = db.CreateBatch();
         var deadlined = 0L;
-        foreach (var snapshot in values.Select(Deserialize).OfType<CallSessionSnapshot>().Where(static s => !IsTerminal(s.State)))
+        for (var i = 0; i < values.Length; i++)
         {
+            if (ReadOneOfMany(values[i], undated[i].ToString()) is not { } snapshot || IsTerminal(snapshot.State))
+                continue;
             expiries.Add(batch.KeyExpireAsync(SessionKey(snapshot.SessionId), ttl));
             expiries.Add(batch.KeyExpireAsync(LinkedIndexKey(snapshot.LinkedId), indexTtl));
             deadlined++;
@@ -789,4 +807,8 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
         Message = "Session store cleanup: {Removed} active-set entries whose session had expired were removed, and {Deadlined} live records written without an expiry were given one.")]
     private static partial void LogPurged(ILogger logger, long removed, long deadlined);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning,
+        Message = "Session store skipped the stored record of session {SessionId}: it could not be read. The rest of the list was read.")]
+    private static partial void LogUnreadableRecord(ILogger logger, Exception? exception, string sessionId);
 }

@@ -338,6 +338,25 @@ public sealed class RedisSessionStoreActiveRecordTtlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MaintainAsync_ShouldGiveADeadline_ToTheReadableUndatedRecords_WhenOneCannotBeRead()
+    {
+        // Written by a store without the option; then one record overwritten with a state no release knows.
+        var old = CreateStore(ttl: null);
+        await old.SaveAsync(Live("good-1", "L1"), CancellationToken.None);
+        await old.SaveAsync(Live("bad", "L2"), CancellationToken.None);
+        await old.SaveAsync(Live("good-2", "L3"), CancellationToken.None);
+        await Db.StringSetAsync(SessionKey("bad"),
+            """{"sessionId":"bad","linkedId":"L2","serverId":"server-a","state":"NoSuchState"}""");
+        var store = CreateStore(TimeSpan.FromMinutes(1));
+
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await PttlAsync(SessionKey("good-1"))).Should().BePositive("the run reads past the unreadable record");
+        (await PttlAsync(SessionKey("good-2"))).Should().BePositive();
+        (await PttlAsync(SessionKey("bad"))).Should().Be(-1, "a record that cannot be read is skipped");
+    }
+
+    [Fact]
     public async Task MaintainAsync_ShouldGiveTheIndexKeyTheRetention_ToAnActiveRecordWrittenWithoutOne_WhenRetentionIsLonger()
     {
         await CreateStore(ttl: null, retention: TimeSpan.FromSeconds(3)).SaveAsync(Live("old"), CancellationToken.None);

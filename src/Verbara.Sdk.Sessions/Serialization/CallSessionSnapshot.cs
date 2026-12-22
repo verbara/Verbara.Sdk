@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Verbara.Sdk.Enums;
 
 namespace Verbara.Sdk.Sessions.Serialization;
@@ -175,6 +176,28 @@ internal sealed class CallSessionSnapshot
             session.SetMetadata(kv.Key, kv.Value);
 
         return session;
+    }
+
+    /// <summary>
+    /// Reads one record of a read of several (a store's active list, its maintenance's expired records): a record that
+    /// cannot be read returns <see langword="false"/> with its <paramref name="error"/>, so the caller skips it, logs its
+    /// key and reads the rest. A read of one record, by its key or as the one answer to a lookup, does not use this: it
+    /// fails, as the caller asked for that record.
+    /// </summary>
+    internal static bool TryReadOneOfMany(string json, out CallSessionSnapshot? snapshot, out JsonException? error)
+    {
+        try
+        {
+            snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
+            error = null;
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            snapshot = null;
+            error = ex;
+            return false;
+        }
     }
 
     /// <summary>The state as stored: the left-alone state is stored as connected (plus its mark).</summary>

@@ -1,0 +1,176 @@
+using System.Text.Json;
+using FluentAssertions;
+using Npgsql;
+using Verbara.Sdk.Enums;
+using Verbara.Sdk.Sessions;
+using Xunit;
+
+namespace Verbara.Sdk.Sessions.Postgres.Tests;
+
+/// <summary>
+/// A stored row this release cannot read (a later release's shape, a damaged value) is skipped by a read of several rows,
+/// which returns the rest, and by the maintenance's sweep, which ends every readable expired row and pages past it in
+/// key order; a read of that one row still fails. A left-alone call is stored as a connected one plus its mark. These
+/// tests use a table of their own with both migrations.
+/// </summary>
+[Collection("Postgres")]
+[Trait("Category", "Integration")]
+public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
+{
+    private const string Table = "unread_sessions";
+    private const string Owners = "unread_sessions_owners";
+    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
+
+    /// <summary>A record whose state no release knows: the reader fails on it.</summary>
+    private const string Unreadable = """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"NoSuchState"}""";
+
+    private readonly PostgresFixture _fixture;
+
+    public PostgresSessionStoreUnreadableRecordTests(PostgresFixture fixture) => _fixture = fixture;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _fixture.FlushAsync();
+        foreach (var file in new[] { "001_create_sessions_table.sql", "002_add_session_owners.sql" })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Join(AppContext.BaseDirectory, "Migrations", file));
+            var lines = sql.Split('\n').Where(static l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal));
+            foreach (var statement in string.Join('\n', lines)
+                         .Replace("asterisk_call_sessions", Table, StringComparison.Ordinal)
+                         .Replace("ix_asterisk_sessions_", $"ix_{Table}_", StringComparison.Ordinal)
+                         .Split(';').Select(static st => st.Trim()).Where(static st => st.Length > 0))
+                await ExecAsync(statement);
+        }
+
+        await ExecAsync($"TRUNCATE {Table}; TRUNCATE {Owners};");
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private PostgresSessionStore CreateStore(TimeSpan? ttl = null, bool arm = false)
+    {
+        var store = new PostgresSessionStore(_fixture.DataSource, new PostgresSessionStoreOptions
+        {
+            TableName = Table,
+            SchemaName = "public",
+            ActiveRecordTtl = ttl,
+        });
+        if (arm) store.ArmMaintenance();
+        return store;
+    }
+
+    private static CallSession Connected(string sessionId)
+    {
+        var session = new CallSession(sessionId, "L-" + sessionId, "server-a", CallDirection.Inbound);
+        session.Transition(CallSessionState.Dialing);
+        session.Transition(CallSessionState.Connected);
+        return session;
+    }
+
+    private async Task ExecAsync(string sql)
+    {
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<T?> ScalarAsync<T>(string sql)
+    {
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        var value = await cmd.ExecuteScalarAsync();
+        return value is null or DBNull ? default : (T)value;
+    }
+
+    private Task SpoilAsync(string where) =>
+        ExecAsync($"UPDATE {Table} SET snapshot = '{Unreadable}'::jsonb WHERE {where}");
+
+    private Task AgeAsync(string where) =>
+        ExecAsync($"UPDATE {Table} SET updated_at = now() - interval '1 hour' WHERE {where}");
+
+    private Task<long> ActiveCountAsync(string where) =>
+        ScalarAsync<long>($"SELECT count(*) FROM {Table} WHERE completed_at IS NULL AND ({where})");
+
+    [Fact]
+    public async Task GetActiveAsync_ShouldReturnTheReadableRows_WhenOneRowCannotBeRead()
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-2'");
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
+        await SpoilAsync("session_id = 's-1'");
+
+        var read = async () => await store.GetAsync("s-1", CancellationToken.None);
+
+        await read.Should().ThrowAsync<JsonException>("a read of one record still fails: the caller asked for that record");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldEndTheReadableExpiredRows_WhenOneExpiredRowCannotBeRead()
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-2'");
+        await AgeAsync("true");
+
+        var store = CreateStore(Ttl, arm: true);
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await ActiveCountAsync("session_id IN ('s-1', 's-3')")).Should().Be(0, "every readable expired row is ended");
+        (await ActiveCountAsync("session_id = 's-2'")).Should().Be(1, "the unreadable row stays active, skipped");
+        // The next run reads it again, and still ends nothing it cannot read.
+        await store.MaintainAsync([], CancellationToken.None);
+        (await ActiveCountAsync("session_id = 's-2'")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldEndEveryReadableExpiredRow_WhenTheFirstPageInKeyOrderIsAllUnreadable()
+    {
+        // More unreadable expired rows than one sweep page (500), first in key order, then readable expired ones.
+        await ExecAsync($"""
+            INSERT INTO {Table} (session_id, linked_id, server_id, state, direction, created_at, updated_at, snapshot)
+            SELECT 'a-' || lpad(i::text, 4, '0'), 'La-' || i, 'server-a', 4, 0, now(), now() - interval '1 hour',
+                   '{Unreadable}'::jsonb
+            FROM generate_series(1, 520) AS i
+            """);
+        var old = CreateStore();
+        foreach (var id in new[] { "z-1", "z-2" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        await AgeAsync("session_id LIKE 'z-%'");
+
+        var store = CreateStore(Ttl, arm: true);
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await ActiveCountAsync("session_id LIKE 'z-%'")).Should().Be(0,
+            "the sweep pages past the unreadable rows to the readable ones");
+        (await ActiveCountAsync("session_id LIKE 'a-%'")).Should().Be(520);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ShouldStoreALeftAloneCallAsConnectedWithItsMark_AndRestoreItLeftAlone()
+    {
+        var store = CreateStore();
+        var session = Connected("s-1");
+        session.Transition(CallSessionState.LeftAlone);
+        session.LeftAloneAt = DateTimeOffset.UtcNow;
+
+        await store.SaveAsync(session, CancellationToken.None);
+
+        (await ScalarAsync<short>($"SELECT state FROM {Table} WHERE session_id = 's-1'")).Should().Be((short)CallSessionState.Connected);
+        (await ScalarAsync<string>($"SELECT snapshot ->> 'state' FROM {Table} WHERE session_id = 's-1'")).Should().Be("Connected");
+        (await ScalarAsync<bool>($"SELECT (snapshot ->> 'leftAlone')::boolean FROM {Table} WHERE session_id = 's-1'")).Should().BeTrue();
+        (await store.GetActiveAsync(CancellationToken.None)).Should().ContainSingle().Which.State.Should().Be(CallSessionState.LeftAlone);
+    }
+}

@@ -148,7 +148,7 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
 
         _getActiveSql = string.Format(
             CultureInfo.InvariantCulture,
-            "SELECT snapshot FROM {0} WHERE completed_at IS NULL",
+            "SELECT session_id, snapshot FROM {0} WHERE completed_at IS NULL",
             _qualifiedTable);
 
         _getByLinkedIdSql = string.Format(
@@ -256,8 +256,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             CultureInfo.InvariantCulture,
             """
             SELECT s.session_id, s.snapshot, s.updated_at FROM {0} s
-            WHERE s.completed_at IS NULL AND s.updated_at < now() - @ttl
+            WHERE s.completed_at IS NULL AND s.updated_at < now() - @ttl AND s.session_id > @after
               AND NOT EXISTS (SELECT 1 FROM {1} o WHERE o.owner_id = s.owner_id AND o.alive_at >= now() - @ttl)
+            ORDER BY s.session_id
             LIMIT @limit
             """,
             _qualifiedTable,
@@ -408,9 +409,18 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     public override async ValueTask<IEnumerable<CallSession>> GetActiveAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var jsons = await _dataSource.QueryListAsync(_getActiveSql,
-            static _ => { }, static r => r.GetStringOrNull("snapshot"), ct).ConfigureAwait(false);
-        return jsons.Select(Deserialize).OfType<CallSessionSnapshot>().Select(static s => s.ToSession()).ToList();
+        var rows = await _dataSource.QueryListAsync(_getActiveSql,
+            static _ => { }, static r => (Id: r.GetString("session_id"), Json: r.GetStringOrNull("snapshot")), ct)
+            .ConfigureAwait(false);
+        // Each row on its own: one that cannot be read (a later release's shape, a damaged value) is skipped and its key
+        // logged, and the rest of the list is returned.
+        var sessions = new List<CallSession>(rows.Count);
+        foreach (var (id, json) in rows)
+        {
+            if (ReadOneOfMany(json, id) is { } snapshot)
+                sessions.Add(snapshot.ToSession());
+        }
+        return sessions;
     }
 
     /// <inheritdoc />
@@ -660,38 +670,43 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     }
 
     /// <summary>
-    /// Ends, pass after pass, the active rows nobody saved for the expiry and no beating owner holds; a row saved since
-    /// it was read is left alone. Stops at the first pass that ends no row.
+    /// Ends, page after page in key order, the active rows nobody saved for the expiry and no beating owner holds; a row
+    /// saved since it was read is left alone. Each page starts past the last key the previous one read, whether that row
+    /// was ended or skipped (a row with no record, or one that cannot be read, which is logged with its key), so a page
+    /// that ends nothing does not stop the run; the run stops at a page shorter than the page size.
     /// </summary>
     private async ValueTask<long> SweepAsync(TimeSpan ttl, CancellationToken ct)
     {
         var total = 0L;
+        var after = string.Empty;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
+            var cursor = after;
             var rows = await _dataSource.QueryListAsync(_sweepSelectSql,
                 p =>
                 {
                     p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
+                    p.Add(new NpgsqlParameter("after", NpgsqlDbType.Text) { Value = cursor });
                     p.Add(new NpgsqlParameter("limit", NpgsqlDbType.Integer) { Value = SweepPageSize });
                 },
                 ExpiredRow.Map, ct).ConfigureAwait(false);
             if (rows.Count == 0) return total;
+            after = rows[^1].SessionId;
 
             if (SweepEndHook is { } hook)
                 await hook().ConfigureAwait(false);
 
-            var endedThisPass = 0;
-            foreach (var (row, stored) in rows
-                         .Select(static r => (Row: r, Stored: Deserialize(r.Snapshot)))
-                         .Where(static x => x.Stored is not null))
+            foreach (var row in rows)
             {
-                var session = stored!.ToSession();
+                if (ReadOneOfMany(row.Snapshot, row.SessionId) is not { } stored)
+                    continue;
+                var session = stored.ToSession();
                 session.TryEndUntracked();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
                 var completedAt = snapshot.CompletedAt ?? DateTimeOffset.UtcNow;
-                endedThisPass += await _dataSource.ExecuteAsync(_sweepEndSql,
+                total += await _dataSource.ExecuteAsync(_sweepEndSql,
                     p =>
                     {
                         p.Add(new NpgsqlParameter("state", NpgsqlDbType.Smallint) { Value = (short)snapshot.State });
@@ -703,9 +718,21 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                     }, ct).ConfigureAwait(false);
             }
 
-            total += endedThisPass;
-            if (endedThisPass == 0) return total;
+            if (rows.Count < SweepPageSize) return total;
         }
+    }
+
+    /// <summary>
+    /// One record of a list read or of the sweep: <see langword="null"/> for a row with no record, and for a record that
+    /// cannot be read, which is logged with its session id. A read of one session deserializes with
+    /// <see cref="Deserialize"/> instead and fails on such a record.
+    /// </summary>
+    private CallSessionSnapshot? ReadOneOfMany(string? json, string sessionId)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        if (CallSessionSnapshot.TryReadOneOfMany(json, out var snapshot, out var error)) return snapshot;
+        LogUnreadableRecord(MaintenanceLogger, error, sessionId);
+        return null;
     }
 
     private async ValueTask<long> DeleteRetainedAsync(TimeSpan retention, CancellationToken ct)
@@ -728,4 +755,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
         Message = "Session store maintenance: {Ended} active rows no live process owned were ended as expired, and {Deleted} ended rows past their retention were deleted.")]
     private static partial void LogMaintained(ILogger logger, long ended, long deleted);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning,
+        Message = "Session store skipped the stored record of session {SessionId}: it could not be read. The rest of the rows were read.")]
+    private static partial void LogUnreadableRecord(ILogger logger, Exception? exception, string sessionId);
 }
