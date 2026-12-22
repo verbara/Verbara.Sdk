@@ -1454,8 +1454,11 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                     {
                         // The answer of a call still in its initial state (an IVR, an originate
                         // answered with no dial onward) moves nothing: it is recorded, and read only
-                        // when the call ends. Nothing is published, counted or saved here.
+                        // when the call ends. Nothing is published or counted here; it is saved, as the
+                        // stored record keeps it.
+                        var answered = session.AnsweredInInitialStateAt is null;
                         session.RecordAnswerInInitialState(DateTimeOffset.UtcNow);
+                        changed |= answered && session.AnsweredInInitialStateAt is not null;
                     }
                     break;
             }
@@ -1804,6 +1807,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 && !mayHaveLostEvents && IsExitKeyLeave(session.QueueVisitJoinLocation, report.Location);
             if (session.State == CallSessionState.Queued && (session.QueueVisitAbandonReported || leftByKey))
                 session.QueueVisitEndedUnanswered = true;
+            _ = PersistAsync(session);
 
             if (CurrentVisit(session, report.Queue) is not { } visit)
                 return;
@@ -1846,6 +1850,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             }
 
             session.QueueVisitAbandonReported = true;
+            _ = PersistAsync(session);
             VisitAbandonReported?.Invoke(new QueueVisitSignal(session.SessionId, session.QueueName!, visit));
         }
     }

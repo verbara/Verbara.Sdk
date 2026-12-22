@@ -29,13 +29,13 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     private readonly IDisposable _subscription;
     private int _fences;
 
-    private CallerCauseRig(Run run, BootingAsterisk peer, VerbaraServer server)
+    private CallerCauseRig(Run run, BootingAsterisk peer, VerbaraServer server, Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store)
     {
         Run = run;
         Peer = peer;
         Server = server;
         Manager = new CallSessionManager(Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance,
-            new InMemorySessionStore(), TimeProvider.System);
+            store ?? new InMemorySessionStore(), TimeProvider.System);
         _subscription = Manager.Events.Subscribe(new Observer(_events.Enqueue));
     }
 
@@ -61,8 +61,10 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     /// <param name="second">The peer of the reconnect's socket, which turns automatic reconnection on.</param>
     /// <param name="first">The peer of the first socket; <see langword="null"/>, the default, is a booted one.</param>
     /// <param name="eventPumpCapacity">The connection's event buffer; 0, the default, keeps the SDK's.</param>
+    /// <param name="store">The manager's session store; <see langword="null"/>, the default, is an in-memory one.</param>
     public static async Task<CallerCauseRig> StartAsync(bool attach = true, bool wrapped = false,
-        BootingAsterisk? second = null, BootingAsterisk? first = null, int eventPumpCapacity = 0)
+        BootingAsterisk? second = null, BootingAsterisk? first = null, int eventPumpCapacity = 0,
+        Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store = null)
     {
         var peer = first ?? new BootingAsterisk { BootedAtLogin = true };
         var run = await Run.ConnectAsync(peer, second, autoReconnect: second is not null,
@@ -89,7 +91,7 @@ internal sealed class CallerCauseRig : IAsyncDisposable
                 server = own;
             }
 
-            var rig = new CallerCauseRig(run, peer, server) { _ownServer = own };
+            var rig = new CallerCauseRig(run, peer, server, store) { _ownServer = own };
             if (attach)
                 rig.Attach();
             await rig.FenceAsync();
