@@ -87,13 +87,14 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(bool namesNoServer)
+    [InlineData(Unreadable)]
+    [InlineData(NoServer)]
+    [InlineData("null")]
+    public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(string record)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilAsync("s-1", record: namesNoServer ? NoServer : Unreadable);
+        await SpoilAsync("s-1", record: record);
 
         var read = async () => await store.GetAsync("s-1", CancellationToken.None);
 
@@ -101,15 +102,16 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(Unreadable)]
+    [InlineData(NoServer)]
+    [InlineData("null")]
     public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead(
-        bool namesNoServer)
+        string record)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-a", "L-shared", "server-a"), CancellationToken.None);
         await store.SaveAsync(Connected("s-b", "L-shared", "server-b"), CancellationToken.None);
-        await SpoilAsync("s-b", "L-shared", "server-b", namesNoServer ? NoServer : Unreadable);
+        await SpoilAsync("s-b", "L-shared", "server-b", record);
 
         CallSession? found = null;
         var lookup = async () => found = await store.GetByLinkedIdAsync("L-shared", CancellationToken.None);

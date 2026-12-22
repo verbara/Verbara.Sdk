@@ -207,15 +207,15 @@ internal sealed class CallSessionSnapshot
     }
 
     /// <summary>
-    /// Reads one record asked for by its key, or one candidate of a lookup: a record that cannot be read throws, the
-    /// one that parses but holds no session id, LinkedID or server id included. A JSON <c>null</c> reads as no record.
+    /// Reads one stored record asked for by its key, or one candidate of a lookup: a record that cannot be read throws,
+    /// the one that parses but holds no session id, LinkedID or server id included, and so does a stored JSON
+    /// <c>null</c>, which is a value no call can be rebuilt from, not an absent record (the store reads an absent key
+    /// as no record before it calls this).
     /// </summary>
-    internal static CallSessionSnapshot? ReadOne(string json)
+    internal static CallSessionSnapshot ReadOne(string json)
     {
         var snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
-        if (snapshot is not null && MissingKey(snapshot) is { } missing)
-            throw NoCall(missing);
-        return snapshot;
+        return MissingKey(snapshot) is { } missing ? throw NoCall(missing) : snapshot!;
     }
 
     private static JsonException NoCall(string missing) =>

@@ -144,13 +144,14 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead(bool namesNoServer)
+    [InlineData(Unreadable)]
+    [InlineData(NoServer)]
+    [InlineData("null")]
+    public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead(string record)
     {
         var store = CreateStore();
         await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilAsync("session_id = 's-1'", namesNoServer ? NoServer : Unreadable);
+        await SpoilAsync("session_id = 's-1'", record);
 
         var read = async () => await store.GetAsync("s-1", CancellationToken.None);
 

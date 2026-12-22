@@ -1565,8 +1565,9 @@ and go on with the rest; up to 2.11.x one such record failed the whole read. A r
 null, its participants, events or metadata is read with none of them instead of failing. The
 Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended or skipped;
 a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still
-throws on a record it cannot read, and now also on one with no session id, LinkedID or server id, which up to 2.11.x it
-returned as a call with that key missing (or, in a lookup, skipped as another server's call).
+throws on a record it cannot read, and now also on one with no session id, LinkedID or server id or one that holds a
+JSON `null`, which up to 2.11.x it returned as a call with that key missing or as no call (or, in a lookup, skipped as
+another server's call). A key that does not exist is still no call.
 
 The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
 written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.
