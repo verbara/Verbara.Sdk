@@ -167,6 +167,7 @@ internal sealed class CallerCauseRig : IAsyncDisposable
             var left = deadline - DateTime.UtcNow;
             if (left <= TimeSpan.Zero)
                 throw new TimeoutException($"No fence {fence}* was dispatched within {Bound}.");
+            // fence-allow: GUARD-TIMEOUT — bounds one attempt's wait before a resend; the order comes from the fence that arrives, never from the clock
             var reached = await Task.WhenAny(tail.Task, Task.Delay(left < FenceResend ? left : FenceResend, TestContext.Current.CancellationToken));
             if (reached == tail.Task)
                 return;
