@@ -1559,8 +1559,10 @@ return a session it knows has ended should read that session with `GetAsync` and
 ### A stored session that cannot be read is skipped by a list read and by the maintenance
 
 **What changed.** The Redis and Postgres stores read each record of a list on its own. `GetActiveAsync`, the Redis
-maintenance and the Postgres sweep skip a record they cannot read (one written by a later release, or a damaged value),
-log a Warning with its session id, and go on with the rest; up to 2.11.x one such record failed the whole read. The
+maintenance and the Postgres sweep skip a record they cannot read (one that is not valid JSON for this release, such as
+one written by a later release, or one with no session id, LinkedID or server id), log a Warning with its session id,
+and go on with the rest; up to 2.11.x one such record failed the whole read. A record that leaves out, or holds as
+null, its participants, events or metadata is read with none of them instead of failing. The
 Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended or skipped;
 a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still
 throws on a record it cannot read.

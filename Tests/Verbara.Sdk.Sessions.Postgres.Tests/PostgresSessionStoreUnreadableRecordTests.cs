@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
@@ -8,10 +9,10 @@ using Xunit;
 namespace Verbara.Sdk.Sessions.Postgres.Tests;
 
 /// <summary>
-/// A stored row this release cannot read (a later release's shape, a damaged value) is skipped by a read of several rows,
-/// which returns the rest, and by the maintenance's sweep, which ends every readable expired row and pages past it in
-/// key order; a read of that one row still fails. A left-alone call is stored as a connected one plus its mark. These
-/// tests use a table of their own with both migrations.
+/// A stored row this release cannot read (a later release's shape, a record with no key) is skipped by a read of
+/// several rows, which returns the rest, and by the maintenance's sweep, which ends every readable expired row and
+/// pages past it in key order; a read of that one row still fails. A left-alone call is stored as a connected one plus
+/// its mark. These tests use a table of their own with both migrations.
 /// </summary>
 [Collection("Postgres")]
 [Trait("Category", "Integration")]
@@ -24,7 +25,12 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     /// <summary>A record whose state no release knows: the reader fails on it.</summary>
     private const string Unreadable = """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"NoSuchState"}""";
 
+    /// <summary>A record that parses but cannot be rebuilt into a call: it names no server.</summary>
+    private const string NoServer =
+        """{"sessionId":"x","linkedId":"x","serverId":null,"state":"Connected"}""";
+
     private readonly PostgresFixture _fixture;
+    private readonly UnreadableKeyLogger _log = new();
 
     public PostgresSessionStoreUnreadableRecordTests(PostgresFixture fixture) => _fixture = fixture;
 
@@ -56,6 +62,7 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
             ActiveRecordTtl = ttl,
         });
         if (arm) store.ArmMaintenance();
+        store.MaintenanceLogger = _log;
         return store;
     }
 
@@ -82,8 +89,8 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         return value is null or DBNull ? default : (T)value;
     }
 
-    private Task SpoilAsync(string where) =>
-        ExecAsync($"UPDATE {Table} SET snapshot = '{Unreadable}'::jsonb WHERE {where}");
+    private Task SpoilAsync(string where, string record = Unreadable) =>
+        ExecAsync($"UPDATE {Table} SET snapshot = '{record}'::jsonb WHERE {where}");
 
     private Task AgeAsync(string where) =>
         ExecAsync($"UPDATE {Table} SET updated_at = now() - interval '1 hour' WHERE {where}");
@@ -102,6 +109,38 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         var active = await store.GetActiveAsync(CancellationToken.None);
 
         active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "the unreadable row's key is logged");
+    }
+
+    [Fact]
+    public async Task GetActiveAsync_ShouldReturnTheReadableRows_WhenOneRowNamesNoServer()
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-2'", NoServer);
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "a row that parses but names no server is unreadable too, and logged");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldEndTheReadableExpiredRows_WhenOneExpiredRowNamesNoServer()
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-2'", NoServer);
+        await AgeAsync("true");
+
+        var store = CreateStore(Ttl, arm: true);
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await ActiveCountAsync("session_id IN ('s-1', 's-3')")).Should().Be(0, "every readable expired row is ended");
+        (await ActiveCountAsync("session_id = 's-2'")).Should().Be(1, "the row with no server stays active, skipped");
+        _log.Keys.Should().Equal(["s-2"], "its key is logged");
     }
 
     [Fact]
@@ -130,6 +169,7 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
 
         (await ActiveCountAsync("session_id IN ('s-1', 's-3')")).Should().Be(0, "every readable expired row is ended");
         (await ActiveCountAsync("session_id = 's-2'")).Should().Be(1, "the unreadable row stays active, skipped");
+        _log.Keys.Should().Equal(["s-2"], "the unreadable row's key is logged");
         // The next run reads it again, and still ends nothing it cannot read.
         await store.MaintainAsync([], CancellationToken.None);
         (await ActiveCountAsync("session_id = 's-2'")).Should().Be(1);
@@ -172,5 +212,27 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         (await ScalarAsync<string>($"SELECT snapshot ->> 'state' FROM {Table} WHERE session_id = 's-1'")).Should().Be("Connected");
         (await ScalarAsync<bool>($"SELECT (snapshot ->> 'leftAlone')::boolean FROM {Table} WHERE session_id = 's-1'")).Should().BeTrue();
         (await store.GetActiveAsync(CancellationToken.None)).Should().ContainSingle().Which.State.Should().Be(CallSessionState.LeftAlone);
+    }
+
+    /// <summary>Keeps the session id of each unreadable record the store logs (its event 2).</summary>
+    private sealed class UnreadableKeyLogger : ILogger
+    {
+        private readonly List<string> _keys = [];
+
+        public IReadOnlyList<string> Keys { get { lock (_keys) return [.. _keys]; } }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (eventId.Id != 2 || state is not IReadOnlyList<KeyValuePair<string, object?>> values) return;
+            foreach (var (name, value) in values)
+            {
+                if (string.Equals(name, "SessionId", StringComparison.OrdinalIgnoreCase) && value is string key)
+                    lock (_keys) _keys.Add(key);
+            }
+        }
     }
 }

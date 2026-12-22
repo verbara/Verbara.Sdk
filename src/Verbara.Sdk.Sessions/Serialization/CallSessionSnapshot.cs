@@ -168,11 +168,13 @@ internal sealed class CallSessionSnapshot
         if (HoldStartedAt is not null && HeldChannels is { Count: > 0 } held)
             session.RestoreHeldChannels(held);
 
-        foreach (var p in Participants)
+        // A record that leaves a collection out, or holds it as null, is read with none of it: the reader does not
+        // apply the members' empty initial values, and a record no release wrote must not fail the read of its call.
+        foreach (var p in Participants ?? [])
             session.AddParticipant(p);
-        foreach (var e in Events)
+        foreach (var e in Events ?? [])
             session.AddEvent(e);
-        foreach (var kv in Metadata)
+        foreach (var kv in Metadata ?? [])
             session.SetMetadata(kv.Key, kv.Value);
 
         return session;
@@ -180,17 +182,16 @@ internal sealed class CallSessionSnapshot
 
     /// <summary>
     /// Reads one record of a read of several (a store's active list, its maintenance's expired records): a record that
-    /// cannot be read returns <see langword="false"/> with its <paramref name="error"/>, so the caller skips it, logs its
-    /// key and reads the rest. A read of one record, by its key or as the one answer to a lookup, does not use this: it
-    /// fails, as the caller asked for that record.
+    /// cannot be read returns <see langword="false"/> with its <paramref name="error"/>, so the caller skips it, logs
+    /// its key and reads the rest. A read of one record, by its key or as the one answer to a lookup, does not use
+    /// this: it fails, as the caller asked for that record. A record that parses but holds no session id, LinkedID or
+    /// server id is unreadable too: no call can be rebuilt from it.
     /// </summary>
     internal static bool TryReadOneOfMany(string json, out CallSessionSnapshot? snapshot, out JsonException? error)
     {
         try
         {
             snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
-            error = null;
-            return true;
         }
         catch (JsonException ex)
         {
@@ -198,7 +199,26 @@ internal sealed class CallSessionSnapshot
             error = ex;
             return false;
         }
+
+        error = MissingKey(snapshot) is { } missing
+            ? new JsonException($"The stored record holds no value for {missing}, so no call can be rebuilt from it.")
+            : null;
+        if (error is null) return true;
+        snapshot = null;
+        return false;
     }
+
+    /// <summary>
+    /// The first key member <paramref name="snapshot"/> holds as null, or <see langword="null"/> when it holds all.
+    /// </summary>
+    private static string? MissingKey(CallSessionSnapshot? snapshot) => snapshot switch
+    {
+        null => "the record",
+        { SessionId: null } => "sessionId",
+        { LinkedId: null } => "linkedId",
+        { ServerId: null } => "serverId",
+        _ => null,
+    };
 
     /// <summary>The state as stored: the left-alone state is stored as connected (plus its mark).</summary>
     private static CallSessionState Stored(CallSessionState state) =>

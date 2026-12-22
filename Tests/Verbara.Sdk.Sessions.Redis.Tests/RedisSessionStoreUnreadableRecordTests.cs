@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Xunit;
@@ -7,9 +8,9 @@ using Xunit;
 namespace Verbara.Sdk.Sessions.Redis.Tests;
 
 /// <summary>
-/// A stored record this release cannot read (a later release's shape, a damaged value) is skipped by a read of several
-/// records, which returns the rest; a read of that one record, and a LinkedID lookup that would have to choose among
-/// candidates, still fail. A left-alone call is stored as a connected one plus its mark.
+/// A stored record this release cannot read (a later release's shape, a record with no key) is skipped by a read of
+/// several records, which returns the rest; a read of that one record, and a LinkedID lookup that would have to choose
+/// among candidates, still fail. A left-alone call is stored as a connected one plus its mark.
 /// </summary>
 [Collection("Redis")]
 [Trait("Category", "Integration")]
@@ -27,8 +28,19 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     public ValueTask InitializeAsync() => new(_fixture.FlushAsync());
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private RedisSessionStore CreateStore() =>
-        new(_fixture.Redis, new RedisSessionStoreOptions { KeyPrefix = Prefix, CompletedRetention = TimeSpan.FromMinutes(10) });
+    /// <summary>A record that parses but cannot be rebuilt into a call: it names no server.</summary>
+    private const string NoServer =
+        """{"sessionId":"%ID%","linkedId":"%L%","serverId":null,"state":"Connected"}""";
+
+    private readonly UnreadableKeyLogger _log = new();
+
+    private RedisSessionStore CreateStore()
+    {
+        var store = new RedisSessionStore(_fixture.Redis,
+            new RedisSessionStoreOptions { KeyPrefix = Prefix, CompletedRetention = TimeSpan.FromMinutes(10) });
+        store.MaintenanceLogger = _log;
+        return store;
+    }
 
     private static CallSession Connected(string sessionId, string linkedId = "L-1", string serverId = "server-a")
     {
@@ -39,9 +51,11 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     /// <summary>Overwrites the stored record of <paramref name="sessionId"/> with one no reader can read.</summary>
-    private Task<bool> SpoilAsync(string sessionId, string linkedId = "L-1", string serverId = "server-a") =>
+    private Task<bool> SpoilAsync(string sessionId, string linkedId = "L-1", string serverId = "server-a",
+        string record = Unreadable) =>
         _fixture.Redis.GetDatabase().StringSetAsync($"{Prefix}session:{sessionId}",
-            Unreadable.Replace("%ID%", sessionId, StringComparison.Ordinal).Replace("%L%", linkedId, StringComparison.Ordinal)
+            record.Replace("%ID%", sessionId, StringComparison.Ordinal)
+                .Replace("%L%", linkedId, StringComparison.Ordinal)
                 .Replace("%S%", serverId, StringComparison.Ordinal));
 
     [Fact]
@@ -55,6 +69,21 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
         var active = await store.GetActiveAsync(CancellationToken.None);
 
         active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "the unreadable record's key is logged");
+    }
+
+    [Fact]
+    public async Task GetActiveAsync_ShouldReturnTheReadableRecords_WhenOneRecordNamesNoServer()
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilAsync("s-2", "L-s-2", record: NoServer);
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "a record that parses but names no server is unreadable too, and logged");
     }
 
     [Fact]
@@ -104,5 +133,27 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
         (await store.GetActiveAsync(CancellationToken.None)).Should().ContainSingle()
             .Which.State.Should().Be(CallSessionState.LeftAlone);
         (await store.GetAsync("s-1", CancellationToken.None))!.State.Should().Be(CallSessionState.LeftAlone);
+    }
+
+    /// <summary>Keeps the session id of each unreadable record the store logs (its event 2).</summary>
+    private sealed class UnreadableKeyLogger : ILogger
+    {
+        private readonly List<string> _keys = [];
+
+        public IReadOnlyList<string> Keys { get { lock (_keys) return [.. _keys]; } }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (eventId.Id != 2 || state is not IReadOnlyList<KeyValuePair<string, object?>> values) return;
+            foreach (var (name, value) in values)
+            {
+                if (string.Equals(name, "SessionId", StringComparison.OrdinalIgnoreCase) && value is string key)
+                    lock (_keys) _keys.Add(key);
+            }
+        }
     }
 }

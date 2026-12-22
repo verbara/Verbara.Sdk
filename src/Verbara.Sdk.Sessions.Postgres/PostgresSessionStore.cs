@@ -412,8 +412,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var rows = await _dataSource.QueryListAsync(_getActiveSql,
             static _ => { }, static r => (Id: r.GetString("session_id"), Json: r.GetStringOrNull("snapshot")), ct)
             .ConfigureAwait(false);
-        // Each row on its own: one that cannot be read (a later release's shape, a damaged value) is skipped and its key
-        // logged, and the rest of the list is returned.
+        // Each row on its own: one that cannot be read (a later release's shape, a record with no key) is skipped and
+        // its key logged, and the rest of the list is returned.
         var sessions = new List<CallSession>(rows.Count);
         foreach (var (id, json) in rows)
         {
