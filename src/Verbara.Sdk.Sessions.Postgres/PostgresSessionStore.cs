@@ -697,8 +697,9 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             if (SweepEndHook is { } hook)
                 await hook().ConfigureAwait(false);
 
-            foreach (var row in rows)
+            for (var i = 0; i < rows.Count; i++)
             {
+                var row = rows[i];
                 if (ReadOneOfMany(row.Snapshot, row.SessionId) is not { } stored)
                     continue;
                 var session = stored.ToSession();
