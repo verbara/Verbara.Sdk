@@ -1604,6 +1604,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // One clock read, on the manager's clock, is the transfer's instant: the notification's timestamp and the
             // start the announcement of the call's return to connected waits from.
             var transferredAt = _timeProvider.GetUtcNow();
+            var wasConnected = session.State == CallSessionState.Connected;
             if (session.TryTransition(CallSessionState.Transferring))
             {
                 // A new transfer, not the return from an unanswered queue visit.
@@ -1613,9 +1614,46 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                     CallSessionEventType.Transfer, null, info.TargetChannel, info.TransferType));
                 Publish(new CallTransferredEvent(session.SessionId, session.ServerId,
                     transferredAt, info.TransferType, info.TargetChannel), attachment);
+
+                // A successful attended transfer into a bridge that already joins the call: the destination entered
+                // that bridge before the transfer was reported, and nothing after the report announces a connection,
+                // so the call is back in conversation now, announced once, from the transfer's own clock read.
+                if (wasConnected && JoinsTheCallAlready(info, session, index, attachment.Server))
+                {
+                    var enteredFrom = EnterConnected(session);
+                    RecordConnectionMember(session, enteredFrom, null, null);
+                    PublishConnected(session, enteredFrom, null, null, attachment, transferredAt);
+                }
+
                 _ = PersistAsync(session);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="info"/> is a successful attended transfer whose destination is a bridge the report names,
+    /// holding, as the server's bridge table reads when the report is delivered, at least two channels of
+    /// <paramref name="session"/>. A failed transfer, a transfer to an application, a report that names no destination,
+    /// and a destination bridge holding fewer than two of the call's channels are not. Called under the session's lock.
+    /// </summary>
+    private static bool JoinsTheCallAlready(BridgeTransferInfo info, CallSession session, ServerIndex index,
+        VerbaraServer server)
+    {
+        if (!string.Equals(info.TransferType, "Attended", StringComparison.Ordinal)
+            || !string.Equals(info.Result, "Success", StringComparison.Ordinal)
+            || !string.Equals(info.DestType, "Bridge", StringComparison.Ordinal)
+            || info.DestinationBridgeId is not { } destination
+            || server.Bridges.GetById(destination) is not { } bridge)
+            return false;
+
+        var ofTheCall = 0;
+        foreach (var member in bridge.Channels)
+        {
+            if (index.ByChannelId.TryGetValue(member.Key, out var owner) && ReferenceEquals(owner, session)
+                && ++ofTheCall >= 2)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -2015,7 +2053,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <para>
     /// One clock read, on the manager's clock, is both the event's timestamp and, for the call's first announcement,
     /// <see cref="CallSession.ConnectedAt"/>, set here and nowhere else on a transition, so a subscriber always finds the
-    /// call connected and its connected time set. For a connection that answers a queue visit (the move came from
+    /// call connected and its connected time set; a caller that already read the clock for the report that made the
+    /// move (a transfer's return) passes that reading as <paramref name="at"/>. For a connection that answers a queue visit (the move came from
     /// <see cref="CallSessionState.Queued"/>) it also records the visit's wait in the queue wait-time histogram
     /// (<c>sessions.wait_time</c>), from the visit's start (<see cref="CallSession.QueueVisitStartedAt"/>) to this
     /// connection, falling back to the call's wait since it was created for a visit the manager never saw open; a wait
@@ -2036,12 +2075,12 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// </para>
     /// </summary>
     private void PublishConnected(CallSession session, CallSessionState? enteredFrom, string? agentId,
-        string? memberInterface, ServerSubscriptions attachment)
+        string? memberInterface, ServerSubscriptions attachment, DateTimeOffset? at = null)
     {
         if (!MakesConnection(enteredFrom))
             return;
 
-        var connectedAt = _timeProvider.GetUtcNow();
+        var connectedAt = at ?? _timeProvider.GetUtcNow();
         session.ConnectedAt ??= connectedAt;
         session.TransferringAfterUnansweredVisit = false;
         session.AwaitingAnswerAfterUnansweredVisit = false;

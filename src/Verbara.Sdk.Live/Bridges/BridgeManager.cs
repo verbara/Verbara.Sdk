@@ -351,7 +351,19 @@ public sealed class BridgeManager
     /// carried none).
     /// </summary>
     public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result,
-        string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId)
+        string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId) =>
+        OnAttendedTransfer(origBridgeId, secondBridgeId, destType, result, transfererUniqueId, secondTransfererUniqueId,
+            transfereeUniqueId, destinationBridgeId: null);
+
+    /// <summary>
+    /// Called when Asterisk fires an AttendedTransfer event: raises <see cref="TransferOccurred"/> with the three channel
+    /// ids of the overload above and <see cref="BridgeTransferInfo.DestinationBridgeId"/> set from the event's
+    /// <c>DestBridgeUniqueid</c>, as reported (<see langword="null"/> when the event carried none). The server's own
+    /// dispatch calls this overload.
+    /// </summary>
+    public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result,
+        string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId,
+        string? destinationBridgeId)
     {
         if (TransferOccurred is not { } handlers)
             return;
@@ -361,6 +373,7 @@ public sealed class BridgeManager
             TransfererUniqueId = transfererUniqueId,
             SecondTransfererUniqueId = secondTransfererUniqueId,
             TransfereeUniqueId = transfereeUniqueId,
+            DestinationBridgeId = destinationBridgeId,
         };
         RaiseTransfer(handlers, info, null);
     }

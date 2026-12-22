@@ -3732,7 +3732,8 @@ public sealed class VerbaraServer : IVerbaraServer
                         ate.Result,
                         ate.OrigTransfererUniqueid,
                         ate.SecondTransfererUniqueid,
-                        ate.TransfereeUniqueid);
+                        ate.TransfereeUniqueid,
+                        ate.DestBridgeUniqueid);
                     break;
             }
         }

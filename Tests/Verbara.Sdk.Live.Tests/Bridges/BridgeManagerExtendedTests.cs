@@ -125,6 +125,34 @@ public sealed class BridgeManagerExtendedTests
     }
 
     [Fact]
+    public void OnAttendedTransfer_ShouldCarryTheDestinationBridge_WhenItIsGiven()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1", "bridge-1");
+
+        fired.Should().Be(new BridgeTransferInfo("bridge-1", "Attended", null, "bridge-2", "Bridge", "Success")
+        {
+            TransfererUniqueId = "agent.1",
+            SecondTransfererUniqueId = "agent.2",
+            TransfereeUniqueId = "caller.1",
+            DestinationBridgeId = "bridge-1",
+        });
+    }
+
+    [Fact]
+    public void OnAttendedTransfer_ShouldCarryNoDestinationBridge_WhenTheEntryTakesNone()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1");
+
+        fired!.DestinationBridgeId.Should().BeNull("the overload without it passes none");
+    }
+
+    [Fact]
     public void OnBlindTransfer_ShouldCarryTheChannelIds_WhenTheyAreGiven()
     {
         BridgeTransferInfo? fired = null;

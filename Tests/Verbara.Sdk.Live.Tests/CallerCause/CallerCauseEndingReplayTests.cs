@@ -188,11 +188,11 @@ public sealed class CallerCauseEndingReplayTests
 
         // The replayed t2 call is read "went on" on 22.12.0 and 24.0.0 (two channels other than the caller were still
         // bridged with one of its legs when it left) and not on 23.6.0, by the frozen reading of the tape cell. On
-        // 23.6.0 the caller's cause decides; the call is still transferring when it ends (no return to connected is
-        // reported after the transfer), and a transferring call ends failed whatever its cause, as in the previous
-        // release.
+        // 23.6.0 the caller's cause decides; elsewhere the last leg's written 21 does. The transfer itself returned the
+        // call to connected (its destination was already in the call's bridge), so the final state follows the cause
+        // that decides: completed on 16, failed on 21.
         var expected = image == "23.6.0"
-            ? (CallSessionState.Failed, HangupCause.NormalClearing)
+            ? (CallSessionState.Completed, HangupCause.NormalClearing)
             : (CallSessionState.Failed, HangupCause.CallRejected);
         rig.EndingOf(call).Should().Be(expected, "{0}: the measured shape keeps the caller", image);
         rig.Manager.GetRecentCompleted().Single(s => s.LinkedId == call).Events

@@ -237,7 +237,10 @@ public sealed class DialAndTransferIdsReplayTests
             TransfererUniqueId = info.TransfererUniqueId,
             SecondTransfererUniqueId = info.SecondTransfererUniqueId,
             TransfereeUniqueId = info.TransfereeUniqueId,
+            DestinationBridgeId = info.DestinationBridgeId,
         }, "the positional values are what they were before the ids were added");
+        info.DestinationBridgeId.Should().Be(transfer.Header("DestBridgeUniqueid")).And.NotBeNull(
+            "{0} {1}: the bridge the parties were joined in, as reported", fixture, step);
         if (step == CallerAttendedTransferStep)
         {
             info.TransfererUniqueId.Should().Be(caller, "{0}: the caller completes its own attended transfer", fixture);
@@ -278,6 +281,7 @@ public sealed class DialAndTransferIdsReplayTests
             TransfererUniqueId = info.TransfererUniqueId,
             TransfereeUniqueId = info.TransfereeUniqueId,
         }, "the positional values are what they were before the ids were added");
+        info.DestinationBridgeId.Should().BeNull("a blind transfer names no destination bridge");
         seen.Swallowed.Should().BeEmpty();
     }
 
