@@ -42,7 +42,16 @@ public enum CallSessionState
     /// before its hold ended (a blind transfer of the held call), it still ends the call's hold time.
     /// </summary>
     OnHold,
-    Transferring, Conference, Completed, Failed,
+
+    /// <summary>
+    /// A transfer of the call was reported. A later report that connects it (a bridge entry where someone already is,
+    /// a dial or a queue that answers) returns it to <see cref="Connected"/>, announced by one
+    /// <see cref="CallConnectedEvent"/>. A successful attended transfer into a bridge that already holds two or more of
+    /// the call's channels, of a call that was <see cref="Connected"/> when it was reported, returns it at the report
+    /// itself: the destination is already there, and nothing after the report announces a connection.
+    /// </summary>
+    Transferring,
+    Conference, Completed, Failed,
 
     /// <summary>
     /// Not produced: the SDK ends no call in this state since 2.7.0. A call whose channels Asterisk no longer

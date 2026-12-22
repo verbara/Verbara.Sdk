@@ -42,6 +42,8 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions`, `Verbara.Sdk.Live` | [A successful attended transfer into a bridge returns the call to connected](#a-successful-attended-transfer-into-a-bridge-returns-the-call-to-connected) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A stored session that cannot be read is skipped by a list read and by the maintenance](#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
@@ -1485,6 +1487,34 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 **What to do.** Read `live.conferences.subscriber_faults` instead. A dashboard that spans the upgrade can read both
 names, since each release publishes only one of them.
 
+## Call sessions
+
+### A successful attended transfer into a bridge returns the call to connected
+
+**What changed.** When Asterisk reports a successful attended transfer (`AttendedTransfer` with `Result: Success` and
+`DestType: Bridge`) whose destination bridge already holds two or more of the call's channels, the call goes back to
+`Connected` at the transfer itself: one `CallTransferredEvent`, then one `CallConnectedEvent` with the same timestamp
+and a `WaitTime` of zero. The destination is already in the bridge when Asterisk reports the transfer, and nothing
+after the report announces a connection, so up to 2.11.x the call stayed `Transferring` for the rest of its life and
+ended `Failed`, with the hang-up cause it read (normally 16). In 2.12.0 it ends as a connected call does: `Completed`
+when its legs clear normally. A transferer whose hold had no end of hold before the transfer keeps its hold running,
+as before; the return to connected is a connection, not a resume, and raises no `CallResumedEvent`.
+
+`BridgeTransferInfo` gains `DestinationBridgeId` (Asterisk's `DestBridgeUniqueid`), and `BridgeManager` gains an
+`OnAttendedTransfer` overload that takes it; the server's own dispatch fills it.
+
+Every other transfer keeps the 2.11.x behaviour: a transfer that did not succeed, a transfer to an application, a report
+that names no destination bridge, a destination bridge holding fewer than two of the call's channels, and a call that is
+on hold when the transfer is reported stay `Transferring` until a later report returns them. A blind transfer is
+unchanged.
+
+**Who is affected.** Code that reads the state of a call after an attended transfer, counts `CallConnectedEvent`s per
+call (an attended transfer now adds one, as a blind transfer already did), or reads the final state of a call that was
+transferred: a transfer that ended `Failed` with cause 16 in 2.11.x now ends `Completed`.
+
+**What to do.** Treat `Connected` after a `CallTransferredEvent` as the transfer's success. If you counted the extra
+`Failed` endings of transferred calls as failures, stop: they were successful transfers.
+
 ## Session stores
 
 ### A batch's later saves can start off the caller's context
@@ -1525,6 +1555,23 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+### A stored session that cannot be read is skipped by a list read and by the maintenance
+
+**What changed.** The Redis and Postgres stores read each record of a list on its own. `GetActiveAsync`, the Redis
+maintenance and the Postgres sweep skip a record they cannot read (one written by a later release, or a damaged value),
+log a Warning with its session id, and go on with the rest; up to 2.11.x one such record failed the whole read. The
+Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended or skipped;
+a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still
+throws on a record it cannot read.
+
+The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
+written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.
+
+**Who is affected.** A host that reads the active list or runs the store's maintenance across a rolling upgrade or a
+rollback. Nothing reports a compiler error and no public symbol changes.
+
+**What to do.** Nothing. Watch for the Warning: a record skipped on every run is one no process of yours can read.
 
 ## Dependencies
 
