@@ -157,6 +157,38 @@ public sealed class CallSession
     public DateTimeOffset? ConnectedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>
+    /// When the PBX itself answered the call: the answer of the caller's own channel, observed before any dial that
+    /// names that channel, as caller or as destination, and before any queue join of it (an <c>Answer()</c> or an IVR).
+    /// Recorded once and never moved. It is not a connection: it changes no state, publishes nothing and is not
+    /// <see cref="ConnectedAt"/>. <see langword="null"/> when no such answer was observed, and for a call whose
+    /// observation since its creation the session engine cannot vouch for.
+    /// </summary>
+    public DateTimeOffset? PbxAnsweredAt
+    {
+        get => _episode?.PbxAnsweredAt;
+        internal set
+        {
+            if (value is not null || _episode is not null)
+                Episode.PbxAnsweredAt = value;
+        }
+    }
+
+    /// <summary>
+    /// When the call last entered <see cref="CallSessionState.LeftAlone"/>, on the manager's clock: the instant its
+    /// latest <see cref="CallLeftAloneEvent"/> carries. The announcement of the connection that ends the stretch waits
+    /// from it. <see langword="null"/> until the call is first left alone. Written only under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal DateTimeOffset? LeftAloneAt
+    {
+        get => _episode?.LeftAloneAt;
+        set
+        {
+            if (value is not null || _episode is not null)
+                Episode.LeftAloneAt = value;
+        }
+    }
+
     // Computed
     public TimeSpan Duration => (CompletedAt ?? DateTimeOffset.UtcNow) - CreatedAt;
     public TimeSpan? WaitTime => ConnectedAt.HasValue ? ConnectedAt.Value - CreatedAt : null;
@@ -226,6 +258,8 @@ public sealed class CallSession
         internal bool QueueVisitEndedUnanswered;
         internal bool AwaitingAnswerAfterUnansweredVisit;
         internal bool TransferringAfterUnansweredVisit;
+        internal DateTimeOffset? PbxAnsweredAt;
+        internal DateTimeOffset? LeftAloneAt;
     }
 
     /// <summary>The episode state of a call opened with the caller-cause proof, which it holds inline.</summary>
@@ -336,13 +370,13 @@ public sealed class CallSession
 
     /// <summary>
     /// Marks the call as having been connected when its current state is one only a connection reaches (connected, on
-    /// hold, transferring or in a conference): the rule for a call this manager did not watch connect, restored from its
+    /// hold, transferring, in a conference or left alone): the rule for a call this manager did not watch connect, restored from its
     /// snapshot or registered reconstructed.
     /// </summary>
     internal void MarkConnectedWhenInAConnectedState()
     {
         if (State is CallSessionState.Connected or CallSessionState.OnHold or CallSessionState.Transferring
-            or CallSessionState.Conference)
+            or CallSessionState.Conference or CallSessionState.LeftAlone)
             MarkConnected();
     }
 
@@ -901,7 +935,8 @@ public sealed class CallSession
     /// <summary>
     /// Ends a session read back from a store whose holder stopped keeping it alive, from what the record itself says,
     /// with the rule a completed state reload applies: a call that was <see cref="CallSessionState.Connected"/>,
-    /// <see cref="CallSessionState.OnHold"/> or <see cref="CallSessionState.Conference"/> ends
+    /// <see cref="CallSessionState.OnHold"/>, <see cref="CallSessionState.Conference"/> or
+    /// <see cref="CallSessionState.LeftAlone"/> ends
     /// <see cref="CallSessionState.Completed"/>; any other live state, or one the table does not let complete, ends
     /// <see cref="CallSessionState.Failed"/>. <see cref="HangupCause"/> is left as it is: no ending was observed. The
     /// metadata <c>cause</c> becomes <c>expired</c>. Returns <see langword="false"/> and changes nothing for a session
@@ -913,6 +948,7 @@ public sealed class CallSession
             return false;
 
         var target = State is CallSessionState.Connected or CallSessionState.OnHold or CallSessionState.Conference
+                or CallSessionState.LeftAlone
             ? CallSessionState.Completed
             : CallSessionState.Failed;
         if (!TryTransition(target))

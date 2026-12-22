@@ -1,2 +1,15 @@
 #nullable enable
+Verbara.Sdk.Sessions.CallLeftAloneEvent
+Verbara.Sdk.Sessions.CallLeftAloneEvent.CallLeftAloneEvent(string! SessionId, string! ServerId, System.DateTimeOffset Timestamp) -> void
+Verbara.Sdk.Sessions.CallLeftAloneEvent.Deconstruct(out string! SessionId, out string! ServerId, out System.DateTimeOffset Timestamp) -> void
+Verbara.Sdk.Sessions.CallLeftAloneEvent.Equals(Verbara.Sdk.Sessions.CallLeftAloneEvent? other) -> bool
+Verbara.Sdk.Sessions.CallSession.PbxAnsweredAt.get -> System.DateTimeOffset?
+Verbara.Sdk.Sessions.CallSessionState.LeftAlone = 11 -> Verbara.Sdk.Sessions.CallSessionState
 Verbara.Sdk.Sessions.QueueSession.CallsLeftByKey.get -> int
+override Verbara.Sdk.Sessions.CallLeftAloneEvent.<Clone>$() -> Verbara.Sdk.Sessions.CallLeftAloneEvent!
+override Verbara.Sdk.Sessions.CallLeftAloneEvent.Equals(object? obj) -> bool
+override Verbara.Sdk.Sessions.CallLeftAloneEvent.GetHashCode() -> int
+override Verbara.Sdk.Sessions.CallLeftAloneEvent.ToString() -> string!
+override sealed Verbara.Sdk.Sessions.CallLeftAloneEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
+static Verbara.Sdk.Sessions.CallLeftAloneEvent.operator !=(Verbara.Sdk.Sessions.CallLeftAloneEvent? left, Verbara.Sdk.Sessions.CallLeftAloneEvent? right) -> bool
+static Verbara.Sdk.Sessions.CallLeftAloneEvent.operator ==(Verbara.Sdk.Sessions.CallLeftAloneEvent? left, Verbara.Sdk.Sessions.CallLeftAloneEvent? right) -> bool

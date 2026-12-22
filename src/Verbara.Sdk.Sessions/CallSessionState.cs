@@ -52,7 +52,24 @@ public enum CallSessionState
     /// still read it as an ended state.
     /// </para>
     /// </summary>
-    TimedOut
+    TimedOut,
+
+    /// <summary>
+    /// Connected before, and now alone: the caller's own channel is alive and runs its dialplan, and no other party is
+    /// with it. Entered from <see cref="Connected"/> or <see cref="OnHold"/> when the caller's channel leaves a bridge it
+    /// leaves empty and its next own report is a dialplan step, and from <see cref="Queued"/> at the caller's leave of an
+    /// unanswered queue visit of a call that was connected before; each entry is announced by one
+    /// <see cref="CallLeftAloneEvent"/>. A dial the caller makes that someone answers, or its entering a bridge where
+    /// someone already is, returns it to <see cref="Connected"/>, announced by one <see cref="CallConnectedEvent"/>; a
+    /// queue join moves it to <see cref="Queued"/>. A hold or an end of hold reported while left alone moves no state and
+    /// publishes nothing, and the hold time keeps counting. It ends <see cref="Completed"/> when the caller's own channel
+    /// hangs up with normal clearing, <see cref="Failed"/> on any other cause of that channel.
+    /// <para>
+    /// Appended after <see cref="TimedOut"/>, so no other state's numeric value moves. A store keeps a left-alone call
+    /// as <see cref="Connected"/> plus a mark, which a previous release reads as a connected call.
+    /// </para>
+    /// </summary>
+    LeftAlone
 }
 
 internal static class CallSessionStateTransitions
@@ -62,14 +79,15 @@ internal static class CallSessionStateTransitions
         [CallSessionState.Created] = [CallSessionState.Dialing, CallSessionState.Queued, CallSessionState.Failed],
         [CallSessionState.Dialing] = [CallSessionState.Ringing, CallSessionState.Queued, CallSessionState.Connected, CallSessionState.Failed, CallSessionState.TimedOut],
         [CallSessionState.Ringing] = [CallSessionState.Queued, CallSessionState.Connected, CallSessionState.Failed, CallSessionState.TimedOut],
-        [CallSessionState.Queued] = [CallSessionState.Connected, CallSessionState.Failed, CallSessionState.TimedOut],
-        [CallSessionState.Connected] = [CallSessionState.Queued, CallSessionState.OnHold, CallSessionState.Transferring, CallSessionState.Conference, CallSessionState.Completed, CallSessionState.Failed],
-        [CallSessionState.OnHold] = [CallSessionState.Connected, CallSessionState.Transferring, CallSessionState.Completed, CallSessionState.Failed],
+        [CallSessionState.Queued] = [CallSessionState.Connected, CallSessionState.LeftAlone, CallSessionState.Failed, CallSessionState.TimedOut],
+        [CallSessionState.Connected] = [CallSessionState.Queued, CallSessionState.OnHold, CallSessionState.Transferring, CallSessionState.Conference, CallSessionState.LeftAlone, CallSessionState.Completed, CallSessionState.Failed],
+        [CallSessionState.OnHold] = [CallSessionState.Connected, CallSessionState.Transferring, CallSessionState.LeftAlone, CallSessionState.Completed, CallSessionState.Failed],
         [CallSessionState.Transferring] = [CallSessionState.Queued, CallSessionState.Connected, CallSessionState.Failed],
         [CallSessionState.Conference] = [CallSessionState.Connected, CallSessionState.Completed, CallSessionState.Failed],
         [CallSessionState.Completed] = [],
         [CallSessionState.Failed] = [],
         [CallSessionState.TimedOut] = [],
+        [CallSessionState.LeftAlone] = [CallSessionState.Connected, CallSessionState.Queued, CallSessionState.Completed, CallSessionState.Failed],
     };
 
     public static bool IsValid(CallSessionState from, CallSessionState to) =>

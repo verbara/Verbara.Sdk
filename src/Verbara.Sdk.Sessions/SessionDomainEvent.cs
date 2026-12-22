@@ -126,6 +126,15 @@ public sealed record CallConnectedEvent(string SessionId, string ServerId, DateT
 public sealed record CallTransferredEvent(string SessionId, string ServerId, DateTimeOffset Timestamp,
     string TransferType, string? TargetChannel) : SessionDomainEvent(SessionId, ServerId, Timestamp);
 
+/// <summary>
+/// Reports that a call that was connected is now alone: its caller's own channel runs its dialplan and no other party
+/// is with it, and the call entered <see cref="CallSessionState.LeftAlone"/>. Raised once per entry, while the session
+/// engine holds the call's lock. The answer that ends the stretch is a new connection, announced by
+/// <see cref="CallConnectedEvent"/>.
+/// </summary>
+public sealed record CallLeftAloneEvent(string SessionId, string ServerId, DateTimeOffset Timestamp)
+    : SessionDomainEvent(SessionId, ServerId, Timestamp);
+
 public sealed record CallHeldEvent(string SessionId, string ServerId, DateTimeOffset Timestamp)
     : SessionDomainEvent(SessionId, ServerId, Timestamp);
 

@@ -27,6 +27,7 @@ public sealed class CallSessionEndUntrackedTests
                 [CallSessionState.Dialing, CallSessionState.Connected, CallSessionState.Conference],
             CallSessionState.Completed => [CallSessionState.Dialing, CallSessionState.Connected, CallSessionState.Completed],
             CallSessionState.Failed => [CallSessionState.Failed],
+            CallSessionState.LeftAlone => [CallSessionState.Dialing, CallSessionState.Connected, CallSessionState.LeftAlone],
             _ => throw new ArgumentOutOfRangeException(nameof(state)),
         };
         foreach (var step in path) session.Transition(step);
@@ -37,6 +38,7 @@ public sealed class CallSessionEndUntrackedTests
     [InlineData(CallSessionState.Connected, CallSessionState.Completed)]
     [InlineData(CallSessionState.OnHold, CallSessionState.Completed)]
     [InlineData(CallSessionState.Conference, CallSessionState.Completed)]
+    [InlineData(CallSessionState.LeftAlone, CallSessionState.Completed)]
     [InlineData(CallSessionState.Created, CallSessionState.Failed)]
     [InlineData(CallSessionState.Dialing, CallSessionState.Failed)]
     [InlineData(CallSessionState.Ringing, CallSessionState.Failed)]
