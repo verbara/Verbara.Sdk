@@ -1,0 +1,1552 @@
+asyncapi: 3.0.0
+id: "urn:com:speechmatics:realtime-asr-api"
+defaultContentType: application/json
+info:
+  title: Speechmatics Realtime ASR API
+  version: 2.0.0
+  contact:
+    name: Speechmatics Support
+    url: "https://www.speechmatics.com/product/support/"
+    email: support@speechmatics.com
+  externalDocs:
+    description: Realtime API Reference
+    url: "https://docs.speechmatics.com/rt-api-ref"
+servers:
+  default:
+    host: global.rt.speechmatics.com
+    pathname: /v2
+    protocol: wss
+    protocolVersion: v13 (RFC 6455)
+    description: |
+      Routes each connection to the nearest region, for the lowest latency. To keep data in one region instead, connect to that region's endpoint, such as `wss://eu.rt.speechmatics.com/v2`. See [Supported endpoints](/get-started/authentication#supported-endpoints).
+    variables:
+      ports:
+        default: "9000"
+    # Any one of these authenticates the connection.
+    security:
+      - $ref: "#/components/securitySchemes/apiKey"
+      - $ref: "#/components/securitySchemes/temporaryKey"
+# One channel: the WebSocket connection. Written, as AsyncAPI 3 intends, from
+# the point of view of the application this document describes — the
+# Speechmatics Realtime server. So the server *receives* what a client sends
+# (StartRecognition, AddAudio, …) and *sends* what a client receives
+# (RecognitionStarted, AddTranscript, …).
+channels:
+  realtime:
+    address: /
+    title: Realtime transcription
+    description: |
+      Transcribe audio as you stream it, over one WebSocket connection. Open the connection and send `StartRecognition` with your audio format and transcription settings; then stream audio as binary messages, and transcripts arrive as they are ready. Every other message is a JSON object that names itself in its `message` field.
+
+      New to the Realtime API? Start with the [quickstart](/speech-to-text/realtime/quickstart).
+    bindings:
+      ws:
+        method: GET
+    messages:
+      StartRecognition:
+        $ref: "#/components/messages/StartRecognition"
+      AddAudio:
+        $ref: "#/components/messages/AddAudio"
+      AddChannelAudio:
+        $ref: "#/components/messages/AddChannelAudio"
+      EndOfStream:
+        $ref: "#/components/messages/EndOfStream"
+      EndOfChannel:
+        $ref: "#/components/messages/EndOfChannel"
+      ForceEndOfUtterance:
+        $ref: "#/components/messages/ForceEndOfUtterance"
+      SetRecognitionConfig:
+        $ref: "#/components/messages/SetRecognitionConfig"
+      GetSpeakers:
+        $ref: "#/components/messages/GetSpeakers"
+      RecognitionStarted:
+        $ref: "#/components/messages/RecognitionStarted"
+      AudioAdded:
+        $ref: "#/components/messages/AudioAdded"
+      ChannelAudioAdded:
+        $ref: "#/components/messages/ChannelAudioAdded"
+      AddPartialTranscript:
+        $ref: "#/components/messages/AddPartialTranscript"
+      AddTranscript:
+        $ref: "#/components/messages/AddTranscript"
+      AddPartialTranslation:
+        $ref: "#/components/messages/AddPartialTranslation"
+      AddTranslation:
+        $ref: "#/components/messages/AddTranslation"
+      EndOfTranscript:
+        $ref: "#/components/messages/EndOfTranscript"
+      AudioEventStarted:
+        $ref: "#/components/messages/AudioEventStarted"
+      AudioEventEnded:
+        $ref: "#/components/messages/AudioEventEnded"
+      EndOfUtterance:
+        $ref: "#/components/messages/EndOfUtterance"
+      LanguageInfo:
+        $ref: "#/components/messages/LanguageInfo"
+      Info:
+        $ref: "#/components/messages/Info"
+      Warning:
+        $ref: "#/components/messages/Warning"
+      Error:
+        $ref: "#/components/messages/Error"
+      SpeakersResult:
+        $ref: "#/components/messages/SpeakersResult"
+operations:
+  receiveClientMessages:
+    action: receive
+    channel:
+      $ref: "#/channels/realtime"
+    messages:
+      - $ref: "#/channels/realtime/messages/StartRecognition"
+      - $ref: "#/channels/realtime/messages/AddAudio"
+      - $ref: "#/channels/realtime/messages/AddChannelAudio"
+      - $ref: "#/channels/realtime/messages/EndOfStream"
+      - $ref: "#/channels/realtime/messages/EndOfChannel"
+      - $ref: "#/channels/realtime/messages/ForceEndOfUtterance"
+      - $ref: "#/channels/realtime/messages/SetRecognitionConfig"
+      - $ref: "#/channels/realtime/messages/GetSpeakers"
+  sendServerMessages:
+    action: send
+    channel:
+      $ref: "#/channels/realtime"
+    messages:
+      - $ref: "#/channels/realtime/messages/RecognitionStarted"
+      - $ref: "#/channels/realtime/messages/AudioAdded"
+      - $ref: "#/channels/realtime/messages/ChannelAudioAdded"
+      - $ref: "#/channels/realtime/messages/AddPartialTranscript"
+      - $ref: "#/channels/realtime/messages/AddTranscript"
+      - $ref: "#/channels/realtime/messages/AddPartialTranslation"
+      - $ref: "#/channels/realtime/messages/AddTranslation"
+      - $ref: "#/channels/realtime/messages/EndOfTranscript"
+      - $ref: "#/channels/realtime/messages/AudioEventStarted"
+      - $ref: "#/channels/realtime/messages/AudioEventEnded"
+      - $ref: "#/channels/realtime/messages/EndOfUtterance"
+      - $ref: "#/channels/realtime/messages/LanguageInfo"
+      - $ref: "#/channels/realtime/messages/Info"
+      - $ref: "#/channels/realtime/messages/Warning"
+      - $ref: "#/channels/realtime/messages/Error"
+      - $ref: "#/channels/realtime/messages/SpeakersResult"
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: Your [API key](/get-started/authentication), for server-side connections.
+    temporaryKey:
+      type: httpApiKey
+      name: jwt
+      in: query
+      description: |
+        A [temporary key](/get-started/authentication#temporary-keys), for connections from a browser, which cannot set the `Authorization` header — and should not hold your long-lived API key. For example, `wss://global.rt.speechmatics.com/v2?jwt=<temporary-key>`.
+  messages:
+    GetSpeakers:
+      summary: Requests any detected speaker identifiers to be returned.
+      description: Not supported by Melia 1 and Oak 1.
+      payload:
+        $ref: "#/components/schemas/GetSpeakers"
+    SpeakersResult:
+      summary: Server response to GetSpeakers request returning any detected speaker identifiers.
+      payload:
+        $ref: "#/components/schemas/SpeakersResult"
+    StartRecognition:
+      summary: Initiates a new recognition session.
+      payload:
+        $ref: "#/components/schemas/StartRecognition"
+      examples:
+        - summary: Start a session with partials, translation and audio events
+          payload:
+            {
+              "message": "StartRecognition",
+              "audio_format":
+                { "type": "raw", "encoding": "pcm_f32le", "sample_rate": 16000 },
+              "transcription_config":
+                {
+                  "language": "en",
+                  "model": "enhanced",
+                  "output_locale": "en-US",
+                  "additional_vocab": ["gnocchi", "bucatini", "bigoli"],
+                  "diarization": "speaker",
+                  "max_delay": 1.0,
+                  "enable_partials": true,
+                },
+              "translation_config":
+                { "target_languages": ["es", "de"], "enable_partials": true },
+              "audio_events_config": { "types": ["applause", "music"] },
+            }
+    AddAudio:
+      summary: A binary chunk of audio. The server confirms receipt by sending an AudioAdded message.
+      contentType: application/octet-stream
+      payload:
+        type: string
+        format: binary
+        description: Raw audio bytes, in the encoding and sample rate given by `audio_format` in StartRecognition.
+    AddChannelAudio:
+      summary: Audio belonging to a specific channel.
+      payload:
+        $ref: "#/components/schemas/AddChannelAudio"
+    EndOfStream:
+      summary: Declares that the client has no more audio to send.
+      payload:
+        $ref: "#/components/schemas/EndOfStream"
+      examples:
+        - summary: No more audio after the 312th AddAudio
+          payload: { "message": "EndOfStream", "last_seq_no": 312 }
+    EndOfChannel:
+      summary: Declares that the channel has no more audio to send.
+      payload:
+        $ref: "#/components/schemas/EndOfChannel"
+    ForceEndOfUtterance:
+      summary: |
+        Requests a finalized transcript followed by an `EndOfUtterance` message.
+        Supported by Enhanced, Standard, Melia 1 and Oak 1. The client decides when to send this message using its own turn detection.
+      payload:
+        $ref: "#/components/schemas/ForceEndOfUtterance"
+    SetRecognitionConfig:
+      summary: |
+        Allows the client to re-configure the recognition session.
+
+        :::note
+
+        The language field can be included in SetRecognitionConfig, but its value must match the language specified in the initial StartRecognition message.
+        Attempting to change the language or any other transcription configuration parameter not listed below will result in an error.
+
+        :::
+      payload:
+        $ref: "#/components/schemas/SetRecognitionConfig"
+    RecognitionStarted:
+      summary: Server response to StartRecognition, acknowledging that a recognition session has started.
+      payload:
+        $ref: "#/components/schemas/RecognitionStarted"
+      examples:
+        - summary: The session is ready for audio
+          payload:
+            {
+              "message": "RecognitionStarted",
+              "orchestrator_version": "2025.11.07+cd4ff775c0+14.7.0",
+              "id": "807670e9-14af-4fa2-9e8f-5d525c22156e",
+              "language_pack_info":
+                {
+                  "adapted": false,
+                  "itn": true,
+                  "language_description": "English",
+                  "word_delimiter": " ",
+                  "writing_direction": "left-to-right",
+                },
+            }
+    AudioAdded:
+      summary: |
+        Server response to AddAudio, indicating that audio has been added successfully.
+
+        :::info
+
+        When clients send audio faster than real-time, the server may read data slower than it's sent. If binary `AddAudio` messages exceed the server's internal buffer, the server will process other WebSocket messages until buffer space is available. Clients receive `AudioAdded` responses only after binary data is read. This can fill TCP buffers, potentially causing WebSocket write failures and connection closure [with prejudice](https://websockets.spec.whatwg.org#the-closeevent-interface). Clients can monitor the WebSocket's [`bufferedAmount`](https://www.w3.org/TR/websockets#dom-websocket-bufferedamount) attribute to prevent this.
+
+        :::
+      payload:
+        $ref: "#/components/schemas/AudioAdded"
+    ChannelAudioAdded:
+      summary: Server response to AddChannelAudio, indicating that audio has been added successfully.
+      payload:
+        $ref: "#/components/schemas/ChannelAudioAdded"
+    AddPartialTranscript:
+      summary: |
+        A partial transcript is a transcript that can be changed in a future `AddPartialTranscript` as more words are spoken until the `AddTranscript` **Final** message is sent for that audio.
+
+        Partials will only be sent if `transcription_config.enable_partials` is set to `true` in the `StartRecognition` message.
+
+        The message structure is the same as `AddTranscript`, with a few [limitations](https://docs.speechmatics.com/speech-to-text/realtime/output#partial-transcripts).
+
+        :::warning
+
+        For `AddPartialTranscript` messages the `confidence` field for `alternatives` has no meaning and should not be relied on.
+
+        :::
+      payload:
+        $ref: "#/components/schemas/AddPartialTranscript"
+    AddTranscript:
+      summary: Contains the final transcript of a part of the audio that the client has sent.
+      payload:
+        $ref: "#/components/schemas/AddTranscript"
+      examples:
+        - summary: A final transcript of two words
+          payload:
+            {
+              "message": "AddTranscript",
+              "format": "2.1",
+              "metadata":
+                { "start_time": 1.45, "end_time": 2.2, "transcript": "Hello, world." },
+              "results":
+                [
+                  {
+                    "type": "word",
+                    "start_time": 1.45,
+                    "end_time": 1.8,
+                    "alternatives":
+                      [{ "content": "Hello", "confidence": 0.98, "language": "en", "speaker": "S1" }],
+                  },
+                  {
+                    "type": "punctuation",
+                    "start_time": 1.8,
+                    "end_time": 1.8,
+                    "is_eos": false,
+                    "attaches_to": "previous",
+                    "alternatives":
+                      [{ "content": ",", "confidence": 1.0, "language": "en", "speaker": "S1" }],
+                  },
+                  {
+                    "type": "word",
+                    "start_time": 1.85,
+                    "end_time": 2.2,
+                    "alternatives":
+                      [{ "content": "world", "confidence": 0.95, "language": "en", "speaker": "S1" }],
+                  },
+                  {
+                    "type": "punctuation",
+                    "start_time": 2.2,
+                    "end_time": 2.2,
+                    "is_eos": true,
+                    "attaches_to": "previous",
+                    "alternatives":
+                      [{ "content": ".", "confidence": 1.0, "language": "en", "speaker": "S1" }],
+                  },
+                ],
+            }
+    EndOfUtterance:
+      summary: |
+        Indicates the end of an utterance, triggered by a configurable period of non-speech or a client-sent `ForceEndOfUtterance` message.
+        Enhanced and Standard support automatic silence-based detection, configured by the `end_of_utterance_silence_trigger` parameter in `conversation_config` (see [End of utterance](https://docs.speechmatics.com/speech-to-text/realtime/turn-detection#configuration)).
+        Melia 1 and Oak 1 do not support automatic silence-based detection and rejects this setting. With these models, send `ForceEndOfUtterance` to receive an `EndOfUtterance` message.
+
+        Like punctuation, an `EndOfUtterance` has zero duration.
+      payload:
+        $ref: "#/components/schemas/EndOfUtterance"
+    LanguageInfo:
+      summary: |
+        Reports the word delimiter and writing direction for a language detected in the audio.
+
+        Sent only by the `melia-1` and `oak-1` models, which label each word with the language it was spoken in. The message is emitted once per language code, immediately before that language first appears in an `AddPartialTranscript` or `AddTranscript` message. Use it to set word spacing and text direction when rendering the transcript (see [`LanguageInfo` message](https://docs.speechmatics.com/speech-to-text/realtime/output#languageinfo-message)).
+      payload:
+        $ref: "#/components/schemas/LanguageInfo"
+    AddPartialTranslation:
+      summary: Contains a work-in-progress translation of a part of the audio that the client has sent.
+      payload:
+        $ref: "#/components/schemas/AddPartialTranslation"
+    AddTranslation:
+      summary: Contains the final translation of a part of the audio that the client has sent.
+      payload:
+        $ref: "#/components/schemas/AddTranslation"
+    EndOfTranscript:
+      summary: Server response to `EndOfStream`, after the server has finished sending all AddTranscript messages.
+      payload:
+        $ref: "#/components/schemas/EndOfTranscript"
+      examples:
+        - summary: Every transcript has been sent
+          payload: { "message": "EndOfTranscript" }
+    AudioEventStarted:
+      summary: Start of an audio event detected.
+      payload:
+        $ref: "#/components/schemas/AudioEventStarted"
+    AudioEventEnded:
+      summary: End of an audio event detected.
+      payload:
+        $ref: "#/components/schemas/AudioEventEnded"
+    Info:
+      summary: Additional information sent from the server to the client.
+      payload:
+        $ref: "#/components/schemas/Info"
+    Warning:
+      summary: Warning messages sent from the server to the client.
+      payload:
+        $ref: "#/components/schemas/Warning"
+    Error:
+      summary: Error messages sent from the server to the client. After any error, the transcription is terminated and the connection is closed.
+      payload:
+        $ref: "#/components/schemas/Error"
+      examples:
+        - summary: The requested language is not available
+          payload:
+            {
+              "message": "Error",
+              "type": "invalid_model",
+              "reason": "We are not able to serve the requested language: xx",
+            }
+  schemas:
+    GetSpeakers:
+      type: object
+      properties:
+        message:
+          const: GetSpeakers
+        final:
+          type: boolean
+          description: >-
+            Optional. This flag controls when speaker identifiers are returned.
+            Defaults to false if omitted.
+
+            When false, multiple GetSpeakers requests can be sent during transcription,
+            each returning the speaker identifiers generated so far. To reduce the
+            chance of empty results, send requests after at least one TranscriptAdded
+            message is received to make sure that the server has processed some audio.
+
+            When true, speaker identifiers are returned only once at the end of the
+            transcription, regardless of how many final: true requests are sent.
+            Even with final: true requests, you can still send final: false requests
+            to receive intermediate speaker identifier updates.
+      required:
+        - message
+    SpeakersResult:
+      type: object
+      properties:
+        message:
+          const: SpeakersResult
+        speakers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpeakersResultItem"
+      required:
+        - message
+        - speakers
+    SpeakersResultItem:
+      type: object
+      properties:
+        label:
+          type: string
+          minLength: 1
+          description: Speaker label.
+        speaker_identifiers:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: bytes
+            description: Speaker identifiers.
+      required:
+        - label
+        - speaker_identifiers
+    SpeakersInputItem:
+      type: object
+      properties:
+        label:
+          type: string
+          minLength: 1
+          not:
+            pattern: '^(S\d+|UU|\s+.*|\S+.*\s+)$'
+          description: Speaker label, which must not match the format used internally (e.g. S1, S2, etc)
+        speaker_identifiers:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: bytes
+            description: Speaker identifiers.
+      required:
+        - label
+        - speaker_identifiers
+    StartRecognition:
+      type: object
+      properties:
+        message:
+          const: StartRecognition
+        audio_format:
+          $ref: "#/components/schemas/AudioFormat"
+        transcription_config:
+          $ref: "#/components/schemas/TranscriptionConfig"
+        translation_config:
+          $ref: "#/components/schemas/TranslationConfig"
+        audio_events_config:
+          $ref: "#/components/schemas/AudioEventsConfig"
+      required:
+        - message
+        - audio_format
+        - transcription_config
+    AddChannelAudio:
+      type: object
+      properties:
+        message:
+          const: AddChannelAudio
+        channel:
+          type: string
+          description: The channel identifier to which the audio belongs.
+        data:
+          type: string
+          description: The audio data in base64 format.
+      required:
+        - message
+        - channel
+        - data
+    EndOfStream:
+      type: object
+      properties:
+        message:
+          const: EndOfStream
+        last_seq_no:
+          type: integer
+      required:
+        - message
+        - last_seq_no
+    EndOfChannel:
+      type: object
+      properties:
+        message:
+          const: EndOfChannel
+        channel:
+          type: string
+          description: The channel identifier to which the audio belongs.
+        last_seq_no:
+          type: integer
+      required:
+        - message
+        - channel
+        - last_seq_no
+    ForceEndOfUtterance:
+      summary: Requests a finalized transcript.
+      payload:
+      type: object
+      properties:
+        message:
+          const: ForceEndOfUtterance
+        channel:
+          type: string
+          description: The channel to request finalized transcript from. This field is only seen in multichannel.
+        timestamp:
+          type: number
+          format: float
+          minimum: 0
+          description: "Timestamp of the audio data that corresponds to the force end of utterance request. It's the number of seconds since the beginning of the audio."
+      required:
+        - message
+    SetRecognitionConfig:
+      type: object
+      properties:
+        message:
+          const: SetRecognitionConfig
+        transcription_config:
+          $ref: "#/components/schemas/MidSessionTranscriptionConfig"
+      required:
+        - message
+        - transcription_config
+    RecognitionStarted:
+      type: object
+      properties:
+        message:
+          const: RecognitionStarted
+        orchestrator_version:
+          type: string
+        id:
+          type: string
+        language_pack_info:
+          $ref: "#/components/schemas/LanguagePackInfo"
+        channel_ids:
+          type: array
+          items:
+            type: string
+      required:
+        - message
+    AudioAdded:
+      type: object
+      properties:
+        message:
+          const: AudioAdded
+        seq_no:
+          type: integer
+      required:
+        - message
+        - seq_no
+    ChannelAudioAdded:
+      type: object
+      properties:
+        message:
+          const: ChannelAudioAdded
+        seq_no:
+          type: integer
+        channel:
+          type: string
+      required:
+        - message
+        - channel
+        - seq_no
+    AddPartialTranscript:
+      type: object
+      properties:
+        message:
+          const: AddPartialTranscript
+        format:
+          type: string
+          example: "2.1"
+          description: Speechmatics JSON output format version number.
+        metadata:
+          $ref: "#/components/schemas/RecognitionMetadata"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecognitionResult"
+        channel:
+          type: string
+          description: |
+            The channel identifier to which the audio belongs. This field is only seen in multichannel.
+        forced:
+          type: boolean
+          description: |
+            Whether this message was triggered by a `ForceEndOfUtterance` message. This field is only seen on forced messages, where its value is `true`.
+      required:
+        - message
+        - metadata
+        - results
+    AddTranscript:
+      type: object
+      properties:
+        message:
+          const: AddTranscript
+        format:
+          type: string
+          example: "2.1"
+          description: Speechmatics JSON output format version number.
+        metadata:
+          $ref: "#/components/schemas/RecognitionMetadata"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecognitionResult"
+        channel:
+          type: string
+          description: |
+            The channel identifier to which the audio belongs. This field is only seen in multichannel.
+        forced:
+          type: boolean
+          description: |
+            Whether this message was triggered by a `ForceEndOfUtterance` message. This field is only seen on forced messages, where its value is `true`.
+      required:
+        - message
+        - metadata
+        - results
+    EndOfUtterance:
+      type: object
+      properties:
+        message:
+          const: EndOfUtterance
+        metadata:
+          $ref: "#/components/schemas/EndOfUtteranceMetadata"
+        channel:
+          type: string
+          description: The channel identifier to which the EndOfUtterance message belongs. This field is only seen in multichannel.
+        forced:
+          type: boolean
+          description: |
+            Whether this message was triggered by a `ForceEndOfUtterance` message. This field is only seen on forced messages, where its value is `true`.
+      required:
+        - message
+        - metadata
+    LanguageInfo:
+      type: object
+      properties:
+        message:
+          const: LanguageInfo
+        language:
+          type: string
+          description: The detected language code.
+          example: "ar"
+        word_delimiter:
+          type: string
+          description: The delimiter to place between words of this language when reconstructing the transcript.
+          example: " "
+        writing_direction:
+          $ref: "#/components/schemas/WritingDirectionEnum"
+        partial:
+          type: boolean
+          description: |
+            Whether the message was triggered by a Partial transcript. This field is only seen when its value is `true`.
+      required:
+        - message
+        - language
+        - word_delimiter
+        - writing_direction
+    EndOfUtteranceMetadata:
+      type: object
+      properties:
+        start_time:
+          type: number
+          description: The time (in seconds) that the end of utterance was detected.
+          format: float
+        end_time:
+          type: number
+          description: The time (in seconds) that the end of utterance was detected.
+          format: float
+    AddPartialTranslation:
+      type: object
+      properties:
+        message:
+          const: AddPartialTranslation
+        format:
+          type: string
+          example: "2.1"
+          description: Speechmatics JSON output format version number.
+        language:
+          type: string
+          description: Language translation relates to given as an ISO language code.
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/TranslatedSentence"
+      required:
+        - message
+        - language
+        - results
+    AddTranslation:
+      type: object
+      properties:
+        message:
+          const: AddTranslation
+        format:
+          type: string
+          example: "2.1"
+          description: Speechmatics JSON output format version number.
+        language:
+          type: string
+          description: Language translation relates to given as an ISO language code.
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/TranslatedSentence"
+      required:
+        - message
+        - language
+        - results
+    EndOfTranscript:
+      type: object
+      properties:
+        message:
+          const: EndOfTranscript
+      required:
+        - message
+    AudioEventStarted:
+      type: object
+      properties:
+        message:
+          const: AudioEventStarted
+        event:
+          $ref: "#/components/schemas/AudioEventStartData"
+        channel:
+          type: string
+          description: The channel identifier to which the audio belongs. This field is only seen in multichannel.
+      required:
+        - message
+        - event
+    AudioEventEnded:
+      type: object
+      properties:
+        message:
+          const: AudioEventEnded
+        event:
+          $ref: "#/components/schemas/AudioEventEndData"
+        channel:
+          type: string
+          description: The channel identifier to which the audio belongs. This field is only seen in multichannel.
+      required:
+        - message
+        - event
+    Info:
+      type: object
+      properties:
+        message:
+          const: Info
+        type:
+          $ref: "#/components/schemas/InfoTypeEnum"
+        reason:
+          type: string
+        code:
+          type: integer
+        seq_no:
+          type: integer
+        quality:
+          description: >-
+            Only set when `type` is `recognition_quality`. Quality-based model name. It is one of "telephony", "broadcast". The model is selected automatically, for high-quality audio (12kHz+) the broadcast model is used, for lower quality audio the telephony model is used.
+          type: string
+        usage:
+          description: >-
+            Only set when `type` is `concurrent_session_usage`. Indicates the current usage (number of active concurrent sessions).
+          type: number
+        quota:
+          description: >-
+            Only set when `type` is `concurrent_session_usage`. Indicates the current quota (maximum number of concurrent sessions allowed).
+          type: number
+        last_updated:
+          description: >-
+            Only set when `type` is `concurrent_session_usage`. Indicates the timestamp of the most recent usage update, in the format `YYYY-MM-DDTHH:MM:SSZ` (UTC). This value is updated even when usage exceeds the quota, as it represents the most recent known data. In some cases, it may be empty or outdated due to internal errors preventing successful update.
+          type: string
+          example: "2025-03-25T08:45:31Z"
+        region:
+          description: >-
+            Only set when `type` is `concurrent_session_usage`. The region that reported this usage, for example `eu`.
+          type: string
+          example: "eu"
+      required:
+        - message
+        - type
+        - reason
+    Warning:
+      type: object
+      properties:
+        message:
+          const: Warning
+        type:
+          $ref: "#/components/schemas/WarningTypeEnum"
+        reason:
+          type: string
+        code:
+          type: integer
+        seq_no:
+          type: integer
+        duration_limit:
+          description: >-
+            Only set when `type` is `duration_limit_exceeded`. Indicates the limit that was exceeded (in seconds).
+          type: number
+      required:
+        - message
+        - type
+        - reason
+    Error:
+      type: object
+      properties:
+        message:
+          const: Error
+        type:
+          $ref: "#/components/schemas/ErrorTypeEnum"
+        reason:
+          type: string
+        code:
+          type: integer
+        seq_no:
+          type: integer
+      required:
+        - message
+        - type
+        - reason
+    AudioFormat:
+      type: object
+      required:
+        - type
+      oneOf:
+        - $ref: "#/components/schemas/AudioFormatRaw"
+        - $ref: "#/components/schemas/AudioFormatFile"
+    AudioFormatRaw:
+      type: object
+      title: Raw
+      description: >-
+        Raw audio samples, described by the following additional mandatory fields:
+      properties:
+        type:
+          const: raw
+        encoding:
+          $ref: "#/components/schemas/RawAudioEncodingEnum"
+        sample_rate:
+          description: The sample rate of the audio in Hz.
+          type: integer
+      required:
+        - type
+        - encoding
+        - sample_rate
+      example: { type: "raw", encoding: "pcm_s16le", sample_rate: 44100 }
+    AudioFormatFile:
+      type: object
+      title: File
+      properties:
+        type:
+          const: file
+      description: >-
+        Choose this option to send audio encoded in a recognized format. The AddAudio messages have to provide all the file contents, including any headers. The file is usually not accepted all at once, but segmented into reasonably sized messages.
+
+
+        Note: Only the following formats are supported:
+        `wav`,
+        `mp3`,
+        `aac`,
+        `ogg`,
+        `mpeg`,
+        `amr`,
+        `m4a`,
+        `mp4`,
+        `flac`
+      required:
+        - type
+    TranscriptionConfig:
+      type: object
+      description: Contains configuration for this recognition session.
+      properties:
+        language:
+          type: string
+          description: |
+            Language model to process the audio input, normally specified as an ISO language code. The value must be consistent with the language code used in the API endpoint URL.
+          example: "en"
+        language_hints:
+          type: array
+          description: |
+            The languages expected in the audio, specified as [ISO Language Codes](https://docs.speechmatics.com/speech-to-text/languages). Language labels are restricted to these languages, and transcription is biased toward them. Only used by the `melia-1` and `oak-1` models, which require `language` to be set to `multi`. See [Language hints](https://docs.speechmatics.com/speech-to-text/realtime/input#language-hints).
+          items:
+            type: string
+          example: ["en", "ar"]
+        domain:
+          type: string
+          description: Request a specialized model based on 'language' but optimized for a particular field, e.g. `finance` or `medical`.
+        output_locale:
+          $ref: "#/components/schemas/OutputLocale"
+        additional_vocab:
+          $ref: "#/components/schemas/VocabList"
+        diarization:
+          $ref: "#/components/schemas/DiarizationConfig"
+        max_delay:
+          type: number
+          description: |
+            This is the delay in seconds between the end of a spoken word and returning the Final transcript results. See [Latency](https://docs.speechmatics.com/speech-to-text/realtime/output#latency) for more details
+          minimum: 0.7
+          maximum: 4
+          default: 4
+        max_delay_mode:
+          $ref: "#/components/schemas/MaxDelayModeConfig"
+        speaker_diarization_config:
+          $ref: "#/components/schemas/SpeakerDiarizationConfig"
+        audio_filtering_config:
+          $ref: "#/components/schemas/AudioFilteringConfig"
+        transcript_filtering_config:
+          $ref: "#/components/schemas/TranscriptFilteringConfig"
+        enable_partials:
+          type: boolean
+          description: |
+            Whether or not to send Partials (i.e. `AddPartialTranslation` messages) as well as Finals (i.e. `AddTranslation` messages)
+            See [Partial transcripts](https://docs.speechmatics.com/speech-to-text/realtime/output#partial-transcripts).
+          default: false
+        enable_entities:
+          type: boolean
+          default: true
+        operating_point:
+          $ref: "#/components/schemas/OperatingPoint"
+        model:
+          $ref: "#/components/schemas/Model"
+        punctuation_overrides:
+          $ref: "#/components/schemas/PunctuationOverrides"
+        conversation_config:
+          $ref: "#/components/schemas/ConversationConfig"
+        channel_diarization_labels:
+          items:
+            type: string
+          type: array
+      required:
+        - language
+    MidSessionTranscriptionConfig:
+      type: object
+      description: Contains configuration for this recognition session.
+      properties:
+        language:
+          type: string
+          description: |
+            Language model to process the audio input, normally specified as an ISO language code. The value must be consistent with the language code used in the API endpoint URL.
+          example: "en"
+        max_delay:
+          type: number
+          description: |
+            This is the delay in seconds between the end of a spoken word and returning the Final transcript results. See [Latency](https://docs.speechmatics.com/speech-to-text/realtime/output#latency) for more details
+          minimum: 0.7
+          maximum: 4
+          default: 4
+        max_delay_mode:
+          $ref: "#/components/schemas/MaxDelayModeConfig"
+        audio_filtering_config:
+          $ref: "#/components/schemas/AudioFilteringConfig"
+        enable_partials:
+          type: boolean
+          description: |
+            Whether or not to send Partials (i.e. `AddPartialTranslation` messages) as well as Finals (i.e. `AddTranslation` messages)
+            See [Partial transcripts](https://docs.speechmatics.com/speech-to-text/realtime/output#partial-transcripts).
+          default: false
+        conversation_config:
+          $ref: "#/components/schemas/ConversationConfig"
+    OperatingPoint:
+      type: string
+      deprecated: true
+      description: |
+        **Deprecated**: Kept for backward compatibility only. Use `model` instead going forward.
+      enum:
+        - standard
+        - enhanced
+        - melia-1
+        - oak-1
+    Model:
+      type: string
+      description: |
+        Which model you wish to use. See [Models](http://docs.speechmatics.com/speech-to-text/models) for more details.
+      enum:
+        - standard
+        - enhanced
+        - melia-1
+        - oak-1
+      default: standard
+    PunctuationOverrides:
+      type: object
+      description: |
+        Options for controlling punctuation in the output transcripts. See [Punctuation Settings](https://docs.speechmatics.com/speech-to-text/formatting#punctuation)
+      properties:
+        permitted_marks:
+          type: array
+          description: The punctuation marks which the client is prepared to accept in transcription output, or the special value 'all' (the default). Unsupported marks are ignored. This value is used to guide the transcription process.
+          items:
+            pattern: ^(.|all)$
+            type: string
+        sensitivity:
+          type: number
+          description: Ranges between zero and one. Higher values will produce more punctuation. The default is 0.5.
+          format: float
+          maximum: 1
+          minimum: 0
+    ConversationConfig:
+      type: object
+      properties:
+        end_of_utterance_silence_trigger:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 2
+          default: 0
+      description: >-
+        This mode will detect when a speaker has stopped
+        talking. The `end_of_utterance_silence_trigger` is the time in seconds
+        after which the server will assume that the speaker has finished
+        speaking, and will emit an `EndOfUtterance` message. A value of 0 disables the feature.
+        Supported by Enhanced and Standard. Melia 1 and Oak 1 reject `end_of_utterance_silence_trigger`
+        in `conversation_config`; use client-side turn detection and send `ForceEndOfUtterance` instead.
+    TranslationConfig:
+      type: object
+      description: |
+        Specifies various configuration values for translation. All fields except `target_languages` are optional, using default values when omitted.
+      properties:
+        target_languages:
+          type: array
+          description: List of languages to translate to from the source transcription `language`. Specified as an [ISO Language Code](https://docs.speechmatics.com/speech-to-text/languages).
+          items:
+            type: string
+        enable_partials:
+          type: boolean
+          description: Whether or not to send Partials (i.e. `AddPartialTranslation` messages) as well as Finals (i.e. `AddTranslation` messages).
+          default: false
+      required:
+        - target_languages
+    AudioEventsConfig:
+      type: object
+      description: |
+        Contains configuration for [Audio Events](https://docs.speechmatics.com/speech-to-text/features/audio-events)
+      properties:
+        types:
+          type: array
+          description: >-
+            List of [Audio Event types](https://docs.speechmatics.com/speech-to-text/features/audio-events#supported-audio-events) to enable.
+          items:
+            $ref: "#/components/schemas/AudioEventType"
+    VocabList:
+      type: array
+      maxItems: 20000
+      description: |
+        Configure [custom dictionary](https://docs.speechmatics.com/speech-to-text/features/custom-dictionary). Default is an empty list. You should be aware that there is a performance penalty (latency degradation and memory increase) from using `additional_vocab`, especially if you use a large word list. When initializing a session that uses `additional_vocab` in the config, you should expect a delay of up to 15 seconds (depending on the size of the list).
+      items:
+        $ref: "#/components/schemas/VocabWord"
+    VocabWord:
+      oneOf:
+        - type: string
+          description: Pass a non-empty string to add a single word to the dictionary.
+          title: String
+          minLength: 1
+        - $ref: "#/components/schemas/AdditionalVocabObject"
+    AdditionalVocabObject:
+      type: object
+      description: Pass an object to add a single word to the dictionary, with an array of words which it sounds like.
+      title: Object
+      properties:
+        content:
+          type: string
+          minLength: 1
+        sounds_like:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+      required:
+        - content
+    DiarizationConfig:
+      type: string
+      description: |
+        Set to `speaker` to apply [Speaker Diarization](https://docs.speechmatics.com/speech-to-text/features/diarization) to the audio.
+      enum:
+        - none
+        - speaker
+        - channel
+        - channel_and_speaker
+      default: "none"
+    SpeakerDiarizationConfig:
+      type: object
+      properties:
+        max_speakers:
+          type: integer
+          description: |
+            Configure the maximum number of speakers to detect. See [Max Speakers](http://docs.speechmatics.com/speech-to-text/features/diarization#max-speakers).
+          minimum: 2
+        prefer_current_speaker:
+          description: |
+            When set to `true`, reduces the likelihood of incorrectly switching between similar sounding speakers.
+            See [Prefer Current Speaker](https://docs.speechmatics.com/speech-to-text/features/diarization#prefer-current-speaker).
+          type: boolean
+          default: false
+        speaker_sensitivity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        get_speakers:
+          type: boolean
+          description: >-
+            If true, speaker identifiers will be returned at the end of transcript.
+            Not supported by Melia 1 and Oak 1.
+        speakers:
+          type: array
+          description: >-
+            Use this option to provide speaker labels linked to their speaker identifiers.
+            When passed, the transcription system will tag spoken words in the transcript
+            with the provided speaker labels whenever any of the specified speakers
+            is detected in the audio. A maximum of 50 speakers identifiers across all speakers
+            can be provided. Not supported by Melia 1 and Oak 1.
+          items:
+            $ref: "#/components/schemas/SpeakersInputItem"
+    AudioFilteringConfig:
+      type: object
+      description: |
+        Puts a lower limit on the volume of processed audio by using the `volume_threshold` setting. See [Audio Filtering](https://docs.speechmatics.com/speech-to-text/features/audio-filtering).
+      properties:
+        volume_threshold:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+    TranscriptFilteringConfig:
+      type: object
+      properties:
+        remove_disfluencies:
+          type: boolean
+          description: |
+            When set to `true`, removes disfluencies from the transcript. See [Removing disfluencies](https://docs.speechmatics.com/speech-to-text/formatting#removing-disfluencies)
+        replacements:
+          description: A list of replacement rules to apply to the transcript. Each rule consists of a pattern to match and a replacement string. See [Word replacement](https://docs.speechmatics.com/speech-to-text/formatting#word-replacement)
+          type: array
+          items:
+            $ref: "#/components/schemas/WordReplacementItem"
+    OutputLocale:
+      type: string
+      description: |
+        Configure locale for outputted transcription. See [output formatting](https://docs.speechmatics.com/speech-to-text/formatting#output-locale).
+      minLength: 1
+    LanguagePackInfo:
+      type: object
+      description: Properties of the language pack.
+      required: [word_delimiter]
+      properties:
+        language_description:
+          type: string
+          description: Full descriptive name of the language, e.g. 'Japanese'.
+        word_delimiter:
+          type: string
+          description: The character to use to separate words.
+        writing_direction:
+          $ref: "#/components/schemas/WritingDirectionEnum"
+        itn:
+          type: boolean
+          description: Whether or not ITN (inverse text normalization) is available for the language pack.
+        adapted:
+          type: boolean
+          description: Whether or not language model adaptation has been applied to the language pack.
+    RecognitionMetadata:
+      type: object
+      properties:
+        start_time:
+          type: number
+          format: float
+        end_time:
+          type: number
+          format: float
+        transcript:
+          type: string
+          description: |
+            The entire transcript contained in the segment in text format. Providing the entire transcript here is designed for ease of consumption; we have taken care of all the necessary formatting required to concatenate the transcription results into a block of text.
+            This transcript lacks the detailed information however which is contained in the `results` field of the message - such as the timings and confidences for each word.
+      required:
+        - start_time
+        - end_time
+        - transcript
+    WritingDirectionEnum:
+      type: string
+      enum: [left-to-right, right-to-left]
+      description: The direction that words in the language should be written and read in.
+    RecognitionResult:
+      type: object
+      properties:
+        type:
+          $ref: "#/components/schemas/RecognitionResultTypeEnum"
+        start_time:
+          type: number
+          format: float
+        end_time:
+          type: number
+          format: float
+        attaches_to:
+          $ref: "#/components/schemas/AttachesToEnum"
+        is_eos:
+          type: boolean
+        alternatives:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecognitionAlternative"
+        volume:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        entity_class:
+          description: "For 'entity' results only, the class the entity has been formatted as. Examples: 'date', 'money', 'number'"
+          type: string
+        spoken_form:
+          description: For 'entity' results only, the spoken_form is the transcript of the individual words directly spoken.
+          items:
+            $ref: "#/components/schemas/SpokenFormRecognitionResult"
+          type: array
+        written_form:
+          description: For 'entity' results only, the written_form is a standardized form of the spoken words. It contains the formatted entity split into individual words.
+          items:
+            $ref: "#/components/schemas/WrittenFormRecognitionResult"
+          type: array
+      required:
+        - type
+        - start_time
+        - end_time
+    TranslatedSentence:
+      type: object
+      properties:
+        content:
+          type: string
+        start_time:
+          type: number
+          description: The start time (in seconds) of the original transcribed audio segment
+          format: float
+        end_time:
+          type: number
+          description: The end time (in seconds) of the original transcribed audio segment
+          format: float
+        speaker:
+          type: string
+          description: The speaker that uttered the speech if speaker diarization is enabled
+      required:
+        - content
+        - start_time
+        - end_time
+    RecognitionAlternative:
+      type: object
+      properties:
+        content:
+          type: string
+          description: A word or punctuation mark.
+        confidence:
+          type: number
+          description: |
+            A confidence score assigned to the alternative. Ranges from 0.0 (least confident) to 1.0 (most confident).
+          format: float
+        language:
+          type: string
+          description: |
+            The language that the alternative word is assumed to be spoken in. For the `standard` and `enhanced` models this is always the language requested in the initial `StartRecognition` message. The `melia-1` and `oak-1` models detect the language per word, so this value can vary across the transcript.
+        display:
+          $ref: "#/components/schemas/RecognitionDisplay"
+        speaker:
+          type: string
+          description: |
+            Label indicating who said that word. Only set if [diarization](https://docs.speechmatics.com/speech-to-text/features/diarization) is enabled.
+        tags:
+          type: array
+          description: |
+            This is a set list of profanities and disfluencies respectively that cannot be altered by the end user. `[disfluency]` is present in the [supported languages](https://docs.speechmatics.com/speech-to-text/formatting#supported-languages-for-disfluencies), and `[profanity]` is present in English, Spanish, and Italian
+          items:
+            $ref: "#/components/schemas/RecognitionAlternativeTagsEnum"
+      required:
+        - content
+        - confidence
+    RecognitionAlternativeTagsEnum:
+      type: string
+      enum:
+        - disfluency
+        - profanity
+    RecognitionDisplay:
+      type: object
+      description: |
+        Information about how the word/symbol should be displayed.
+      required:
+        - direction
+      properties:
+        direction:
+          $ref: "#/components/schemas/DirectionEnum"
+    MaxDelayModeConfig:
+      type: string
+      description: |
+        This allows some additional time for [Smart Formatting](https://docs.speechmatics.com/speech-to-text/formatting#smart-formatting).
+      enum:
+        - flexible
+        - fixed
+      default: flexible
+    RecognitionResultTypeEnum:
+      type: string
+      enum:
+        - word
+        - punctuation
+        - entity
+    SpokenFormRecognitionResultTypeEnum:
+      type: string
+      enum:
+        - word
+        - punctuation
+    WrittenFormRecognitionResultTypeEnum:
+      type: string
+      enum:
+        - word
+    AttachesToEnum:
+      type: string
+      enum:
+        - next
+        - previous
+        - none
+        - both
+    DirectionEnum:
+      type: string
+      description: |
+        Either `ltr` for words that should be displayed left-to-right, or `rtl` vice versa.
+      enum:
+        - ltr
+        - rtl
+    WordReplacementItem:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+      required:
+        - from
+        - to
+      example:
+        from: "hello"
+        to: "hi"
+    SpokenFormRecognitionResult:
+      description:
+        A SpokenFormRecognitionResult describes a simple object which consists
+        solely of 'word' or 'punctuation' type entries with a start and end time. It
+        can occur only inside the spoken_form property of a full RecognitionResult
+      properties:
+        alternatives:
+          items:
+            $ref: "#/components/schemas/RecognitionAlternative"
+          type: array
+        end_time:
+          format: float
+          type: number
+        start_time:
+          format: float
+          type: number
+        type:
+          $ref: "#/components/schemas/SpokenFormRecognitionResultTypeEnum"
+      required:
+        - start_time
+        - end_time
+        - type
+        - alternatives
+      type: object
+    WrittenFormRecognitionResult:
+      description:
+        A WrittenFormRecognitionResult describes a simple object which consists
+        solely of 'word' type entries with a start and end time. It can occur only inside
+        the written_form property of a full RecognitionResult
+      properties:
+        alternatives:
+          items:
+            $ref: "#/components/schemas/RecognitionAlternative"
+          type: array
+        end_time:
+          format: float
+          type: number
+        start_time:
+          format: float
+          type: number
+        type:
+          $ref: "#/components/schemas/WrittenFormRecognitionResultTypeEnum"
+      required:
+        - start_time
+        - end_time
+        - type
+        - alternatives
+      type: object
+    InfoTypeEnum:
+      type: string
+      description: |
+        The kind of information an `Info` message carries.
+      oneOf:
+        - const: recognition_quality
+          title: recognition_quality
+          description: |
+            Informs the client what particular quality-based model is used to handle the recognition. Sent to the client immediately after the WebSocket handshake is completed.
+        - const: concurrent_session_usage
+          title: concurrent_session_usage
+          description: |
+            Informs the client of their quota for concurrent sessions and how much of it they are using. Sent to the client immediately after the WebSocket handshake is completed.
+    WarningTypeEnum:
+      type: string
+      description: |
+        The kind of problem a `Warning` message reports.
+      oneOf:
+        - const: duration_limit_exceeded
+          title: duration_limit_exceeded
+          description: |
+            The maximum allowed duration of a single utterance to process has been exceeded. Any `AddAudio` messages received that exceed this limit are confirmed with `AudioAdded`, but are ignored by the transcription engine. Exceeding the limit triggers the same mechanism as receiving an `EndOfStream` message, so the Server will eventually send an `EndOfTranscript` message and suspend.
+        - const: unsupported_translation_pair
+          title: unsupported_translation_pair
+          description: |
+            One of the requested translation target languages is unsupported (given the source audio language). The error message specifies the unsupported language pair.
+        - const: idle_timeout
+          title: idle_timeout
+          description: |
+            Informs that the session is approaching the idle duration limit (no audio data sent within the last hour), with a `reason` of the form:
+
+            `Session will timeout in {time_remaining}m due to inactivity, no audio sent within the last {time_elapsed}m`
+
+            Currently the server will send messages at 15, 10 and 5m prior to timeout, and will send a final error message on timeout, before closing the connection with the code 1008. (see [Realtime limits](https://docs.speechmatics.com/speech-to-text/realtime/limits) for more information).
+        - const: session_timeout
+          title: session_timeout
+          description: |
+            Informs that the session is approaching the max session duration limit (maximum session duration of 48 hours), with a `reason` of the form:
+
+            `Session will timeout in {time_remaining}m due to max duration, session has been active for {time_elapsed}m`
+
+            Currently the server will send messages at 45, 30 and 15m prior to timeout, and will send a final error message on timeout, before closing the connection with the code 1008. (see [Realtime limits](https://docs.speechmatics.com/speech-to-text/realtime/limits) for more information).
+        - const: empty_translation_target_list
+          title: empty_translation_target_list
+          description: |
+            No supported translation target languages specified. Translation will not run.
+        - const: add_audio_after_eos
+          title: add_audio_after_eos
+          description: |
+            Protocol specification doesn't allow adding audio after `EndOfStream` has been received. Any `AddAudio` messages after this, will be ignored.
+        - const: speaker_id
+          title: speaker_id
+          description: |
+            Informs the client about any speaker ID related issues.
+    ErrorTypeEnum:
+      type: string
+      description: |
+        The kind of error an `Error` message reports.
+
+        :::info
+
+        `invalid_message`, `protocol_error` and `unknown_error` can be triggered as a response to any type of messages.
+
+        :::
+      oneOf:
+        - const: invalid_message
+          title: invalid_message
+          description: |
+            The message received was not understood.
+        - const: invalid_model
+          title: invalid_model
+          description: |
+            Unable to use the model for the recognition. This can happen if the language is not supported at all, or is not available for the user.
+        - const: invalid_language
+          title: invalid_language
+          description: |
+            The requested language is not valid or is not supported.
+        - const: invalid_config
+          title: invalid_config
+          description: |
+            The config received contains some wrong or unsupported fields, or too many translation target languages were requested.
+        - const: invalid_audio_type
+          title: invalid_audio_type
+          description: |
+            Audio type is not supported, is deprecated, or the `audio_type` is malformed.
+        - const: invalid_output_format
+          title: invalid_output_format
+          description: |
+            Output format is not supported, is deprecated, or the `output_format` is malformed.
+        - const: not_authorised
+          title: not_authorised
+          description: |
+            User was not recognised, or the API key provided is not valid.
+        - const: not_allowed
+          title: not_allowed
+          description: |
+            User is not allowed to use this message (is not allowed to perform the action the message would invoke).
+        - const: job_error
+          title: job_error
+          description: |
+            Unable to do any work on this job, the server might have timed out etc. This error is also returned if the server can't process audio as fast as it is sent and the backlog grows too large.
+        - const: protocol_error
+          title: protocol_error
+          description: |
+            Message received was syntactically correct, but could not be accepted due to protocol limitations. This is usually caused by messages sent in the wrong order.
+        - const: quota_exceeded
+          title: quota_exceeded
+          description: |
+            Maximum number of concurrent connections allowed for the contract has been reached
+        - const: timelimit_exceeded
+          title: timelimit_exceeded
+          description: |
+            Usage quota for the contract has been reached
+        - const: idle_timeout
+          title: idle_timeout
+          description: |
+            Idle duration limit was reached (no audio data sent within the last hour), a closing handshake with code 1008 follows this in-band error.
+        - const: session_timeout
+          title: session_timeout
+          description: |
+            Max session duration was reached (maximum session duration of 48 hours), a closing handshake with code 1008 follows this in-band error.
+        - const: unknown_error
+          title: unknown_error
+          description: |
+            An error that did not fit any of the types above.
+    AudioEventStartData:
+      type: object
+      properties:
+        type:
+          $ref: "#/components/schemas/AudioEventType"
+        start_time:
+          type: number
+          description: The time (in seconds) of the audio corresponding to the beginning of the audio event.
+          format: float
+        confidence:
+          type: number
+          description: A confidence score assigned to the audio event. Ranges from 0.0 (least confident) to 1.0 (most confident).
+          format: float
+          minimum: 0
+          maximum: 1
+      required:
+        - type
+        - start_time
+        - confidence
+    AudioEventEndData:
+      type: object
+      properties:
+        type:
+          $ref: "#/components/schemas/AudioEventType"
+        end_time:
+          type: number
+          format: float
+      required:
+        - type
+        - end_time
+    AudioEventType:
+      type: string
+      description: |
+        The type of audio event that has started or ended. See our list of [supported Audio Event types](https://docs.speechmatics.com/speech-to-text/features/audio-events#supported-audio-events).
+    RawAudioEncodingEnum:
+      type: string
+      enum:
+        - pcm_f32le
+        - pcm_s16le
+        - mulaw

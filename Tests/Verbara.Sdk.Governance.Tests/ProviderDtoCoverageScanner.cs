@@ -33,6 +33,46 @@ internal static class ProviderDtoCoverageScanner
             || path.StartsWith(SourcePrefix + ".", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The property-type closure of every type registered in the named <c>JsonSerializerContext</c> classes of the
+    /// VoiceAi packages, receive and send alike, each paired with its context. Unlike <see cref="Scan"/>, which starts
+    /// from the types a decode call names, this starts from every registration, so a send-only request type and the
+    /// types it nests are included.
+    /// </summary>
+    public static IReadOnlyList<ContractTypeRef> ContextClosure(
+        IReadOnlyDictionary<string, string> sources, IReadOnlyCollection<string> contextNames)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(contextNames);
+
+        var product = sources.Where(pair => IsInScope(pair.Key))
+            .Select(pair => new SourceFile(pair.Key, Parse(pair.Value))).ToArray();
+        var needed = new HashSet<(string Type, string Provider)>();
+        foreach (var package in product.GroupBy(file => Package(file.Path)))
+        {
+            var declarations = package.SelectMany(file => file.Root.DescendantNodes()
+                    .OfType<TypeDeclarationSyntax>().Select(type => (File: file, Type: type)))
+                .GroupBy(item => item.Type.Identifier.ValueText, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+            var contexts = package.SelectMany(file => file.Root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+                .Where(type => contextNames.Contains(type.Identifier.ValueText)
+                    && type.BaseList?.Types.Any(baseType => LastName(baseType.Type) == "JsonSerializerContext") == true);
+            foreach (var context in contexts)
+            {
+                var roots = context.AttributeLists.SelectMany(list => list.Attributes)
+                    .Where(attribute => LastName(attribute.Name) is "JsonSerializable" or "JsonSerializableAttribute")
+                    .SelectMany(attribute => attribute.DescendantNodes().OfType<TypeOfExpressionSyntax>())
+                    .SelectMany(expression => Names(expression.Type));
+                foreach (var root in roots)
+                    AddClosure(root, context.Identifier.ValueText, declarations, needed);
+            }
+        }
+
+        return needed.Select(item => new ContractTypeRef(item.Type, item.Provider))
+            .OrderBy(item => item.Context, StringComparer.Ordinal).ThenBy(item => item.Type, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     /// <summary>Reports uncovered declarations from source and test files, without doing I/O.</summary>
     public static IReadOnlyList<ProviderDtoCoverageViolation> Scan(
         IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, string> tests)

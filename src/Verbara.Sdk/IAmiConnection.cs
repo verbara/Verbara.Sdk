@@ -11,6 +11,38 @@ public interface IAmiConnection : IAsyncDisposable
     /// <summary>Current connection state.</summary>
     AmiConnectionState State { get; }
 
+    /// <summary>
+    /// <see cref="State"/> and the number of the current AMI session, read together and synchronously: a pair the
+    /// connection held at one instant.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A reader that loaded something while the connection was <see cref="AmiConnectionState.Connected"/> keeps the
+    /// snapshot it read then, and later compares a new read with
+    /// <see cref="AmiConnectionSnapshot.IsSameLiveSessionAs"/>: <see langword="true"/> means the same session is still
+    /// live and none started in between; <see langword="false"/> means the connection is not connected now, or it lost
+    /// that session and connected another, whether or not <see cref="StateChanged"/> and <see cref="Reconnected"/> have
+    /// been delivered yet. Unlike those notices, whose handlers run on a queue, the snapshot is true at the moment it is
+    /// read. Read the member once into a local and use both of its properties from that local.
+    /// </para>
+    /// <para>
+    /// The number belongs to this connection object: every new connection numbers its first session 1, so snapshots of
+    /// two connections are not comparable. A consumer that replaces the connection drops the snapshots it kept.
+    /// </para>
+    /// <para>
+    /// <b>Default implementation.</b> An implementation of this interface that does not provide it answers its
+    /// <see cref="State"/> with a <see cref="AmiConnectionSnapshot.SessionNumber"/> of <see langword="null"/>: it does
+    /// not number its sessions, and no two of its snapshots are the same live session. The SDK's AMI connection numbers
+    /// them. A wrapper or decorator whose inner connection is fixed for its whole life forwards the inner connection's
+    /// snapshot. A wrapper that can switch to another inner connection does not forward it as its own: across the
+    /// switch two different connections can both read <see cref="AmiConnectionState.Connected"/> with session 1; it
+    /// keeps the default, or tells its callers which connection a snapshot came from. A proxy or a
+    /// mock (such as an NSubstitute substitute) does not run a default member's body: unconfigured, it answers
+    /// <see cref="AmiConnectionState.Initial"/> with no number.
+    /// </para>
+    /// </remarks>
+    AmiConnectionSnapshot StateAndSession => new(State, sessionNumber: null);
+
     /// <summary>Asterisk server version detected after login.</summary>
     string? AsteriskVersion { get; }
 

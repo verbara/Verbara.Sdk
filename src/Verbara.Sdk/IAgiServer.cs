@@ -53,8 +53,10 @@ public interface IAgiScript
 /// A reply can leave the channel out of step with Asterisk: a <c>200</c> reply whose value in parentheses does not end
 /// on its line (Asterisk does not escape a line feed in a value, so <c>a</c> LF <c>b</c> arrives as
 /// <c>200 result=1 (a</c> and then <c>b)</c>). The rest of that value is still on the connection, ahead of every later
-/// reply. <c>AgiChannel</c> then throws <c>AgiException</c> instead of returning the cut value, and throws it again,
-/// with nothing sent, for every later command on that channel. End the script so the server closes the connection.
+/// reply. <c>AgiChannel.SendCommandAsync</c>, which reads one line per reply, then throws <c>AgiException</c> instead of
+/// returning the cut value, and throws it again, with nothing sent, for every later command on that channel. End the
+/// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/> and
+/// <see cref="DatabaseGetAsync"/> read such a value whole instead: see <see cref="GetVariableAsync"/>.
 /// </para>
 /// </remarks>
 public interface IAgiChannel
@@ -85,49 +87,67 @@ public interface IAgiChannel
     /// as <c>AgiHangupException</c>, as for every command.
     /// </para>
     /// <para>
+    /// A value can hold line feeds, which Asterisk sends unescaped, so it can arrive over several reply lines, and one
+    /// of them can look like the reply to another command. <c>AgiChannel</c> therefore fences every value read: once the
+    /// first line of the reply has been read, and before any other caller's command, it sends
+    /// <c>GET FULL VARIABLE "N"</c>, where <c>N</c> is 32 hexadecimal characters drawn from a cryptographic random source
+    /// for this read alone, and reads every line up to Asterisk's echo of it, <c>200 result=1 (N)</c>. The value is
+    /// everything between <c>200 result=1 (</c> and the last <c>)</c> before the echo, its line feeds included, less the
+    /// <c>HANGUP</c> notices after its last line. A value cannot forge the echo: <c>N</c> is drawn from a cryptographic
+    /// random source, used for this read alone, and sent only after the value's reply line has been read. A read sends
+    /// two commands, four for a value read again (below). A <c>HANGUP</c>
+    /// notice that arrives after the value's last line is recorded in <c>AgiChannel.HangupNoticeReceived</c>, not
+    /// returned. After a valueless <c>200</c> (<c>result=0</c>, <c>result=-1</c>) the echo is read too, and only
+    /// <c>HANGUP</c> notices may come before it; any other line throws <c>AgiException</c>, with the channel in step. A
+    /// reply that is not a <c>200</c> (for example <c>510</c>, <c>511</c> or a <c>520</c> block) is answered without the
+    /// fence. Up to 2.11.x a value holding a line feed was returned cut, and its next line was read as the next
+    /// command's reply.
+    /// </para>
+    /// <para>
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing and
+    /// leaves the channel in step. Cancelling once it has been handed over, its flush included, or the connection closing
+    /// or failing before the echo arrives, leaves the channel out of step: the rest of the reply may still be on the
+    /// connection, so every later command throws <c>AgiException</c> with nothing sent, and the script should end. Up to
+    /// 2.11.x a read cancelled while it waited for its reply left the channel usable, and the next command read that
+    /// reply as its own. When the connection closes or fails (a reset) after the value's last line and a <c>HANGUP</c>
+    /// notice, <c>AgiHangupException</c> is thrown, carrying the failure, when there was one, as its inner exception.
+    /// </para>
+    /// <para>
     /// Known limits, measured on Asterisk 22, 23 and 24:
     /// </para>
     /// <list type="bullet">
     /// <item><description>
     /// <c>GET VARIABLE</c> sends back at most the first 1023 bytes of a value, and nothing in the reply marks the cut:
     /// the line looks complete. The cut counts bytes, so it can fall inside a multi-byte UTF-8 character. When the value
-    /// that arrives is exactly 1023 bytes and <paramref name="name"/> is a plain variable name, <c>AgiChannel</c> first
-    /// asks Asterisk how many line-feed-separated fields the whole value has, marked with a leading <c>=</c> (one more
-    /// command). Only when the answer is exactly <c>=1</c>, a value with no line feed, does it read the value again with
-    /// <c>GET FULL VARIABLE</c>
-    /// (<see cref="GetFullVariableAsync"/>), which returns it whole, and return that: a long read costs three commands.
-    /// On any other answer it returns the 1023 bytes, as up to 2.11.x, and logs one warning that names the variable and
-    /// carries none of its value. A function (a name ending in <c>)</c>) is not read twice, nor is a name holding
-    /// <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>, <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space
-    /// or a tab, or a name longer than 8122 bytes in UTF-8, whose count would not fit in one command line: their values
-    /// still come back cut, and the part of a cut character that arrives reads as U+FFFD, the replacement character. The
-    /// commands are not atomic: a line feed written into the value between the count and the second read reaches the
-    /// second read, which then follows the line-feed limit of <see cref="GetFullVariableAsync"/>. The count needs
-    /// Asterisk's <c>func_strings</c> and <c>func_uri</c> modules; without either loaded, Asterisk 22, 23 and 24 were
-    /// measured answering with no marked count (<c>(=)</c> without <c>func_strings</c>, <c>(1)</c> or <c>(0)</c> without
-    /// <c>func_uri</c>), and the value comes back cut, in step. Up to 2.11.x every value longer than 1023 bytes came back
-    /// cut.
+    /// that arrives is exactly 1023 bytes, counted as received with its line feeds, and <paramref name="name"/> is a
+    /// plain variable name, <c>AgiChannel</c> reads it again, fenced, with <c>GET FULL VARIABLE "${name}"</c>
+    /// (<see cref="GetFullVariableAsync"/>), which returns it whole, and returns that. A function (a name ending in
+    /// <c>)</c>) is not read twice, nor is a name holding <c>$</c>, <c>{</c>, <c>}</c>, <c>(</c>, <c>)</c>, <c>:</c>,
+    /// <c>,</c>, <c>\</c>, <c>"</c>, <c>[</c>, <c>]</c>, a space or a tab, or a name longer than 8167 bytes in UTF-8,
+    /// whose second read would not fit in one command line: their values still come back cut, and the part of a cut
+    /// character that arrives reads as U+FFFD, the replacement character. The two reads are not atomic: the variable can
+    /// change between them. Up to 2.11.x every value longer than 1023 bytes came back cut.
     /// </description></item>
     /// <item><description>
-    /// A value that contains a line feed arrives split across reply lines, which this method does not reassemble. When
-    /// the first line does not close the value (<c>a</c> LF <c>b</c> arrives as <c>200 result=1 (a</c> and <c>b)</c>),
-    /// <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command: it is out of step, and
-    /// the script must end so the connection closes.
+    /// A reply whose last line before the echo does not end in <c>)</c>, or whose echo arrives inside a line, was cut on
+    /// its way: <c>AgiException</c> is thrown, the value is not returned, and the channel stays in step. A cut that falls
+    /// right after a <c>)</c> cannot be told from a whole reply, and the text before it is returned.
     /// </description></item>
     /// <item><description>
-    /// When the text before the line feed contains a <c>)</c>, the first line looks complete and cannot be told from a
-    /// whole reply: the text up to that line's last <c>)</c> is returned, the rest of the line is dropped, and the text
-    /// after the line feed is read as the next command's reply (<c>a)</c> LF <c>b</c> returns <c>a</c>, and <c>b)</c>
-    /// is the next command's reply; <c>a)x</c> LF <c>b</c> also returns <c>a</c>). A value can even hold a line that is
-    /// itself a well-formed reply (<c>a)</c> LF <c>200 result=1 (x</c> arrives as <c>200 result=1 (a)</c> and
-    /// <c>200 result=1 (x)</c>), so a value someone else can set can forge the reply to the next command. Do not read
-    /// over AGI a value that may hold a line feed; remove or encode line breaks where the value is set (for example
-    /// with the dialplan function <c>URIENCODE</c>).
+    /// A first reply line that never ends is waited for until <paramref name="cancellationToken"/> is cancelled.
     /// </description></item>
     /// <item><description>
-    /// Each reply line is read without the CR characters that end it, so a CR right before a line feed in the value
-    /// (CR LF arrives as <c>200 result=1 (a</c> CR, then <c>b)</c>) is not in the reply line the exception carries. A CR
-    /// elsewhere in the value is returned.
+    /// The whole reply is held in memory until the echo arrives: a value of many megabytes, which a hostile dialplan or
+    /// peer can send, is buffered whole before the fence ends the read. Nothing bounds its size.
+    /// </description></item>
+    /// <item><description>
+    /// One CR right before the line feed that ends the reply's last line (the line that ends in the value's closing
+    /// parenthesis), or the echo's line, is read as part of the line ending and dropped. Every other CR is returned, a CR before a line feed inside the value included (CR LF inside a
+    /// value comes back as CR LF).
+    /// </description></item>
+    /// <item><description>
+    /// <c>AgiChannel.SendCommandAsync</c> sends no fence: a <c>GET VARIABLE</c> sent through it reads one line, with the
+    /// limits described there.
     /// </description></item>
     /// </list>
     /// </remarks>
@@ -136,7 +156,7 @@ public interface IAgiChannel
     /// several on the wire. Nothing is sent.
     /// Also thrown, before anything is sent, when the command holds a NUL character or its line (UTF-8, with the
     /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command. Only the first command can
-    /// throw it: <c>AgiChannel</c> sends the count and the second read only for a name short enough that their lines fit.
+    /// throw it: <c>AgiChannel</c> sends the second read only for a name short enough that its line fits.
     /// </exception>
     ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default);
 
@@ -153,7 +173,10 @@ public interface IAgiChannel
     /// <param name="channel">
     /// The channel to read on, by its name or its uniqueid; <see langword="null"/> reads this channel.
     /// </param>
-    /// <param name="cancellationToken">Cancels the wait, as for every command.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the read. A cancel that lands once the command has been handed to the connection leaves the channel out of
+    /// step, as <see cref="GetVariableAsync"/> describes.
+    /// </param>
     /// <returns>
     /// The expanded text, whole: measured on Asterisk 22, 23 and 24 up to 65536 bytes, a closing parenthesis inside it
     /// included. An empty string when the expansion is empty, which it is both for a variable never set and for one set
@@ -162,21 +185,19 @@ public interface IAgiChannel
     /// </returns>
     /// <remarks>
     /// <para>
-    /// When <paramref name="channel"/> names a channel Asterisk does not have, it replies <c>200 result=0</c>, and
-    /// <c>AgiChannel</c> throws <c>AgiChannelNotFoundException</c>, an <c>AgiException</c>. Any other reply that is not
+    /// When <paramref name="channel"/> is given and Asterisk replies <c>200 result=0</c>, <c>AgiChannel</c> throws
+    /// <c>AgiChannelNotFoundException</c>, an <c>AgiException</c>. That reading is near-certain, not certain: Asterisk
+    /// sends <c>result=0</c> when it has no channel by that name or uniqueid, and also when it cannot allocate the buffer
+    /// for the expansion. Any other reply that is not
     /// <c>200 result=1 (…)</c> throws <c>AgiException</c>, whose message carries the reply line; a <c>511</c> reply throws
     /// <c>AgiHangupException</c>, as for every command.
     /// </para>
     /// <para>
-    /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines, which this
-    /// method does not reassemble, with the limits of <see cref="GetVariableAsync"/>: when the first line does not
-    /// close the value, <c>AgiChannel</c> throws <c>AgiException</c> and the channel refuses every later command; when
-    /// the text before the line feed contains a <c>)</c>, the text up to that line's last <c>)</c> is returned with no
-    /// error, the rest of the line is dropped, and the text after the line feed is read as the next command's reply. Do
-    /// not read a value that may hold a line feed with this method; to check first,
-    /// <c>${URIDECODE(%3D)}${FIELDQTY(NAME,${URIDECODE(%0A)})}</c> reads <c>=1</c> for a set variable with no line
-    /// feed. Without the <c>func_uri</c> module its answer carries no <c>=</c> (measured: <c>1</c> for any value that
-    /// is not empty), so only <c>=1</c> means no line feed.
+    /// Nothing is cut, so a line feed anywhere in the value, at any length, splits the reply across lines. The read is
+    /// fenced, as <see cref="GetVariableAsync"/> describes, so the value comes back whole, line feeds included, with the
+    /// same handling of a <c>HANGUP</c> notice, a cut reply, a cancellation and a closed connection. When
+    /// Asterisk replies <c>200 result=0</c> for a named channel, the echo is read before
+    /// <c>AgiChannelNotFoundException</c> is thrown, so the channel stays in step.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
@@ -289,10 +310,10 @@ public interface IAgiChannel
     /// (<see langword="null"/>) and <c>200 result=1 (value)</c> otherwise. The value is read up to the reply line's last
     /// closing parenthesis, because Asterisk sends it unescaped (<c>a)b</c> arrives as <c>200 result=1 (a)b)</c>), so an
     /// empty value reads <c>""</c> and a value holding <c>)</c> reads whole. A 4096-byte value was measured arriving
-    /// whole, on Asterisk 22.12.0, 23.6.0 and 24.0.0. A value that holds a line feed is not reassembled, with the
-    /// limits of <see cref="GetVariableAsync"/>: the channel goes out of step when the reply line holds no <c>)</c>
-    /// after the opening one, and otherwise the text up to that line's last <c>)</c> is returned, the rest of the line
-    /// is dropped, and the text after the line feed is read as the next command's reply.
+    /// whole, on Asterisk 22.12.0, 23.6.0 and 24.0.0. The read is fenced, as <see cref="GetVariableAsync"/> describes, so
+    /// a value that holds line feeds comes back whole, with the same handling of a <c>HANGUP</c> notice, a cut reply, a
+    /// cancellation and a closed connection; for a key that does not exist the echo is read before
+    /// <see langword="null"/> is returned.
     /// </para>
     /// <para>
     /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the

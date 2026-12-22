@@ -17,3 +17,11 @@ override Verbara.Sdk.AgiDigitsResult.GetHashCode() -> int
 override Verbara.Sdk.AgiDigitsResult.ToString() -> string!
 static Verbara.Sdk.AgiDigitsResult.operator !=(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool
 static Verbara.Sdk.AgiDigitsResult.operator ==(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool
+Verbara.Sdk.AmiConnectionSnapshot
+Verbara.Sdk.AmiConnectionSnapshot.AmiConnectionSnapshot() -> void
+Verbara.Sdk.AmiConnectionSnapshot.AmiConnectionSnapshot(Verbara.Sdk.Enums.AmiConnectionState state, long? sessionNumber) -> void
+Verbara.Sdk.AmiConnectionSnapshot.IsSameLiveSessionAs(Verbara.Sdk.AmiConnectionSnapshot other) -> bool
+Verbara.Sdk.AmiConnectionSnapshot.SessionNumber.get -> long?
+Verbara.Sdk.AmiConnectionSnapshot.State.get -> Verbara.Sdk.Enums.AmiConnectionState
+Verbara.Sdk.IAmiConnection.StateAndSession.get -> Verbara.Sdk.AmiConnectionSnapshot
+override Verbara.Sdk.AmiConnectionSnapshot.ToString() -> string!

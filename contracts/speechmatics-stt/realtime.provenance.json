@@ -1,0 +1,21 @@
+{
+  "schema": "verbara.contract-provenance/1",
+  "license_file": "LICENSE",
+  "read_utc": "2026-12-20",
+  "provider": "speechmatics-stt",
+  "surfaces": [
+    "speechmatics-stt"
+  ],
+  "spec_source": "https://github.com/speechmatics/docs",
+  "spec_commit": "517cdf9a215281bf48f4621e4bde33713d6a23fc",
+  "spec_path": "spec/realtime.yaml",
+  "spec_url": "https://raw.githubusercontent.com/speechmatics/docs/517cdf9a215281bf48f4621e4bde33713d6a23fc/spec/realtime.yaml",
+  "spec_sha256": "711aaae187d5c76e4c8805e7a58a23e78f4919be6d13e072f537afedd2ab9205",
+  "format": "AsyncAPI 3.0.0 (YAML)",
+  "spec_license": "MIT",
+  "license_source_path": "LICENSE.md",
+  "license_sha256": "f07d9a3ca4967b1c87559ce4b62f9d7319624f9e2eb70976b74685f3c7306b8a",
+  "changes": "unmodified: realtime.yaml is a byte-for-byte copy; LICENSE is a byte-for-byte copy of the upstream LICENSE.md. normalized.json is derived from realtime.yaml by scripts/normalize-contract.py (documentation annotations removed, keys sorted, re-encoded as JSON); scope.json is authored in this repository.",
+  "cadence": "Human pull requests reviewed upstream; spec/realtime.yaml last changed in c25cbbf4 on 2026-11-13, before the pin, measured 2026-12-20.",
+  "notes": "Models the realtime speech-to-text socket only (server global.rt.speechmatics.com/v2). No file under spec/ at the pin models the REST text-to-speech endpoint the SDK's Speechmatics synthesizer calls, so SpeechmaticsTtsRequest is a no-contract exclusion."
+}

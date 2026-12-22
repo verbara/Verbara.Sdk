@@ -1,0 +1,52 @@
+{
+  "schema": "verbara.contract-scope/1",
+  "contract": "speech.v1.json",
+  "subtrees": [
+    {
+      "id": "RecognizeRequest",
+      "pointer": "/schemas/RecognizeRequest",
+      "types": [
+        "GoogleSpeechRequest"
+      ]
+    },
+    {
+      "id": "RecognitionConfig",
+      "pointer": "/schemas/RecognitionConfig",
+      "types": [
+        "GoogleSpeechConfig"
+      ]
+    },
+    {
+      "id": "RecognitionAudio",
+      "pointer": "/schemas/RecognitionAudio",
+      "types": [
+        "GoogleSpeechAudio"
+      ]
+    },
+    {
+      "id": "RecognizeResponse",
+      "pointer": "/schemas/RecognizeResponse",
+      "types": [
+        "GoogleSpeechResponse"
+      ]
+    },
+    {
+      "id": "SpeechRecognitionResult",
+      "pointer": "/schemas/SpeechRecognitionResult",
+      "types": [
+        "GoogleSpeechResult"
+      ]
+    },
+    {
+      "id": "SpeechRecognitionAlternative",
+      "pointer": "/schemas/SpeechRecognitionAlternative",
+      "types": [
+        "GoogleSpeechAlternative"
+      ]
+    },
+    {
+      "id": "speech.recognize",
+      "pointer": "/resources/speech/methods/recognize"
+    }
+  ]
+}

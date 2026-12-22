@@ -195,8 +195,11 @@ jobs:
     # (they self-skip when it is absent, but CI always has it).
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Install diff-cover (pinned)
-        run: pip install --disable-pip-version-check diff_cover==10.3.0
+      # PyYAML is pinned to the version that generated the committed contracts/*/normalized.json files: the
+      # normalizer tests regenerate them byte for byte, so a runner image that ships another PyYAML, or none,
+      # must not decide whether they pass.
+      - name: Install diff-cover and PyYAML (pinned)
+        run: pip install --disable-pip-version-check diff_cover==10.3.0 PyYAML==6.0.2
       - name: Run coverage-script unit tests
         run: python3 -m unittest discover scripts/tests
       # Docs/data-only fast-path classifier unit tests (verbara-meta/ADR-0016 §3.4). This job
@@ -308,6 +311,11 @@ jobs:
         run: dotnet pack Verbara.Sdk.slnx -c Release --no-build -p:TreatWarningsAsErrors=true -o ./artifacts
       - name: List produced packages
         run: ls -la ./artifacts/*.nupkg 2>/dev/null || true
+      # contracts/ holds vendors' published API contracts under their own licences (one is CC-BY-4.0). NOTICE and
+      # THIRD-PARTY-NOTICES.md, which every package carries, call it repository-only material, so no package may
+      # carry it: no entry under a contracts/ path and no entry with a contract file's bytes under another name.
+      - name: No package carries the repository-only contracts
+        run: python3 scripts/ci/check-packages-carry-no-contracts.py ./artifacts contracts
       # Every shipped package is actually compared against the baseline (ADR-0055 addendum "all 29 packed,
       # but only 17 were validated").
       # Pack cannot report this itself: a project with package validation switched off packs green, and
@@ -367,6 +375,16 @@ jobs:
         # (Git-LFS, ADR-0041 D6), this job's checkout needs `lfs: true` — the
         # script refuses to scan an unfetched pointer rather than false-greening.
         run: python3 scripts/check-recording-redaction.py .
+      - name: Enforce provenance sidecars on captures and vendored contracts
+        # Every capture in a Recordings/ tree and every vendored contract under
+        # contracts/ carries a *.provenance.json sidecar with the keys its class
+        # requires; a contract's sidecar names its upstream commit and a licence
+        # file whose SPDX identifier it must match. Two Asterisk recording trees
+        # are excluded by exact path, with their reasons, in the script. It runs
+        # over the checked-out tree so deleting a real sidecar fails here, not
+        # only in the script's own unit tests (which run in "Coverage Script
+        # Tests" via unittest discovery). Stdlib python, no build.
+        run: python3 scripts/check-provenance-sidecars.py .
 
   functional-tests:
     name: Functional Tests (Testcontainers)

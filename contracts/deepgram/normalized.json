@@ -1,0 +1,5643 @@
+{
+  "asyncapi": "2.6.0",
+  "channels": {
+    "/v1/agent/converse": {
+      "bindings": {
+        "ws": {
+          "headers": {
+            "properties": {
+              "Authorization": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "publish": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-0-AgentV1ListenUpdated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-1-AgentV1ThinkUpdated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-2-AgentV1ThinkLiveUpdated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-3-AgentV1FrustrationDetected"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-4-AgentV1ReceiveFunctionCallResponse"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-5-AgentV1PromptUpdated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-6-AgentV1SpeakUpdated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-7-AgentV1InjectionRefused"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-8-AgentV1Welcome"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-9-AgentV1SettingsApplied"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-10-AgentV1ConversationText"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-11-AgentV1UserStartedSpeaking"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-12-AgentV1AgentThinking"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-13-AgentV1LatencyReport"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-14-AgentV1FunctionCallRequest"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-15-AgentV1FunctionCallCancelled"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-16-AgentV1AgentStartedSpeaking"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-17-AgentV1AgentAudioDone"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-18-AgentV1CustomFromThinkProvider"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-19-AgentV1Error"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-20-AgentV1Warning"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-21-AgentV1History"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-server-22-AgentV1Audio"
+            }
+          ]
+        },
+        "operationId": "subpackage_agent/v1.agent.v1-publish"
+      },
+      "servers": [
+        "Production_agent_deepgram_com"
+      ],
+      "subscribe": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-0-AgentV1Settings"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-1-AgentV1UpdateListen"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-2-AgentV1UpdateThink"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-3-AgentV1UpdateThinkLive"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-4-AgentV1UpdateSpeak"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-5-AgentV1InjectUserMessage"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-6-AgentV1InjectAgentMessage"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-7-AgentV1InjectDynamicAgentMessage"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-8-AgentV1SendFunctionCallResponse"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-9-AgentV1KeepAlive"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-10-AgentV1UpdatePrompt"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-11-AgentV1ForceEndTurn"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-12-AgentV1CustomToThinkProvider"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_agent/v1.agent.v1-client-13-AgentV1Media"
+            }
+          ]
+        },
+        "operationId": "subpackage_agent/v1.agent.v1-subscribe"
+      }
+    },
+    "/v1/listen": {
+      "bindings": {
+        "ws": {
+          "headers": {
+            "properties": {
+              "Authorization": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "query": {
+            "properties": {
+              "callback": {
+                "$ref": "#/components/schemas/ListenV1Callback"
+              },
+              "callback_method": {
+                "$ref": "#/components/schemas/ListenV1CallbackMethod",
+                "default": "POST"
+              },
+              "channels": {
+                "$ref": "#/components/schemas/ListenV1Channels",
+                "default": "1"
+              },
+              "detect_entities": {
+                "$ref": "#/components/schemas/ListenV1DetectEntities",
+                "default": "false"
+              },
+              "diarize": {
+                "$ref": "#/components/schemas/ListenV1Diarize",
+                "default": "false"
+              },
+              "diarize_model": {
+                "$ref": "#/components/schemas/ListenV1_diarize_model"
+              },
+              "dictation": {
+                "$ref": "#/components/schemas/ListenV1Dictation",
+                "default": "false"
+              },
+              "encoding": {
+                "$ref": "#/components/schemas/ListenV1Encoding"
+              },
+              "endpointing": {
+                "$ref": "#/components/schemas/ListenV1Endpointing",
+                "default": "10"
+              },
+              "extra": {
+                "$ref": "#/components/schemas/ListenV1Extra"
+              },
+              "interim_results": {
+                "$ref": "#/components/schemas/ListenV1InterimResults",
+                "default": "false"
+              },
+              "keyterm": {
+                "$ref": "#/components/schemas/ListenV1Keyterm"
+              },
+              "keywords": {
+                "$ref": "#/components/schemas/ListenV1Keywords"
+              },
+              "language": {
+                "$ref": "#/components/schemas/ListenV1Language",
+                "default": "en"
+              },
+              "language_hint": {
+                "$ref": "#/components/schemas/ListenV1LanguageHint"
+              },
+              "mip_opt_out": {
+                "$ref": "#/components/schemas/ListenV1MipOptOut",
+                "default": "false"
+              },
+              "model": {
+                "$ref": "#/components/schemas/ListenV1Model"
+              },
+              "multichannel": {
+                "$ref": "#/components/schemas/ListenV1Multichannel",
+                "default": "false"
+              },
+              "numerals": {
+                "$ref": "#/components/schemas/ListenV1Numerals",
+                "default": "false"
+              },
+              "profanity_filter": {
+                "$ref": "#/components/schemas/ListenV1ProfanityFilter",
+                "default": "false"
+              },
+              "punctuate": {
+                "$ref": "#/components/schemas/ListenV1Punctuate",
+                "default": "false"
+              },
+              "redact": {
+                "$ref": "#/components/schemas/ListenV1Redact",
+                "default": "false"
+              },
+              "redact_usage": {
+                "$ref": "#/components/schemas/ListenV1RedactUsage",
+                "default": "false"
+              },
+              "replace": {
+                "$ref": "#/components/schemas/ListenV1Replace"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/ListenV1SampleRate"
+              },
+              "search": {
+                "$ref": "#/components/schemas/ListenV1Search"
+              },
+              "smart_format": {
+                "$ref": "#/components/schemas/ListenV1SmartFormat",
+                "default": "false"
+              },
+              "tag": {
+                "$ref": "#/components/schemas/ListenV1Tag"
+              },
+              "utterance_end_ms": {
+                "$ref": "#/components/schemas/ListenV1UtteranceEndMs"
+              },
+              "vad_events": {
+                "$ref": "#/components/schemas/ListenV1VadEvents",
+                "default": "false"
+              },
+              "version": {
+                "$ref": "#/components/schemas/ListenV1Version",
+                "default": "latest"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "publish": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-0-ListenV1ConfigureSuccess"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-1-ListenV1ConfigureFailure"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-2-ListenV1Results"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-3-ListenV1Metadata"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-4-ListenV1UtteranceEnd"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-5-ListenV1SpeechStarted"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-server-6-ListenV1Error"
+            }
+          ]
+        },
+        "operationId": "subpackage_listen/v1.listen.v1-publish"
+      },
+      "servers": [
+        "Production"
+      ],
+      "subscribe": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-client-0-ListenV1Media"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-client-1-ListenV1Finalize"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-client-2-ListenV1CloseStream"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-client-3-ListenV1KeepAlive"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v1.listen.v1-client-4-ListenV1Configure"
+            }
+          ]
+        },
+        "operationId": "subpackage_listen/v1.listen.v1-subscribe"
+      }
+    },
+    "/v1/speak": {
+      "bindings": {
+        "ws": {
+          "headers": {
+            "properties": {
+              "Authorization": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "query": {
+            "properties": {
+              "encoding": {
+                "$ref": "#/components/schemas/SpeakV1Encoding",
+                "default": "linear16"
+              },
+              "mip_opt_out": {
+                "$ref": "#/components/schemas/SpeakV1MipOptOut",
+                "default": "false"
+              },
+              "model": {
+                "$ref": "#/components/schemas/SpeakV1Model",
+                "default": "aura-asteria-en"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/SpeakV1SampleRate",
+                "default": "24000"
+              },
+              "speed": {
+                "$ref": "#/components/schemas/SpeakV1Speed",
+                "default": 1
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "publish": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-server-0-SpeakV1Audio"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-server-1-SpeakV1Metadata"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-server-2-SpeakV1Flushed"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-server-3-SpeakV1Cleared"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-server-4-SpeakV1Warning"
+            }
+          ]
+        },
+        "operationId": "subpackage_speak/v1.speak.v1-publish"
+      },
+      "servers": [
+        "Production"
+      ],
+      "subscribe": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-client-0-SpeakV1Text"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-client-1-SpeakV1Flush"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-client-2-SpeakV1Clear"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v1.speak.v1-client-3-SpeakV1Close"
+            }
+          ]
+        },
+        "operationId": "subpackage_speak/v1.speak.v1-subscribe"
+      }
+    },
+    "/v2/listen": {
+      "bindings": {
+        "ws": {
+          "headers": {
+            "properties": {
+              "Authorization": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "query": {
+            "properties": {
+              "eager_eot_threshold": {
+                "$ref": "#/components/schemas/ListenV2EagerEotThreshold"
+              },
+              "encoding": {
+                "$ref": "#/components/schemas/ListenV2Encoding"
+              },
+              "eot_threshold": {
+                "$ref": "#/components/schemas/ListenV2EotThreshold",
+                "default": "0.7"
+              },
+              "eot_timeout_ms": {
+                "$ref": "#/components/schemas/ListenV2EotTimeoutMs",
+                "default": "5000"
+              },
+              "keyterm": {
+                "$ref": "#/components/schemas/ListenV2Keyterm"
+              },
+              "language_hint": {
+                "$ref": "#/components/schemas/ListenV2LanguageHint"
+              },
+              "mip_opt_out": {
+                "$ref": "#/components/schemas/ListenV2MipOptOut"
+              },
+              "model": {
+                "$ref": "#/components/schemas/ListenV2Model"
+              },
+              "numerals": {
+                "$ref": "#/components/schemas/ListenV2Numerals",
+                "default": "false"
+              },
+              "profanity_filter": {
+                "$ref": "#/components/schemas/ListenV2ProfanityFilter",
+                "default": "false"
+              },
+              "redact": {
+                "$ref": "#/components/schemas/ListenV2Redact"
+              },
+              "redact_usage": {
+                "$ref": "#/components/schemas/ListenV2RedactUsage",
+                "default": "false"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/ListenV2SampleRate"
+              },
+              "tag": {
+                "$ref": "#/components/schemas/ListenV2Tag"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "publish": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-0-ListenV2Connected"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-1-ListenV2TurnInfo"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-2-ListenV2ConfigureSuccess"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-3-ListenV2ConfigureFailure"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-4-ListenV2Warning"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-server-5-ListenV2FatalError"
+            }
+          ]
+        },
+        "operationId": "subpackage_listen/v2.listen.v2-publish"
+      },
+      "servers": [
+        "Production"
+      ],
+      "subscribe": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-client-0-ListenV2Media"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-client-1-ListenV2CloseStream"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-client-2-ListenV2ForceEndTurn"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_listen/v2.listen.v2-client-3-ListenV2Configure"
+            }
+          ]
+        },
+        "operationId": "subpackage_listen/v2.listen.v2-subscribe"
+      }
+    },
+    "/v2/speak": {
+      "bindings": {
+        "ws": {
+          "headers": {
+            "properties": {
+              "Authorization": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "query": {
+            "properties": {
+              "encoding": {
+                "$ref": "#/components/schemas/SpeakV2Encoding",
+                "default": "linear16"
+              },
+              "expressivity": {
+                "$ref": "#/components/schemas/SpeakV2Expressivity",
+                "default": 0
+              },
+              "mip_opt_out": {
+                "$ref": "#/components/schemas/SpeakV2MipOptOut",
+                "default": "false"
+              },
+              "model": {
+                "$ref": "#/components/schemas/SpeakV2Model"
+              },
+              "normalize_volume": {
+                "$ref": "#/components/schemas/SpeakV2NormalizeVolume",
+                "default": "true"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/SpeakV2SampleRate"
+              },
+              "speed": {
+                "$ref": "#/components/schemas/SpeakV2Speed",
+                "default": 1
+              },
+              "tag": {
+                "$ref": "#/components/schemas/SpeakV2Tag"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "publish": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-0-SpeakV2Audio"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-1-SpeakV2Connected"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-2-SpeakV2SpeechStarted"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-3-SpeakV2SpeechMetadata"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-4-SpeakV2SpeechInterrupted"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-5-SpeakV2Flushed"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-6-SpeakV2SessionMetadata"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-7-SpeakV2ConfigureSuccess"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-8-SpeakV2ConfigureFailure"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-9-SpeakV2Warning"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-server-10-SpeakV2Error"
+            }
+          ]
+        },
+        "operationId": "subpackage_speak/v2.speak.v2-publish"
+      },
+      "servers": [
+        "Production"
+      ],
+      "subscribe": {
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-client-0-SpeakV2Speak"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-client-1-SpeakV2Flush"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-client-2-SpeakV2Interrupt"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-client-3-SpeakV2Configure"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speak/v2.speak.v2-client-4-SpeakV2Close"
+            }
+          ]
+        },
+        "operationId": "subpackage_speak/v2.speak.v2-subscribe"
+      }
+    }
+  },
+  "components": {
+    "messages": {
+      "subpackage_agent/v1.agent.v1-client-0-AgentV1Settings": {
+        "name": "AgentV1Settings",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Settings"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-1-AgentV1UpdateListen": {
+        "name": "AgentV1UpdateListen",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UpdateListen"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-10-AgentV1UpdatePrompt": {
+        "name": "AgentV1UpdatePrompt",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UpdatePrompt"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-11-AgentV1ForceEndTurn": {
+        "name": "AgentV1ForceEndTurn",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ForceEndTurn"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-12-AgentV1CustomToThinkProvider": {
+        "name": "AgentV1CustomToThinkProvider",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1CustomToThinkProvider"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-13-AgentV1Media": {
+        "name": "AgentV1Media",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Media"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-2-AgentV1UpdateThink": {
+        "name": "AgentV1UpdateThink",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UpdateThink"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-3-AgentV1UpdateThinkLive": {
+        "name": "AgentV1UpdateThinkLive",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UpdateThinkLive"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-4-AgentV1UpdateSpeak": {
+        "name": "AgentV1UpdateSpeak",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UpdateSpeak"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-5-AgentV1InjectUserMessage": {
+        "name": "AgentV1InjectUserMessage",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1InjectUserMessage"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-6-AgentV1InjectAgentMessage": {
+        "name": "AgentV1InjectAgentMessage",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1InjectAgentMessage"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-7-AgentV1InjectDynamicAgentMessage": {
+        "name": "AgentV1InjectDynamicAgentMessage",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1InjectDynamicAgentMessage"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-8-AgentV1SendFunctionCallResponse": {
+        "name": "AgentV1SendFunctionCallResponse",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1SendFunctionCallResponse"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-client-9-AgentV1KeepAlive": {
+        "name": "AgentV1KeepAlive",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1KeepAlive"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-0-AgentV1ListenUpdated": {
+        "name": "AgentV1ListenUpdated",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ListenUpdated"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-1-AgentV1ThinkUpdated": {
+        "name": "AgentV1ThinkUpdated",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ThinkUpdated"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-10-AgentV1ConversationText": {
+        "name": "AgentV1ConversationText",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ConversationText"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-11-AgentV1UserStartedSpeaking": {
+        "name": "AgentV1UserStartedSpeaking",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1UserStartedSpeaking"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-12-AgentV1AgentThinking": {
+        "name": "AgentV1AgentThinking",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1AgentThinking"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-13-AgentV1LatencyReport": {
+        "name": "AgentV1LatencyReport",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1LatencyReport"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-14-AgentV1FunctionCallRequest": {
+        "name": "AgentV1FunctionCallRequest",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1FunctionCallRequest"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-15-AgentV1FunctionCallCancelled": {
+        "name": "AgentV1FunctionCallCancelled",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1FunctionCallCancelled"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-16-AgentV1AgentStartedSpeaking": {
+        "name": "AgentV1AgentStartedSpeaking",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1AgentStartedSpeaking"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-17-AgentV1AgentAudioDone": {
+        "name": "AgentV1AgentAudioDone",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1AgentAudioDone"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-18-AgentV1CustomFromThinkProvider": {
+        "name": "AgentV1CustomFromThinkProvider",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1CustomFromThinkProvider"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-19-AgentV1Error": {
+        "name": "AgentV1Error",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Error"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-2-AgentV1ThinkLiveUpdated": {
+        "name": "AgentV1ThinkLiveUpdated",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ThinkLiveUpdated"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-20-AgentV1Warning": {
+        "name": "AgentV1Warning",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Warning"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-21-AgentV1History": {
+        "name": "AgentV1History",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1History"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-22-AgentV1Audio": {
+        "name": "AgentV1Audio",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Audio"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-3-AgentV1FrustrationDetected": {
+        "name": "AgentV1FrustrationDetected",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1FrustrationDetected"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-4-AgentV1ReceiveFunctionCallResponse": {
+        "name": "AgentV1ReceiveFunctionCallResponse",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1ReceiveFunctionCallResponse"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-5-AgentV1PromptUpdated": {
+        "name": "AgentV1PromptUpdated",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1PromptUpdated"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-6-AgentV1SpeakUpdated": {
+        "name": "AgentV1SpeakUpdated",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1SpeakUpdated"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-7-AgentV1InjectionRefused": {
+        "name": "AgentV1InjectionRefused",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1InjectionRefused"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-8-AgentV1Welcome": {
+        "name": "AgentV1Welcome",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1Welcome"
+        }
+      },
+      "subpackage_agent/v1.agent.v1-server-9-AgentV1SettingsApplied": {
+        "name": "AgentV1SettingsApplied",
+        "payload": {
+          "$ref": "#/components/schemas/AgentV1_AgentV1SettingsApplied"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-client-0-ListenV1Media": {
+        "name": "ListenV1Media",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Media"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-client-1-ListenV1Finalize": {
+        "name": "ListenV1Finalize",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Finalize"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-client-2-ListenV1CloseStream": {
+        "name": "ListenV1CloseStream",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1CloseStream"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-client-3-ListenV1KeepAlive": {
+        "name": "ListenV1KeepAlive",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1KeepAlive"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-client-4-ListenV1Configure": {
+        "name": "ListenV1Configure",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Configure"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-0-ListenV1ConfigureSuccess": {
+        "name": "ListenV1ConfigureSuccess",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1ConfigureSuccess"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-1-ListenV1ConfigureFailure": {
+        "name": "ListenV1ConfigureFailure",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1ConfigureFailure"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-2-ListenV1Results": {
+        "name": "ListenV1Results",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Results"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-3-ListenV1Metadata": {
+        "name": "ListenV1Metadata",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Metadata"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-4-ListenV1UtteranceEnd": {
+        "name": "ListenV1UtteranceEnd",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1UtteranceEnd"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-5-ListenV1SpeechStarted": {
+        "name": "ListenV1SpeechStarted",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1SpeechStarted"
+        }
+      },
+      "subpackage_listen/v1.listen.v1-server-6-ListenV1Error": {
+        "name": "ListenV1Error",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV1_ListenV1Error"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-client-0-ListenV2Media": {
+        "name": "ListenV2Media",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2Media"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-client-1-ListenV2CloseStream": {
+        "name": "ListenV2CloseStream",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2CloseStream"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-client-2-ListenV2ForceEndTurn": {
+        "name": "ListenV2ForceEndTurn",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2ForceEndTurn"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-client-3-ListenV2Configure": {
+        "name": "ListenV2Configure",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2Configure"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-0-ListenV2Connected": {
+        "name": "ListenV2Connected",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2Connected"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-1-ListenV2TurnInfo": {
+        "name": "ListenV2TurnInfo",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2TurnInfo"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-2-ListenV2ConfigureSuccess": {
+        "name": "ListenV2ConfigureSuccess",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2ConfigureSuccess"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-3-ListenV2ConfigureFailure": {
+        "name": "ListenV2ConfigureFailure",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2ConfigureFailure"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-4-ListenV2Warning": {
+        "name": "ListenV2Warning",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2Warning"
+        }
+      },
+      "subpackage_listen/v2.listen.v2-server-5-ListenV2FatalError": {
+        "name": "ListenV2FatalError",
+        "payload": {
+          "$ref": "#/components/schemas/ListenV2_ListenV2FatalError"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-client-0-SpeakV1Text": {
+        "name": "SpeakV1Text",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Text"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-client-1-SpeakV1Flush": {
+        "name": "SpeakV1Flush",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Flush"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-client-2-SpeakV1Clear": {
+        "name": "SpeakV1Clear",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Clear"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-client-3-SpeakV1Close": {
+        "name": "SpeakV1Close",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Close"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-server-0-SpeakV1Audio": {
+        "name": "SpeakV1Audio",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Audio"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-server-1-SpeakV1Metadata": {
+        "name": "SpeakV1Metadata",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Metadata"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-server-2-SpeakV1Flushed": {
+        "name": "SpeakV1Flushed",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Flushed"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-server-3-SpeakV1Cleared": {
+        "name": "SpeakV1Cleared",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Cleared"
+        }
+      },
+      "subpackage_speak/v1.speak.v1-server-4-SpeakV1Warning": {
+        "name": "SpeakV1Warning",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV1_SpeakV1Warning"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-client-0-SpeakV2Speak": {
+        "name": "SpeakV2Speak",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Speak"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-client-1-SpeakV2Flush": {
+        "name": "SpeakV2Flush",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Flush"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-client-2-SpeakV2Interrupt": {
+        "name": "SpeakV2Interrupt",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Interrupt"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-client-3-SpeakV2Configure": {
+        "name": "SpeakV2Configure",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Configure"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-client-4-SpeakV2Close": {
+        "name": "SpeakV2Close",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Close"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-0-SpeakV2Audio": {
+        "name": "SpeakV2Audio",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Audio"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-1-SpeakV2Connected": {
+        "name": "SpeakV2Connected",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Connected"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-10-SpeakV2Error": {
+        "name": "SpeakV2Error",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Error"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-2-SpeakV2SpeechStarted": {
+        "name": "SpeakV2SpeechStarted",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2SpeechStarted"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-3-SpeakV2SpeechMetadata": {
+        "name": "SpeakV2SpeechMetadata",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2SpeechMetadata"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-4-SpeakV2SpeechInterrupted": {
+        "name": "SpeakV2SpeechInterrupted",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2SpeechInterrupted"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-5-SpeakV2Flushed": {
+        "name": "SpeakV2Flushed",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Flushed"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-6-SpeakV2SessionMetadata": {
+        "name": "SpeakV2SessionMetadata",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2SessionMetadata"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-7-SpeakV2ConfigureSuccess": {
+        "name": "SpeakV2ConfigureSuccess",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2ConfigureSuccess"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-8-SpeakV2ConfigureFailure": {
+        "name": "SpeakV2ConfigureFailure",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2ConfigureFailure"
+        }
+      },
+      "subpackage_speak/v2.speak.v2-server-9-SpeakV2Warning": {
+        "name": "SpeakV2Warning",
+        "payload": {
+          "$ref": "#/components/schemas/SpeakV2_SpeakV2Warning"
+        }
+      }
+    },
+    "schemas": {
+      "AgentV1AgentV1History0": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1HistoryOneOf0Role"
+          },
+          "type": {
+            "enum": [
+              "History"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "role",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1AgentV1History1": {
+        "properties": {
+          "function_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1HistoryOneOf1FunctionCallsItems"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "History"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "function_calls"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1AgentAudioDone": {
+        "properties": {
+          "type": {
+            "enum": [
+              "AgentAudioDone"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1AgentStartedSpeaking": {
+        "properties": {
+          "total_latency": {
+            "type": "string"
+          },
+          "tts_latency": {
+            "type": "string"
+          },
+          "ttt_latency": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "AgentStartedSpeaking"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "total_latency",
+          "tts_latency",
+          "ttt_latency"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1AgentThinking": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "AgentThinking"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Audio": {
+        "format": "binary",
+        "type": "string"
+      },
+      "AgentV1_AgentV1ConversationText": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "conversational_behavior": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1ConversationTextConversationalBehavior"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "languages_hinted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1ConversationTextRole"
+          },
+          "type": {
+            "enum": [
+              "ConversationText"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "role",
+          "content",
+          "conversational_behavior"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1CustomFromThinkProvider": {
+        "properties": {
+          "content": {},
+          "type": {
+            "enum": [
+              "__customFromThinkProvider"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1CustomToThinkProvider": {
+        "properties": {
+          "content": {},
+          "type": {
+            "enum": [
+              "__customToThinkProvider"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Error": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1ErrorType"
+          }
+        },
+        "required": [
+          "type",
+          "description",
+          "code"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1ForceEndTurn": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ForceEndTurn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1FrustrationDetected": {
+        "properties": {
+          "count": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "escalated": {
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "FrustrationDetected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "count",
+          "escalated"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1FunctionCallCancelled": {
+        "properties": {
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1FunctionCallCancelledFunctionsItems"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "FunctionCallCancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "functions"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1FunctionCallRequest": {
+        "properties": {
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1FunctionCallRequestFunctionsItems"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "FunctionCallRequest"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "functions"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1History": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AgentV1AgentV1History0"
+          },
+          {
+            "$ref": "#/components/schemas/AgentV1AgentV1History1"
+          }
+        ]
+      },
+      "AgentV1_AgentV1InjectAgentMessage": {
+        "properties": {
+          "behavior": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1InjectAgentMessageBehavior",
+            "default": "default"
+          },
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "InjectAgentMessage"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "message"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1InjectDynamicAgentMessage": {
+        "properties": {
+          "behavior": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1InjectDynamicAgentMessageBehavior",
+            "default": "default"
+          },
+          "is_dynamic": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "InjectAgentMessage"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "is_dynamic"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1InjectUserMessage": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "InjectUserMessage"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1InjectionRefused": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "InjectionRefused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "message"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1KeepAlive": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1KeepAliveType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1LatencyReport": {
+        "properties": {
+          "stt_latency": {
+            "type": "string"
+          },
+          "total_latency": {
+            "type": "string"
+          },
+          "tts_latency": {
+            "type": "string"
+          },
+          "ttt_text_latency": {
+            "type": "string"
+          },
+          "ttt_thinking_latency": {
+            "type": "string"
+          },
+          "ttt_token_latency": {
+            "type": "string"
+          },
+          "ttt_tool_latency": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "LatencyReport"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1ListenUpdated": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ListenUpdated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Media": {
+        "format": "binary",
+        "type": "string"
+      },
+      "AgentV1_AgentV1PromptUpdated": {
+        "properties": {
+          "type": {
+            "enum": [
+              "PromptUpdated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1ReceiveFunctionCallResponse": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "FunctionCallResponse"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1SendFunctionCallResponse": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "FunctionCallResponse"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "content"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Settings": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgent"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudio"
+          },
+          "experimental": {
+            "default": false,
+            "type": "boolean"
+          },
+          "flags": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsFlags"
+          },
+          "mip_opt_out": {
+            "default": false,
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "Settings"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "audio",
+          "agent"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1SettingsApplied": {
+        "properties": {
+          "type": {
+            "enum": [
+              "SettingsApplied"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1SpeakUpdated": {
+        "properties": {
+          "type": {
+            "enum": [
+              "SpeakUpdated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1ThinkLiveUpdated": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ThinkLiveUpdated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1ThinkUpdated": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ThinkUpdated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UpdateListen": {
+        "properties": {
+          "listen": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateListenListen"
+          },
+          "type": {
+            "enum": [
+              "UpdateListen"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "listen"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UpdatePrompt": {
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "UpdatePrompt"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UpdateSpeak": {
+        "properties": {
+          "speak": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateSpeakSpeak"
+          },
+          "type": {
+            "enum": [
+              "UpdateSpeak"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speak"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UpdateThink": {
+        "properties": {
+          "think": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateThinkThink"
+          },
+          "type": {
+            "enum": [
+              "UpdateThink"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "think"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UpdateThinkLive": {
+        "properties": {
+          "think_live": {
+            "$ref": "#/components/schemas/ThinkLiveSettingsV1"
+          },
+          "type": {
+            "enum": [
+              "UpdateThink_Live"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "think_live"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1UserStartedSpeaking": {
+        "properties": {
+          "type": {
+            "enum": [
+              "UserStartedSpeaking"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Warning": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1WarningType"
+          }
+        },
+        "required": [
+          "type",
+          "description",
+          "code"
+        ],
+        "type": "object"
+      },
+      "AgentV1_AgentV1Welcome": {
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Welcome"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "AnthropicThinkProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/AnthropicThinkProviderModel"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AnthropicThinkProviderVersion"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "AnthropicThinkProviderModel": {
+        "enum": [
+          "claude-3-5-haiku-latest",
+          "claude-sonnet-4-20250514"
+        ],
+        "type": "string"
+      },
+      "AnthropicThinkProviderVersion": {
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "AwsBedrockThinkProvider": {
+        "properties": {
+          "credentials": {
+            "$ref": "#/components/schemas/AwsBedrockThinkProviderCredentials"
+          },
+          "model": {
+            "$ref": "#/components/schemas/AwsBedrockThinkProviderModel"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "aws_bedrock"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "AwsBedrockThinkProviderCredentials": {
+        "properties": {
+          "access_key_id": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "secret_access_key": {
+            "type": "string"
+          },
+          "session_token": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AwsBedrockThinkProviderCredentialsType"
+          }
+        },
+        "type": "object"
+      },
+      "AwsBedrockThinkProviderCredentialsType": {
+        "enum": [
+          "sts",
+          "iam"
+        ],
+        "type": "string"
+      },
+      "AwsBedrockThinkProviderModel": {
+        "enum": [
+          "anthropic/claude-3-5-sonnet-20240620-v1:0",
+          "anthropic/claude-3-5-haiku-20240307-v1:0"
+        ],
+        "type": "string"
+      },
+      "AwsPollySpeakProvider": {
+        "properties": {
+          "credentials": {
+            "$ref": "#/components/schemas/AwsPollySpeakProviderCredentials"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/AwsPollySpeakProviderEngine"
+          },
+          "language": {
+            "type": "string"
+          },
+          "language_code": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "aws_polly"
+            ],
+            "type": "string"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/AwsPollySpeakProviderVoice"
+          }
+        },
+        "required": [
+          "type",
+          "voice",
+          "language",
+          "engine",
+          "credentials"
+        ],
+        "type": "object"
+      },
+      "AwsPollySpeakProviderCredentials": {
+        "properties": {
+          "access_key_id": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "secret_access_key": {
+            "type": "string"
+          },
+          "session_token": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AwsPollySpeakProviderCredentialsType"
+          }
+        },
+        "required": [
+          "type",
+          "region",
+          "access_key_id",
+          "secret_access_key"
+        ],
+        "type": "object"
+      },
+      "AwsPollySpeakProviderCredentialsType": {
+        "enum": [
+          "sts",
+          "iam"
+        ],
+        "type": "string"
+      },
+      "AwsPollySpeakProviderEngine": {
+        "enum": [
+          "generative",
+          "long-form",
+          "standard",
+          "neural"
+        ],
+        "type": "string"
+      },
+      "AwsPollySpeakProviderVoice": {
+        "enum": [
+          "Matthew",
+          "Joanna",
+          "Amy",
+          "Emma",
+          "Brian",
+          "Arthur",
+          "Aria",
+          "Ayanda"
+        ],
+        "type": "string"
+      },
+      "CartesiaSpeakProvider": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "model_id": {
+            "$ref": "#/components/schemas/CartesiaSpeakProviderModelId"
+          },
+          "type": {
+            "enum": [
+              "cartesia"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/CartesiaSpeakProviderVersion"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/CartesiaSpeakProviderVoice"
+          },
+          "volume": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0.5,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "model_id",
+          "voice"
+        ],
+        "type": "object"
+      },
+      "CartesiaSpeakProviderModelId": {
+        "enum": [
+          "sonic-2",
+          "sonic-multilingual"
+        ],
+        "type": "string"
+      },
+      "CartesiaSpeakProviderVersion": {
+        "enum": [
+          "2025-03-17"
+        ],
+        "type": "string"
+      },
+      "CartesiaSpeakProviderVoice": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1ConversationTextConversationalBehavior": {
+        "enum": [
+          "default",
+          "backchannel",
+          "presence_check",
+          "filler"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1ConversationTextRole": {
+        "enum": [
+          "user",
+          "assistant"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1ErrorType": {
+        "enum": [
+          "Error"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1FunctionCallCancelledFunctionsItems": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1FunctionCallRequestFunctionsItems": {
+        "properties": {
+          "arguments": {
+            "type": "string"
+          },
+          "client_side": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "thought_signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "arguments",
+          "client_side"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1HistoryOneOf0Role": {
+        "enum": [
+          "user",
+          "assistant"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1HistoryOneOf1FunctionCallsItems": {
+        "properties": {
+          "arguments": {
+            "type": "string"
+          },
+          "client_side": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          },
+          "thought_signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_side",
+          "arguments",
+          "response"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1InjectAgentMessageBehavior": {
+        "default": "default",
+        "enum": [
+          "default",
+          "queue",
+          "interrupt"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1InjectDynamicAgentMessageBehavior": {
+        "default": "default",
+        "enum": [
+          "default",
+          "queue",
+          "interrupt"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1KeepAliveType": {
+        "enum": [
+          "KeepAlive"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgent0"
+          },
+          {
+            "format": "uuid",
+            "type": "string"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgent0": {
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Context"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "deprecated": true,
+            "type": "string"
+          },
+          "listen": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Listen"
+          },
+          "speak": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Speak"
+          },
+          "think": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Think"
+          },
+          "think_live": {
+            "$ref": "#/components/schemas/ThinkLiveSettingsV1"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Context": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems0"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems1"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems0": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItemsOneOf0Role"
+          },
+          "type": {
+            "enum": [
+              "History"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "role",
+          "content"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItems1": {
+        "properties": {
+          "function_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItemsOneOf1FunctionCallsItems"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "History"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "function_calls"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItemsOneOf0Role": {
+        "enum": [
+          "user",
+          "assistant"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ContextMessagesItemsOneOf1FunctionCallsItems": {
+        "properties": {
+          "arguments": {
+            "type": "string"
+          },
+          "client_side": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          },
+          "thought_signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_side",
+          "arguments",
+          "response"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Listen": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ListenProvider"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0ListenProvider": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DeepgramListenProviderV1"
+          },
+          {
+            "$ref": "#/components/schemas/DeepgramListenProviderV2"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Speak": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SpeakSettingsV1"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Speak1"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Speak1": {
+        "items": {
+          "$ref": "#/components/schemas/SpeakSettingsV1"
+        },
+        "type": "array"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Think": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ThinkSettingsV1"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Think1"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAgentOneOf0Think1": {
+        "items": {
+          "$ref": "#/components/schemas/ThinkSettingsV1"
+        },
+        "type": "array"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudio": {
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudioInput"
+          },
+          "output": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudioOutput"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudioInput": {
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudioInputEncoding"
+          },
+          "sample_rate": {
+            "default": 24000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "encoding",
+          "sample_rate"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudioInputEncoding": {
+        "default": "linear16",
+        "enum": [
+          "linear16",
+          "linear32",
+          "flac",
+          "alaw",
+          "mulaw",
+          "amr-nb",
+          "amr-wb",
+          "opus",
+          "ogg-opus",
+          "speex",
+          "g729"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudioOutput": {
+        "properties": {
+          "bitrate": {
+            "type": "integer"
+          },
+          "container": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudioOutputContainer",
+            "default": "none"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1SettingsAudioOutputEncoding",
+            "default": "linear16"
+          },
+          "sample_rate": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudioOutputContainer": {
+        "default": "none",
+        "enum": [
+          "none",
+          "wav",
+          "ogg"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsAudioOutputEncoding": {
+        "default": "linear16",
+        "enum": [
+          "linear16",
+          "mulaw",
+          "alaw",
+          "mp3",
+          "opus",
+          "flac",
+          "aac"
+        ],
+        "type": "string"
+      },
+      "ChannelsAgentV1MessagesAgentV1SettingsFlags": {
+        "properties": {
+          "history": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateListenListen": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateListenListenProvider"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateListenListenProvider": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DeepgramListenProviderV1"
+          },
+          {
+            "$ref": "#/components/schemas/DeepgramListenProviderV2"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateSpeakSpeak": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SpeakSettingsV1"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateSpeakSpeak1"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateSpeakSpeak1": {
+        "items": {
+          "$ref": "#/components/schemas/SpeakSettingsV1"
+        },
+        "type": "array"
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateThinkThink": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ThinkSettingsV1"
+          },
+          {
+            "$ref": "#/components/schemas/ChannelsAgentV1MessagesAgentV1UpdateThinkThink1"
+          }
+        ]
+      },
+      "ChannelsAgentV1MessagesAgentV1UpdateThinkThink1": {
+        "items": {
+          "$ref": "#/components/schemas/ThinkSettingsV1"
+        },
+        "type": "array"
+      },
+      "ChannelsAgentV1MessagesAgentV1WarningType": {
+        "enum": [
+          "Warning"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1CloseStreamType": {
+        "enum": [
+          "Finalize",
+          "CloseStream",
+          "KeepAlive"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ConfigureFailureCode": {
+        "enum": [
+          "CONFIGURE_KEYTERMS_NOT_SUPPORTED",
+          "CONFIGURE_KEYTERM_LIMIT_EXCEEDED",
+          "CONFIGURE_ALREADY_PENDING",
+          "CONFIGURE_INTERNAL_ERROR"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ConfigureFailureType": {
+        "enum": [
+          "ConfigureFailure"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ConfigureSuccessType": {
+        "enum": [
+          "ConfigureSuccess"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ConfigureType": {
+        "enum": [
+          "Configure"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ErrorType": {
+        "enum": [
+          "Error"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1FinalizeType": {
+        "enum": [
+          "Finalize",
+          "CloseStream",
+          "KeepAlive"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1KeepAliveType": {
+        "enum": [
+          "Finalize",
+          "CloseStream",
+          "KeepAlive"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1MetadataType": {
+        "enum": [
+          "Metadata"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsChannel": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItems"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "alternatives"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItems": {
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "languages_hinted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItemsWordsItems"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "transcript",
+          "confidence",
+          "words"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsChannelAlternativesItemsWordsItems": {
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "end": {
+            "format": "double",
+            "type": "number"
+          },
+          "language": {
+            "type": "string"
+          },
+          "punctuated_word": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "integer"
+          },
+          "start": {
+            "format": "double",
+            "type": "number"
+          },
+          "word": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "start",
+          "end",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsEntitiesItems": {
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "end_word": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "raw_value": {
+            "type": "string"
+          },
+          "start_word": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "raw_value",
+          "confidence",
+          "start_word",
+          "end_word"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsMetadata": {
+        "properties": {
+          "diarize_info": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsMetadataDiarizeInfo"
+          },
+          "model_info": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsMetadataModelInfo"
+          },
+          "model_uuid": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "model_info",
+          "model_uuid"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsMetadataDiarizeInfo": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "model_uuid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_uuid",
+          "arch"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsMetadataModelInfo": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "arch"
+        ],
+        "type": "object"
+      },
+      "ChannelsListenV1MessagesListenV1ResultsType": {
+        "enum": [
+          "Results"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1SpeechStartedType": {
+        "enum": [
+          "SpeechStarted"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV1MessagesListenV1UtteranceEndType": {
+        "enum": [
+          "UtteranceEnd"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV2MessagesListenV2CloseStreamType": {
+        "enum": [
+          "CloseStream"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV2MessagesListenV2ConfigureSuccessThresholds": {
+        "properties": {
+          "eager_eot_threshold": {
+            "$ref": "#/components/schemas/ListenV2EagerEotThreshold"
+          },
+          "eot_threshold": {
+            "$ref": "#/components/schemas/ListenV2EotThreshold",
+            "default": "0.7"
+          },
+          "eot_timeout_ms": {
+            "$ref": "#/components/schemas/ListenV2EotTimeoutMs",
+            "default": "5000"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsListenV2MessagesListenV2ConfigureThresholds": {
+        "properties": {
+          "eager_eot_threshold": {
+            "$ref": "#/components/schemas/ListenV2EagerEotThreshold"
+          },
+          "eot_threshold": {
+            "$ref": "#/components/schemas/ListenV2EotThreshold",
+            "default": "0.7"
+          },
+          "eot_timeout_ms": {
+            "$ref": "#/components/schemas/ListenV2EotTimeoutMs",
+            "default": "5000"
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsListenV2MessagesListenV2ConnectedType": {
+        "enum": [
+          "Connected"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV2MessagesListenV2FatalErrorType": {
+        "enum": [
+          "Error"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV2MessagesListenV2TurnInfoEvent": {
+        "enum": [
+          "Update",
+          "StartOfTurn",
+          "EagerEndOfTurn",
+          "TurnResumed",
+          "EndOfTurn"
+        ],
+        "type": "string"
+      },
+      "ChannelsListenV2MessagesListenV2TurnInfoWordsItems": {
+        "properties": {
+          "confidence": {
+            "type": "string"
+          },
+          "end": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "start": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "word": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1ClearType": {
+        "enum": [
+          "Flush",
+          "Clear",
+          "Close"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1ClearedType": {
+        "enum": [
+          "Flushed",
+          "Cleared"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1CloseType": {
+        "enum": [
+          "Flush",
+          "Clear",
+          "Close"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1FlushType": {
+        "enum": [
+          "Flush",
+          "Clear",
+          "Close"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1FlushedType": {
+        "enum": [
+          "Flushed",
+          "Cleared"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1MetadataType": {
+        "enum": [
+          "Metadata"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1TextType": {
+        "enum": [
+          "Speak"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV1MessagesSpeakV1WarningType": {
+        "enum": [
+          "Warning"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2ConfigureFailureCode": {
+        "enum": [
+          "SPEED_OUT_OF_RANGE",
+          "SPEED_INCREMENT_INVALID",
+          "SPEED_NOT_SUPPORTED",
+          "CONTROL_COMBINATION_INVALID",
+          "INTERNAL_ERROR"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2ConfigureFailureField": {
+        "enum": [
+          "speed"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2ConfigureSuccessApplied": {
+        "properties": {
+          "speed": {
+            "$ref": "#/components/schemas/SpeakV2SpeedValue",
+            "default": 1
+          }
+        },
+        "type": "object"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2ErrorCode": {
+        "enum": [
+          "MESSAGE-0000",
+          "DATA-0000",
+          "DATA-0002",
+          "BIG-0000",
+          "NET-0000",
+          "NET-0001",
+          "NET-0002",
+          "NET-0003",
+          "NET-0004"
+        ],
+        "type": "string"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2InterruptPlaybackOffset": {
+        "properties": {
+          "type": {
+            "enum": [
+              "time_ms"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2SpeechInterruptedMetadata": {
+        "properties": {
+          "audio_duration_ms": {
+            "type": "integer"
+          },
+          "billable_character_count": {
+            "type": "integer"
+          },
+          "controls_applied": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2SpeechInterruptedMetadataControlsApplied"
+          },
+          "input_character_count": {
+            "type": "integer"
+          },
+          "speech_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "speech_id",
+          "audio_duration_ms",
+          "input_character_count",
+          "billable_character_count",
+          "controls_applied"
+        ],
+        "type": "object"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2SpeechInterruptedMetadataControlsApplied": {
+        "properties": {
+          "breaks_applied": {
+            "type": "integer"
+          },
+          "pronunciation_warnings": {
+            "type": "integer"
+          },
+          "pronunciations_applied": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pronunciations_applied",
+          "breaks_applied",
+          "pronunciation_warnings"
+        ],
+        "type": "object"
+      },
+      "ChannelsSpeakV2MessagesSpeakV2SpeechMetadataControlsApplied": {
+        "properties": {
+          "breaks_applied": {
+            "type": "integer"
+          },
+          "pronunciation_warnings": {
+            "type": "integer"
+          },
+          "pronunciations_applied": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pronunciations_applied",
+          "breaks_applied",
+          "pronunciation_warnings"
+        ],
+        "type": "object"
+      },
+      "DeepgramListenProviderV1": {
+        "properties": {
+          "keyterms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language": {
+            "default": "en-US",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "smart_format": {
+            "default": false,
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "deepgram"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "DeepgramListenProviderV2": {
+        "properties": {
+          "eager_eot_threshold": {
+            "format": "double",
+            "type": "number"
+          },
+          "eot_threshold": {
+            "format": "double",
+            "type": "number"
+          },
+          "eot_timeout_ms": {
+            "type": "integer"
+          },
+          "keyterms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language_hints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "deepgram"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "v2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "DeepgramSpeakProvider": {
+        "properties": {
+          "expressivity": {
+            "$ref": "#/components/schemas/DeepgramSpeakProviderExpressivity",
+            "default": 0
+          },
+          "model": {
+            "$ref": "#/components/schemas/DeepgramSpeakProviderModel"
+          },
+          "speed": {
+            "default": 1,
+            "format": "double",
+            "maximum": 1.5,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "deepgram"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "default": "v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "DeepgramSpeakProviderExpressivity": {
+        "enum": [
+          "-2",
+          "-1",
+          "0",
+          "1",
+          "2"
+        ],
+        "type": "string"
+      },
+      "DeepgramSpeakProviderModel": {
+        "enum": [
+          "aura-asteria-en",
+          "aura-luna-en",
+          "aura-stella-en",
+          "aura-athena-en",
+          "aura-hera-en",
+          "aura-orion-en",
+          "aura-arcas-en",
+          "aura-perseus-en",
+          "aura-angus-en",
+          "aura-orpheus-en",
+          "aura-helios-en",
+          "aura-zeus-en",
+          "aura-2-amalthea-en",
+          "aura-2-andromeda-en",
+          "aura-2-apollo-en",
+          "aura-2-arcas-en",
+          "aura-2-aries-en",
+          "aura-2-asteria-en",
+          "aura-2-athena-en",
+          "aura-2-atlas-en",
+          "aura-2-aurora-en",
+          "aura-2-callista-en",
+          "aura-2-cora-en",
+          "aura-2-cordelia-en",
+          "aura-2-delia-en",
+          "aura-2-draco-en",
+          "aura-2-electra-en",
+          "aura-2-harmonia-en",
+          "aura-2-helena-en",
+          "aura-2-hera-en",
+          "aura-2-hermes-en",
+          "aura-2-hyperion-en",
+          "aura-2-iris-en",
+          "aura-2-janus-en",
+          "aura-2-juno-en",
+          "aura-2-jupiter-en",
+          "aura-2-luna-en",
+          "aura-2-mars-en",
+          "aura-2-minerva-en",
+          "aura-2-neptune-en",
+          "aura-2-odysseus-en",
+          "aura-2-ophelia-en",
+          "aura-2-orion-en",
+          "aura-2-orpheus-en",
+          "aura-2-pandora-en",
+          "aura-2-phoebe-en",
+          "aura-2-pluto-en",
+          "aura-2-saturn-en",
+          "aura-2-selene-en",
+          "aura-2-thalia-en",
+          "aura-2-theia-en",
+          "aura-2-vesta-en",
+          "aura-2-zeus-en",
+          "aura-2-sirio-es",
+          "aura-2-nestor-es",
+          "aura-2-carina-es",
+          "aura-2-celeste-es",
+          "aura-2-alvaro-es",
+          "aura-2-diana-es",
+          "aura-2-aquila-es",
+          "aura-2-selena-es",
+          "aura-2-estrella-es",
+          "aura-2-javier-es",
+          "flux-alexis-en",
+          "flux-bree-en",
+          "flux-brittany-en",
+          "flux-brooke-en",
+          "flux-bruce-en",
+          "flux-cliff-en",
+          "flux-cole-en",
+          "flux-colin-en",
+          "flux-conor-en",
+          "flux-donovan-en",
+          "flux-drew-en",
+          "flux-elise-en",
+          "flux-gemma-en",
+          "flux-haley-en",
+          "flux-hannah-en",
+          "flux-heather-en",
+          "flux-jack-en",
+          "flux-kai-en",
+          "flux-kelsey-en",
+          "flux-kit-en",
+          "flux-maeve-en",
+          "flux-marcelo-en",
+          "flux-marcus-en",
+          "flux-meena-en",
+          "flux-meghan-en",
+          "flux-miles-en",
+          "flux-naveen-en",
+          "flux-paige-en",
+          "flux-priya-en",
+          "flux-rufus-en",
+          "flux-sean-en",
+          "flux-sharon-en",
+          "flux-sienna-en",
+          "flux-tanner-en",
+          "flux-wade-en",
+          "flux-wes-en",
+          "flux-anouk-nl",
+          "flux-bram-nl",
+          "flux-fleur-nl",
+          "flux-irene-nl",
+          "flux-luuk-nl",
+          "flux-monique-nl",
+          "flux-ruben-nl",
+          "flux-sanne-nl",
+          "flux-yvonne-nl",
+          "flux-dirk-nl",
+          "flux-lotte-nl",
+          "flux-niels-nl",
+          "flux-veerle-nl",
+          "flux-arnaud-fr",
+          "flux-benoit-fr",
+          "flux-brigitte-fr",
+          "flux-camille-fr",
+          "flux-chloe-fr",
+          "flux-florian-fr",
+          "flux-julien-fr",
+          "flux-mathieu-fr",
+          "flux-pierre-fr",
+          "flux-thierry-fr",
+          "flux-veronique-fr",
+          "flux-yasmine-fr",
+          "flux-benjamin-de",
+          "flux-christian-de",
+          "flux-janine-de",
+          "flux-magdalena-de",
+          "flux-moritz-de",
+          "flux-nadine-de",
+          "flux-rolf-de",
+          "flux-sonja-de",
+          "flux-sven-de",
+          "flux-tobias-de",
+          "flux-verena-de",
+          "flux-leonie-de",
+          "flux-yannick-de",
+          "flux-ajay-hi",
+          "flux-anjali-hi",
+          "flux-arjun-hi",
+          "flux-divya-hi",
+          "flux-jyoti-hi",
+          "flux-nikhil-hi",
+          "flux-pallavi-hi",
+          "flux-prachi-hi",
+          "flux-rahul-hi",
+          "flux-rajesh-hi",
+          "flux-ritu-hi",
+          "flux-shreya-hi",
+          "flux-sunita-hi",
+          "flux-vikram-hi",
+          "flux-angela-it",
+          "flux-chiara-it",
+          "flux-federico-it",
+          "flux-giorgio-it",
+          "flux-matteo-it",
+          "flux-paola-it",
+          "flux-rocco-it",
+          "flux-sofia-it",
+          "flux-stefano-it",
+          "flux-vincenzo-it",
+          "flux-vito-it",
+          "flux-ayumi-ja",
+          "flux-hayato-ja",
+          "flux-nozomi-ja",
+          "flux-sayaka-ja",
+          "flux-bianca-pt",
+          "flux-bruno-pt",
+          "flux-claudia-pt",
+          "flux-leandro-pt",
+          "flux-marcia-pt",
+          "flux-mariana-pt",
+          "flux-marta-pt",
+          "flux-mateus-pt",
+          "flux-miguel-pt",
+          "flux-renato-pt",
+          "flux-roberto-pt",
+          "flux-rodrigo-pt",
+          "flux-artur-pt",
+          "flux-benedita-pt",
+          "flux-catarina-pt",
+          "flux-hugo-pt",
+          "flux-pedro-pt",
+          "flux-ricardo-pt",
+          "flux-andrei-ru",
+          "flux-kirill-ru",
+          "flux-maxim-ru",
+          "flux-mikhail-ru",
+          "flux-natalia-ru",
+          "flux-nikolai-ru",
+          "flux-olga-ru",
+          "flux-polina-ru",
+          "flux-vladimir-ru",
+          "flux-aina-es",
+          "flux-alfredo-es",
+          "flux-carmen-es",
+          "flux-cecilia-es",
+          "flux-duvan-es",
+          "flux-eduardo-es",
+          "flux-ernesto-es",
+          "flux-fernanda-es",
+          "flux-fiorella-es",
+          "flux-gustavo-es",
+          "flux-jaime-es",
+          "flux-martin-es",
+          "flux-mauricio-es",
+          "flux-patricia-es",
+          "flux-pilar-es",
+          "flux-rafael-es",
+          "flux-tomas-es",
+          "flux-valentina-es",
+          "flux-ysabel-es",
+          "flux-afsana-bn",
+          "flux-ishrat-bn",
+          "flux-mamun-bn",
+          "flux-sabbir-bn",
+          "flux-shuvo-bn",
+          "flux-sumaiya-bn",
+          "flux-desislava-bg",
+          "flux-gergana-bg",
+          "flux-jordi-ca",
+          "flux-judit-ca",
+          "flux-bo-zh",
+          "flux-haoran-zh",
+          "flux-jian-zh",
+          "flux-jie-zh",
+          "flux-lijuan-zh",
+          "flux-shufen-zh",
+          "flux-wenbo-zh",
+          "flux-wenjing-zh",
+          "flux-zhen-zh",
+          "flux-chiaying-zh",
+          "flux-kuanyu-zh",
+          "flux-yawen-zh",
+          "flux-yuting-zh",
+          "flux-manlok-zh",
+          "flux-dalibor-hr",
+          "flux-danijela-hr",
+          "flux-domagoj-hr",
+          "flux-jasna-hr",
+          "flux-josipa-hr",
+          "flux-mihaela-hr",
+          "flux-vedran-hr",
+          "flux-jakub-cs",
+          "flux-pernille-da",
+          "flux-rasmus-da",
+          "flux-rikke-da",
+          "flux-triin-et",
+          "flux-kirsi-fi",
+          "flux-teemu-fi",
+          "flux-kostas-el",
+          "flux-bhavna-gu",
+          "flux-hetal-gu",
+          "flux-jignesh-gu",
+          "flux-bence-hu",
+          "flux-eszter-hu",
+          "flux-kinga-hu",
+          "flux-tibor-hu",
+          "flux-dewi-id",
+          "flux-fajar-id",
+          "flux-fitri-id",
+          "flux-rizky-id",
+          "flux-teguh-id",
+          "flux-manjunath-kn",
+          "flux-eunji-ko",
+          "flux-hyunwoo-ko",
+          "flux-mikyung-ko",
+          "flux-minjun-ko",
+          "flux-soojin-ko",
+          "flux-sungmin-ko",
+          "flux-agnese-lv",
+          "flux-edgars-lv",
+          "flux-goda-lt",
+          "flux-neringa-lt",
+          "flux-haziq-ms",
+          "flux-izzah-ms",
+          "flux-pooja-mr",
+          "flux-pratik-mr",
+          "flux-sneha-mr",
+          "flux-erlend-no",
+          "flux-espen-no",
+          "flux-ida-no",
+          "flux-signe-no",
+          "flux-silje-no",
+          "flux-vegard-no",
+          "flux-bartosz-pl",
+          "flux-ewa-pl",
+          "flux-justyna-pl",
+          "flux-kacper-pl",
+          "flux-konrad-pl",
+          "flux-zuzanna-pl",
+          "flux-cosmin-ro",
+          "flux-ioana-ro",
+          "flux-dominika-sk",
+          "flux-juraj-sk",
+          "flux-gregor-sl",
+          "flux-katja-sl",
+          "flux-axel-sv",
+          "flux-charlotta-sv",
+          "flux-frida-sv",
+          "flux-ludvig-sv",
+          "flux-oskar-sv",
+          "flux-pontus-sv",
+          "flux-wilma-sv",
+          "flux-jerome-tl",
+          "flux-jomar-tl",
+          "flux-liezel-tl",
+          "flux-noel-tl",
+          "flux-trisha-tl",
+          "flux-gokul-ta",
+          "flux-kavya-ta",
+          "flux-sowmya-ta",
+          "flux-vinoth-ta",
+          "flux-pavan-te",
+          "flux-ravi-te",
+          "flux-sravani-te",
+          "flux-dilek-tr",
+          "flux-ecem-tr",
+          "flux-emre-tr",
+          "flux-gizem-tr",
+          "flux-mehmet-tr",
+          "flux-serkan-tr",
+          "flux-zeynep-tr",
+          "flux-denys-uk",
+          "flux-solomiya-uk",
+          "flux-ambreen-ur",
+          "flux-usman-ur",
+          "flux-hoa-vi",
+          "flux-minh-vi"
+        ],
+        "type": "string"
+      },
+      "DeepgramThinkLiveProviderV1": {
+        "properties": {
+          "agent_backchannel_sensitivity": {
+            "default": 0.73,
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "frustration_max_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "presence_check_interval_ms": {
+            "default": 4500,
+            "maximum": 60000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "presence_check_max_count": {
+            "default": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restricted_terms": {
+            "default": [
+              "human",
+              "transfer"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "deepgram"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DeepgramThinkProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/DeepgramThinkProviderModel"
+          },
+          "reasoning_mode": {
+            "$ref": "#/components/schemas/DeepgramThinkProviderReasoningMode"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "deepgram"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/DeepgramThinkProviderVersion",
+            "default": "v1"
+          },
+          "voice_prompt_opt_out": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "DeepgramThinkProviderModel": {
+        "enum": [
+          "think-fast",
+          "phonellm-mini-alpha-2-fp8"
+        ],
+        "type": "string"
+      },
+      "DeepgramThinkProviderReasoningMode": {
+        "enum": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "DeepgramThinkProviderVersion": {
+        "default": "v1",
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "ElevenLabsSpeakProvider": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "language_code": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "model_id": {
+            "$ref": "#/components/schemas/ElevenLabsSpeakProviderModelId"
+          },
+          "type": {
+            "enum": [
+              "eleven_labs"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ElevenLabsSpeakProviderVersion"
+          }
+        },
+        "required": [
+          "type",
+          "model_id"
+        ],
+        "type": "object"
+      },
+      "ElevenLabsSpeakProviderModelId": {
+        "enum": [
+          "eleven_turbo_v2_5",
+          "eleven_monolingual_v1",
+          "eleven_multilingual_v2"
+        ],
+        "type": "string"
+      },
+      "ElevenLabsSpeakProviderVersion": {
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "GoogleThinkProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/GoogleThinkProviderModel"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "google"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/GoogleThinkProviderVersion"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "GoogleThinkProviderModel": {
+        "enum": [
+          "gemini-2.0-flash",
+          "gemini-2.0-flash-lite",
+          "gemini-2.5-flash"
+        ],
+        "type": "string"
+      },
+      "GoogleThinkProviderVersion": {
+        "enum": [
+          "ai-studio-v1beta",
+          "gemini-enterprise-agent-v1",
+          "v1beta"
+        ],
+        "type": "string"
+      },
+      "GroqThinkProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/GroqThinkProviderModel"
+          },
+          "reasoning_mode": {
+            "$ref": "#/components/schemas/GroqThinkProviderReasoningMode"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "groq"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/GroqThinkProviderVersion"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "GroqThinkProviderModel": {
+        "enum": [
+          "openai/gpt-oss-20b"
+        ],
+        "type": "string"
+      },
+      "GroqThinkProviderReasoningMode": {
+        "enum": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "GroqThinkProviderVersion": {
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "ListenV1Callback": {},
+      "ListenV1CallbackMethod": {
+        "default": "POST",
+        "enum": [
+          "POST",
+          "GET",
+          "PUT",
+          "DELETE"
+        ],
+        "type": "string"
+      },
+      "ListenV1Channels": {},
+      "ListenV1DetectEntities": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Diarize": {
+        "default": "false",
+        "deprecated": true,
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Dictation": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Encoding": {
+        "enum": [
+          "linear16",
+          "linear32",
+          "flac",
+          "alaw",
+          "mulaw",
+          "amr-nb",
+          "amr-wb",
+          "opus",
+          "ogg-opus",
+          "speex",
+          "g729"
+        ],
+        "type": "string"
+      },
+      "ListenV1Endpointing": {},
+      "ListenV1Extra": {},
+      "ListenV1InterimResults": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Keyterm": {},
+      "ListenV1Keywords": {},
+      "ListenV1Language": {},
+      "ListenV1LanguageHint": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
+      },
+      "ListenV1MipOptOut": {},
+      "ListenV1Model": {
+        "enum": [
+          "nova-3",
+          "nova-3-general",
+          "nova-3-medical",
+          "nova-2",
+          "nova-2-general",
+          "nova-2-meeting",
+          "nova-2-finance",
+          "nova-2-conversationalai",
+          "nova-2-voicemail",
+          "nova-2-video",
+          "nova-2-medical",
+          "nova-2-drivethru",
+          "nova-2-automotive",
+          "nova",
+          "nova-general",
+          "nova-phonecall",
+          "nova-medical",
+          "enhanced",
+          "enhanced-general",
+          "enhanced-meeting",
+          "enhanced-phonecall",
+          "enhanced-finance",
+          "base",
+          "meeting",
+          "phonecall",
+          "finance",
+          "conversationalai",
+          "voicemail",
+          "video",
+          "custom"
+        ],
+        "type": "string"
+      },
+      "ListenV1Multichannel": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Numerals": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1ProfanityFilter": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Punctuate": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Redact": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false",
+          "pci",
+          "numbers",
+          "aggressive_numbers",
+          "ssn"
+        ],
+        "type": "string"
+      },
+      "ListenV1RedactUsage": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Replace": {},
+      "ListenV1SampleRate": {},
+      "ListenV1Search": {},
+      "ListenV1SmartFormat": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Tag": {},
+      "ListenV1UtteranceEndMs": {},
+      "ListenV1VadEvents": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV1Version": {},
+      "ListenV1_ListenV1CloseStream": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1CloseStreamType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1Configure": {
+        "properties": {
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "keyterms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ConfigureType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1ConfigureFailure": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ConfigureFailureCode"
+          },
+          "description": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ConfigureFailureType"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1ConfigureSuccess": {
+        "properties": {
+          "keyterms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ConfigureSuccessType"
+          }
+        },
+        "required": [
+          "type",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1Error": {
+        "properties": {
+          "code": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ErrorType"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "variant",
+          "description"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1Finalize": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1FinalizeType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1KeepAlive": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1KeepAliveType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1Media": {
+        "format": "binary",
+        "type": "string"
+      },
+      "ListenV1_ListenV1Metadata": {
+        "properties": {
+          "channels": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "duration": {
+            "format": "double",
+            "type": "number"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "transaction_key": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1MetadataType"
+          }
+        },
+        "required": [
+          "type",
+          "transaction_key",
+          "request_id",
+          "sha256",
+          "created",
+          "duration",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1Results": {
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsChannel"
+          },
+          "channel_index": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "duration": {
+            "format": "double",
+            "type": "number"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsEntitiesItems"
+            },
+            "type": "array"
+          },
+          "from_finalize": {
+            "type": "boolean"
+          },
+          "is_final": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsMetadata"
+          },
+          "speech_final": {
+            "type": "boolean"
+          },
+          "start": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1ResultsType"
+          }
+        },
+        "required": [
+          "type",
+          "channel_index",
+          "duration",
+          "start",
+          "channel",
+          "metadata"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1SpeechStarted": {
+        "properties": {
+          "channel": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "timestamp": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1SpeechStartedType"
+          }
+        },
+        "required": [
+          "type",
+          "channel",
+          "timestamp"
+        ],
+        "type": "object"
+      },
+      "ListenV1_ListenV1UtteranceEnd": {
+        "properties": {
+          "channel": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "last_word_end": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV1MessagesListenV1UtteranceEndType"
+          }
+        },
+        "required": [
+          "type",
+          "channel",
+          "last_word_end"
+        ],
+        "type": "object"
+      },
+      "ListenV1_diarize_model": {
+        "enum": [
+          "latest",
+          "v1"
+        ],
+        "type": "string"
+      },
+      "ListenV2ConfigureNumerals": {
+        "default": false,
+        "type": "boolean"
+      },
+      "ListenV2ConfigureRedactUsage": {
+        "type": "boolean"
+      },
+      "ListenV2EagerEotThreshold": {},
+      "ListenV2Encoding": {
+        "enum": [
+          "linear16",
+          "linear32",
+          "mulaw",
+          "alaw",
+          "opus",
+          "ogg-opus"
+        ],
+        "type": "string"
+      },
+      "ListenV2EotThreshold": {},
+      "ListenV2EotTimeoutMs": {},
+      "ListenV2Keyterm": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
+      },
+      "ListenV2LanguageHint": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
+      },
+      "ListenV2MipOptOut": {},
+      "ListenV2Model": {
+        "enum": [
+          "flux-general-en",
+          "flux-general-multi"
+        ],
+        "type": "string"
+      },
+      "ListenV2Numerals": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV2ProfanityFilter": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV2Redact": {
+        "enum": [
+          "numbers",
+          "aggressive_numbers"
+        ],
+        "type": "string"
+      },
+      "ListenV2RedactUsage": {
+        "default": "false",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "ListenV2SampleRate": {},
+      "ListenV2Tag": {},
+      "ListenV2_ListenV2CloseStream": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2CloseStreamType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2Configure": {
+        "properties": {
+          "keyterms": {
+            "$ref": "#/components/schemas/ListenV2Keyterm"
+          },
+          "language_hints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "numerals": {
+            "$ref": "#/components/schemas/ListenV2ConfigureNumerals",
+            "default": false
+          },
+          "redact_usage": {
+            "$ref": "#/components/schemas/ListenV2ConfigureRedactUsage"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2ConfigureThresholds"
+          },
+          "type": {
+            "enum": [
+              "Configure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2ConfigureFailure": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "ConfigureFailure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "sequence_id"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2ConfigureSuccess": {
+        "properties": {
+          "keyterms": {
+            "$ref": "#/components/schemas/ListenV2Keyterm"
+          },
+          "language_hints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "numerals": {
+            "$ref": "#/components/schemas/ListenV2ConfigureNumerals",
+            "default": false
+          },
+          "redact_usage": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2ConfigureSuccessThresholds"
+          },
+          "type": {
+            "enum": [
+              "ConfigureSuccess"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "thresholds",
+          "keyterms",
+          "sequence_id"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2Connected": {
+        "properties": {
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2ConnectedType"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "sequence_id"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2FatalError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2FatalErrorType"
+          }
+        },
+        "required": [
+          "type",
+          "sequence_id",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2ForceEndTurn": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ForceEndTurn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2Media": {
+        "format": "binary",
+        "type": "string"
+      },
+      "ListenV2_ListenV2TurnInfo": {
+        "properties": {
+          "audio_window_end": {
+            "type": "string"
+          },
+          "audio_window_start": {
+            "type": "string"
+          },
+          "end_of_turn_confidence": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2TurnInfoEvent"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "languages_hinted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "turn_index": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "TurnInfo"
+            ],
+            "type": "string"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelsListenV2MessagesListenV2TurnInfoWordsItems"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "sequence_id",
+          "event",
+          "turn_index",
+          "audio_window_start",
+          "audio_window_end",
+          "transcript",
+          "words",
+          "end_of_turn_confidence"
+        ],
+        "type": "object"
+      },
+      "ListenV2_ListenV2Warning": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence_id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "Warning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "sequence_id",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "OpenAiSpeakProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/OpenAiSpeakProviderModel"
+          },
+          "type": {
+            "enum": [
+              "open_ai"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/OpenAiSpeakProviderVersion"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/OpenAiSpeakProviderVoice"
+          }
+        },
+        "required": [
+          "type",
+          "model",
+          "voice"
+        ],
+        "type": "object"
+      },
+      "OpenAiSpeakProviderModel": {
+        "enum": [
+          "tts-1",
+          "tts-1-hd"
+        ],
+        "type": "string"
+      },
+      "OpenAiSpeakProviderVersion": {
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "OpenAiSpeakProviderVoice": {
+        "enum": [
+          "alloy",
+          "echo",
+          "fable",
+          "onyx",
+          "nova",
+          "shimmer"
+        ],
+        "type": "string"
+      },
+      "OpenAiThinkProvider": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/OpenAiThinkProviderModel"
+          },
+          "reasoning_mode": {
+            "$ref": "#/components/schemas/OpenAiThinkProviderReasoningMode"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "open_ai"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/OpenAiThinkProviderVersion"
+          }
+        },
+        "required": [
+          "type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "OpenAiThinkProviderModel": {
+        "enum": [
+          "gpt-5",
+          "gpt-5-mini",
+          "gpt-5-nano",
+          "gpt-4.1",
+          "gpt-4.1-mini",
+          "gpt-4.1-nano",
+          "gpt-4o",
+          "gpt-4o-mini"
+        ],
+        "type": "string"
+      },
+      "OpenAiThinkProviderReasoningMode": {
+        "enum": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "OpenAiThinkProviderVersion": {
+        "enum": [
+          "v1"
+        ],
+        "type": "string"
+      },
+      "SpeakSettingsV1": {
+        "properties": {
+          "endpoint": {
+            "$ref": "#/components/schemas/SpeakSettingsV1Endpoint"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/SpeakSettingsV1Provider"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "SpeakSettingsV1Endpoint": {
+        "properties": {
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SpeakSettingsV1Provider": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DeepgramSpeakProvider"
+          },
+          {
+            "$ref": "#/components/schemas/ElevenLabsSpeakProvider"
+          },
+          {
+            "$ref": "#/components/schemas/CartesiaSpeakProvider"
+          },
+          {
+            "$ref": "#/components/schemas/OpenAiSpeakProvider"
+          },
+          {
+            "$ref": "#/components/schemas/AwsPollySpeakProvider"
+          }
+        ]
+      },
+      "SpeakV1Encoding": {
+        "default": "linear16",
+        "enum": [
+          "linear16",
+          "mulaw",
+          "alaw"
+        ],
+        "type": "string"
+      },
+      "SpeakV1MipOptOut": {},
+      "SpeakV1Model": {
+        "default": "aura-asteria-en",
+        "enum": [
+          "aura-angus-en",
+          "aura-arcas-en",
+          "aura-asteria-en",
+          "aura-athena-en",
+          "aura-helios-en",
+          "aura-hera-en",
+          "aura-luna-en",
+          "aura-orion-en",
+          "aura-orpheus-en",
+          "aura-perseus-en",
+          "aura-stella-en",
+          "aura-zeus-en",
+          "aura-2-amalthea-en",
+          "aura-2-andromeda-en",
+          "aura-2-apollo-en",
+          "aura-2-arcas-en",
+          "aura-2-aries-en",
+          "aura-2-asteria-en",
+          "aura-2-athena-en",
+          "aura-2-atlas-en",
+          "aura-2-aurora-en",
+          "aura-2-callista-en",
+          "aura-2-cora-en",
+          "aura-2-cordelia-en",
+          "aura-2-delia-en",
+          "aura-2-draco-en",
+          "aura-2-electra-en",
+          "aura-2-harmonia-en",
+          "aura-2-helena-en",
+          "aura-2-hera-en",
+          "aura-2-hermes-en",
+          "aura-2-hyperion-en",
+          "aura-2-iris-en",
+          "aura-2-janus-en",
+          "aura-2-juno-en",
+          "aura-2-jupiter-en",
+          "aura-2-luna-en",
+          "aura-2-mars-en",
+          "aura-2-minerva-en",
+          "aura-2-neptune-en",
+          "aura-2-odysseus-en",
+          "aura-2-ophelia-en",
+          "aura-2-orion-en",
+          "aura-2-orpheus-en",
+          "aura-2-pandora-en",
+          "aura-2-phoebe-en",
+          "aura-2-pluto-en",
+          "aura-2-saturn-en",
+          "aura-2-selene-en",
+          "aura-2-thalia-en",
+          "aura-2-theia-en",
+          "aura-2-vesta-en",
+          "aura-2-zeus-en",
+          "aura-2-agustina-es",
+          "aura-2-alvaro-es",
+          "aura-2-antonia-es",
+          "aura-2-aquila-es",
+          "aura-2-carina-es",
+          "aura-2-celeste-es",
+          "aura-2-diana-es",
+          "aura-2-estrella-es",
+          "aura-2-gloria-es",
+          "aura-2-javier-es",
+          "aura-2-luciano-es",
+          "aura-2-nestor-es",
+          "aura-2-olivia-es",
+          "aura-2-selena-es",
+          "aura-2-silvia-es",
+          "aura-2-sirio-es",
+          "aura-2-valerio-es",
+          "aura-2-aurelia-de",
+          "aura-2-elara-de",
+          "aura-2-fabian-de",
+          "aura-2-julius-de",
+          "aura-2-kara-de",
+          "aura-2-lara-de",
+          "aura-2-viktoria-de",
+          "aura-2-beatrix-nl",
+          "aura-2-cornelia-nl",
+          "aura-2-daphne-nl",
+          "aura-2-hestia-nl",
+          "aura-2-lars-nl",
+          "aura-2-leda-nl",
+          "aura-2-rhea-nl",
+          "aura-2-roman-nl",
+          "aura-2-sander-nl",
+          "aura-2-agathe-fr",
+          "aura-2-hector-fr",
+          "aura-2-cesare-it",
+          "aura-2-cinzia-it",
+          "aura-2-demetra-it",
+          "aura-2-dionisio-it",
+          "aura-2-elio-it",
+          "aura-2-flavio-it",
+          "aura-2-livia-it",
+          "aura-2-maia-it",
+          "aura-2-melia-it",
+          "aura-2-ama-ja",
+          "aura-2-ebisu-ja",
+          "aura-2-fujin-ja",
+          "aura-2-izanami-ja",
+          "aura-2-uzume-ja"
+        ],
+        "type": "string"
+      },
+      "SpeakV1SampleRate": {
+        "default": "24000",
+        "enum": [
+          "8000",
+          "16000",
+          "24000",
+          "32000",
+          "48000"
+        ],
+        "type": "string"
+      },
+      "SpeakV1Speed": {
+        "default": 1,
+        "format": "double",
+        "maximum": 1.5,
+        "minimum": 0.7,
+        "type": "number"
+      },
+      "SpeakV1_SpeakV1Audio": {
+        "format": "binary",
+        "type": "string"
+      },
+      "SpeakV1_SpeakV1Clear": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1ClearType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Cleared": {
+        "properties": {
+          "sequence_id": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1ClearedType"
+          }
+        },
+        "required": [
+          "type",
+          "sequence_id"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Close": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1CloseType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Flush": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1FlushType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Flushed": {
+        "properties": {
+          "sequence_id": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1FlushedType"
+          }
+        },
+        "required": [
+          "type",
+          "sequence_id"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Metadata": {
+        "properties": {
+          "additional_model_uuids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "model_uuid": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "model_version": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1MetadataType"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "model_name",
+          "model_version",
+          "model_uuid"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Text": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1TextType"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SpeakV1_SpeakV1Warning": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeakV1MessagesSpeakV1WarningType"
+          }
+        },
+        "required": [
+          "type",
+          "description",
+          "code"
+        ],
+        "type": "object"
+      },
+      "SpeakV2Encoding": {
+        "default": "linear16",
+        "enum": [
+          "linear16",
+          "mulaw",
+          "alaw"
+        ],
+        "type": "string"
+      },
+      "SpeakV2Expressivity": {
+        "enum": [
+          "-2",
+          "-1",
+          "0",
+          "1",
+          "2"
+        ],
+        "type": "string"
+      },
+      "SpeakV2MipOptOut": {},
+      "SpeakV2Model": {
+        "type": "string"
+      },
+      "SpeakV2NormalizeVolume": {
+        "default": "true",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "type": "string"
+      },
+      "SpeakV2SampleRate": {
+        "enum": [
+          "8000",
+          "16000",
+          "24000",
+          "32000",
+          "44100",
+          "48000"
+        ],
+        "type": "string"
+      },
+      "SpeakV2Speed": {
+        "default": 1,
+        "format": "double",
+        "maximum": 1.5,
+        "minimum": 0.5,
+        "multipleOf": 0.05,
+        "type": "number"
+      },
+      "SpeakV2SpeedValue": {
+        "default": 1,
+        "format": "double",
+        "maximum": 1.5,
+        "minimum": 0.5,
+        "multipleOf": 0.05,
+        "type": "number"
+      },
+      "SpeakV2Tag": {},
+      "SpeakV2_SpeakV2Audio": {
+        "format": "binary",
+        "type": "string"
+      },
+      "SpeakV2_SpeakV2Close": {
+        "properties": {
+          "type": {
+            "enum": [
+              "Close"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Configure": {
+        "properties": {
+          "speed": {
+            "$ref": "#/components/schemas/SpeakV2SpeedValue",
+            "default": 1
+          },
+          "type": {
+            "enum": [
+              "Configure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2ConfigureFailure": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2ConfigureFailureCode"
+          },
+          "description": {
+            "type": "string"
+          },
+          "field": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2ConfigureFailureField"
+          },
+          "type": {
+            "enum": [
+              "ConfigureFailure"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2ConfigureSuccess": {
+        "properties": {
+          "applied": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2ConfigureSuccessApplied"
+          },
+          "type": {
+            "enum": [
+              "ConfigureSuccess"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "applied"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Connected": {
+        "properties": {
+          "model_name": {
+            "type": "string"
+          },
+          "model_uuids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model_version": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Connected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "request_id",
+          "model_name",
+          "model_version",
+          "model_uuids"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Error": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2ErrorCode"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Flush": {
+        "properties": {
+          "type": {
+            "enum": [
+              "Flush"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Flushed": {
+        "properties": {
+          "speech_id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Flushed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speech_id"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Interrupt": {
+        "properties": {
+          "playback_offset": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2InterruptPlaybackOffset"
+          },
+          "type": {
+            "enum": [
+              "Interrupt"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2SessionMetadata": {
+        "properties": {
+          "total_audio_duration_ms": {
+            "type": "integer"
+          },
+          "total_billable_character_count": {
+            "type": "integer"
+          },
+          "total_input_character_count": {
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "SessionMetadata"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "total_audio_duration_ms",
+          "total_input_character_count",
+          "total_billable_character_count"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Speak": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Speak"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2SpeechInterrupted": {
+        "properties": {
+          "audio_played_ms": {
+            "type": "integer"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2SpeechInterruptedMetadata"
+          },
+          "text_remaining": {
+            "type": "string"
+          },
+          "text_spoken": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "SpeechInterrupted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "audio_played_ms",
+          "metadata"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2SpeechMetadata": {
+        "properties": {
+          "audio_duration_ms": {
+            "type": "integer"
+          },
+          "billable_character_count": {
+            "type": "integer"
+          },
+          "controls_applied": {
+            "$ref": "#/components/schemas/ChannelsSpeakV2MessagesSpeakV2SpeechMetadataControlsApplied"
+          },
+          "input_character_count": {
+            "type": "integer"
+          },
+          "speech_id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "SpeechMetadata"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speech_id",
+          "audio_duration_ms",
+          "input_character_count",
+          "billable_character_count",
+          "controls_applied"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2SpeechStarted": {
+        "properties": {
+          "speech_id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "SpeechStarted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "speech_id"
+        ],
+        "type": "object"
+      },
+      "SpeakV2_SpeakV2Warning": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Warning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "code",
+          "description"
+        ],
+        "type": "object"
+      },
+      "ThinkLiveSettingsV1": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/DeepgramThinkLiveProviderV1"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "ThinkSettingsV1": {
+        "properties": {
+          "context_length": {
+            "$ref": "#/components/schemas/ThinkSettingsV1ContextLength"
+          },
+          "endpoint": {
+            "$ref": "#/components/schemas/ThinkSettingsV1Endpoint"
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/ThinkSettingsV1FunctionsItems"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ThinkSettingsV1Provider"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "ThinkSettingsV1ContextLength": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ThinkSettingsV1ContextLength0"
+          },
+          {
+            "format": "double",
+            "minimum": 2,
+            "type": "number"
+          }
+        ]
+      },
+      "ThinkSettingsV1ContextLength0": {
+        "enum": [
+          "max"
+        ],
+        "type": "string"
+      },
+      "ThinkSettingsV1Endpoint": {
+        "properties": {
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThinkSettingsV1FunctionsItems": {
+        "properties": {
+          "agent_filler_interval_ms": {
+            "default": 5000,
+            "maximum": 60000,
+            "minimum": 1000,
+            "type": "integer"
+          },
+          "agent_filler_max_count": {
+            "default": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "defer_until_eot": {
+            "default": false,
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "endpoint": {
+            "$ref": "#/components/schemas/ThinkSettingsV1FunctionsItemsEndpoint"
+          },
+          "initial_agent_filler": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ThinkSettingsV1FunctionsItemsParameters"
+          }
+        },
+        "type": "object"
+      },
+      "ThinkSettingsV1FunctionsItemsEndpoint": {
+        "properties": {
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThinkSettingsV1FunctionsItemsParameters": {
+        "properties": {},
+        "type": "object"
+      },
+      "ThinkSettingsV1Provider": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OpenAiThinkProvider"
+          },
+          {
+            "$ref": "#/components/schemas/AwsBedrockThinkProvider"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicThinkProvider"
+          },
+          {
+            "$ref": "#/components/schemas/GoogleThinkProvider"
+          },
+          {
+            "$ref": "#/components/schemas/GroqThinkProvider"
+          },
+          {
+            "$ref": "#/components/schemas/DeepgramThinkProvider"
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "version": "1.0.0"
+  },
+  "servers": {
+    "Production": {
+      "protocol": "wss",
+      "url": "wss://api.deepgram.com/"
+    },
+    "Production_agent_deepgram_com": {
+      "protocol": "wss",
+      "url": "wss://agent.deepgram.com/"
+    }
+  }
+}

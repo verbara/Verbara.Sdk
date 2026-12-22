@@ -21,7 +21,7 @@ Read it before capturing anything. Every recording in this repository is world-r
 |------------|-------------------|
 | HTTP request/response captures replayed through the shared WireMock fixture (OpenAI Whisper, Azure OpenAI Whisper, Google Speech-to-Text, Azure TTS, Speechmatics TTS, LMNT HTTP) | Provider client code under `src/` |
 | WebSocket frame captures used to re-seed the in-process protocol fakes (Deepgram, AssemblyAI, Cartesia, Speechmatics STT; Cartesia, Deepgram, ElevenLabs, LMNT WS) | Anything outside a `Recordings/` tree |
-| Hand-authored fixtures that live in a `Recordings/` tree — these are legal, and MUST be labelled `synthetic` (ADR-0041 D4). When authored from the vendor's published protocol documentation they also carry a `source_schema` block (§5) and `terms.verdict: "not-applicable"` (§7) | Audio assets used as *input* by a test that never leave the machine |
+| Hand-authored fixtures that live in a `Recordings/` tree — these are legal, and MUST be labelled `synthetic` (ADR-0041 D4), or `spec-derived` when their field set and optionality come from a vendored machine-readable contract (§5). When authored from the vendor's published protocol documentation they carry a `source_schema` block (§5) and `terms.verdict: "not-applicable"` (§7); when derived from a vendored contract they carry the `spec_*` keys (§5) instead | Audio assets used as *input* by a test that never leave the machine |
 
 ---
 
@@ -46,6 +46,27 @@ Tests/<TestProject>/Recordings/
   `results-frame-final`.
 - **`<ext>`** — the payload's real media type: `.json`, `.wav`, `.mp3`, `.opus`, `.raw`, `.txt`.
 - Any file ending in **`.provenance.json` is metadata, never a capture.** Loaders must skip it.
+
+A vendor's published machine-readable contract (an AsyncAPI, OpenAPI, Swagger or Discovery document)
+that this repository vendors lives outside the test projects, under a repository-only tree that no
+package ships:
+
+```text
+contracts/
+  <provider-slug>/
+    <contract-file>                          # the vendor's file at a pinned upstream commit
+    <contract-stem>.provenance.json          # its contract sidecar (§5)
+    LICENSE                                  # a copy of the licence the contract is published under
+    normalized.json, scope.json              # files this repository derives and authors
+```
+
+The `<provider-slug>` follows the vocabulary above, with one addition: a contract that covers more than
+one surface of the same vendor sits under the vendor's bare name (`deepgram` covers `deepgram-stt` and
+`deepgram-tts`; `openai` covers `openai-realtime` and `openai-whisper`), and its sidecar lists the surfaces
+in `surfaces` (§5). Every other file under `contracts/` is treated as
+vendored material and needs a sidecar; the locally authored names (`README.md`, `normalized.json`,
+`scope.json`, `message-inventory.json`, `coverage-exclusions.json`, `required-authority.json`) and the
+licence copies do not.
 
 ---
 
@@ -170,7 +191,7 @@ listing files it no longer describes.
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `schema` | ✅ | `"verbara.recording-provenance/1"` |
-| `class` | ✅ | `"recorded"` (real provider traffic) or `"synthetic"` (hand-authored — ADR-0041 D4) |
+| `class` | ✅ | `"recorded"` (real provider traffic), `"synthetic"` (hand-authored — ADR-0041 D4) or `"spec-derived"` (field set, optionality and shape are the vendor's, taken from a vendored contract; the values are locally authored) |
 | `provider` | ✅ | The `<provider-slug>` from §2 |
 | `product` | ✅ | Human-readable product name, e.g. `"Azure AI Speech — text to speech"` |
 | `endpoint` | ✅ | Method + URL template, account-scoped segments placeholdered |
@@ -180,6 +201,11 @@ listing files it no longer describes.
 | `redaction` | ✅ | `{ "applied": [ … ], "notes": "…" }`. `applied` lists what was stripped, by kind, never by value |
 | `terms` | ✅ | `{ "verdict": …, "basis": …, "checked_utc": … }` — see §7 |
 | `source_schema` | conditional | **Required when the fixture was authored from vendor documentation** (`class: "synthetic"`, `terms.verdict: "not-applicable"` — see §7). Object; see below |
+| `spec_source` | conditional | **Required when, and only when, `class` is `"spec-derived"`.** The upstream repository the contract was vendored from |
+| `spec_commit` | conditional | Same condition. The pinned upstream commit, as a hash (7–40 hex), never a branch or tag |
+| `spec_license` | conditional | Same condition. The SPDX identifier of the licence the contract is published under, e.g. `"CC-BY-4.0"` |
+| `attribution` | conditional | **Required when `spec_license` is a Creative Commons Attribution licence.** The credit: the vendor, the source URL at the pin and the licence URI |
+| `changes` | conditional | Same condition. The indication of changes, e.g. `"derived: field set and optionality, values authored locally"` |
 | `media_type` | ➖ | IANA media type of the capture |
 | `bytes` | ➖ | Size of the capture file |
 | `sha256` | ➖ | Hex digest of the capture file (use SHA-256, never MD5 — a 32-hex string is credential-shaped) |
@@ -198,6 +224,66 @@ listing files it no longer describes.
 on its protocol page gives a reader no way to tell a silent breaking edit from no edit at all, so a
 fixture built from it decays invisibly. Record it and move on — but it is the first thing to re-read
 when that provider's suite starts failing.
+
+**`spec-derived` is a third register, not a stronger `synthetic`.** A `synthetic` fixture's field
+set is whatever its author read; a `spec-derived` fixture's field set, optionality and shape are the
+vendor's, taken from a contract vendored at a pinned commit, and only its values are ours. It is still
+not traffic: it tells you what the vendor's contract says, never what the vendor sent. Use it when a
+machine-readable contract exists, because a person transcribing prose reproduces the misreading the
+fixture exists to catch. Its `terms.verdict` is `"not-applicable"` — it contains no Output — and the
+licence that governs it is the contract's, recorded in `spec_license`.
+
+**Example** — a `spec-derived` sidecar for a Deepgram frame derived from its vendored AsyncAPI
+contract (the commit is a placeholder):
+
+```json
+{
+  "schema": "verbara.recording-provenance/1",
+  "class": "spec-derived",
+  "provider": "deepgram-stt",
+  "product": "Deepgram — speech to text, live streaming (WebSocket)",
+  "endpoint": "GET wss://api.deepgram.com/v1/listen",
+  "api_version": "v1",
+  "captured_utc": "2026-12-20",
+  "media_type": "application/json",
+  "source_audio": {
+    "origin": "not-applicable",
+    "description": "No audio was submitted and no request was issued; the transcript is a fictional sentence authored for this fixture.",
+    "license": "n/a"
+  },
+  "redaction": {
+    "applied": [],
+    "notes": "Nothing was captured, so nothing was redacted; identifiers hold the nil GUID."
+  },
+  "terms": {
+    "verdict": "not-applicable",
+    "basis": "docs/guides/provider-recording-protocol.md section 7 — no Output is contained; the governing licence is the contract's",
+    "checked_utc": "2026-12-20"
+  },
+  "spec_source": "https://github.com/deepgram/deepgram-api-specs",
+  "spec_commit": "0000000000000000000000000000000000000000",
+  "spec_license": "CC-BY-4.0",
+  "attribution": "Deepgram, deepgram-api-specs at the pinned commit, https://creativecommons.org/licenses/by/4.0/",
+  "changes": "derived: field set and optionality, values authored locally",
+  "notes": "Field set, optionality and shape are the vendor's contract at the pin; every value is fictional. This is not traffic: it shows what the contract says, never what the service sent."
+}
+```
+
+**Contract sidecar** (`verbara.contract-provenance/1`) — beside each vendored contract under
+`contracts/<provider-slug>/` (§2):
+
+| Key | Required | Meaning |
+|-----|----------|---------|
+| `schema` | ✅ | `"verbara.contract-provenance/1"` |
+| `provider` | ✅ | The `<provider-slug>` from §2: a surface slug, or the vendor's bare name for a contract that covers several surfaces |
+| `surfaces` | ➖ | The §2 surface slugs the contract covers, e.g. `["deepgram-stt", "deepgram-tts"]` under `provider: "deepgram"`. Every vendored contract records it, because a vendor-named slug does not say which surfaces it is the authority for |
+| `spec_source` | ✅ | The upstream repository |
+| `spec_commit` | ✅ | The pinned upstream commit, as a hash |
+| `spec_path` | ✅ | The file's path in the upstream repository |
+| `spec_license` | ✅ | The SPDX identifier of the licence it is published under |
+| `license_file` | ✅ | The licence copy beside the sidecar. Its text must identify the same SPDX licence as `spec_license` |
+| `attribution`, `changes` | conditional | Required for a Creative Commons Attribution licence, as above. `changes` is `"unmodified"` for a verbatim copy and says what was extracted otherwise |
+| `notes` | ➖ | Upstream cadence, what the contract does not declare (for example a `required` list), anything a reviewer needs |
 
 `source_audio` (§6):
 
@@ -287,7 +373,14 @@ Copy the verdict into each capture's `terms` block and re-check before capturing
 | `permitted` | A clause grants the customer rights in the output that cover committing it here. |
 | `permitted-with-conditions` | As above, plus a condition this repo must actively satisfy. |
 | `not-cleared` | The terms do not clearly grant it. The conservative fallback applies; do not commit the payload. |
-| `not-applicable` | **No Output was captured at all** — the fixture is hand-authored to the vendor's *published protocol documentation*. Legal only with `class: "synthetic"` and a `source_schema` block (§5). See below. |
+| `not-applicable` | **No Output was captured at all** — the fixture is hand-authored to the vendor's *published protocol documentation*, or derived from its vendored contract. Legal only with `class: "synthetic"` and a `source_schema` block, or with `class: "spec-derived"` and the `spec_*` keys (§5). See below. |
+
+**A verdict here is about Output, never about the published specification.** Every verdict in this
+section answers whether the vendor's *Output* — what its model generated from our input — may be
+committed. The licence on the vendor's *published specification* is a separate document with a
+separate answer: a provider whose Output is `not-cleared` may publish its contract under an open
+licence, and a fixture derived from that contract rests on that licence, not on the verdict. The
+provider table below carries both, so `not-cleared` reads as a verdict on Output only.
 
 ### How to read a provider's terms — the method, not just the answers
 
@@ -341,21 +434,22 @@ fidelity the artifact does not have.
 
 Such a fixture is `class: "synthetic"`, carries `terms.verdict: "not-applicable"`, and **must** carry
 the `source_schema` block from §5 so the authority it was built from is checkable and its decay is
-visible.
+visible. Where the vendor publishes a machine-readable contract and this repository vendors it, the
+fixture is derived from that file instead and labelled `spec-derived` (§5).
 
-| Provider | Verdict | Rests on |
-|----------|---------|----------|
-| OpenAI Whisper (STT) | `permitted-with-conditions` | Services Agreement §4.1 assigns all right/title/interest in Output to the customer (read first-hand, v.010126); §3.3 has no publication restriction |
-| Azure OpenAI Whisper (STT) | `permitted` | "Output Content is Customer Data. Microsoft does not own Customer's Output Content." |
-| Google Speech-to-Text (STT) | `permitted` | "Generated Output is Customer Data … Google does not assert any ownership rights" |
-| Azure TTS | `permitted-with-conditions` | Same Product Terms clause + synthetic-voice disclosure duty |
-| Speechmatics TTS | `permitted-with-conditions` | ToS §10.3 assigns IP in outputs to the customer; §10.5 disclaims ownership of derivatives |
-| LMNT HTTP (TTS) | **`not-cleared`** | No output-rights clause exists; the AUP restricts sharing synthesized speech |
-| Cartesia STT + TTS (WS) | `permitted-with-conditions` | ToS §5.3 disclaims ownership of Outputs and §5.3(b) expressly permits use of Output outside the Services; AUP has no sharing restriction. Requires a commercial-use tier |
-| Speechmatics STT (WS) | `permitted` | Same ToS §10.3 as the TTS row, and this is the direction it was actually **written about** — it assigns IP in **Transcripts**. The TTS verdict is the weaker inference of the two, not this one. *(Row added 2026-08-14: the finding existed in the §5 prose and in `wiremock-http-provider-substrate`'s task list but had no row here.)* |
-| Deepgram STT + TTS (WS) | **`not-cleared`** | The only Output grant (MSA §8.2) binds solely via an executed Order Form; the self-serve console terms have no Output concept and reserve everything |
-| AssemblyAI STT (WS) | **`not-cleared`** | §4.4 "Output" grants nothing and §4.1 reserves all rights not expressly granted — the express customer-ownership-of-Outputs clause was **deleted** in the 2026-01-22 revision |
-| ElevenLabs TTS (WS) | **`not-cleared`** | ToS §4(c)(ii) grants Output rights but §4(a) subordinates them to the PUP, whose 9(n) bars terms "more permissive than" ElevenLabs' own (MIT is) and 9(l) bars Output as a dataset used for "testing" AI |
+| Provider | Verdict on Output | Rests on | Licence of the published contract |
+|----------|---------|----------|----------|
+| OpenAI Whisper (STT) | `permitted-with-conditions` | Services Agreement §4.1 assigns all right/title/interest in Output to the customer (read first-hand, v.010126); §3.3 has no publication restriction | MIT (`openai/openai-openapi`) |
+| Azure OpenAI Whisper (STT) | `permitted` | "Output Content is Customer Data. Microsoft does not own Customer's Output Content." | MIT (`Azure/azure-rest-api-specs`) |
+| Google Speech-to-Text (STT) | `permitted` | "Generated Output is Customer Data … Google does not assert any ownership rights" | Apache-2.0 (Discovery document, `googleapis/discovery-artifact-manager`) |
+| Azure TTS | `permitted-with-conditions` | Same Product Terms clause + synthetic-voice disclosure duty | None vendored |
+| Speechmatics TTS | `permitted-with-conditions` | ToS §10.3 assigns IP in outputs to the customer; §10.5 disclaims ownership of derivatives | None vendored: `speechmatics/docs` (MIT) publishes no contract for the REST `/generate` endpoint at the pin |
+| LMNT HTTP (TTS) | **`not-cleared`** | No output-rights clause exists; the AUP restricts sharing synthesized speech | None vendored |
+| Cartesia STT + TTS (WS) | `permitted-with-conditions` | ToS §5.3 disclaims ownership of Outputs and §5.3(b) expressly permits use of Output outside the Services; AUP has no sharing restriction. Requires a commercial-use tier | Unconfirmed; none vendored |
+| Speechmatics STT (WS) | `permitted` | Same ToS §10.3 as the TTS row, and this is the direction it was actually **written about** — it assigns IP in **Transcripts**. The TTS verdict is the weaker inference of the two, not this one. *(Row added 2026-08-14: the finding existed in the §5 prose and in `wiremock-http-provider-substrate`'s task list but had no row here.)* | MIT (`speechmatics/docs`) |
+| Deepgram STT + TTS (WS) | **`not-cleared`** | The only Output grant (MSA §8.2) binds solely via an executed Order Form; the self-serve console terms have no Output concept and reserve everything | CC-BY-4.0 (`deepgram/deepgram-api-specs`) |
+| AssemblyAI STT (WS) | **`not-cleared`** | §4.4 "Output" grants nothing and §4.1 reserves all rights not expressly granted — the express customer-ownership-of-Outputs clause was **deleted** in the 2026-01-22 revision | None vendored |
+| ElevenLabs TTS (WS) | **`not-cleared`** | ToS §4(c)(ii) grants Output rights but §4(a) subordinates them to the PUP, whose 9(n) bars terms "more permissive than" ElevenLabs' own (MIT is) and 9(l) bars Output as a dataset used for "testing" AI | Unconfirmed; none vendored |
 
 ### OpenAI Whisper — `permitted-with-conditions`
 
@@ -792,6 +886,34 @@ other guard-script tests.
 particular deployment name encodes an account, that a spoken phrase names a real customer, or that a
 capture came from a provider whose terms do not permit it. Those are review's job.
 
+A second guard, in the same CI job, checks that provenance is recorded:
+
+```sh
+python3 scripts/check-provenance-sidecars.py [repo-root]
+```
+
+- **Scope.** Every directory named `Recordings/` (the same discovery, build output pruned) and every
+  file under `contracts/` (§2). Two Asterisk recording trees are excluded by exact path, each with its
+  reason in the script: `Tests/Verbara.Sdk.Agi.Tests/Recordings` and
+  `Tests/Verbara.Sdk.Sessions.FunctionalTests/Recordings`, whose provenance is recorded once per
+  directory in a README. The exclusion is a path, never a pattern, so a new recording tree anywhere is
+  in scope by default.
+- **What it checks.** Each capture and each vendored contract has a sibling sidecar that parses and
+  carries the keys its schema and `class` require (§5). A required key that is `null` or an empty
+  string counts as missing, and a key that names something (`schema`, `provider`, a `spec_*` key,
+  `license_file`) must be a string. Wherever `spec_commit` appears it is a hash, and for a contract
+  the licence file the sidecar names identifies the same SPDX licence as `spec_license`. A
+  `spec-derived` fixture's `terms.verdict` is `"not-applicable"`. A Creative Commons Attribution
+  licence also requires `attribution` and `changes`.
+- **What it does not check.** Whether the recorded provenance is *true*: that a capture came from the
+  endpoint it names, that a commit is the one the file was taken at, or that a verdict is right.
+  Those are review's job too.
+- **Self-checking.** Before scanning, it runs over a built-in valid tree, which must pass, and over
+  built-in broken trees (a capture with no sidecar, a sidecar missing a key, a contract whose licence
+  does not match), each of which must fail. A validator edited into finding nothing fails the build.
+
+Its unit tests live in `scripts/tests/test_check_provenance_sidecars.py`.
+
 ---
 
 ## 10. Maintenance and decay
@@ -884,7 +1006,7 @@ A probe's outcome is filed as one of four, and a stronger word is never substitu
 |-------|-------|
 | `controlled` | a live arm plus a negative control that discriminated |
 | `uncontrolled` | a live arm whose control did not discriminate, or none was run |
-| `documentation-derived` | asserted from the vendor's published protocol, never exercised |
+| `documentation-derived` | asserted from the vendor's published protocol, never exercised. A fixture derived from a vendored machine-readable contract is labelled `spec-derived` in its sidecar (§5) |
 | `not characterised` | not examined — which is **not** the same as correct |
 
 A surface that produced nothing must not report success. Zero output with no exception is a failure

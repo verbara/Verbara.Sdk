@@ -24,6 +24,12 @@ THIRD-PARTY-NOTICES.md lists what each of these contributes, their copyright
 notices and their full license texts. Every package carries it, together with
 LICENSE and this NOTICE.
 
+The contracts/ directory of the source repository is not covered by the MIT
+License and is not included in any package. It holds copies of API contracts
+published by Deepgram (CC-BY-4.0), Speechmatics, OpenAI and Microsoft (MIT) and
+Google (Apache 2.0), each under its own licence with a copy beside it;
+THIRD-PARTY-NOTICES.md lists them under "Repository-only material".
+
 This product includes software developed by various contributors and
 incorporates open-source components. See the respective `.csproj` files
 under `src/` for the full dependency list and their upstream licenses.
