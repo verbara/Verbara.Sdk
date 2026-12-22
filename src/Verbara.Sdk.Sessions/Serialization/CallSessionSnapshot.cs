@@ -45,6 +45,29 @@ internal sealed class CallSessionSnapshot
     public DateTimeOffset? HoldStartedAt { get; init; }
     public TimeSpan AccumulatedHoldTime { get; init; }
 
+    // What the call knew of its queue visit, its holds, its answers and its being left alone. Each member is optional
+    // and written only when it holds something (the context writes no null), so a record of a call that has none of it
+    // is the previous release's record, and a previous release, which ignores unknown members, reads every record.
+    // The left-alone state is never stored by name: it is stored as Connected plus LeftAlone, which a previous release
+    // reads as a connected call.
+    public bool? LeftAlone { get; init; }
+    public DateTimeOffset? LeftAloneAt { get; init; }
+    public CallSessionState? StateBeforeQueueVisit { get; init; }
+    public bool? StateBeforeQueueVisitLeftAlone { get; init; }
+    public bool? QueueVisitEndedUnanswered { get; init; }
+    public bool? AwaitingAnswerAfterUnansweredVisit { get; init; }
+    public bool? TransferringAfterUnansweredVisit { get; init; }
+    public string? QueueVisitCallerUniqueId { get; init; }
+    public string? QueueVisitCallerChannel { get; init; }
+    public bool? QueueVisitAbandonReported { get; init; }
+    public bool? QueueVisitLeft { get; init; }
+    public DateTimeOffset? QueueVisitStartedAt { get; init; }
+    public HangupCause? CallerHangupCause { get; init; }
+    public bool? HasBeenConnected { get; init; }
+    public DateTimeOffset? PbxAnsweredAt { get; init; }
+    public DateTimeOffset? AnsweredInInitialStateAt { get; init; }
+    public List<string>? HeldChannels { get; init; }
+
     // Collections
     public List<SessionParticipant> Participants { get; init; } = [];
     public List<CallSessionEvent> Events { get; init; } = [];
@@ -56,7 +79,24 @@ internal sealed class CallSessionSnapshot
         SessionId = session.SessionId,
         LinkedId = session.LinkedId,
         ServerId = session.ServerId,
-        State = session.State,
+        State = Stored(session.State),
+        LeftAlone = session.State == CallSessionState.LeftAlone ? true : null,
+        LeftAloneAt = session.LeftAloneAt,
+        StateBeforeQueueVisit = session.StateBeforeQueueVisit is { } before ? Stored(before) : null,
+        StateBeforeQueueVisitLeftAlone = session.StateBeforeQueueVisit == CallSessionState.LeftAlone ? true : null,
+        QueueVisitEndedUnanswered = TrueOrNull(session.QueueVisitEndedUnanswered),
+        AwaitingAnswerAfterUnansweredVisit = TrueOrNull(session.AwaitingAnswerAfterUnansweredVisit),
+        TransferringAfterUnansweredVisit = TrueOrNull(session.TransferringAfterUnansweredVisit),
+        QueueVisitCallerUniqueId = session.QueueVisitCallerUniqueId,
+        QueueVisitCallerChannel = session.QueueVisitCallerChannel,
+        QueueVisitAbandonReported = TrueOrNull(session.QueueVisitAbandonReported),
+        QueueVisitLeft = TrueOrNull(session.QueueVisitLeft),
+        QueueVisitStartedAt = session.QueueVisitStartedAt,
+        CallerHangupCause = session.CallerHangupCause,
+        HasBeenConnected = TrueOrNull(session.HasBeenConnected),
+        PbxAnsweredAt = session.PbxAnsweredAt,
+        AnsweredInInitialStateAt = session.AnsweredInInitialStateAt,
+        HeldChannels = session.HeldChannels is { Count: > 0 } held ? [.. held.Order(StringComparer.Ordinal)] : null,
         Direction = session.Direction,
         Context = session.Context,
         Extension = session.Extension,
@@ -88,8 +128,28 @@ internal sealed class CallSessionSnapshot
             CreatedAt = CreatedAt,
         };
 
-        session.State = State;
+        session.State = State == CallSessionState.Connected && LeftAlone == true ? CallSessionState.LeftAlone : State;
         session.MarkConnectedWhenInAConnectedState();
+        if (HasBeenConnected == true)
+            session.MarkConnected();
+        session.LeftAloneAt = LeftAloneAt;
+        session.StateBeforeQueueVisit = StateBeforeQueueVisit == CallSessionState.Connected
+            && StateBeforeQueueVisitLeftAlone == true
+                ? CallSessionState.LeftAlone
+                : StateBeforeQueueVisit;
+        session.QueueVisitEndedUnanswered = QueueVisitEndedUnanswered == true;
+        session.AwaitingAnswerAfterUnansweredVisit = AwaitingAnswerAfterUnansweredVisit == true;
+        session.TransferringAfterUnansweredVisit = TransferringAfterUnansweredVisit == true;
+        session.QueueVisitCallerUniqueId = QueueVisitCallerUniqueId;
+        session.QueueVisitCallerChannel = QueueVisitCallerChannel;
+        session.QueueVisitAbandonReported = QueueVisitAbandonReported == true;
+        session.QueueVisitLeft = QueueVisitLeft == true;
+        session.QueueVisitStartedAt = QueueVisitStartedAt;
+        if (CallerHangupCause is { } callerCause)
+            session.RestoreCallerHangup(callerCause);
+        session.PbxAnsweredAt = PbxAnsweredAt;
+        if (AnsweredInInitialStateAt is { } answeredAt)
+            session.RestoreAnswerInInitialState(answeredAt);
         session.Context = Context;
         session.Extension = Extension;
         session.QueueName = QueueName;
@@ -104,6 +164,8 @@ internal sealed class CallSessionSnapshot
         session.CompletedAt = CompletedAt;
         session._holdStartedAt = HoldStartedAt;
         session._accumulatedHoldTime = AccumulatedHoldTime;
+        if (HoldStartedAt is not null && HeldChannels is { Count: > 0 } held)
+            session.RestoreHeldChannels(held);
 
         foreach (var p in Participants)
             session.AddParticipant(p);
@@ -114,4 +176,10 @@ internal sealed class CallSessionSnapshot
 
         return session;
     }
+
+    /// <summary>The state as stored: the left-alone state is stored as connected (plus its mark).</summary>
+    private static CallSessionState Stored(CallSessionState state) =>
+        state == CallSessionState.LeftAlone ? CallSessionState.Connected : state;
+
+    private static bool? TrueOrNull(bool value) => value ? true : null;
 }

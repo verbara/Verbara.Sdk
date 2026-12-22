@@ -399,6 +399,16 @@ public sealed class CallSession
         _callerHangupCause = (int)cause;
     }
 
+    /// <summary>
+    /// Restores the caller's recorded hang-up cause from a stored record, whoever the caller was: the record kept it for
+    /// the caller it was recorded for. Called before the restored session is shared.
+    /// </summary>
+    internal void RestoreCallerHangup(HangupCause cause)
+    {
+        _endingFlags |= HasCallerCauseFlag;
+        _callerHangupCause = (int)cause;
+    }
+
     internal void ClearCallerHangup()
     {
         _endingFlags &= unchecked((byte)~HasCallerCauseFlag);
@@ -473,7 +483,8 @@ public sealed class CallSession
     /// and carried by that visit's <c>CallQueuedEvent</c>. The queue wait-time histogram records the
     /// visit's wait from it. It can be earlier than <see cref="CreatedAt"/> and <see cref="QueuedAt"/>,
     /// which say when this SDK learned of the call. <c>null</c> when the manager never saw the visit open,
-    /// as for a session restored from a snapshot. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// as for a session restored from a record written before it was stored. Written only under <see cref="SyncRoot"/>;
+    /// stored with the call's record.
     /// </summary>
     internal DateTimeOffset? QueueVisitStartedAt { get; set; }
 
@@ -499,7 +510,7 @@ public sealed class CallSession
     /// closes every visit with that leave, so a later report of the caller waiting in the same queue is a
     /// re-join, never the visit the manager holds. The manager reads it only to tell those apart when a
     /// reload's queue snapshot reports the caller, sets it at the leave, and clears it at each visit it
-    /// opens. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// opens. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitLeft { get; set; }
 
@@ -507,7 +518,7 @@ public sealed class CallSession
     /// Whether app_queue reported the current visit abandoned (a <c>QueueCallerAbandon</c> for <see cref="QueueName"/>)
     /// since the manager opened it. app_queue sends that report, just before the leave, for every visit it counts
     /// abandoned, and none for a caller that leaves by key. Set at the report, cleared at each visit the manager opens.
-    /// Written only under <see cref="SyncRoot"/>; not persisted.
+    /// Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitAbandonReported { get; set; }
 
@@ -529,7 +540,7 @@ public sealed class CallSession
     /// <summary>
     /// The Uniqueid of the caller channel whose join opened the current visit, and that channel's name, which is how a
     /// queue snapshot lists the caller. Set at each visit the manager opens. Written only under
-    /// <see cref="SyncRoot"/>; not persisted.
+    /// <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal string? QueueVisitCallerUniqueId { get; set; }
 
@@ -581,7 +592,7 @@ public sealed class CallSession
     /// The state the call had before the first queue visit of a chain: set when a join moves the call into
     /// <see cref="CallSessionState.Queued"/> from another state, and kept by a join that finds it still queued (a second
     /// queue the dialplan runs right after an unanswered one). <see langword="null"/> for a call the manager never saw
-    /// join from another state. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// join from another state. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal CallSessionState? StateBeforeQueueVisit
     {
@@ -615,7 +626,7 @@ public sealed class CallSession
     /// the caller leaving (<c>QueueCallerLeave</c>), or reported the leave with no abandon and with a <c>Context</c>,
     /// <c>Exten</c> or <c>Priority</c> other than the join's (<see cref="QueueVisitJoinLocation"/>), which is how a caller
     /// leaves by the queue's exit key. Set at that leave, cleared at the return and at each visit the manager opens.
-    /// Written only under <see cref="SyncRoot"/>; not persisted.
+    /// Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitEndedUnanswered
     {
@@ -665,7 +676,7 @@ public sealed class CallSession
     /// (<see cref="IsUnansweredWaitingCallersOwnReport"/>): only someone else answering, or the caller entering a bridge
     /// where someone already is, does. Set by
     /// <see cref="TryReturnFromUnansweredVisit"/>, cleared by the call's next connection and at each visit the manager
-    /// opens. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// opens. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool AwaitingAnswerAfterUnansweredVisit
     {
@@ -693,7 +704,7 @@ public sealed class CallSession
     /// and nobody has answered it since: transferred, alone, and not yet with anyone. Until then its ending follows the
     /// cause of the channel that waited in the queue, as a connected call's that hangs up waiting in a queue does
     /// (<see cref="TryCompleteConnectedWhileWaiting"/>). Set by <see cref="TryReturnFromUnansweredVisit"/>, cleared by
-    /// the call's next connection. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// the call's next connection. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool TransferringAfterUnansweredVisit
     {
@@ -845,7 +856,7 @@ public sealed class CallSession
     /// When a leg of this call was observed answering while the session was still in its initial state
     /// (<see cref="CallSessionState.Created"/>): the dialplan answered it, and no dial or queue had reached
     /// it yet, or it is back there after a queue visit that ended unanswered. Only the first such answer is kept. It is a
-    /// record, not a state: nothing is published, counted or saved when it is taken, and it is not persisted. It is read
+    /// record, not a state: nothing is published or counted when it is taken, and it is stored with the call's record. It is read
     /// only at the call's ending (<see cref="TryCompleteAnsweredInInitialState"/>), which ignores it for a call that
     /// entered a queue. Written only under <see cref="SyncRoot"/>.
     /// </summary>
@@ -862,6 +873,9 @@ public sealed class CallSession
 
         AnsweredInInitialStateAt ??= answeredAt;
     }
+
+    /// <summary>Restores the answer in the initial state from a stored record. Called before the restored session is shared.</summary>
+    internal void RestoreAnswerInInitialState(DateTimeOffset answeredAt) => AnsweredInInitialStateAt = answeredAt;
 
     /// <summary>
     /// Ends, as <see cref="CallSessionState.Completed"/>, a call that was answered while still in its
@@ -964,7 +978,7 @@ public sealed class CallSession
     /// Starts the hold of channel <paramref name="channelUniqueId"/>. The call's hold clock starts only when no channel
     /// of the call is held: a second channel's hold joins the running one, which it neither restarts nor ends, so time
     /// during which several channels are held counts once. A hold of a channel not known (<see langword="null"/>) is
-    /// ended by any channel's end of hold, as is a running hold restored from a store. Called under
+    /// ended by any channel's end of hold, as is a running hold restored from a record that names no held channel. Called under
     /// <see cref="SyncRoot"/>.
     /// </summary>
     internal void StartHold(string? channelUniqueId = null)
@@ -989,8 +1003,8 @@ public sealed class CallSession
     /// <summary>
     /// Ends the hold of channel <paramref name="uniqueId"/>, and returns whether that stopped the call's hold clock: it did
     /// when no other channel of the call is still held, or when the held channels are not known (a hold restored from a
-    /// store). The end of hold of a channel that is not held ends nothing and returns <see langword="false"/>. Called
-    /// under <see cref="SyncRoot"/>.
+    /// record that names none). The end of hold of a channel that is not held ends nothing and returns
+    /// <see langword="false"/>. Called under <see cref="SyncRoot"/>.
     /// </summary>
     internal bool EndHoldOf(string uniqueId)
     {
@@ -1034,7 +1048,8 @@ public sealed class CallSession
 
     /// <summary>
     /// The channels whose holds keep the call's hold clock running, or <see langword="null"/> when no hold is running or
-    /// they are not known (a session restored from a store). Written only under <see cref="SyncRoot"/>; not persisted.
+    /// they are not known (a session restored from a record written before they were stored). Written only under
+    /// <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal HashSet<string>? HeldChannels
     {
@@ -1046,12 +1061,18 @@ public sealed class CallSession
         }
     }
 
+    /// <summary>
+    /// Restores the channels of a running hold from a stored record, so that only their own ends of hold end it. Called
+    /// before the restored session is shared, after its hold start.
+    /// </summary>
+    internal void RestoreHeldChannels(IEnumerable<string> channels) => HeldChannels = [.. channels];
+
     /// <summary>Whether the call's hold clock is running. Read under <see cref="SyncRoot"/>.</summary>
     internal bool IsHoldRunning => _holdStartedAt.HasValue;
 
     /// <summary>
     /// Whether channel <paramref name="uniqueId"/> holds the call's running hold clock: a hold is running and that channel
-    /// is one of its held channels, or they are not known (a session restored from a store). Read under
+    /// is one of its held channels, or they are not known (a session restored from a record that names none). Read under
     /// <see cref="SyncRoot"/>.
     /// </summary>
     internal bool IsHeldChannel(string uniqueId) => _holdStartedAt.HasValue
