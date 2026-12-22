@@ -146,16 +146,35 @@ internal sealed class CallerCauseRig : IAsyncDisposable
         await FenceAsync();
     }
 
-    /// <summary>Sends a user event after the frames written so far and waits until the connection has dispatched it.</summary>
+    /// <summary>
+    /// Sends a user event after the frames written so far and waits until the connection has dispatched it. A rig with a
+    /// small event buffer can refuse the fence itself while a burst it did not write (a server's start-up listings) is
+    /// still being dispatched, so a fence not seen within <see cref="FenceResend"/> is sent again under a new attempt
+    /// number; the buffer is first in, first out, so whichever attempt arrives first, every frame written before it has
+    /// been dispatched.
+    /// </summary>
     public async Task FenceAsync()
     {
-        var marker = "a4-fence-" + Interlocked.Increment(ref _fences);
+        var fence = "a4-fence-" + Interlocked.Increment(ref _fences) + ".";
         var tail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = Run.Connection.Subscribe(new TailObserver(marker, tail));
-        if (!await Peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", marker)]))
-            throw new InvalidOperationException("The session ended before the fence.");
-        await tail.Task.WaitAsync(Bound);
+        using var subscription = Run.Connection.Subscribe(new TailObserver(fence, tail));
+        var deadline = DateTime.UtcNow + Bound;
+        for (var attempt = 1; ; attempt++)
+        {
+            var marker = fence + attempt.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!await Peer.SendEventAsync("UserEvent", [new("Privilege", "user,all"), new("UserEvent", marker)]))
+                throw new InvalidOperationException("The session ended before the fence.");
+            var left = deadline - DateTime.UtcNow;
+            if (left <= TimeSpan.Zero)
+                throw new TimeoutException($"No fence {fence}* was dispatched within {Bound}.");
+            var reached = await Task.WhenAny(tail.Task, Task.Delay(left < FenceResend ? left : FenceResend, TestContext.Current.CancellationToken));
+            if (reached == tail.Task)
+                return;
+        }
     }
+
+    /// <summary>How long a fence is waited for before it is sent again.</summary>
+    private static readonly TimeSpan FenceResend = TimeSpan.FromSeconds(1);
 
     /// <summary>The ended call of <paramref name="linkedId"/>.</summary>
     public CallSession Ended(string linkedId) =>
@@ -188,11 +207,11 @@ internal sealed class CallerCauseRig : IAsyncDisposable
         public void OnCompleted() { }
     }
 
-    private sealed class TailObserver(string userEvent, TaskCompletionSource reached) : IObserver<ManagerEvent>
+    private sealed class TailObserver(string fence, TaskCompletionSource reached) : IObserver<ManagerEvent>
     {
         public void OnNext(ManagerEvent value)
         {
-            if (value is UserEventEvent { UserEvent: var name } && name == userEvent)
+            if (value is UserEventEvent { UserEvent: { } name } && name.StartsWith(fence, StringComparison.Ordinal))
                 reached.TrySetResult();
         }
 

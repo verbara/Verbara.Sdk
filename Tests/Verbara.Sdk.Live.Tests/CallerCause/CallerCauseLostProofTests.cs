@@ -409,10 +409,12 @@ public sealed class CallerCauseLostProofTests
     /// <summary>
     /// Holds the connection's dispatch, fills the buffer (<see cref="Capacity"/>) behind it and sends the marker of
     /// <paramref name="fields"/>, which the full buffer refuses; returns how many events the connection has dropped once the held
-    /// dispatch is released and the queued event delivered.
+    /// dispatch is released and the queued event delivered, beyond those it had dropped before (a rig's start-up burst may
+    /// have filled the small buffer once already).
     /// </summary>
     private static async Task<long> DropAsync(CallerCauseRig rig, (string, string)[] fields)
     {
+        var droppedBefore = rig.Run.Server.ReadCurrentEventLossEpoch().DroppedBefore;
         var type = fields.Any(f => f.Item1 == "Result") ? "AttendedTransfer" : "DialBegin";
         using var gate = new DispatchGate();
         var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -428,7 +430,7 @@ public sealed class CallerCauseLostProofTests
         gate.Release();
         await queued.Task.WaitAsync(CallerCauseRig.Bound);
         await rig.FenceAsync();
-        return rig.Run.Server.ReadCurrentEventLossEpoch().DroppedBefore;
+        return rig.Run.Server.ReadCurrentEventLossEpoch().DroppedBefore - droppedBefore;
     }
 
     private static long ObserverFaults(CallerCauseRig rig) =>
