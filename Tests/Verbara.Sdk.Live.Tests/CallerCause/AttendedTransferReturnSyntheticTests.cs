@@ -1,5 +1,4 @@
 using FluentAssertions;
-using FluentAssertions.Execution;
 using Verbara.Sdk.Sessions;
 using static Verbara.Sdk.Live.Tests.CallerCause.SyntheticCall;
 
@@ -55,14 +54,16 @@ public sealed class AttendedTransferReturnSyntheticTests
         return rig.SendAsync("AttendedTransfer", [.. fields]);
     }
 
-    private static void ShouldStillBeTransferring(CallerCauseRig rig, CallSession session, string because)
+    /// <summary>The call's state, its transfer notifications, and the connections announced after the transfer.</summary>
+    private static (CallSessionState State, int Transfers, int ConnectedAfter) AfterTheTransfer(CallerCauseRig rig,
+        CallSession session)
     {
-        using var scope = new AssertionScope();
-        session.State.Should().Be(CallSessionState.Transferring, because);
         var mine = rig.Events.Where(e => e.SessionId == session.SessionId).ToList();
-        mine.OfType<CallTransferredEvent>().Should().ContainSingle(because);
-        mine.SkipWhile(e => e is not CallTransferredEvent).Skip(1).OfType<CallConnectedEvent>().Should().BeEmpty(because);
+        return (session.State, mine.OfType<CallTransferredEvent>().Count(),
+            mine.SkipWhile(e => e is not CallTransferredEvent).Skip(1).OfType<CallConnectedEvent>().Count());
     }
+
+    private static readonly (CallSessionState, int, int) StillTransferring = (CallSessionState.Transferring, 1, 0);
 
     [Fact]
     public async Task Transfer_ShouldReturnTheCallToConnected_WhenItsDestinationBridgeHoldsTwoOfTheCallsChannels()
@@ -89,7 +90,7 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig, result: "Fail");
 
-        ShouldStillBeTransferring(rig, session, "a failed transfer connects nothing");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "a failed transfer connects nothing");
     }
 
     [Fact]
@@ -102,7 +103,7 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig, destType: "App");
 
-        ShouldStillBeTransferring(rig, session, "a transfer to an application is not into a bridge");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "a transfer to an application is not into a bridge");
     }
 
     [Fact]
@@ -114,7 +115,7 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig);
 
-        ShouldStillBeTransferring(rig, session, "the caller is alone in the destination bridge");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "the caller is alone in the destination bridge");
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig, withDestBridge: false);
 
-        ShouldStillBeTransferring(rig, session, "a report without the destination keeps the previous behaviour");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "a report without the destination keeps the previous behaviour");
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig, destBridge: Bridge("x-1"));
 
-        ShouldStillBeTransferring(rig, session, "the named bridge is another call's");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "the named bridge is another call's");
     }
 
     [Fact]
@@ -155,6 +156,6 @@ public sealed class AttendedTransferReturnSyntheticTests
 
         await TransferAsync(rig);
 
-        ShouldStillBeTransferring(rig, session, "only a connected call is returned; the measured shape is connected");
+        AfterTheTransfer(rig, session).Should().Be(StillTransferring, "only a connected call is returned; the measured shape is connected");
     }
 }

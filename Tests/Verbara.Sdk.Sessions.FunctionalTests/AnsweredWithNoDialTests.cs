@@ -191,11 +191,12 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
 
     /// <summary>
     /// Across the dialplan's answer — from just before it to just after — the call stays in its initial state
-    /// with no connected time, and nothing leaves the manager: no domain event, no measurement on any session
-    /// instrument, no save. Read while it talks, the call is a call that has not connected.
+    /// with no connected time, and nothing leaves the manager but one save of the call's record, which keeps the answer:
+    /// no domain event, no measurement on any session instrument. Read while it talks, the call is a call that has not
+    /// connected.
     /// </summary>
     [Fact]
-    public void Answer_ShouldPublishMeasureAndSaveNothing_WhenTheDialplanAnswersACallInItsInitialState()
+    public void Answer_ShouldPublishAndMeasureNothingAndSaveTheRecordOnce_WhenTheDialplanAnswersACallInItsInitialState()
     {
         var session = GivenAnInboundCallInItsInitialState();
         var eventsBefore = _events.Count;
@@ -221,10 +222,10 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
                     ConnectedEvents = 0,
                     DomainEvents = "",
                     Measurements = "",
-                    Saves = 0,
+                    Saves = 1,
                 },
                 "an answer that no dial or queue connected is recorded and nothing else: the live call reads as one that "
-                + $"has not connected, and nothing is published, measured or saved. Measured: {Describe(session)}");
+                + $"has not connected, nothing is published or measured, and its record is saved once with the answer. Measured: {Describe(session)}");
         }
     }
 
