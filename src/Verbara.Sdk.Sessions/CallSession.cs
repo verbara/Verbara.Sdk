@@ -158,11 +158,16 @@ public sealed class CallSession
     public DateTimeOffset? CompletedAt { get; set; }
 
     /// <summary>
-    /// When the PBX itself answered the call: the answer of the caller's own channel, observed before any dial that
-    /// names that channel, as caller or as destination, and before any queue join of it (an <c>Answer()</c> or an IVR).
+    /// When the PBX itself answered the call: the answer of the caller's own channel, observed while every dial that
+    /// named that channel had ended unanswered and no queue visit of it was open (an <c>Answer()</c>, an IVR, an
+    /// application that answers by itself, or the dialplan's answer after a dial or a queue visit nobody answered).
     /// Recorded once and never moved. It is not a connection: it changes no state, publishes nothing and is not
-    /// <see cref="ConnectedAt"/>. <see langword="null"/> when no such answer was observed, and for a call whose
-    /// observation since its creation the session engine cannot vouch for.
+    /// <see cref="ConnectedAt"/>. A call only the PBX answered ends with no <see cref="ConnectedAt"/> and no
+    /// <see cref="TalkTime"/>, unless an event may have been lost before its ending: it then takes the answer as its
+    /// connected time, as before this property existed, and keeps this one. <see langword="null"/> when no such answer
+    /// was observed, and for a call the session engine did not see whole up to its caller's answer: one a state reload
+    /// or a restore found, one whose creating channel did not arrive ringing under an installed attachment, or one whose
+    /// AMI session may have lost an event, was reconnected or shaped by an <c>Events</c> or <c>Filter</c> action.
     /// </summary>
     public DateTimeOffset? PbxAnsweredAt
     {
@@ -262,10 +267,16 @@ public sealed class CallSession
         internal DateTimeOffset? LeftAloneAt;
     }
 
-    /// <summary>The episode state of a call opened with the caller-cause proof, which it holds inline.</summary>
+    /// <summary>
+    /// The episode state of a call opened with the caller-cause proof, which it holds inline, with the dials its creating
+    /// channel placed: the destination of the one open dial, the others still open, and whether any ended answered.
+    /// </summary>
     private sealed class ProvenEpisodeState : EpisodeState
     {
         internal Manager.CallerCauseProof? Proof;
+        internal string? OpenDial;
+        internal HashSet<string>? MoreOpenDials;
+        internal bool DialAnswered;
     }
 
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
@@ -571,6 +582,45 @@ public sealed class CallSession
                 _episode = new ProvenEpisodeState { Proof = value };
         }
     }
+
+    /// <summary>
+    /// Records a dial the call's creating channel placed to <paramref name="destinationUniqueId"/>, open until the end of
+    /// the same pair. Kept only for a call opened with the caller-cause proof, the only call whose answer can be read as
+    /// the PBX's. Called under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal void RecordCallerDialBegan(string destinationUniqueId)
+    {
+        if (_episode is not ProvenEpisodeState proven)
+            return;
+        if (proven.OpenDial is null)
+            proven.OpenDial = destinationUniqueId;
+        else if (!string.Equals(proven.OpenDial, destinationUniqueId, StringComparison.Ordinal))
+            (proven.MoreOpenDials ??= new HashSet<string>(StringComparer.Ordinal)).Add(destinationUniqueId);
+    }
+
+    /// <summary>
+    /// Records the end of a dial the call's creating channel placed to <paramref name="destinationUniqueId"/>: it closes
+    /// that pair's dial, and any later end of the same pair closes nothing more. An end <paramref name="answered"/> keeps
+    /// every later answer from being the PBX's. Called under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal void RecordCallerDialEnded(string destinationUniqueId, bool answered)
+    {
+        if (_episode is not ProvenEpisodeState proven)
+            return;
+        proven.DialAnswered |= answered;
+        if (string.Equals(proven.OpenDial, destinationUniqueId, StringComparison.Ordinal))
+            proven.OpenDial = null;
+        else
+            proven.MoreOpenDials?.Remove(destinationUniqueId);
+    }
+
+    /// <summary>
+    /// Whether no dial the call's creating channel placed is still open or ended answered, among those
+    /// <see cref="RecordCallerDialBegan"/> kept. Meaningful only for a call opened with the caller-cause proof: any
+    /// other call keeps no dials, so it reads <see langword="true"/>. Read under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool CallerDialsEndedUnanswered => _episode is not ProvenEpisodeState proven
+        || (!proven.DialAnswered && proven.OpenDial is null && proven.MoreOpenDials is not { Count: > 0 });
 
     /// <summary>
     /// Records the channel whose join opens a new visit as the visit's caller. A caller's hang-up cause recorded for
@@ -904,14 +954,20 @@ public sealed class CallSession
     /// <see cref="CompletedAt"/> takes the current time unless it already holds one. Called under
     /// <see cref="SyncRoot"/>.
     /// </para>
+    /// <para>
+    /// With <paramref name="onlyThePbxAnswered"/> (the caller's answer was the PBX's and the proof that the engine saw the
+    /// call whole still holds at the ending), a call with a <see cref="PbxAnsweredAt"/> keeps no <see cref="ConnectedAt"/>.
+    /// </para>
     /// </summary>
-    internal bool TryCompleteAnsweredInInitialState()
+    internal bool TryCompleteAnsweredInInitialState(bool onlyThePbxAnswered = false)
     {
         if (State != CallSessionState.Created || QueuedAt is not null
             || AnsweredInInitialStateAt is not { } answeredAt)
             return false;
 
-        ConnectedAt ??= answeredAt;
+        // Only the PBX answered, and the engine saw the call whole up to this ending: no party took the call.
+        if (!onlyThePbxAnswered || PbxAnsweredAt is null)
+            ConnectedAt ??= answeredAt;
         State = CallSessionState.Completed;
         CompletedAt ??= DateTimeOffset.UtcNow;
         StopHoldAtTheEnding();

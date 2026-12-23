@@ -13,7 +13,8 @@ namespace Verbara.Sdk.Live.Tests.Channels;
 
 /// <summary>
 /// The dial notifications that name both channels of a dial (<see cref="ChannelManager.DialBegan"/>,
-/// <see cref="ChannelManager.DialEnded"/>) and the dialplan-step notification
+/// <see cref="ChannelManager.DialEnded"/>, and the internal notices that carry a held dialing channel's pair) and the
+/// dialplan-step notification
 /// (<see cref="ChannelManager.ChannelDialplanStep"/>), driven through the entries the server's observer calls.
 /// </summary>
 public sealed class ChannelDialDataTests
@@ -224,6 +225,83 @@ public sealed class ChannelDialDataTests
             "the internal notice carries only a dial with no dialing channel: a dial with one queues nothing for it");
         heard.Should().Be(0);
         manager.HasDialBeganSubscriber.Should().BeTrue("the server still forwards a dial with no caller to the notice");
+    }
+
+    [Fact]
+    public void CallerDialNotices_ShouldCarryEachPairAfterThePublicEvent_WhenTheTableHoldsTheDialingChannel()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var order = new List<string>();
+        _sut.ChannelDialBegin += c => order.Add($"ChannelDialBegin {c.UniqueId}");
+        _sut.ChannelDialEnd += c => order.Add($"ChannelDialEnd {c.UniqueId} {c.DialStatus}");
+        _sut.CallerDialBegan += (c, dest) => order.Add($"CallerDialBegan {c.UniqueId}>{dest}");
+        _sut.CallerDialEnded += (c, dest, status) => order.Add($"CallerDialEnded {c.UniqueId}>{dest} {status}");
+
+        _sut.OnDialBeginReported("a.1", "b.1", "PJSIP/agent1-00000002");
+        _sut.OnDialBeginReported("a.1", "b.2", "PJSIP/agent2-00000003");
+        _sut.OnDialEndReported("a.1", "b.1", "NOANSWER");
+        _sut.OnDialEndReported("a.1", "b.2", "ANSWER");
+        _sut.OnDialBeginReported("unheld", "b.3", "PJSIP/agent3-00000004");
+        _sut.OnDialEndReported("a.1", null, "CANCEL");
+
+        order.Should().Equal(
+        [
+            "ChannelDialBegin a.1", "CallerDialBegan a.1>b.1",
+            "ChannelDialBegin a.1", "CallerDialBegan a.1>b.2",
+            "ChannelDialEnd a.1 NOANSWER", "CallerDialEnded a.1>b.1 NOANSWER",
+            "ChannelDialEnd a.1 ANSWER", "CallerDialEnded a.1>b.2 ANSWER",
+            "ChannelDialEnd a.1 CANCEL",
+        ], "each pair travels with the public event of its dial; a dial naming no destination carries no pair");
+    }
+
+    [Fact]
+    public void CallerDialNotices_ShouldReachLaterSubscribers_WhenAnEarlierOneThrows()
+    {
+        _sut.OnNewChannel("a.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        var reached = new List<string>();
+        _sut.CallerDialBegan += (_, _) => throw new InvalidOperationException("subscriber fault");
+        _sut.CallerDialBegan += (c, dest) => reached.Add($"{c.UniqueId}>{dest}");
+        _sut.CallerDialEnded += (_, _, _) => throw new InvalidOperationException("subscriber fault");
+        _sut.CallerDialEnded += (c, dest, status) => reached.Add($"{c.UniqueId}>{dest} {status}");
+
+        var act = () =>
+        {
+            _sut.OnDialBeginReported("a.1", "b.1", "PJSIP/agent1-00000002");
+            _sut.OnDialEndReported("a.1", "b.1", "BUSY");
+        };
+
+        act.Should().NotThrow("nothing a subscriber throws leaves the table");
+        reached.Should().Equal("a.1>b.1", "a.1>b.1 BUSY");
+    }
+
+    [Fact]
+    public void CallerDialNotices_ShouldQueueNothingMore_WhenTheyAreHeardWithThePublicEventsOfTheDial()
+    {
+        var alone = Preloaded();
+        alone.ChannelDialBegin += _ => { };
+        alone.ChannelDialEnd += _ => { };
+        var both = Preloaded();
+        both.ChannelDialBegin += _ => { };
+        both.ChannelDialEnd += _ => { };
+        var pairs = 0;
+        both.CallerDialBegan += (_, _) => pairs++;
+        both.CallerDialEnded += (_, _, _) => pairs++;
+
+        var publicOnly = Measure(() => Dial(alone));
+        var withPairs = Measure(() => Dial(both));
+
+        using var scope = new FluentAssertions.Execution.AssertionScope();
+        withPairs.Should().Be(publicOnly, "the pair rides the public event's queued notification");
+        pairs.Should().Be(2 * (WarmUpRounds + 1) * Channels);
+
+        static void Dial(ChannelManager manager)
+        {
+            foreach (var id in UniqueIds)
+            {
+                manager.OnDialBeginReported(id, "dest", "PJSIP/dest");
+                manager.OnDialEndReported(id, "dest", "ANSWER");
+            }
+        }
     }
 
     /// <summary>

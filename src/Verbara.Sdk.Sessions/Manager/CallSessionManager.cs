@@ -393,6 +393,11 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onDialBegin = Gated<AsteriskChannel>(gate, arg => OnChannelDialBegin(arg, serverId, index));
         var onNoCallerDialBegan = Gated<string>(gate, destination => OnNoCallerDialBegan(destination, index, attachment));
         var onDialEnd = Gated<AsteriskChannel>(gate, arg => OnChannelDialEnd(arg, serverId, index, attachment));
+        var onDialBegan = Gated<AsteriskChannel, string>(gate,
+            (dialing, destination) => OnCallerDialReported(dialing.UniqueId, destination, index, answered: null));
+        var onDialEnded = Gated<AsteriskChannel, string, string?>(gate,
+            (dialing, destination, status) => OnCallerDialReported(dialing.UniqueId, destination, index,
+                answered: string.Equals(status, "ANSWER", StringComparison.Ordinal)));
         var onHeld = Gated<AsteriskChannel>(gate, arg => OnChannelHeld(arg, serverId, index, attachment));
         var onUnheld = Gated<AsteriskChannel>(gate, arg => OnChannelUnheld(arg, serverId, index, attachment));
         var onBridgeEntered = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelEntered(bridge, id, serverId, index, attachment));
@@ -428,7 +433,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             onAdded, onRemoved, onStateChanged, onDialBegin, onDialEnd,
             onHeld, onUnheld, onBridgeEntered, onBridgeDestroyed, onTransfer, onCallerJoined,
             onCallerLeft, onAbandonReported, onQueueStatus, onSnapshotCompleted, onAgentConnected, onQueueCallerConnected,
-            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan);
+            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan,
+            onDialBegan, onDialEnded);
         if (Subscribe(serverId, attachment))
         {
             Step(HandlerStep.AttachmentReadyToDecide, serverId, string.Empty);
@@ -1343,7 +1349,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // it has no valid transition to Completed — and falls to the Failed arm below, unless
             // it is back there after a queue visit that ended unanswered and nobody has answered
             // it since: that one ends completed, as a connected call waiting in a queue does.
-            if (!session.TryCompleteAnsweredInInitialState() && !session.TryCompleteConnectedWhileWaiting())
+            if (!session.TryCompleteAnsweredInInitialState(OnlyThePbxAnswered(session, attachment))
+                && !session.TryCompleteConnectedWhileWaiting())
             {
                 var reloadTarget = session.State is CallSessionState.Connected
                     or CallSessionState.OnHold or CallSessionState.Conference
@@ -1368,7 +1375,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             if (session.State == CallSessionState.Created)
             {
                 if (targetState != CallSessionState.Completed
-                    || !session.TryCompleteAnsweredInInitialState())
+                    || !session.TryCompleteAnsweredInInitialState(OnlyThePbxAnswered(session, attachment)))
                     session.TryTransition(CallSessionState.Failed);
             }
             else if (endsWhileWaiting)
@@ -1430,6 +1437,16 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                     break;
 
                 case ChannelState.Up:
+                    // The PBX's own answer of the caller: recorded once, and never a connection from any state.
+                    if (session.PbxAnsweredAt is null && IsPbxAnswer(session, channel.UniqueId, attachment))
+                    {
+                        var answeredAt = DateTimeOffset.UtcNow;
+                        session.PbxAnsweredAt = answeredAt;
+                        session.RecordAnswerInInitialState(answeredAt);
+                        changed = true;
+                        break;
+                    }
+
                     // A queued call waits on app_queue: a member's leg that answers, carrying the
                     // caller's linked id, is not the queue connecting it. Only app_queue's own report
                     // does that (OnQueueCallerConnected, OnAgentConnected).
@@ -2744,6 +2761,55 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             && attachment.Gate.UnattributedMarkers == proof.UnattributedMarkers;
     }
 
+    /// <summary>
+    /// The begin (<paramref name="answered"/> <see langword="null"/>) or the end of a dial that channel
+    /// <paramref name="caller"/> placed to <paramref name="destination"/>, as Live reported the pair: one the call's
+    /// creating channel placed is kept on a call opened with the caller-cause proof, so the caller's answer can be told
+    /// from the PBX's (<see cref="IsPbxAnswer"/>). A dial that names the creating channel as its destination needs nothing
+    /// here: with no dialing channel it is an originate's, which <see cref="OnNoCallerDialBegan"/> already takes the proof
+    /// from; with one, its destination is a channel the dial created, never a creating channel that arrived ringing.
+    /// Moves no state and publishes nothing.
+    /// </summary>
+    private static void OnCallerDialReported(string caller, string destination, ServerIndex index, bool? answered)
+    {
+        if (!index.ByChannelId.TryGetValue(caller, out var session))
+            return;
+
+        lock (session.SyncRoot)
+        {
+            if (!string.Equals(session.FirstParticipantUniqueId, caller, StringComparison.Ordinal))
+                return;
+            if (answered is { } ended)
+                session.RecordCallerDialEnded(destination, ended);
+            else
+                session.RecordCallerDialBegan(destination);
+        }
+    }
+
+    /// <summary>
+    /// Whether the answer of channel <paramref name="uniqueId"/>, delivered by <paramref name="attachment"/>, is the PBX's
+    /// own answer of the call: the channel created the call and is still its first participant, the call was never
+    /// connected, every dial the channel placed ended unanswered, no queue visit of the call is open, and the proof the
+    /// call opened with holds at this answer (<see cref="CallerCauseDecides"/>: it arrived ringing under an installed
+    /// attachment, and nothing since may have hidden an event from the engine). Anything else is handled as before.
+    /// Called under the session's lock.
+    /// </summary>
+    private bool IsPbxAnswer(CallSession session, string uniqueId, ServerSubscriptions attachment) =>
+        !session.HasBeenConnected
+        && string.Equals(uniqueId, session.LinkedId, StringComparison.Ordinal)
+        && string.Equals(session.FirstParticipantUniqueId, uniqueId, StringComparison.Ordinal)
+        && !(session.State == CallSessionState.Queued && !session.QueueVisitLeft)
+        && session.CallerDialsEndedUnanswered
+        && CallerCauseDecides(session, attachment);
+
+    /// <summary>
+    /// Whether a call ending in its initial state was answered only by the PBX and the engine still saw it whole at this
+    /// ending: it then keeps no connected time. Without the proof the answer is back-filled, as before. Called under the
+    /// session's lock.
+    /// </summary>
+    private bool OnlyThePbxAnswered(CallSession session, ServerSubscriptions attachment) =>
+        session.PbxAnsweredAt is not null && CallerCauseDecides(session, attachment);
+
     private void OnChannelDialBegin(AsteriskChannel channel, string serverId, ServerIndex index)
     {
         if (!index.ByChannelId.TryGetValue(channel.UniqueId, out var session)) return;
@@ -2836,7 +2902,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Action<QueueCallerCompletion> onQueueCallerCompleted,
         Action<QueueMemberRingNoAnswer> onQueueMemberRingNoAnswer,
         Action<ChannelSnapshotCompletion> onChannelSnapshotCompleted,
-        Action<string> onNoCallerDialBegan)
+        Action<string> onNoCallerDialBegan,
+        Action<AsteriskChannel, string> onDialBegan,
+        Action<AsteriskChannel, string, string?> onDialEnded)
     {
         /// <summary>The gate every handler of this attachment runs through.</summary>
         public AttachmentGate Gate { get; } = gate;
@@ -2890,6 +2958,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelDialBegin += onDialBegin;
             Server.Channels.NoCallerDialBegan += onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd += onDialEnd;
+            Server.Channels.CallerDialBegan += onDialBegan;
+            Server.Channels.CallerDialEnded += onDialEnded;
             Server.Channels.ChannelHeld += onHeld;
             Server.Channels.ChannelUnheld += onUnheld;
             Server.Bridges.ChannelEntered += onBridgeEntered;
@@ -2921,6 +2991,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelDialBegin -= onDialBegin;
             Server.Channels.NoCallerDialBegan -= onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd -= onDialEnd;
+            Server.Channels.CallerDialBegan -= onDialBegan;
+            Server.Channels.CallerDialEnded -= onDialEnded;
             Server.Channels.ChannelHeld -= onHeld;
             Server.Channels.ChannelUnheld -= onUnheld;
             Server.Bridges.ChannelEntered -= onBridgeEntered;

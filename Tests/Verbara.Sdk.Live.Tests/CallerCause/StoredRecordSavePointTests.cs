@@ -11,8 +11,8 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 
 /// <summary>
 /// Every report that changes a member of the call's stored record has the manager save the call: the record a restore
-/// reads holds the queue leave, the abandon report, the answer in the initial state and the caller's recorded cause as
-/// soon as each is handled, without anyone saving the call by hand.
+/// reads holds the queue leave, the abandon report, the answer in the initial state, the PBX's answer and the caller's
+/// recorded cause as soon as each is handled, without anyone saving the call by hand.
 /// </summary>
 /// <remarks>
 /// The store keeps only the serialized record of each save, as the Redis and Postgres stores do, through the same
@@ -24,7 +24,7 @@ public sealed class StoredRecordSavePointTests
     private const string Agent = "a-1";
 
     /// <summary>A store that keeps the last record written for each call, serialized.</summary>
-    private sealed class SerializingStore : SessionStoreBase
+    internal sealed class SerializingStore : SessionStoreBase
     {
         private readonly ConcurrentDictionary<string, string> _records = new(StringComparer.Ordinal);
 
@@ -108,6 +108,40 @@ public sealed class StoredRecordSavePointTests
             ("Uniqueid", Caller), ("Linkedid", Caller));
 
         (await RestoredAsync(store, rig, Caller)).AnsweredInInitialStateAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task PbxAnswer_ShouldBeInTheStoredRecord_WhenItIsHandled()
+    {
+        var store = new SerializingStore();
+        await using var rig = await CallerCauseRig.StartAsync(store: store);
+        await ArriveAsync(rig, Caller);
+
+        await rig.SendAsync("Newstate", ("Channel", Chan(Caller)), ("ChannelState", "6"), ("ChannelStateDesc", "Up"),
+            ("Uniqueid", Caller), ("Linkedid", Caller));
+
+        var restored = await RestoredAsync(store, rig, Caller);
+        restored.PbxAnsweredAt.Should().NotBeNull();
+        restored.PbxAnsweredAt.Should().Be(rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, Caller)!.PbxAnsweredAt);
+    }
+
+    [Fact]
+    public async Task PbxAnswer_ShouldBeInTheStoredRecord_WhenItFollowsADialNobodyAnswered()
+    {
+        var store = new SerializingStore();
+        await using var rig = await CallerCauseRig.StartAsync(store: store);
+        await ArriveAsync(rig, Caller);
+        await rig.SendAsync("DialBegin", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller),
+            ("DestChannel", Chan(Agent)), ("DestUniqueid", Agent), ("DestLinkedid", Caller), ("DialString", Agent));
+        await rig.SendAsync("DialEnd", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller),
+            ("DestChannel", Chan(Agent)), ("DestUniqueid", Agent), ("DestLinkedid", Caller), ("DialStatus", "NOANSWER"));
+
+        await rig.SendAsync("Newstate", ("Channel", Chan(Caller)), ("ChannelState", "6"), ("ChannelStateDesc", "Up"),
+            ("Uniqueid", Caller), ("Linkedid", Caller));
+
+        var restored = await RestoredAsync(store, rig, Caller);
+        restored.State.Should().Be(CallSessionState.Dialing);
+        restored.PbxAnsweredAt.Should().NotBeNull();
     }
 
     [Fact]

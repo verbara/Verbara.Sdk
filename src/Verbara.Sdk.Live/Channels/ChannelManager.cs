@@ -710,6 +710,21 @@ public sealed class ChannelManager
     /// </summary>
     internal bool HasDialBeganSubscriber => DialBegan is not null || NoCallerDialBegan is not null;
 
+    /// <summary>
+    /// Fires for each <c>DialBegin</c> whose dialing channel the table holds and that names a destination, with that
+    /// channel and the destination's unique id as reported. Read by Verbara.Sdk.Sessions, which pairs a dial with its end
+    /// by both ids. Raised from the same queued notification as <see cref="ChannelDialBegin"/>, right after it, so a
+    /// subscriber here queues nothing more for the dial; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel, string>? CallerDialBegan;
+
+    /// <summary>
+    /// Fires for each <c>DialEnd</c> whose dialing channel the table holds and that names a destination, with that
+    /// channel, the destination's unique id and the <c>DialStatus</c> as reported. Raised from the same queued
+    /// notification as <see cref="ChannelDialEnd"/>, right after it; see <see cref="CallerDialBegan"/>.
+    /// </summary>
+    internal event Action<AsteriskChannel, string, string?>? CallerDialEnded;
+
     /// <summary>Whether anyone subscribes to <see cref="DialEnded"/>: the server's test before a dial with no caller.</summary>
     internal bool HasDialEndedSubscriber => DialEnded is not null;
 
@@ -734,8 +749,16 @@ public sealed class ChannelManager
             lock (channel.SyncRoot)
             {
                 channel.DialedChannel = destChannel;
-                if (ChannelDialBegin is not null)
-                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialBegin, nameof(ChannelDialBegin), (AsteriskChannel)c!), this, channel, null);
+                // One queued notification raises both: the public begin, then the internal one that carries the pair.
+                if (ChannelDialBegin is not null || (destUniqueId is not null && CallerDialBegan is not null))
+                    _events.Post(static (m, c, d) =>
+                    {
+                        var manager = (ChannelManager)m;
+                        var dialing = (AsteriskChannel)c!;
+                        manager.Raise(manager.ChannelDialBegin, nameof(ChannelDialBegin), dialing);
+                        if (d is string dest)
+                            manager.RaiseCallerDial(dialing, dest, null, ended: false);
+                    }, this, channel, destUniqueId);
                 if (announce)
                     PostDialBegan(uniqueId, destUniqueId!);
             }
@@ -768,8 +791,15 @@ public sealed class ChannelManager
             lock (channel.SyncRoot)
             {
                 channel.DialStatus = dialStatus;
-                if (ChannelDialEnd is not null)
-                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialEnd, nameof(ChannelDialEnd), (AsteriskChannel)c!), this, channel, null);
+                if (ChannelDialEnd is not null || (destUniqueId is not null && CallerDialEnded is not null))
+                    _events.Post(static (m, c, d, status) =>
+                    {
+                        var manager = (ChannelManager)m;
+                        var dialing = (AsteriskChannel)c!;
+                        manager.Raise(manager.ChannelDialEnd, nameof(ChannelDialEnd), dialing);
+                        if (d is string dest)
+                            manager.RaiseCallerDial(dialing, dest, (string?)status, ended: true);
+                    }, this, channel, destUniqueId, dialStatus);
                 if (announce)
                     PostDialEnded(uniqueId, destUniqueId!, dialStatus);
             }
@@ -821,6 +851,47 @@ public sealed class ChannelManager
             {
                 LiveMetrics.ChannelSubscriberFaults.Add(1);
                 ReportSubscriberFailure(ex, eventName, dial.CallerUniqueId ?? dial.DestinationUniqueId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="CallerDialBegan"/> and <see cref="CallerDialEnded"/> shape of <see cref="Raise"/>: each subscriber
+    /// in its own guard.
+    /// </summary>
+    private void RaiseCallerDial(AsteriskChannel dialing, string destUniqueId, string? dialStatus, bool ended)
+    {
+        if (ended)
+        {
+            if (CallerDialEnded is not { } endHandlers)
+                return;
+            foreach (var handler in Delegate.EnumerateInvocationList(endHandlers))
+            {
+                try
+                {
+                    handler(dialing, destUniqueId, dialStatus);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LiveMetrics.ChannelSubscriberFaults.Add(1);
+                    ReportSubscriberFailure(ex, nameof(CallerDialEnded), dialing.UniqueId);
+                }
+            }
+            return;
+        }
+
+        if (CallerDialBegan is not { } beginHandlers)
+            return;
+        foreach (var handler in Delegate.EnumerateInvocationList(beginHandlers))
+        {
+            try
+            {
+                handler(dialing, destUniqueId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LiveMetrics.ChannelSubscriberFaults.Add(1);
+                ReportSubscriberFailure(ex, nameof(CallerDialBegan), dialing.UniqueId);
             }
         }
     }

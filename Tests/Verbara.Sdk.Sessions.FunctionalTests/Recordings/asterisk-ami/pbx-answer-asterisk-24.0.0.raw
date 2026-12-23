@@ -1,0 +1,4756 @@
+Asterisk Call Manager/13.0.0
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680493.227696
+UserEvent: CaptureProvenance
+AsteriskVersion: Asterisk 24.0.0
+Image: asterisk-sdk-test-cache:24.0.0@sha256:d124df51e57ae6aa5f83e21f99c6d919cb334bc47818fb60a8c53077cc8ae5f4
+Workload: who-answered
+ActionID: cap-2
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680496.243730
+UserEvent: CaptureMarker
+Step: c2-tmo-answer-1
+ActionID: cap-13
+
+Response: Success
+ActionID: cap-14
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680496.244078
+Channel: PJSIP/loop-00000004
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.244090
+Channel: PJSIP/loop-00000004
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680496.244094
+Channel: PJSIP/loop-00000004
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680496.244097
+Channel: PJSIP/loop-00000004
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680496.244509
+DestChannel: PJSIP/loop-00000004
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3001
+DestCallerIDName: Wa
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-002-o
+DestLinkedid: wa-01-002-o
+DialString: c2-tmo-answer@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680496.244749
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.244825
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Extension: c2-tmo-answer
+Application: Queue
+AppData: q-tmo,r,,,3
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.244859
+Device: Queue:q-tmo
+State: RINGING
+
+Event: QueueCallerJoin
+Privilege: agent,all
+Timestamp: 1796680496.244866
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Queue: q-tmo
+Position: 1
+Count: 1
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.244908
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680496.244969
+Channel: PJSIP/loop-00000004
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.244985
+Device: PJSIP/loop
+State: RINGINUSE
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680496.244989
+DestChannel: PJSIP/loop-00000004
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3001
+DestCallerIDName: Wa
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-002-o
+DestLinkedid: wa-01-002-o
+DialStatus: RINGING
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680496.245055
+Channel: PJSIP/agent9-00000006
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.245067
+Channel: PJSIP/agent9-00000006
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+Extension: s
+Application: AppQueue
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680496.245070
+Channel: PJSIP/agent9-00000006
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: AgentCalled
+Privilege: agent,all
+Timestamp: 1796680496.245191
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c2-tmo-answer
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+Queue: q-tmo
+Interface: PJSIP/agent9
+MemberName: PJSIP/agent9
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680496.245195
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: <unknown>
+DestConnectedLineName: <unknown>
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+DialString: PJSIP/agent9
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680496.245365
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 1
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.245417
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 1
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+Extension: agent9
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.245435
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 2
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+Extension: agent9
+Application: Wait
+AppData: 120
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680496.245484
+Channel: PJSIP/agent9-00000006
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680496.245486
+Channel: PJSIP/agent9-00000006
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+Extension: c2-tmo-answer
+Application: AppQueue
+AppData: (Outgoing Line)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680496.245487
+Channel: PJSIP/agent9-00000006
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.245493
+Device: PJSIP/agent9
+State: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680496.245499
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c2-tmo-answer
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+DialStatus: RINGING
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680496.245507
+Queue: q-wait
+MemberName: PJSIP/agent9
+Interface: PJSIP/agent9
+StateInterface: PJSIP/agent9
+Membership: static
+Penalty: 0
+CallsTaken: 0
+LastCall: 0
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.245510
+Device: Queue:q-wait_avail
+State: NOT_INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680496.245521
+Queue: q-tmo
+MemberName: PJSIP/agent9
+Interface: PJSIP/agent9
+StateInterface: PJSIP/agent9
+Membership: static
+Penalty: 0
+CallsTaken: 0
+LastCall: 0
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680496.245525
+Device: Queue:q-tmo_avail
+State: NOT_INUSE
+
+Event: AgentRingNoAnswer
+Privilege: agent,all
+Timestamp: 1796680499.245921
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c2-tmo-answer
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+Queue: q-tmo
+Interface: PJSIP/agent9
+MemberName: PJSIP/agent9
+RingTime: 3000
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680499.245941
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c2-tmo-answer
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+DialStatus: NOANSWER
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680499.245945
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+DestChannel: PJSIP/agent9-00000006
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c2-tmo-answer
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c2-tmo-answer
+DestPriority: 1
+DestUniqueid: 1796680496.6
+DestLinkedid: 1796680496.5
+DialStatus: CANCEL
+
+Event: QueueCallerAbandon
+Privilege: agent,all
+Timestamp: 1796680499.245967
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Queue: q-tmo
+Position: 1
+OriginalPosition: 1
+HoldTime: 3
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680499.245999
+Device: Queue:q-tmo
+State: NOT_INUSE
+
+Event: QueueCallerLeave
+Privilege: agent,all
+Timestamp: 1796680499.246005
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Queue: q-tmo
+Position: 1
+Count: 0
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680499.246024
+Channel: PJSIP/loop-00000005
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 2
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Extension: c2-tmo-answer
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680499.246028
+Channel: PJSIP/loop-00000005
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 2
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680499.246133
+Channel: PJSIP/agent9-00000006
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c2-tmo-answer
+CallerIDName: <unknown>
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 1
+Uniqueid: 1796680496.6
+Linkedid: 1796680496.5
+Cause: 0
+Cause-txt: Unknown
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680499.246177
+Device: PJSIP/agent9
+State: NOT_INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680499.246190
+Queue: q-wait
+MemberName: PJSIP/agent9
+Interface: PJSIP/agent9
+StateInterface: PJSIP/agent9
+Membership: static
+Penalty: 0
+CallsTaken: 0
+LastCall: 0
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680499.246195
+Queue: q-tmo
+MemberName: PJSIP/agent9
+Interface: PJSIP/agent9
+StateInterface: PJSIP/agent9
+Membership: static
+Penalty: 0
+CallsTaken: 0
+LastCall: 0
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680499.246302
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 2
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+Cause: 127
+TechCause: 487
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680499.246331
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 2
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+Cause: 16
+TechCause: 487
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680499.246434
+Channel: PJSIP/loop-00000007
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent9
+Priority: 2
+Uniqueid: 1796680496.7
+Linkedid: 1796680496.7
+Cause: 127
+Cause-txt: Interworking, unspecified
+TechCause: 487
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680499.246505
+Channel: PJSIP/loop-00000004
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680499.246513
+Device: PJSIP/loop
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680499.246522
+DestChannel: PJSIP/loop-00000004
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3001
+DestCallerIDName: Wa
+DestConnectedLineNum: 3001
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-002-o
+DestLinkedid: wa-01-002-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796680499.246528
+ActionID: cap-14
+Response: Success
+Channel: PJSIP/loop-00000004
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: wa-01-002-o
+CallerIDNum: 3001
+CallerIDName: Wa
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680499.746913
+Channel: PJSIP/loop-00000005
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 3
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Extension: c2-tmo-answer
+Application: Wait
+AppData: 30
+
+Response: Success
+ActionID: cap-15
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680501.749438
+UserEvent: CellWaHangupSent
+Target: PJSIP/loop-00000004
+ActionID: cap-15
+
+Response: Success
+ActionID: cap-16
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680501.750080
+Channel: PJSIP/loop-00000004
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: 3001
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-002-o
+Linkedid: wa-01-002-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680501.750285
+Channel: PJSIP/loop-00000005
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 3
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680501.750320
+Channel: PJSIP/loop-00000005
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 3
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680501.750359
+Channel: PJSIP/loop-00000005
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3001
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c2-tmo-answer
+Priority: 3
+Uniqueid: 1796680496.5
+Linkedid: 1796680496.5
+Cause: 0
+Cause-txt: Unknown
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680501.750392
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-17
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-17
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-18
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680502.251127
+UserEvent: CellWaOutcome
+Row: c2-tmo-answer
+Take: 1
+Iter: 1
+Result: ok
+O: wa-01-002-o
+I: 1796680496.5
+IName: PJSIP/loop-00000005
+LeftOver: 0
+ActionID: cap-18
+
+Response: Success
+ActionID: cap-19
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680517.781271
+UserEvent: CaptureMarker
+Step: c1-ivr-queue-1
+ActionID: cap-44
+
+Response: Success
+ActionID: cap-45
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680517.781797
+Channel: PJSIP/loop-00000014
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680517.781811
+Channel: PJSIP/loop-00000014
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680517.781814
+Channel: PJSIP/loop-00000014
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680517.781817
+Channel: PJSIP/loop-00000014
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680517.782357
+DestChannel: PJSIP/loop-00000014
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3005
+DestCallerIDName: Wa
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-006-o
+DestLinkedid: wa-01-006-o
+DialString: c1-ivr-queue@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680517.782610
+Channel: PJSIP/loop-00000015
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680517.782711
+Channel: PJSIP/loop-00000015
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Extension: c1-ivr-queue
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680517.782715
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680517.782755
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680517.782886
+Channel: PJSIP/loop-00000014
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680517.782893
+DestChannel: PJSIP/loop-00000014
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3005
+DestCallerIDName: Wa
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-006-o
+DestLinkedid: wa-01-006-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796680517.782898
+ActionID: cap-45
+Response: Success
+Channel: PJSIP/loop-00000014
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: wa-01-006-o
+CallerIDNum: 3005
+CallerIDName: Wa
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680518.283456
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 2
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Extension: c1-ivr-queue
+Application: Wait
+AppData: 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680519.284561
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Extension: c1-ivr-queue
+Application: Queue
+AppData: q-ans,r
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680519.284593
+Device: Queue:q-ans
+State: RINGING
+
+Event: QueueCallerJoin
+Privilege: agent,all
+Timestamp: 1796680519.284600
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Queue: q-ans
+Position: 1
+Count: 1
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680519.284907
+Channel: PJSIP/agent1-00000016
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680519.284920
+Channel: PJSIP/agent1-00000016
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+Extension: s
+Application: AppQueue
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680519.284921
+Channel: PJSIP/agent1-00000016
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: AgentCalled
+Privilege: agent,all
+Timestamp: 1796680519.285309
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-queue
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+Queue: q-ans
+Interface: PJSIP/agent1
+MemberName: PJSIP/agent1
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680519.285318
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: <unknown>
+DestConnectedLineName: <unknown>
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+DialString: PJSIP/agent1
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680519.285565
+Channel: PJSIP/loop-00000017
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680519.285657
+Channel: PJSIP/loop-00000017
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680519.285666
+Channel: PJSIP/loop-00000017
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680519.285747
+Channel: PJSIP/agent1-00000016
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680519.285749
+Channel: PJSIP/agent1-00000016
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+Extension: c1-ivr-queue
+Application: AppQueue
+AppData: (Outgoing Line)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680519.285751
+Channel: PJSIP/agent1-00000016
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680519.285758
+Device: PJSIP/agent1
+State: RINGING
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680519.285777
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 1
+LastCall: 1796680495
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680519.285781
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-queue
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680520.286745
+Channel: PJSIP/loop-00000017
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680520.286759
+Channel: PJSIP/loop-00000017
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680520.287079
+Channel: PJSIP/agent1-00000016
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680520.287087
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-queue
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+DialStatus: ANSWER
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680520.287090
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680520.287092
+Device: PJSIP/agent1
+State: INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680520.287120
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 1
+LastCall: 1796680495
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680520.287129
+Device: Queue:q-ans
+State: NOT_INUSE
+
+Event: QueueCallerLeave
+Privilege: agent,all
+Timestamp: 1796680520.287133
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Queue: q-ans
+Position: 1
+Count: 0
+
+Event: AgentConnect
+Privilege: agent,all
+Timestamp: 1796680520.287181
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-queue
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+Queue: q-ans
+Interface: PJSIP/agent1
+MemberName: PJSIP/agent1
+HoldTime: 1
+RingTime: 1
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796680520.287224
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680520.287304
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000016
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680520.287340
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680520.787511
+Channel: PJSIP/loop-00000017
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-46
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680521.788958
+UserEvent: CellWaHangupSent
+Target: PJSIP/loop-00000014
+ActionID: cap-46
+
+Response: Success
+ActionID: cap-47
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680521.789294
+Channel: PJSIP/loop-00000014
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-006-o
+Linkedid: wa-01-006-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680521.789471
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: AgentComplete
+Privilege: agent,all
+Timestamp: 1796680521.789543
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+DestChannel: PJSIP/agent1-00000016
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: c1-ivr-queue
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3005
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-queue
+DestPriority: 1
+DestUniqueid: 1796680519.22
+DestLinkedid: 1796680517.21
+Queue: q-ans
+Interface: PJSIP/agent1
+MemberName: PJSIP/agent1
+HoldTime: 1
+TalkTime: 1
+Reason: caller
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680521.789561
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680521.789600
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000016
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680521.789602
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Cause: 16
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796680521.789621
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680521.789678
+Channel: PJSIP/loop-00000015
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-queue
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 3
+Uniqueid: 1796680517.21
+Linkedid: 1796680517.21
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680521.789831
+Channel: PJSIP/agent1-00000016
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-queue
+CallerIDName: <unknown>
+ConnectedLineNum: 3005
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-queue
+Priority: 1
+Uniqueid: 1796680519.22
+Linkedid: 1796680517.21
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680521.789869
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680521.789891
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 2
+LastCall: 1796680521
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680521.790025
+Channel: PJSIP/loop-00000017
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680521.790033
+Channel: PJSIP/loop-00000017
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680521.790073
+Channel: PJSIP/loop-00000017
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3005
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680519.23
+Linkedid: 1796680519.23
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680521.790097
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-48
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-48
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-49
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680522.290882
+UserEvent: CellWaOutcome
+Row: c1-ivr-queue
+Take: 1
+Iter: 1
+Result: ok
+O: wa-01-006-o
+I: 1796680517.21
+IName: PJSIP/loop-00000015
+LeftOver: 0
+ActionID: cap-49
+
+Response: Success
+ActionID: cap-50
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680522.290934
+UserEvent: CaptureMarker
+Step: c1-dial-1
+ActionID: cap-50
+
+Response: Success
+ActionID: cap-51
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680522.291239
+Channel: PJSIP/loop-00000018
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680522.291252
+Channel: PJSIP/loop-00000018
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680522.291259
+Channel: PJSIP/loop-00000018
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680522.291263
+Channel: PJSIP/loop-00000018
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680522.291628
+DestChannel: PJSIP/loop-00000018
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3006
+DestCallerIDName: Wa
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-007-o
+DestLinkedid: wa-01-007-o
+DialString: c1-dial@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680522.291825
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680522.291888
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+Extension: c1-dial
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680522.292032
+Channel: PJSIP/agent1-0000001a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680522.292049
+Channel: PJSIP/agent1-0000001a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+Extension: c1-dial
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680522.292051
+Channel: PJSIP/agent1-0000001a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680522.292051
+Channel: PJSIP/agent1-0000001a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680522.292181
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+DestChannel: PJSIP/agent1-0000001a
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c1-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-dial
+DestPriority: 1
+DestUniqueid: 1796680522.26
+DestLinkedid: 1796680522.25
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680522.292204
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680522.292347
+Channel: PJSIP/loop-0000001b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680522.292398
+Channel: PJSIP/loop-0000001b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680522.292408
+Channel: PJSIP/loop-0000001b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680522.292432
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680522.292453
+Channel: PJSIP/agent1-0000001a
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680522.292462
+Device: PJSIP/agent1
+State: RINGING
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680522.292479
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 2
+LastCall: 1796680521
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680522.292484
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+DestChannel: PJSIP/agent1-0000001a
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c1-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-dial
+DestPriority: 1
+DestUniqueid: 1796680522.26
+DestLinkedid: 1796680522.25
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680522.292506
+Channel: PJSIP/loop-00000018
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680522.292513
+Device: PJSIP/loop
+State: RINGINUSE
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680522.292519
+DestChannel: PJSIP/loop-00000018
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3006
+DestCallerIDName: Wa
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-007-o
+DestLinkedid: wa-01-007-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680523.293490
+Channel: PJSIP/loop-0000001b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680523.293507
+Channel: PJSIP/loop-0000001b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680523.293905
+Channel: PJSIP/agent1-0000001a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680523.293936
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680523.293944
+Channel: PJSIP/loop-00000019
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+DestChannel: PJSIP/agent1-0000001a
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: c1-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796680522.26
+DestLinkedid: 1796680522.25
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680523.293960
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 2
+LastCall: 1796680521
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680523.293964
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796680523.294053
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680523.294099
+Channel: PJSIP/loop-00000018
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680523.294105
+Channel: PJSIP/agent1-0000001a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680523.294108
+Device: PJSIP/loop
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680523.294112
+DestChannel: PJSIP/loop-00000018
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3006
+DestCallerIDName: Wa
+DestConnectedLineNum: 3006
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-007-o
+DestLinkedid: wa-01-007-o
+DialStatus: ANSWER
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680523.294117
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000001a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796680523.294118
+ActionID: cap-51
+Response: Success
+Channel: PJSIP/loop-00000018
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: wa-01-007-o
+CallerIDNum: 3006
+CallerIDName: Wa
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680523.294139
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680523.794301
+Channel: PJSIP/loop-0000001b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-52
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680524.795702
+UserEvent: CellWaHangupSent
+Target: PJSIP/loop-00000018
+ActionID: cap-52
+
+Response: Success
+ActionID: cap-53
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680524.796144
+Channel: PJSIP/loop-00000018
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-007-o
+Linkedid: wa-01-007-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680524.796354
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680524.796382
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680524.796403
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000001a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680524.796417
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+Cause: 16
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796680524.796420
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680524.796450
+Channel: PJSIP/loop-00000019
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: c1-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-dial
+Priority: 1
+Uniqueid: 1796680522.25
+Linkedid: 1796680522.25
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680524.796555
+Channel: PJSIP/agent1-0000001a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3006
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680522.26
+Linkedid: 1796680522.25
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680524.796586
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680524.796616
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 2
+LastCall: 1796680521
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680524.796641
+Channel: PJSIP/loop-0000001b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680524.796650
+Channel: PJSIP/loop-0000001b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680524.796684
+Channel: PJSIP/loop-0000001b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3006
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680522.27
+Linkedid: 1796680522.27
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680524.796706
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-54
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-54
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-55
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680525.297609
+UserEvent: CellWaOutcome
+Row: c1-dial
+Take: 1
+Iter: 1
+Result: ok
+O: wa-01-007-o
+I: 1796680522.25
+IName: PJSIP/loop-00000019
+LeftOver: 0
+ActionID: cap-55
+
+Response: Success
+ActionID: cap-56
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680539.823870
+UserEvent: CaptureMarker
+Step: c1-ivr-dial-1
+ActionID: cap-80
+
+Response: Success
+ActionID: cap-81
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680539.824148
+Channel: PJSIP/loop-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680539.824157
+Channel: PJSIP/loop-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680539.824161
+Channel: PJSIP/loop-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680539.824164
+Channel: PJSIP/loop-0000002a
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680539.824456
+DestChannel: PJSIP/loop-0000002a
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3010
+DestCallerIDName: Wa
+DestConnectedLineNum: 3010
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-011-o
+DestLinkedid: wa-01-011-o
+DialString: c1-ivr-dial@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680539.824651
+Channel: PJSIP/loop-0000002b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680539.824700
+Channel: PJSIP/loop-0000002b
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Extension: c1-ivr-dial
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680539.824704
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680539.824736
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680539.824886
+Channel: PJSIP/loop-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680539.824895
+DestChannel: PJSIP/loop-0000002a
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3010
+DestCallerIDName: Wa
+DestConnectedLineNum: 3010
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-011-o
+DestLinkedid: wa-01-011-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796680539.824897
+ActionID: cap-81
+Response: Success
+Channel: PJSIP/loop-0000002a
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: wa-01-011-o
+CallerIDNum: 3010
+CallerIDName: Wa
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680540.325414
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 2
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Extension: c1-ivr-dial
+Application: Wait
+AppData: 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680541.325930
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Extension: c1-ivr-dial
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680541.326209
+Channel: PJSIP/agent1-0000002c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680541.326232
+Channel: PJSIP/agent1-0000002c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+Extension: c1-ivr-dial
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680541.326234
+Channel: PJSIP/agent1-0000002c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680541.326235
+Channel: PJSIP/agent1-0000002c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680541.326576
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+DestChannel: PJSIP/agent1-0000002c
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: c1-ivr-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3010
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-dial
+DestPriority: 1
+DestUniqueid: 1796680541.44
+DestLinkedid: 1796680539.43
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680541.326605
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680541.326801
+Channel: PJSIP/loop-0000002d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680541.326881
+Channel: PJSIP/loop-0000002d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680541.326890
+Channel: PJSIP/loop-0000002d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680541.326953
+Channel: PJSIP/agent1-0000002c
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680541.326973
+Device: PJSIP/agent1
+State: RINGING
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680541.327000
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 3
+LastCall: 1796680527
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1796680541.327013
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+DestChannel: PJSIP/agent1-0000002c
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: c1-ivr-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3010
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: c1-ivr-dial
+DestPriority: 1
+DestUniqueid: 1796680541.44
+DestLinkedid: 1796680539.43
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680542.327965
+Channel: PJSIP/loop-0000002d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680542.327977
+Channel: PJSIP/loop-0000002d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680542.328297
+Channel: PJSIP/agent1-0000002c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680542.328317
+Device: PJSIP/agent1
+State: INUSE
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680542.328326
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+DestChannel: PJSIP/agent1-0000002c
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: c1-ivr-dial
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3010
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1796680541.44
+DestLinkedid: 1796680539.43
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680542.328348
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 3
+LastCall: 1796680527
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1796680542.328366
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680542.328435
+Channel: PJSIP/agent1-0000002c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680542.328447
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000002c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1796680542.328479
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680542.828751
+Channel: PJSIP/loop-0000002d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-82
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680543.830336
+UserEvent: CellWaHangupSent
+Target: PJSIP/loop-0000002a
+ActionID: cap-82
+
+Response: Success
+ActionID: cap-83
+Message: Channel Hungup
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680543.830854
+Channel: PJSIP/loop-0000002a
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-011-o
+Linkedid: wa-01-011-o
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680543.831019
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680543.831077
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680543.831113
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1796680543.831118
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000002c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1796680543.831134
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: native_rtp
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680543.831139
+Channel: PJSIP/loop-0000002b
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: c1-ivr-dial
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr-dial
+Priority: 3
+Uniqueid: 1796680539.43
+Linkedid: 1796680539.43
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680543.831229
+Channel: PJSIP/agent1-0000002c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: c1-ivr-dial
+CallerIDName: <unknown>
+ConnectedLineNum: 3010
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1796680541.44
+Linkedid: 1796680539.43
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680543.831258
+Device: PJSIP/agent1
+State: NOT_INUSE
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1796680543.831286
+Queue: q-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 3
+LastCall: 1796680527
+LastPause: 0
+LoginTime: 1796680492
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680543.831339
+Channel: PJSIP/loop-0000002d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Cause: 16
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680543.831371
+Channel: PJSIP/loop-0000002d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680543.831395
+Channel: PJSIP/loop-0000002d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3010
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1796680541.45
+Linkedid: 1796680541.45
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680543.831428
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-84
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-84
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-85
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680544.332268
+UserEvent: CellWaOutcome
+Row: c1-ivr-dial
+Take: 1
+Iter: 1
+Result: ok
+O: wa-01-011-o
+I: 1796680539.43
+IName: PJSIP/loop-0000002b
+LeftOver: 0
+ActionID: cap-85
+
+Response: Success
+ActionID: cap-86
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680544.332303
+UserEvent: CaptureMarker
+Step: c1-ivr-1
+ActionID: cap-86
+
+Response: Success
+ActionID: cap-87
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680544.332637
+Channel: PJSIP/loop-0000002e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680544.332648
+Channel: PJSIP/loop-0000002e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1796680544.332653
+Channel: PJSIP/loop-0000002e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1796680544.332656
+Channel: PJSIP/loop-0000002e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: 3011
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1796680544.332996
+DestChannel: PJSIP/loop-0000002e
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3011
+DestCallerIDName: Wa
+DestConnectedLineNum: 3011
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-012-o
+DestLinkedid: wa-01-012-o
+DialString: c1-ivr@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1796680544.333187
+Channel: PJSIP/loop-0000002f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 1
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680544.333274
+Channel: PJSIP/loop-0000002f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 1
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+Extension: c1-ivr
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680544.333277
+Channel: PJSIP/loop-0000002f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 1
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680544.333314
+Device: PJSIP/loop
+State: INUSE
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1796680544.333427
+Channel: PJSIP/loop-0000002e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: 3011
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1796680544.333438
+DestChannel: PJSIP/loop-0000002e
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3011
+DestCallerIDName: Wa
+DestConnectedLineNum: 3011
+DestConnectedLineName: Wa
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: wa-01-012-o
+DestLinkedid: wa-01-012-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1796680544.333444
+ActionID: cap-87
+Response: Success
+Channel: PJSIP/loop-0000002e
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: wa-01-012-o
+CallerIDNum: 3011
+CallerIDName: Wa
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680544.833960
+Channel: PJSIP/loop-0000002f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 2
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+Extension: c1-ivr
+Application: Wait
+AppData: 2
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1796680546.835076
+Channel: PJSIP/loop-0000002f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 3
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+Extension: c1-ivr
+Application: Hangup
+AppData: 
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1796680546.835092
+Channel: PJSIP/loop-0000002f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 3
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680546.835314
+Channel: PJSIP/loop-0000002f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: c1-ivr
+Priority: 3
+Uniqueid: 1796680544.47
+Linkedid: 1796680544.47
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1796680546.835470
+Channel: PJSIP/loop-0000002e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: 3011
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1796680546.835524
+Channel: PJSIP/loop-0000002e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3011
+CallerIDName: Wa
+ConnectedLineNum: 3011
+ConnectedLineName: Wa
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: wa-01-012-o
+Linkedid: wa-01-012-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: DeviceStateChange
+Privilege: call,all
+Timestamp: 1796680546.835561
+Device: PJSIP/loop
+State: NOT_INUSE
+
+Response: Success
+ActionID: cap-88
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-88
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-89
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1796680547.336288
+UserEvent: CellWaOutcome
+Row: c1-ivr
+Take: 1
+Iter: 1
+Result: ok
+O: wa-01-012-o
+I: 1796680544.47
+IName: PJSIP/loop-0000002f
+LeftOver: 0
+ActionID: cap-89
+
+Response: Success
+ActionID: cap-90
+Message: Event Sent
+
