@@ -99,6 +99,9 @@ public sealed class LeftAloneReplayTests
                 data.Add("pbx-answer", "c1-dial-1", image);
                 data.Add("pbx-answer", "c1-ivr-dial-1", image);
                 data.Add("pbx-answer", "c1-ivr-queue-1", image);
+                // Never connected: a queue times out and the dialplan answers the caller itself.
+                data.Add("pbx-answer", "c2-tmo-answer-1", image);
+                data.Add("pbx-answer", "c1-ivr-1", image);
                 data.Add("left-alone-caller-first", "c2-tmo-dial-1", image);
                 data.Add("left-alone-caller-first", "c3-answered-1", image);
                 // The agent hangs up first under a Dial() without g: the caller's next report is a hang-up.
