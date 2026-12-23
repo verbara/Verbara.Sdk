@@ -280,6 +280,16 @@ public sealed class CallSession
         internal bool DialAnswered;
     }
 
+    /// <summary>
+    /// The episode state of a call whose creating channel arrived ringing on an AMI session the engine can name but that
+    /// was opened without the caller-cause proof (the session was shaped by an <c>Events</c> or <c>Filter</c> action): it
+    /// keeps that session for the visible-limit evidence only.
+    /// </summary>
+    private sealed class ArrivedEpisodeState : EpisodeState
+    {
+        internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivedOn;
+    }
+
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
     private EpisodeState Episode => _episode ??= new();
 
@@ -296,12 +306,28 @@ public sealed class CallSession
     }
 
     /// <summary>
-    /// The AMI session the call's creating channel arrived ringing on, as the caller-cause proof recorded it at the open;
-    /// <see langword="null"/> for a call opened without the proof or whose proof was taken (an originate's dial, a moved
-    /// caller). The visible-limit evidence reads it: only a caller that arrived on the session being judged can show
-    /// that no dialplan step reached it. Read under <see cref="SyncRoot"/>.
+    /// The AMI session the call's creating channel arrived ringing on, as the open recorded it (in the caller-cause proof,
+    /// or alone when the session was shaped by an <c>Events</c> or <c>Filter</c> action); <see langword="null"/> for a
+    /// call whose connection names no session, or whose proof was taken (an originate's dial, a moved caller), which
+    /// takes this too. The visible-limit evidence reads it: only a caller that arrived on the session being judged can
+    /// show that no dialplan step reached it. Read under <see cref="SyncRoot"/>.
     /// </summary>
-    internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivalMark => (_episode as ProvenEpisodeState)?.Proof?.Mark;
+    internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivalMark => _episode switch
+    {
+        ProvenEpisodeState proven => proven.Proof?.Mark,
+        ArrivedEpisodeState arrived => arrived.ArrivedOn,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Records <paramref name="session"/> as the AMI session the creating channel arrived ringing on, for a call opened
+    /// without the caller-cause proof. Called once, at the open, before anything else writes the episode state.
+    /// </summary>
+    internal void RecordArrivalWithoutProof(Verbara.Sdk.Live.Server.SessionLossMark session)
+    {
+        if (_episode is null)
+            _episode = new ArrivedEpisodeState { ArrivedOn = session };
+    }
 
     internal bool Unverified
     {
@@ -599,6 +625,8 @@ public sealed class CallSession
         {
             if (_episode is ProvenEpisodeState proven)
                 proven.Proof = value;
+            else if (value is null && _episode is ArrivedEpisodeState arrived)
+                arrived.ArrivedOn = null;
             else if (value is not null && _episode is null)
                 _episode = new ProvenEpisodeState { Proof = value };
         }

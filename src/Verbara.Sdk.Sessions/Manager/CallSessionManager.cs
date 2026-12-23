@@ -571,7 +571,13 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             && channel.AdmittedState == Verbara.Sdk.Enums.ChannelState.Ring
             && !string.IsNullOrEmpty(channel.LinkedId)
             && string.Equals(channel.UniqueId, channel.LinkedId, StringComparison.Ordinal))
+        {
             session.CallerCauseProof = ReadCallerCauseProof(delivery);
+            // Without the proof (an Events or Filter action on the session), the arrival is still evidence for the
+            // visible limit when the connection names its AMI session.
+            if (session.CallerCauseProof is null && delivery.Server.ReadSessionLossMark() is { } arrivedOn)
+                session.RecordArrivalWithoutProof(arrivedOn);
+        }
         session.SetParticipantMark(channel.UniqueId, channel.AdmissionMark);
         session.Context = channel.Context;
         session.Extension = channel.Extension;

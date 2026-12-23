@@ -1,6 +1,7 @@
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
+using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Ami.Tests.Connection;
 using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
@@ -282,5 +283,56 @@ public sealed class DialplanStepReceptionTests
         Reading(rig).PreviousSessionReception.Should().BeNull("no earlier session verified anything");
         Warnings(log).Should().Be(1);
         Recoveries(log).Should().Be(1);
+    }
+
+    public static TheoryData<string> ShapingActions => new("Filter", "Events");
+
+    /// <summary>
+    /// Written and replayed: an <c>Events</c> or <c>Filter</c> action sent through the SDK's own connection before the
+    /// first call, then the restricted capture. The action keeps the calls from the caller-cause proof, not from the
+    /// visible-limit evidence: the session still names its AMI session, and a caller arrived on it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ShapingActions))]
+    public async Task Reception_ShouldBeNotReceivingWithOneWarning_WhenAnActionShapedTheRestrictedSessionBeforeItsCalls(
+        string kind)
+    {
+        var log = new SignalingLogger<CallSessionManager>();
+        await using var rig = await CallerCauseRig.StartAsync(managerLog: log);
+        ManagerAction action = kind == "Events"
+            ? new EventsAction { EventMask = "on" }
+            : new FilterAction { Operation = "Add", Filter = "!Event: Newexten" };
+        await rig.Run.Connection.SendActionAsync(action, TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+
+        await rig.ReplayAllAsync(Restricted("24.0.0"));
+
+        using var scope = new AssertionScope();
+        Reading(rig).Reception.Should().Be(DialplanStepReception.NotReceiving,
+            "the restriction shows on a shaped session as on any other");
+        Warnings(log).Should().Be(1);
+    }
+
+    /// <summary>
+    /// Replayed over a plain wrapper of the connection, which names no AMI session: neither the permitted capture's
+    /// steps nor the restricted capture's bridge entries are evidence, since a login there could not reset the value.
+    /// </summary>
+    [Fact]
+    public async Task Reception_ShouldStayNotYetObserved_WhenTheConnectionNamesNoAmiSession()
+    {
+        var log = new SignalingLogger<CallSessionManager>();
+        await using var rig = await CallerCauseRig.StartAsync(wrapped: true, managerLog: log);
+
+        await rig.ReplayAllAsync(Full);
+        var afterSteps = Reading(rig);
+        await rig.ReplayAllAsync(Restricted("24.0.0"));
+
+        using var scope = new AssertionScope();
+        rig.Events.OfType<CallLeftAloneEvent>().Should().ContainSingle("premise: the steps reached the engine");
+        afterSteps.Reception.Should().Be(DialplanStepReception.NotYetObserved,
+            "a receiving value no login could reset would outlive a reconnect that lost the class");
+        Reading(rig).Reception.Should().Be(DialplanStepReception.NotYetObserved);
+        Warnings(log).Should().Be(0);
+        Recoveries(log).Should().Be(0);
     }
 }

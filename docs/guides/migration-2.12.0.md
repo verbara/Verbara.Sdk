@@ -1654,9 +1654,10 @@ The engine tells you which applies, per server, from what arrives, without sendi
 when a caller that arrived ringing on that session entered a bridge with no step before it. `PreviousSessionReception`
 keeps the last value an earlier session verified. The first `NotReceiving` of a server is logged once at `Warning`
 (EventId 22, `DialplanStepsMissing`): `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
-`Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. A server that
-carries only originated calls, or calls over a wrapped `IAmiConnection`, stays `NotYetObserved`: the judgement needs a
-caller the engine saw arrive.
+`Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. An `Events` or
+`Filter` action on the session does not hide a restriction. A server that carries only originated calls stays
+`NotYetObserved`, since the judgement needs a caller the engine saw arrive, and so does a server whose connection is
+not the SDK's `AmiConnection` (a wrapper of it included): its AMI sessions cannot be told apart.
 
 ## Session stores
 

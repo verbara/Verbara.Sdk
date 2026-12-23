@@ -108,11 +108,12 @@ public sealed partial class CallSessionManager
     /// <remarks>
     /// Judged from passive evidence only: a login sets not yet observed, the session's first dialplan step sets
     /// receiving, and a caller that arrived ringing on the session (not originated, not a <c>Local</c> channel) entering a
-    /// bridge before any step sets not receiving, which logs one warning naming the server. A later verdict that
-    /// confirms it, after a reconnect, logs nothing more; a return to receiving logs one information line. Known
-    /// limits: a server that carries only originated calls never shows the evidence and stays not yet observed, and a
-    /// connection whose readings the engine cannot take (a wrapper of the SDK's AMI connection, an AMI session shaped by
-    /// an <c>Events</c> or <c>Filter</c> action) gives no not-receiving evidence either.
+    /// bridge before any step sets not receiving, which logs one warning naming the server; an AMI session shaped by an
+    /// <c>Events</c> or <c>Filter</c> action is judged the same way. A later verdict that confirms it, after a reconnect,
+    /// logs nothing more; a return to receiving logs one information line. Known limits: a server that carries only
+    /// originated calls never shows the evidence and stays not yet observed, and so does every server whose connection
+    /// names no AMI session (a connection other than the SDK's <c>AmiConnection</c>, a wrapper of it included): its
+    /// sessions cannot be told apart, so neither a step nor a bridge entry is taken as evidence.
     /// </remarks>
     public DialplanStepReport? GetDialplanStepReception(string serverId)
     {
@@ -174,24 +175,23 @@ public sealed partial class CallSessionManager
 
     /// <summary>
     /// A dialplan step arrived: the server's current AMI session receives them. The fast path is two reads; the first step
-    /// of a session takes the gate, sets receiving and, after a verified not receiving, logs one information line.
+    /// of a session takes the gate, sets receiving and, after a verified not receiving, logs one information line. A
+    /// connection that names no AMI session gives no evidence: a login there could not reset the value.
     /// </summary>
     private void NoteDialplanStep(string serverId, ServerIndex index, ServerSubscriptions attachment)
     {
         if (index.Reception is not { } state)
             return;
-        var mark = attachment.Server.ReadSessionLossMark();
-        var connection = mark?.ConnectionId ?? Guid.Empty;
-        var amiSession = mark?.Session ?? 0;
-        if (Volatile.Read(ref state.ReceivingSession) == amiSession && state.ReceivingConnection == connection)
+        if (attachment.Server.ReadSessionLossMark() is not { } mark)
+            return;
+        if (Volatile.Read(ref state.ReceivingSession) == mark.Session && state.ReceivingConnection == mark.ConnectionId)
             return;
 
         lock (state.Gate)
         {
-            if (mark is { } current)
-                RollLocked(state, current);
-            state.ReceivingConnection = connection;
-            Volatile.Write(ref state.ReceivingSession, amiSession);
+            RollLocked(state, mark);
+            state.ReceivingConnection = mark.ConnectionId;
+            Volatile.Write(ref state.ReceivingSession, mark.Session);
             if (state.Value == DialplanStepReception.Receiving)
                 return;
             state.Value = DialplanStepReception.Receiving;
@@ -204,7 +204,7 @@ public sealed partial class CallSessionManager
 
     /// <summary>
     /// The caller's own channel <paramref name="uniqueId"/> of <paramref name="session"/> entered a bridge: when it arrived
-    /// ringing on the AMI session now delivering (the open's caller-cause proof names that session), is not a
+    /// ringing on the AMI session now delivering (as the open recorded it, <see cref="CallSession.ArrivalMark"/>), is not a
     /// <c>Local</c> channel and was not originated, and no dialplan step has arrived on that session, the session does
     /// not receive dialplan steps. The first such verdict after a value that was not one logs one warning. Called under
     /// the session's lock.
