@@ -3,6 +3,7 @@ using FluentAssertions.Execution;
 using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.Enums;
+using Verbara.Sdk.Live.Channels;
 using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
@@ -390,10 +391,19 @@ public sealed class PbxAnswerProofTests
         var peer = new BootingAsterisk { BootedAtLogin = true, StatusChannels = [Listed(Caller, 4)] };
         await using var other = await Run.StartAsync(peer);
         rig.Manager.AttachToServer(other.Server, CallerCauseRig.ServerId);
+        // Subscribed after the attach, so the manager's own handler of the same notification has run when this one does:
+        // the ping's answer travels apart from the event pump and orders nothing.
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnState(AsteriskChannel channel)
+        {
+            if (channel.UniqueId == Caller && channel.State == ChannelState.Up)
+                answered.TrySetResult();
+        }
+        other.Server.Channels.ChannelStateChanged += OnState;
         (await peer.SendEventAsync("Newstate", [new("Channel", Chan(Caller)), new("ChannelState", "6"),
             new("ChannelStateDesc", "Up"), new("Uniqueid", Caller), new("Linkedid", Caller)])).Should().BeTrue();
-        await other.Connection.SendActionAsync(new PingAction(), TestContext.Current.CancellationToken).AsTask()
-            .WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        await answered.Task.WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        other.Server.Channels.ChannelStateChanged -= OnState;
 
         var live = Live(rig);
         using var scope = new AssertionScope();
