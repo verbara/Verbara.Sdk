@@ -9,8 +9,11 @@ namespace Verbara.Sdk.Sessions.FunctionalTests;
 /// Replays the connected-signal-matrix captures of a queue visit that ends unanswered
 /// (<c>Recordings/asterisk-ami/connected-signal-matrix-unanswered-*</c>): app_queue reports the visit abandoned
 /// (<c>QueueCallerAbandon</c>), then the caller leaving (<c>QueueCallerLeave</c>), and the dialplan goes on with the
-/// caller's channel. The call waits in <see cref="CallSessionState.Queued"/> until that channel's next report, and from
-/// it the call is back in the state it had before the visit, and that report is handled there.
+/// caller's channel. A call that was connected before the visit is left alone at the leave
+/// (<see cref="CallSessionState.LeftAlone"/>, one <see cref="CallLeftAloneEvent"/>), whatever state it had before the
+/// visit; a dial that answers it connects it again with one <see cref="CallConnectedEvent"/>. A call never connected
+/// waits in <see cref="CallSessionState.Queued"/> until its caller's next report and is back, from it, in the state it
+/// had before the visit.
 /// </summary>
 /// <remarks>
 /// Each call is replayed as <see cref="SignalMatrix"/> replays it: every live frame of the step, in capture order, to a
@@ -20,7 +23,7 @@ namespace Verbara.Sdk.Sessions.FunctionalTests;
 public sealed class UnansweredQueueVisitReplayTests
 {
     [Fact]
-    public async Task CallSession_ShouldReturnToTransferring_WhenAQueueATransferSentTheCapturedCallToTimesOut()
+    public async Task CallSession_ShouldBeLeftAloneNotTransferring_WhenAQueueATransferSentTheCapturedCallToTimesOut()
     {
         var run = await SignalMatrix.LiveAsync(AmiCaptureReplay.UnansweredVisitCapture23, "requeue-timeout-01");
 
@@ -28,34 +31,38 @@ public sealed class UnansweredQueueVisitReplayTests
         scope.AddReportable("run", run.Describe);
         run.Swallowed.Should().Be(0, "no observer throws");
         run.Transferred.Should().Be(1, "premise: agent1 blind-transfers the caller into q-tmo");
-        run.StateAt("left").Should().Be(CallSessionState.Queued,
-            "the call waits in queued until its caller's channel reports again after the unanswered exit");
-        run.StateAt("held").Should().Be(CallSessionState.Transferring,
-            "the caller's hold is its channel's next report: the call is back in the state it had before the visit, "
-            + "transferred and not yet with anyone");
-        run.Held.Should().Be(0, "a hold while the call is alone is not a held conversation, as it is not in queued");
+        run.StateAt("left").Should().Be(CallSessionState.LeftAlone,
+            "a call that was connected is left alone at the leave of a visit that ended unanswered, not transferring");
+        run.StatesWhenLeftAlone.Should().Equal([CallSessionState.LeftAlone],
+            "the entry is announced once, and the subscriber finds the call left alone");
+        run.StateAt("held").Should().Be(CallSessionState.LeftAlone, "a hold while left alone moves no state");
+        run.Held.Should().Be(0, "a hold while the call is alone publishes no held notification");
+        run.Resumed.Should().Be(0);
         run.Announcements.Should().ContainSingle("only q-first's member answered the call")
             .Which.Event.QueueName.Should().Be("q-first");
     }
 
     [Fact]
-    public async Task CallSession_ShouldEndCompletedOnTheWaitingCallersCause_WhenACapturedCallReturnedToTransferringHangsUp()
+    public async Task CallSession_ShouldEndCompletedOnTheCallersCauseAndCountTheHold_WhenACapturedCallLeftAloneAfterATransferHangsUp()
     {
         var run = await SignalMatrix.LiveAsync(AmiCaptureReplay.UnansweredVisitCapture23, "requeue-timeout-01");
 
         using var scope = new AssertionScope();
         scope.AddReportable("run", run.Describe);
-        run.StateAt("held").Should().Be(CallSessionState.Transferring, "premise: the call is back in transferring");
+        run.StateAt("held").Should().Be(CallSessionState.LeftAlone, "premise: the call is left alone");
         run.Session!.State.Should().Be(CallSessionState.Completed,
-            "from the unanswered exit until someone answers, the call ends on the cause of the channel that waited in "
-            + "the queue, which hung up with normal clearing");
-        run.Session.HangupCause.Should().Be(HangupCause.NormalClearing, "the waiting channel's own cause");
+            "a left-alone call ends on its caller's own cause, which is normal clearing");
+        run.Session.HangupCause.Should().Be(HangupCause.NormalClearing, "the caller's own cause");
         run.Endings.Should().ContainSingle("the call ends once")
             .Which.FinalState.Should().Be(CallSessionState.Completed);
+        run.Session.HoldTime.Should().BeGreaterThan(TimeSpan.Zero,
+            "the caller's hold while left alone counts until the ending (the previous release counted none)");
+        run.Session.TalkTime.Should().Be(run.Session.CompletedAt!.Value - run.Session.ConnectedAt!.Value
+            - run.Session.HoldTime, "the talk time falls by the hold time");
     }
 
     [Fact]
-    public async Task CallSession_ShouldReturnToConnectedAndCountTheHold_WhenAQueueTheCapturedAnsweredCallJoinedTimesOut()
+    public async Task CallSession_ShouldBeLeftAloneAndCountTheHold_WhenAQueueTheCapturedAnsweredCallJoinedTimesOut()
     {
         var run = await SignalMatrix.LiveAsync(AmiCaptureReplay.UnansweredVisitCapture22, "aq-timeout-hold-01");
 
@@ -63,37 +70,75 @@ public sealed class UnansweredQueueVisitReplayTests
         scope.AddReportable("run", run.Describe);
         run.Swallowed.Should().Be(0, "no observer throws");
         run.StateAt("answered").Should().Be(CallSessionState.Connected, "premise: agent3's answer connected the call");
-        run.StateAt("left").Should().Be(CallSessionState.Queued,
-            "the call waits in queued until its caller's channel reports again after the unanswered exit");
-        run.StateAt("held").Should().Be(CallSessionState.OnHold,
-            "the call is back in connected, silently, and the caller's hold is handled there");
-        run.Held.Should().Be(1, "the hold of a call back in connected is counted");
-        run.Announcements.Should().ContainSingle("only agent3's answer connected the call; the return is silent");
+        run.StateAt("left").Should().Be(CallSessionState.LeftAlone,
+            "the call is left alone at the leave of the visit that ended unanswered");
+        run.StatesWhenLeftAlone.Should().Equal([CallSessionState.LeftAlone, CallSessionState.LeftAlone],
+            "agent3 hangs up and the caller's dialplan carries on into the queue (the first entry), and the visit ends "
+            + "unanswered (the second, at the leave); each entry is announced once");
+        run.StatesWhenQueued.Should().Equal([CallSessionState.Queued], "the queue join moves the left-alone call to queued");
+        run.StateAt("held").Should().Be(CallSessionState.LeftAlone, "the caller's hold while left alone moves nothing");
+        run.Held.Should().Be(0, "a hold while left alone publishes no held notification");
+        run.Announcements.Should().ContainSingle("only agent3's answer connected the call");
         run.Session!.State.Should().Be(CallSessionState.Completed, "the caller hangs up with normal clearing");
+        run.Session.HoldTime.Should().BeGreaterThan(TimeSpan.Zero,
+            "the caller's hold counts from the hold to the ending");
         run.Endings.Should().ContainSingle("the call ends once");
     }
 
     /// <summary>
-    /// A declared limit, pinned so a change to it is a decision: a call back in connected after an unanswered visit is
-    /// connected already, so a later <c>Dial</c> that answers it raises no <see cref="CallConnectedEvent"/>. The same
-    /// holds for two plain dials in a row with no queue between them.
+    /// The previous release's declared limit, retired: a call left alone after an unanswered visit is no longer
+    /// connected, so the overflow dial's answer is a new connection, announced once and naming no queue and no member.
     /// </summary>
     [Fact]
-    public async Task CallConnectedEvent_ShouldNotBePublished_WhenAnOverflowDialAnswersACapturedCallBackInConnected()
+    public async Task CallConnectedEvent_ShouldBePublishedOnce_WhenAnOverflowDialAnswersACapturedCallLeftAloneAfterAQueue()
     {
         var run = await SignalMatrix.LiveAsync(AmiCaptureReplay.UnansweredVisitCapture24, "aq-timeout-dial-01");
 
         using var scope = new AssertionScope();
         scope.AddReportable("run", run.Describe);
         run.Swallowed.Should().Be(0, "no observer throws");
-        run.StateAt("left").Should().Be(CallSessionState.Queued, "premise: the call waits until its caller reports again");
-        run.StateAt("up").Should().Be(CallSessionState.Connected,
-            "the caller's dial is its next report: the call is back in connected, the state it had before the visit");
-        (run.Announcements.Count - run.AnnouncementsAt("left")).Should().Be(0,
-            "known limit: the call is connected already, so the overflow dial's answer is not announced");
-        run.Announcements.Should().ContainSingle("only agent3's answer is announced");
+        run.StateAt("left").Should().Be(CallSessionState.LeftAlone, "the call is left alone at the leave");
+        run.StatesWhenLeftAlone.Should().Equal([CallSessionState.LeftAlone, CallSessionState.LeftAlone],
+            "agent3 hangs up and the caller's dialplan carries on into the queue (the first entry), and the visit ends "
+            + "unanswered (the second, at the leave)");
+        run.StateAt("up").Should().Be(CallSessionState.Connected, "the overflow dial's answer connects the call again");
+        (run.Announcements.Count - run.AnnouncementsAt("left")).Should().Be(1,
+            "the overflow dial's answer is announced once (the previous release announced none)");
+        var again = run.Announcements[^1];
+        again.State.Should().Be(CallSessionState.Connected, "the subscriber finds the call connected");
+        again.Event.QueueName.Should().BeNull("the connection answers no queue visit");
+        again.Event.AgentId.Should().BeNull("no agent's connect made it");
+        again.Event.AgentInterface.Should().BeNull("no queue member made it");
+        again.Event.WaitTime.Should().BeGreaterThanOrEqualTo(TimeSpan.Zero,
+            "the wait runs from the instant the call was left alone");
+        run.Announcements.Should().HaveCount(2, "agent3's answer, then the overflow dial's");
         run.Session!.State.Should().Be(CallSessionState.Completed, "the call ends normally");
         run.Endings.Should().ContainSingle("the call ends once");
+    }
+
+    /// <summary>
+    /// A restricted-connection control, written from the capture: the same call with every <c>Newexten</c> removed, as an
+    /// AMI user without the <c>dialplan</c> class hears it. The entry at the unanswered visit's leave reads only the
+    /// queue's reports, so it still happens there, once; the entry by the bridge leave, which needs the step, does not.
+    /// </summary>
+    [Fact]
+    public async Task CallLeftAloneEvent_ShouldBePublishedOnceAtTheLeave_WhenTheCapturedCallArrivesWithNoDialplanSteps()
+    {
+        var call = await SignalMatrix.ReadAsync(AmiCaptureReplay.UnansweredVisitCapture24, "aq-timeout-dial-01");
+        var restricted = call with
+        {
+            Frames = call.Frames.Where(f => !string.Equals(f.EventType, "Newexten", StringComparison.OrdinalIgnoreCase)).ToList(),
+        };
+        restricted.Frames.Count.Should().BeLessThan(call.Frames.Count, "premise: the capture holds dialplan steps");
+
+        var run = await SignalMatrix.LiveAsync(restricted);
+
+        using var scope = new AssertionScope();
+        scope.AddReportable("run", run.Describe);
+        run.StatesWhenQueued.Should().Equal([CallSessionState.Queued], "premise: the call joined the queue from connected");
+        run.StateAt("left").Should().Be(CallSessionState.LeftAlone, "the leave of the unanswered visit needs no step");
+        run.StatesWhenLeftAlone.Should().Equal([CallSessionState.LeftAlone], "exactly one entry, at the leave");
+        run.StateAt("up").Should().Be(CallSessionState.Connected, "the overflow dial's answer connects it again");
     }
 
     [Fact]
@@ -107,7 +152,8 @@ public sealed class UnansweredQueueVisitReplayTests
         scope.AddReportable("queue", () => queue.ToString());
         run.Swallowed.Should().Be(0, "no observer throws");
         run.StateAt("left").Should().Be(CallSessionState.Queued,
-            "premise: the call waits until its caller reports again after the unanswered exit");
+            "a call never connected waits until its caller reports again after the unanswered exit");
+        run.StatesWhenLeftAlone.Should().BeEmpty("a call never connected is never left alone");
         var announcement = run.Announcements.Should().ContainSingle(
             "the overflow dial's answer is the call's one connection, and it is announced once").Subject;
         announcement.Event.QueueName.Should().BeNull("the connection answers no queue visit");

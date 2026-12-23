@@ -230,6 +230,7 @@ public sealed class CallSession
     private const byte HasDepartureCauseFlag = 16;
     private const byte ConnectedFlag = 32;
     private const byte HasCallerCauseFlag = 64;
+    private const byte StepPendingFlag = 128;
     private const byte DepartureProvenanceFlags = HasLastDepartureFlag | ReloadDepartureFlag | HasDepartureCauseFlag;
     private byte _endingFlags;
     /// <summary>The delivering or joined attachment's generation; internal and never persisted.</summary>
@@ -282,6 +283,26 @@ public sealed class CallSession
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
     private EpisodeState Episode => _episode ??= new();
 
+    /// <summary>
+    /// Whether the caller's own channel left a bridge it left empty while the call was connected or on hold, and the
+    /// engine waits for that channel's next own report: a dialplan step leaves the call alone, anything else of that
+    /// channel clears the mark. A bit of the call's flags, so marking it allocates nothing. Not persisted: a call restored
+    /// in the middle of that wait stays where it was. Read and written under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool AwaitsStepAfterEmptyLeave
+    {
+        get => (_endingFlags & StepPendingFlag) != 0;
+        set => _endingFlags = value ? (byte)(_endingFlags | StepPendingFlag) : (byte)(_endingFlags & ~StepPendingFlag);
+    }
+
+    /// <summary>
+    /// The AMI session the call's creating channel arrived ringing on, as the caller-cause proof recorded it at the open;
+    /// <see langword="null"/> for a call opened without the proof or whose proof was taken (an originate's dial, a moved
+    /// caller). The visible-limit evidence reads it: only a caller that arrived on the session being judged can show
+    /// that no dialplan step reached it. Read under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivalMark => (_episode as ProvenEpisodeState)?.Proof?.Mark;
+
     internal bool Unverified
     {
         get => (_endingFlags & UnverifiedFlag) != 0;
@@ -298,7 +319,7 @@ public sealed class CallSession
     /// Whether <paramref name="id"/> is the caller's own channel: the one whose join opened the call's current queue
     /// visit (<see cref="QueueVisitCallerUniqueId"/>), and the call's first participant while it has had no visit.
     /// </summary>
-    private bool IsCaller(string id) => QueueVisitCallerUniqueId is { } visitCaller
+    internal bool IsCaller(string id) => QueueVisitCallerUniqueId is { } visitCaller
         ? string.Equals(visitCaller, id, StringComparison.Ordinal)
         : IsFirstParticipant(id);
 
@@ -767,13 +788,14 @@ public sealed class CallSession
     }
 
     /// <summary>
-    /// Whether the call's ending is decided by the cause of the channel that waited in a queue: it was connected and
-    /// waits in <see cref="CallSessionState.Queued"/>, or it is back in <see cref="CallSessionState.Transferring"/> after
-    /// an unanswered visit and nobody has answered it since (<see cref="TransferringAfterUnansweredVisit"/>). Read under
-    /// <see cref="SyncRoot"/>.
+    /// Whether the call's ending is decided by its caller's own cause, the cause of the channel that waits: it was
+    /// connected and waits in <see cref="CallSessionState.Queued"/>, it is <see cref="CallSessionState.LeftAlone"/>, or
+    /// it is back in <see cref="CallSessionState.Transferring"/> after an unanswered visit and nobody has answered it
+    /// since (<see cref="TransferringAfterUnansweredVisit"/>, which only a record saved by an earlier release can still
+    /// carry). Read under <see cref="SyncRoot"/>.
     /// </summary>
     internal bool EndsOnWaitingCallersCause => HasBeenConnected
-        && (State == CallSessionState.Queued
+        && (State is CallSessionState.Queued or CallSessionState.LeftAlone
             || (State == CallSessionState.Transferring && TransferringAfterUnansweredVisit));
 
     /// <summary>

@@ -216,6 +216,49 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
             .And.OnlyHaveUniqueItems().And.AllSatisfy(k => k.Should().StartWith("a-"));
     }
 
+    /// <summary>
+    /// Every member a save point writes (the visit and its leave, the abandon report, the PBX's answer, the answer in the
+    /// initial state, the caller's recorded cause, the left-alone entry and the held-channel set) comes back from this
+    /// store as it was saved, on a call left alone after an unanswered visit with its caller still held.
+    /// </summary>
+    [Fact]
+    public async Task SaveAsync_ShouldRestoreEverySavePointMember_WhenALeftAloneCallIsReadBack()
+    {
+        var store = CreateStore();
+        var at = new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero);
+        var session = Connected("s-sp");
+        session.AddParticipant(new SessionParticipant
+        {
+            UniqueId = "uid-caller", Channel = "PJSIP/trunk-00000001", Technology = "PJSIP", Role = ParticipantRole.Caller,
+            JoinedAt = at,
+        });
+        session.PbxAnsweredAt = at.AddSeconds(1);
+        session.RestoreAnswerInInitialState(at.AddSeconds(1));
+        session.StateBeforeQueueVisit = CallSessionState.Connected;
+        session.Transition(CallSessionState.Queued);
+        session.QueueVisitAbandonReported = true;
+        session.QueueVisitLeft = true;
+        session.StartHold("uid-caller");
+        session.Transition(CallSessionState.LeftAlone);
+        session.LeftAloneAt = at.AddSeconds(40);
+        session.RecordCallerHangup("uid-caller", HangupCause.NormalClearing);
+
+        await store.SaveAsync(session, CancellationToken.None);
+        var restored = (await store.GetAsync("s-sp", CancellationToken.None))!;
+
+        restored.State.Should().Be(CallSessionState.LeftAlone);
+        restored.LeftAloneAt.Should().Be(at.AddSeconds(40));
+        restored.StateBeforeQueueVisit.Should().Be(CallSessionState.Connected);
+        restored.QueueVisitAbandonReported.Should().BeTrue();
+        restored.QueueVisitLeft.Should().BeTrue();
+        restored.PbxAnsweredAt.Should().Be(at.AddSeconds(1));
+        restored.AnsweredInInitialStateAt.Should().Be(at.AddSeconds(1));
+        restored.CallerHangupCause.Should().Be(HangupCause.NormalClearing);
+        restored.IsHoldRunning.Should().BeTrue();
+        restored.IsHeldChannel("uid-caller").Should().BeTrue();
+        restored.HasBeenConnected.Should().BeTrue();
+    }
+
     [Fact]
     public async Task SaveAsync_ShouldStoreALeftAloneCallAsConnectedWithItsMark_AndRestoreItLeftAlone()
     {

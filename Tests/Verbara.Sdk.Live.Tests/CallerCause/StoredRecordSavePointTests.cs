@@ -92,9 +92,51 @@ public sealed class StoredRecordSavePointTests
 
         var restored = await RestoredAsync(store, rig, Caller);
         restored.QueueVisitLeft.Should().BeTrue();
-        restored.QueueVisitEndedUnanswered.Should().BeTrue();
+        restored.State.Should().Be(CallSessionState.LeftAlone, "a connected call is left alone at the unanswered leave");
+        restored.LeftAloneAt.Should().Be(rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, Caller)!.LeftAloneAt);
         restored.StateBeforeQueueVisit.Should().Be(CallSessionState.Connected);
         restored.HasBeenConnected.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task LeftAloneEntry_ShouldBeInTheStoredRecord_WhenTheCallersDialplanCarriesOnAfterTheBridgeEmpties()
+    {
+        var store = new SerializingStore();
+        await using var rig = await CallerCauseRig.StartAsync(store: store);
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        await LeaveBridgeAsync(rig, Caller, Agent);
+        await HangupAsync(rig, Agent, 16, Caller);
+        await LeaveBridgeAsync(rig, Caller, Caller);
+
+        await rig.SendAsync("Newexten", ("Channel", Chan(Caller)), ("Context", "from-pstn"), ("Extension", "600"),
+            ("Exten", "600"), ("Priority", "3"), ("Application", "Wait"), ("AppData", "1"), ("Uniqueid", Caller),
+            ("Linkedid", Caller));
+
+        var restored = await RestoredAsync(store, rig, Caller);
+        restored.State.Should().Be(CallSessionState.LeftAlone);
+        restored.LeftAloneAt.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeldChannels_ShouldBeInTheStoredRecord_WhenAHoldOrItsEndChangesThem(bool unheld)
+    {
+        var store = new SerializingStore();
+        await using var rig = await CallerCauseRig.StartAsync(store: store);
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        await rig.SendAsync("Hold", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller));
+        await rig.SendAsync("Hold", ("Channel", Chan(Agent)), ("Uniqueid", Agent), ("Linkedid", Caller));
+
+        if (unheld)
+            await rig.SendAsync("Unhold", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller));
+
+        var restored = await RestoredAsync(store, rig, Caller);
+        restored.IsHeldChannel(Agent).Should().BeTrue("the agent's hold is saved when it joins the running one");
+        restored.IsHeldChannel(Caller).Should().Be(!unheld, "the caller's end of hold is saved when it leaves the set");
+        restored.IsHoldRunning.Should().BeTrue("the agent is still held");
     }
 
     [Fact]

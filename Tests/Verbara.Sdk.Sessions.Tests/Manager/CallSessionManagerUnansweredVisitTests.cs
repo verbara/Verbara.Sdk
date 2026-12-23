@@ -9,8 +9,10 @@ namespace Verbara.Sdk.Sessions.Tests.Manager;
 
 /// <summary>
 /// A queue visit that ends unanswered: app_queue reports it abandoned (<c>QueueCallerAbandon</c>) and then the caller
-/// leaving (<c>QueueCallerLeave</c>). The call waits in <see cref="CallSessionState.Queued"/> until the next report of
-/// the channel that waited there, and from that report it is back in the state it had before the visit.
+/// leaving (<c>QueueCallerLeave</c>). A call that was connected before is left alone at the leave
+/// (<see cref="CallSessionState.LeftAlone"/>), whatever state it had before the visit. A call never connected waits in
+/// <see cref="CallSessionState.Queued"/> until the next report of the channel that waited there, and from that report it
+/// is back in the state it had before the visit.
 /// </summary>
 /// <remarks>
 /// Runs on the real manager over <see cref="WrapUpRig"/>'s frames, on <see cref="FakeTimeProvider"/>. The frames are
@@ -108,7 +110,7 @@ public sealed class CallSessionManagerUnansweredVisitTests
     [Theory]
     [InlineData(HangupCause.NormalClearing, CallSessionState.Completed)]
     [InlineData(HangupCause.UserBusy, CallSessionState.Failed)]
-    public async Task CallSession_ShouldEndOnTheWaitingCallersCause_WhenACallBackInTransferringAfterAnUnansweredVisitHangsUp(
+    public async Task CallSession_ShouldEndOnTheCallersCause_WhenACallLeftAloneAfterATransferAndAnUnansweredVisitHangsUp(
         HangupCause callerCause, CallSessionState expected)
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
@@ -120,17 +122,18 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(HangupWith(Caller, callerCause));
 
         using var scope = new AssertionScope();
-        returned.Should().Be(CallSessionState.Transferring, "premise: the caller's hold returned the call to transferring");
-        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("a hold while the call is alone is not counted");
-        session.State.Should().Be(expected,
-            "until someone answers, the cause of the channel that waited in the queue decides the ending");
+        returned.Should().Be(CallSessionState.LeftAlone,
+            "a transferred call is left alone at the leave of the visit that ended unanswered, and its hold moves nothing");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().ContainSingle("the entry is announced once");
+        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("a hold while the call is alone publishes nothing");
+        session.State.Should().Be(expected, "a left-alone call ends on its caller's own cause");
         session.HangupCause.Should().Be(callerCause, "the call's cause is the waiting channel's own");
         rig.Events.OfType<CallEndedEvent>().Should().ContainSingle("the call ends once")
             .Which.FinalState.Should().Be(expected);
     }
 
     [Fact]
-    public async Task CallConnectedEvent_ShouldBePublished_WhenADialAnswersACallBackInTransferringAfterAnUnansweredVisit()
+    public async Task CallConnectedEvent_ShouldBePublished_WhenADialAnswersACallLeftAloneAfterATransferAndAnUnansweredVisit()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(TransferredIntoAQueueThatTimesOut());
@@ -144,16 +147,20 @@ public sealed class CallSessionManagerUnansweredVisitTests
             },
             NewState(overflowLeg, "Up"));
         var session = rig.Session(Caller);
+        var afterLegAnswer = session.State;
+        rig.Deliver(DialEnd(overflowLeg, "PJSIP/overflow-o1", "ANSWER"));
 
         using var scope = new AssertionScope();
+        afterLegAnswer.Should().Be(CallSessionState.LeftAlone,
+            "a left-alone call is connected by its caller's dial outcome, not by the dialed leg's own answer");
         session.State.Should().Be(CallSessionState.Connected, "the overflow dial's answer connects the call");
         rig.Events.OfType<CallConnectedEvent>().Should().HaveCount(2,
                 "q-first's member and the overflow dial's answer are each announced once")
-            .And.Subject.Last().QueueName.Should().BeNull("the return from the transfer answers no queue visit");
+            .And.Subject.Last().QueueName.Should().BeNull("the connection that ends the left-alone stretch answers no visit");
     }
 
     [Fact]
-    public async Task CallSession_ShouldReturnToTheFirstVisitsPriorState_WhenTwoQueuesInARowEndUnanswered()
+    public async Task CallSession_ShouldBeLeftAloneAtEachLeave_WhenTwoQueuesInARowEndUnanswered()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(ConnectedAndAlone());
@@ -166,18 +173,16 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(Hold(Caller));
 
         using var scope = new AssertionScope();
-        betweenVisits.Should().Be(CallSessionState.Queued,
-            "premise: no report of the caller's channel came between the two queues");
-        afterSecond.Should().Be(CallSessionState.Queued, "premise: the call waits until its caller reports again");
+        betweenVisits.Should().Be(CallSessionState.LeftAlone, "the first visit's leave leaves the connected call alone");
+        afterSecond.Should().Be(CallSessionState.LeftAlone, "and so does the second's, joined from left alone");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().HaveCount(2, "each entry is announced once");
         session.QueueName.Should().Be("q-third", "the call names the last queue it joined");
-        session.State.Should().Be(CallSessionState.OnHold,
-            "the call is back in connected, the state before the first visit of the chain, never queued, and its hold "
-            + "is handled there");
-        rig.Events.OfType<CallHeldEvent>().Should().ContainSingle("the hold of a call back in connected is counted");
+        session.State.Should().Be(CallSessionState.LeftAlone, "the caller's hold while left alone moves nothing");
+        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("a hold while left alone publishes nothing");
     }
 
     [Fact]
-    public async Task CallSession_ShouldStayQueued_WhenAMemberLegEntersABridgeAfterAnUnansweredVisit()
+    public async Task CallSession_ShouldStayLeftAlone_WhenAMemberLegEntersABridgeAfterAnUnansweredVisit()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(ConnectedAndAlone());
@@ -198,19 +203,19 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(Hold(Caller));
 
         using var scope = new AssertionScope();
-        afterMemberFrames.Should().Be(CallSessionState.Queued,
-            "only a report of the channel that waited in the queue returns the call: a member leg's answer, bridge "
-            + "entry and hold do not");
+        afterMemberFrames.Should().Be(CallSessionState.LeftAlone,
+            "a member leg's answer, bridge entry and hold do not connect a left-alone call: only its caller can");
         announcedBefore.Should().Be(1, "only q-first's member was announced; the late member leg connects nothing");
-        session.State.Should().Be(CallSessionState.OnHold, "the caller's own hold returns the call, and is handled there");
+        session.State.Should().Be(CallSessionState.LeftAlone, "the caller's own hold moves nothing");
+        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("no hold is announced while the call is left alone");
     }
 
     /// <summary>
-    /// A declared limit: a visit followed by no report of the caller's channel (a voicemail after the queue) leaves the
-    /// call queued to its end, which then follows the ending of a call that hangs up waiting.
+    /// The previous release's declared limit, retired: a visit followed by no report of the caller's channel (a voicemail
+    /// after the queue) left the call queued to its end. It is now left alone from the leave.
     /// </summary>
     [Fact]
-    public async Task CallSession_ShouldStayQueuedToItsEnd_WhenTheCallerSendsNoReportAfterAnUnansweredVisit()
+    public async Task CallSession_ShouldBeLeftAloneFromTheLeaveToItsEnd_WhenTheCallerSendsNoReportAfterAnUnansweredVisit()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(ConnectedAndAlone());
@@ -221,9 +226,9 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(Hangup(Caller));
 
         using var scope = new AssertionScope();
-        beforeEnd.Should().Be(CallSessionState.Queued, "no report of the caller's channel came after the leave");
+        beforeEnd.Should().Be(CallSessionState.LeftAlone, "the leave itself leaves the connected call alone");
         session.State.Should().Be(CallSessionState.Completed,
-            "a call that was connected and hangs up normally while still queued completed");
+            "a left-alone call whose caller hangs up with normal clearing completed");
     }
 
     /// <summary>A call the dialplan answers, then queues in <c>q-tmo</c>, which times out; it was never connected.</summary>
@@ -330,7 +335,7 @@ public sealed class CallSessionManagerUnansweredVisitTests
     }
 
     [Fact]
-    public async Task CallSession_ShouldStayQueued_WhenAMemberLegIsUnheldAfterAnUnansweredVisit()
+    public async Task CallSession_ShouldStayLeftAlone_WhenAMemberLegIsUnheldAfterAnUnansweredVisit()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(ConnectedAndAlone());
@@ -350,15 +355,15 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(Hold(Caller));
 
         using var scope = new AssertionScope();
-        afterMemberUnhold.Should().Be(CallSessionState.Queued,
-            "a member leg's unhold returns nothing and resumes nothing");
+        afterMemberUnhold.Should().Be(CallSessionState.LeftAlone,
+            "a member leg's unhold connects nothing and resumes nothing");
         rig.Events.OfType<CallResumedEvent>().Should().BeEmpty("the call was never on hold");
         rig.Events.OfType<CallConnectedEvent>().Should().ContainSingle("only q-first's member was announced");
-        session.State.Should().Be(CallSessionState.OnHold, "the caller's own hold returns the call, and is handled there");
+        session.State.Should().Be(CallSessionState.LeftAlone, "the caller's own hold moves nothing");
     }
 
     [Fact]
-    public async Task CallSession_ShouldStayTransferring_WhenTheCallerBackInTransferringIsHeldAndUnheld()
+    public async Task CallSession_ShouldStayLeftAlone_WhenTheCallerLeftAloneAfterATransferIsHeldAndUnheld()
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
         rig.Deliver(TransferredIntoAQueueThatTimesOut());
@@ -371,13 +376,14 @@ public sealed class CallSessionManagerUnansweredVisitTests
         rig.Deliver(Hangup(Caller));
 
         using var scope = new AssertionScope();
-        afterHold.Should().Be(CallSessionState.Transferring, "premise: the caller's hold returned the call to transferring");
-        afterUnhold.Should().Be(CallSessionState.Transferring,
-            "the uncounted hold left the call transferring, so its unhold has nothing to resume");
+        afterHold.Should().Be(CallSessionState.LeftAlone, "a hold while left alone moves nothing");
+        afterUnhold.Should().Be(CallSessionState.LeftAlone, "and so does its end of hold");
+        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("nothing is announced while the call is left alone");
         rig.Events.OfType<CallResumedEvent>().Should().BeEmpty("the call was never on hold");
+        session.HoldTime.Should().BeGreaterThan(TimeSpan.Zero, "the hold reported while left alone counts");
         rig.Events.OfType<CallConnectedEvent>().Should().ContainSingle("only q-first's member was announced");
         session.State.Should().Be(CallSessionState.Completed,
-            "until someone answers, the waiting channel's normal clearing decides the ending");
+            "a left-alone call's caller's normal clearing decides the ending");
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public sealed class QueueExitKeyReplayTests
     }
 
     [Fact]
-    public async Task CallSession_ShouldReturnToConnectedAndCountTheHold_WhenTheCapturedAnsweredCallLeavesAQueueByItsExitKey()
+    public async Task CallSession_ShouldBeLeftAloneAndCountTheHold_WhenTheCapturedAnsweredCallLeavesAQueueByItsExitKey()
     {
         var call = await SignalMatrix.ReadAsync(AmiCaptureReplay.ExitKeyCapture22, "aq-key-01");
         var run = await SignalMatrix.LiveAsync(call);
@@ -61,13 +61,16 @@ public sealed class QueueExitKeyReplayTests
             "premise: the leave carries the exit context's values and no abandon precedes it");
         run.Swallowed.Should().Be(0, "no observer throws");
         run.StateAt("answered").Should().Be(CallSessionState.Connected, "premise: agent3's answer connected the call");
-        run.StateAt("left").Should().Be(CallSessionState.Queued,
-            "the call waits in queued until its caller's channel reports again after the key exit");
-        run.StateAt("held").Should().Be(CallSessionState.OnHold,
-            "the call is back in connected, silently, and the caller's hold is handled there");
-        run.Held.Should().Be(1, "the hold of a call back in connected is counted");
-        run.Announcements.Should().ContainSingle("only agent3's answer connected the call; the return is silent");
-        run.Session!.State.Should().Be(CallSessionState.Completed, "the caller hangs up with normal clearing");
+        run.StateAt("left").Should().Be(CallSessionState.LeftAlone,
+            "a call that was connected is left alone at the leave of a visit it left by the exit key");
+        run.StatesWhenLeftAlone.Should().HaveCount(2).And.OnlyContain(s => s == CallSessionState.LeftAlone,
+            "agent3 hangs up and the caller's dialplan carries on into the queue (the first entry), and the key exit "
+            + "leaves it alone again (the second); each is announced once");
+        run.StateAt("held").Should().Be(CallSessionState.LeftAlone, "the caller's hold while left alone moves nothing");
+        run.Held.Should().Be(0, "a hold while left alone publishes no held notification");
+        run.Session!.HoldTime.Should().BeGreaterThan(TimeSpan.Zero, "the caller's hold counts until the ending");
+        run.Announcements.Should().ContainSingle("only agent3's answer connected the call");
+        run.Session.State.Should().Be(CallSessionState.Completed, "the caller hangs up with normal clearing");
         run.Endings.Should().ContainSingle("the call ends once");
     }
 

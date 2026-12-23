@@ -1,0 +1,250 @@
+using Microsoft.Extensions.Logging;
+using Verbara.Sdk.Live.Bridges;
+using Verbara.Sdk.Live.Channels;
+using Verbara.Sdk.Live.Server;
+
+namespace Verbara.Sdk.Sessions.Manager;
+
+public sealed partial class CallSessionManager
+{
+    /// <summary>
+    /// Moves <paramref name="session"/> into <see cref="CallSessionState.LeftAlone"/> through the transition table and,
+    /// when the table allowed it, records the instant and announces it with one <see cref="CallLeftAloneEvent"/>. A hold
+    /// running at the entry keeps running. Returns whether the call entered the state. Called under the session's lock.
+    /// </summary>
+    private bool EnterLeftAlone(CallSession session, ServerSubscriptions attachment)
+    {
+        if (!session.TryTransition(CallSessionState.LeftAlone))
+            return false;
+
+        var at = _timeProvider.GetUtcNow();
+        session.AwaitsStepAfterEmptyLeave = false;
+        session.QueueVisitEndedUnanswered = false;
+        session.AwaitingAnswerAfterUnansweredVisit = false;
+        session.TransferringAfterUnansweredVisit = false;
+        session.LeftAloneAt = at;
+        Publish(new CallLeftAloneEvent(session.SessionId, session.ServerId, at), attachment);
+        _ = PersistAsync(session);
+        return true;
+    }
+
+    /// <summary>
+    /// A channel left a bridge (<c>BridgeLeave</c>), after the bridge manager removed it: when it is the caller's own
+    /// channel of a connected or held call and the bridge it left is now empty, the call is marked to wait for that
+    /// channel's next own report. Its next dialplan step leaves the call alone (<see cref="OnDialplanStep"/>); a hang-up,
+    /// a dial, a bridge entry or a queue join clears the mark. The mark is read at the next report, never from a step
+    /// seen before the leave: in a blind transfer the caller's step at the target comes before its leave.
+    /// </summary>
+    private void OnBridgeChannelLeft(AsteriskBridge bridge, string uniqueId, ServerIndex index)
+    {
+        if (!index.ByChannelId.TryGetValue(uniqueId, out var session)) return;
+
+        lock (session.SyncRoot)
+        {
+            if (!IsHeld(session) || HasEnded(session) || session.EndingDelivered)
+                return;
+
+            session.AwaitsStepAfterEmptyLeave = session.State is CallSessionState.Connected or CallSessionState.OnHold
+                && session.IsCaller(uniqueId)
+                && bridge.NumChannels == 0;
+        }
+    }
+
+    /// <summary>
+    /// A dialplan step of a channel Live holds (<c>Newexten</c>). It first counts as evidence that the server's AMI session
+    /// receives dialplan steps. Then, when the channel is the caller's own of a call marked by an empty bridge leave
+    /// (<see cref="OnBridgeChannelLeft"/>), the call still connected or on hold, the call is left alone; a step into the
+    /// hang-up extension <c>h</c> is the hang-up's, not the dialplan carrying on, and only clears the mark.
+    /// </summary>
+    private void OnDialplanStep(AsteriskChannel channel, string serverId, ServerIndex index, ServerSubscriptions attachment)
+    {
+        NoteDialplanStep(serverId, index, attachment);
+
+        if (!index.ByChannelId.TryGetValue(channel.UniqueId, out var session) || !session.AwaitsStepAfterEmptyLeave)
+            return;
+
+        lock (session.SyncRoot)
+        {
+            if (!session.AwaitsStepAfterEmptyLeave)
+                return;
+            session.AwaitsStepAfterEmptyLeave = false;
+            if (!IsHeld(session) || HasEnded(session) || session.EndingDelivered
+                || session.State is not (CallSessionState.Connected or CallSessionState.OnHold)
+                || !session.IsCaller(channel.UniqueId)
+                || string.Equals(channel.Extension, "h", StringComparison.Ordinal))
+                return;
+
+            EnterLeftAlone(session, attachment);
+        }
+    }
+
+    // --- The visible limit: does this server's AMI session deliver dialplan steps? ---
+
+    /// <summary>
+    /// The per-server reading of whether dialplan steps arrive, kept on the server's index so it outlives an attachment.
+    /// Every write is under <see cref="Gate"/>; <see cref="ReceivingConnection"/> and <see cref="ReceivingSession"/> are
+    /// also read without it by the step handler's fast path, which takes the gate whenever they do not match.
+    /// </summary>
+    private sealed class DialplanStepState
+    {
+        public readonly Lock Gate = new();
+        public bool Keyed;
+        public Guid Connection;
+        public long Session;
+        public DialplanStepReception Value;
+        public DateTimeOffset ChangedAt;
+        public DialplanStepReception? Previous;
+        /// <summary>The last verified value logged: a warning for not receiving, an information line for receiving.</summary>
+        public DialplanStepReception? Announced;
+        public Guid ReceivingConnection;
+        public long ReceivingSession = -1;
+    }
+
+    /// <summary>
+    /// The visible limit of the left-alone rule for <paramref name="serverId"/>: whether dialplan steps reach the engine on
+    /// the server's current AMI session (<see cref="DialplanStepReception"/>), when that value last changed, and the
+    /// last value an earlier AMI session verified. <see langword="null"/> for a server this manager was never attached to.
+    /// </summary>
+    /// <remarks>
+    /// Judged from passive evidence only: a login sets not yet observed, the session's first dialplan step sets
+    /// receiving, and a caller that arrived ringing on the session (not originated, not a <c>Local</c> channel) entering a
+    /// bridge before any step sets not receiving, which logs one warning naming the server. A later verdict that
+    /// confirms it, after a reconnect, logs nothing more; a return to receiving logs one information line. Known
+    /// limits: a server that carries only originated calls never shows the evidence and stays not yet observed, and a
+    /// connection whose readings the engine cannot take (a wrapper of the SDK's AMI connection, an AMI session shaped by
+    /// an <c>Events</c> or <c>Filter</c> action) gives no not-receiving evidence either.
+    /// </remarks>
+    public DialplanStepReport? GetDialplanStepReception(string serverId)
+    {
+        if (!_serverIndexes.TryGetValue(serverId, out var index) || index.Reception is not { } state)
+            return null;
+
+        var mark = _serverSubs.TryGetValue(serverId, out var attachment) ? attachment.Server.ReadSessionLossMark() : null;
+        lock (state.Gate)
+        {
+            if (mark is { } current)
+                RollLocked(state, current);
+            return new DialplanStepReport(serverId, state.Value, state.ChangedAt, state.Previous);
+        }
+    }
+
+    /// <summary>Starts the server's reading at its first attach, as not yet observed.</summary>
+    private void StartDialplanStepReading(ServerIndex index)
+    {
+        if (index.Reception is not null)
+            return;
+        var state = new DialplanStepState { ChangedAt = _timeProvider.GetUtcNow() };
+        Interlocked.CompareExchange(ref index.Reception, state, null);
+    }
+
+    /// <summary>
+    /// Moves the reading to the AMI session <paramref name="mark"/> names when it is not the one the reading is for: that
+    /// session's value becomes not yet observed, and a value the earlier one verified is kept as the previous one.
+    /// Called under the state's gate.
+    /// </summary>
+    private void RollLocked(DialplanStepState state, SessionLossMark mark)
+    {
+        if (state.Keyed && state.Connection == mark.ConnectionId && state.Session == mark.Session)
+            return;
+
+        var first = !state.Keyed;
+        state.Keyed = true;
+        state.Connection = mark.ConnectionId;
+        state.Session = mark.Session;
+        if (state.Value != DialplanStepReception.NotYetObserved)
+            state.Previous = state.Value;
+        if (!first || state.Value != DialplanStepReception.NotYetObserved)
+        {
+            state.Value = DialplanStepReception.NotYetObserved;
+            state.ChangedAt = _timeProvider.GetUtcNow();
+        }
+    }
+
+    /// <summary>
+    /// A login's reload completed (or the first attach's): the reading moves to the AMI session it happened on, so a host
+    /// reads not yet observed from there until the session's evidence arrives.
+    /// </summary>
+    private void RollDialplanStepReading(ServerIndex index, ServerSubscriptions attachment)
+    {
+        if (index.Reception is not { } state || attachment.Server.ReadSessionLossMark() is not { } mark)
+            return;
+        lock (state.Gate)
+            RollLocked(state, mark);
+    }
+
+    /// <summary>
+    /// A dialplan step arrived: the server's current AMI session receives them. The fast path is two reads; the first step
+    /// of a session takes the gate, sets receiving and, after a verified not receiving, logs one information line.
+    /// </summary>
+    private void NoteDialplanStep(string serverId, ServerIndex index, ServerSubscriptions attachment)
+    {
+        if (index.Reception is not { } state)
+            return;
+        var mark = attachment.Server.ReadSessionLossMark();
+        var connection = mark?.ConnectionId ?? Guid.Empty;
+        var amiSession = mark?.Session ?? 0;
+        if (Volatile.Read(ref state.ReceivingSession) == amiSession && state.ReceivingConnection == connection)
+            return;
+
+        lock (state.Gate)
+        {
+            if (mark is { } current)
+                RollLocked(state, current);
+            state.ReceivingConnection = connection;
+            Volatile.Write(ref state.ReceivingSession, amiSession);
+            if (state.Value == DialplanStepReception.Receiving)
+                return;
+            state.Value = DialplanStepReception.Receiving;
+            state.ChangedAt = _timeProvider.GetUtcNow();
+            if (state.Announced == DialplanStepReception.NotReceiving)
+                LogDialplanStepsArrive(serverId);
+            state.Announced = DialplanStepReception.Receiving;
+        }
+    }
+
+    /// <summary>
+    /// The caller's own channel <paramref name="uniqueId"/> of <paramref name="session"/> entered a bridge: when it arrived
+    /// ringing on the AMI session now delivering (the open's caller-cause proof names that session), is not a
+    /// <c>Local</c> channel and was not originated, and no dialplan step has arrived on that session, the session does
+    /// not receive dialplan steps. The first such verdict after a value that was not one logs one warning. Called under
+    /// the session's lock.
+    /// </summary>
+    private void NoteArrivedCallerBridged(CallSession session, string uniqueId, ServerIndex index,
+        ServerSubscriptions attachment)
+    {
+        if (index.Reception is not { } state
+            || session.ArrivalMark is not { } arrived
+            || !string.Equals(uniqueId, session.LinkedId, StringComparison.Ordinal)
+            || !string.Equals(session.FirstParticipantUniqueId, uniqueId, StringComparison.Ordinal)
+            || attachment.Server.ReadSessionLossMark() is not { } mark
+            || mark.ConnectionId != arrived.ConnectionId || mark.Session != arrived.Session
+            || (Volatile.Read(ref state.ReceivingSession) == mark.Session && state.ReceivingConnection == mark.ConnectionId))
+            return;
+        if (attachment.Server.Channels.GetByUniqueId(uniqueId) is { } channel
+            && channel.Name.StartsWith("Local/", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        lock (state.Gate)
+        {
+            RollLocked(state, mark);
+            if (state.Value != DialplanStepReception.NotYetObserved)
+                return;
+            state.Value = DialplanStepReception.NotReceiving;
+            state.ChangedAt = _timeProvider.GetUtcNow();
+            if (state.Announced != DialplanStepReception.NotReceiving)
+                LogDialplanStepsMissing(session.ServerId);
+            state.Announced = DialplanStepReception.NotReceiving;
+        }
+    }
+
+    [LoggerMessage(EventId = 22, EventName = "DialplanStepsMissing", Level = LogLevel.Warning,
+        Message = "No dialplan steps arrive from server {ServerId}: a caller entered a bridge with no Newexten before it. "
+            + "Its AMI user may lack the 'dialplan' read class, or an event filter removes Newexten. Until steps arrive, a "
+            + "connected call whose caller carries on alone in the dialplan stays Connected instead of LeftAlone")]
+    private partial void LogDialplanStepsMissing(string serverId);
+
+    [LoggerMessage(EventId = 23, EventName = "DialplanStepsArrive", Level = LogLevel.Information,
+        Message = "Dialplan steps arrive from server {ServerId} again; a connected call whose caller carries on alone in "
+            + "the dialplan is now LeftAlone")]
+    private partial void LogDialplanStepsArrive(string serverId);
+}

@@ -66,7 +66,9 @@ public enum CallSessionState
     /// <summary>
     /// Connected before, and now alone: the caller's own channel is alive and runs its dialplan, and no other party is
     /// with it. Entered from <see cref="Connected"/> or <see cref="OnHold"/> when the caller's channel leaves a bridge it
-    /// leaves empty and its next own report is a dialplan step, and from <see cref="Queued"/> at the caller's leave of an
+    /// leaves empty and its next own report is a dialplan step (a step into the <c>h</c> extension, which runs at the
+    /// hang-up, excepted; the step needs the <c>dialplan</c> read class, see <see cref="DialplanStepReception"/>), and
+    /// from <see cref="Queued"/> at the caller's leave of an
     /// unanswered queue visit of a call that was connected before; each entry is announced by one
     /// <see cref="CallLeftAloneEvent"/>. A dial the caller makes that someone answers, or its entering a bridge where
     /// someone already is, returns it to <see cref="Connected"/>, announced by one <see cref="CallConnectedEvent"/>; a

@@ -29,14 +29,19 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     private readonly IDisposable _subscription;
     private int _fences;
 
-    private CallerCauseRig(Run run, BootingAsterisk peer, VerbaraServer server, Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store)
+    private CallerCauseRig(Run run, BootingAsterisk peer, VerbaraServer server, Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store,
+        Microsoft.Extensions.Logging.ILogger<CallSessionManager>? managerLog = null)
     {
         Run = run;
         Peer = peer;
         Server = server;
-        Manager = new CallSessionManager(Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance,
+        Manager = new CallSessionManager(Options.Create(new SessionOptions()), managerLog ?? NullLogger<CallSessionManager>.Instance,
             store ?? new InMemorySessionStore(), TimeProvider.System);
-        _subscription = Manager.Events.Subscribe(new Observer(_events.Enqueue));
+        _subscription = Manager.Events.Subscribe(new Observer(e =>
+        {
+            _events.Enqueue(e);
+            _delivered.Enqueue((e, Manager.GetById(e.SessionId)?.State));
+        }));
     }
 
     public Run Run { get; }
@@ -51,6 +56,11 @@ internal sealed class CallerCauseRig : IAsyncDisposable
 
     public IReadOnlyCollection<SessionDomainEvent> Events => _events;
 
+    /// <summary>Every notification with the state its call read when it was delivered, in delivery order.</summary>
+    public IReadOnlyCollection<(SessionDomainEvent Event, CallSessionState? State)> Delivered => _delivered;
+
+    private readonly ConcurrentQueue<(SessionDomainEvent Event, CallSessionState? State)> _delivered = new();
+
     /// <summary>
     /// Connects, starts the server and attaches the manager (unless <paramref name="attach"/> is false). With
     /// <paramref name="wrapped"/>, the manager's server runs over a plain wrapper of the connection (a host that wraps
@@ -62,9 +72,11 @@ internal sealed class CallerCauseRig : IAsyncDisposable
     /// <param name="first">The peer of the first socket; <see langword="null"/>, the default, is a booted one.</param>
     /// <param name="eventPumpCapacity">The connection's event buffer; 0, the default, keeps the SDK's.</param>
     /// <param name="store">The manager's session store; <see langword="null"/>, the default, is an in-memory one.</param>
+    /// <param name="managerLog">The manager's logger; <see langword="null"/>, the default, logs nothing.</param>
     public static async Task<CallerCauseRig> StartAsync(bool attach = true, bool wrapped = false,
         BootingAsterisk? second = null, BootingAsterisk? first = null, int eventPumpCapacity = 0,
-        Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store = null)
+        Verbara.Sdk.Sessions.Extensions.SessionStoreBase? store = null,
+        Microsoft.Extensions.Logging.ILogger<CallSessionManager>? managerLog = null)
     {
         var peer = first ?? new BootingAsterisk { BootedAtLogin = true };
         var run = await Run.ConnectAsync(peer, second, autoReconnect: second is not null,
@@ -91,7 +103,7 @@ internal sealed class CallerCauseRig : IAsyncDisposable
                 server = own;
             }
 
-            var rig = new CallerCauseRig(run, peer, server, store) { _ownServer = own };
+            var rig = new CallerCauseRig(run, peer, server, store, managerLog) { _ownServer = own };
             if (attach)
                 rig.Attach();
             await rig.FenceAsync();
@@ -142,6 +154,22 @@ internal sealed class CallerCauseRig : IAsyncDisposable
         foreach (var text in texts)
         {
             if (!await Peer.WriteRawAsync(text))
+                throw new InvalidOperationException("The session ended during the replay.");
+        }
+
+        await FenceAsync();
+    }
+
+    /// <summary>
+    /// Writes every live frame of <paramref name="frames"/>, a whole recorded AMI session, in capture order: the tap's own
+    /// responses and the answers to its actions (an <c>OriginateResponse</c> of the driving connection included) are not
+    /// written.
+    /// </summary>
+    public async Task ReplayAllAsync(IReadOnlyList<CapturedFrame> frames)
+    {
+        foreach (var f in frames.Where(f => !f.IsResponse && f.ActionId is null))
+        {
+            if (!await Peer.WriteRawAsync(f.Text))
                 throw new InvalidOperationException("The session ended during the replay.");
         }
 

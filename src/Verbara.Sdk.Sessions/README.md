@@ -4,7 +4,7 @@ Session Engine for the Verbara.Sdk ecosystem. Provides call session correlation,
 
 ## Features
 
-- **CallSession** - Models the full lifecycle of a call: Created, Dialing, Ringing, Queued, Connected, OnHold, Transferring, Conference, Completed, Failed (`TimedOut` is kept for sessions stored by earlier versions; since 2.7.0 no call ends in it)
+- **CallSession** - Models the full lifecycle of a call: Created, Dialing, Ringing, Queued, Connected, OnHold, Transferring, Conference, LeftAlone, Completed, Failed (`TimedOut` is kept for sessions stored by earlier versions; since 2.7.0 no call ends in it): see [Call states](#call-states)
 - **CallSessionManager** - Automatic session creation and correlation by LinkedId, with 4-tier O(1) indexing, kept per server: see [Several servers](#several-servers)
 - **Reconciliation sweep** - Registered by `AddVerbaraSessions`: when a held call is older than `DialingTimeout`, it checks the held calls against Asterisk's channel snapshot and ends, as a reload ends it, a call whose channels Asterisk no longer reports. It never ends a call for its age. See [the migration guide](../../docs/guides/call-session-ending-migration.md#the-reconciliation-sweep-and-long-answered-calls)
 - **Domain Events** - Observable stream of CallStarted, CallConnected, CallQueued, CallHeld, CallEnded, CallReleased and the other notifications of a call
@@ -33,6 +33,43 @@ still open sessions after the stop and the calls in flight still end, until you 
 (another server already under `default`) or never ran (an earlier hosted service failed the start) detaches nothing.
 An attach you make after the start adds nothing to the SDK's, so the stop releases it; attach again after the stop if
 you need it. Saves started after the stop still run under the token the host's stop cancels.
+
+## Call states
+
+| State | The call | Entered when |
+|---|---|---|
+| `Created` | Its first channel exists; nothing else has happened | the channel appears |
+| `Dialing`, `Ringing` | Its caller places a dial, which then rings | `DialBegin`; the destination rings |
+| `Queued` | Its caller waits in a queue | `QueueCallerJoin` |
+| `Connected` | Someone answered it | a dial's answer, a queue member's connection, a bridge that joins it to another party, a successful attended transfer into a bridge |
+| `OnHold` | Connected, with one or more of its channels held | a `Hold`; it lasts until the last held channel's `Unhold` |
+| `Transferring` | A transfer was reported and nothing has returned the call yet | a blind transfer, or an attended transfer that does not return it to connected |
+| `Conference` | In a conference | not entered by the SDK's session engine; kept for stored records and custom managers |
+| `LeftAlone` | Connected before, and now its caller runs its dialplan with nobody else | its caller leaves a bridge it leaves empty and its next report is a dialplan step; or the leave of an unanswered queue visit of a call that was connected before |
+| `Completed`, `Failed` | Ended | its last channel is gone; [the ending](../../docs/guides/migration-2.12.0.md#a-connected-inbound-call-ends-on-its-callers-own-hang-up-cause) decides which |
+
+A `LeftAlone` call ends `Completed` when its caller's channel hangs up with cause 16, and `Failed` on any other cause.
+
+`PbxAnsweredAt` records an answer by the PBX alone (an IVR, an announcement); it moves no state and is not a
+connection. While a call is `LeftAlone`, a hold, an end of hold, an answer or a bridge entered alone moves nothing and
+publishes nothing, and the hold counts in `HoldTime`; a dial of the caller's that someone answers, or its entry into a
+bridge where someone is, returns it to `Connected` with one `CallConnectedEvent`, and a queue join moves it to `Queued`.
+
+**What the states are defined over.** Sessions reads the call events Asterisk delivers to its AMI session, and its
+states, times and endings are defined over those events only. Any Asterisk-side setting that withholds a call event
+from that session (an `eventfilter` or `disabledevents` line in `manager.conf`, a `read` class without `call`, a Stasis
+message type declined in `stasis.conf`, or an `Events` mask or `Filter` set on the session) changes what Sessions
+reports, endings included. Give the AMI user the `call` class, add `dialplan` for the left-alone state after a bridge
+empties (a call left alone at an unanswered queue visit's leave needs only the queue reports), and do not filter call
+events. When an `Events` or `Filter` action is sent through the SDK's own connection, Sessions sees it and ends that
+AMI session's calls by the previous release's rule; a setting made on the Asterisk side it cannot see. Known limit: a
+setting that withholds both an attended transfer's report and the bridge reports of the parties who stay can make a
+call whose caller was replaced end on that caller's cause.
+
+Whether dialplan steps arrive is read per server, from what arrives:
+`CallSessionManager.GetDialplanStepReception(serverId)` returns `NotYetObserved` after each login, `Receiving` once a
+step arrives, and `NotReceiving` when a caller that arrived ringing entered a bridge with no step before it, logged
+once per server at `Warning` (EventId 22, `DialplanStepsMissing`).
 
 ## Domain Events
 

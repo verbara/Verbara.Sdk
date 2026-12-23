@@ -29,6 +29,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         // the id held clears the latest attachment, and no other detach changes it.
         public long Generation;
         public ServerSubscriptions? LatestAttachment;
+        public DialplanStepState? Reception;
     }
 
     // The last attachment stamp handed out by any manager in the process, read by the session mark only; the
@@ -401,11 +402,13 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onHeld = Gated<AsteriskChannel>(gate, arg => OnChannelHeld(arg, serverId, index, attachment));
         var onUnheld = Gated<AsteriskChannel>(gate, arg => OnChannelUnheld(arg, serverId, index, attachment));
         var onBridgeEntered = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelEntered(bridge, id, serverId, index, attachment));
+        var onBridgeLeft = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelLeft(bridge, id, index));
+        var onDialplanStep = Gated<AsteriskChannel>(gate, arg => OnDialplanStep(arg, serverId, index, attachment));
         var onBridgeDestroyed = Gated<AsteriskBridge>(gate, arg => OnBridgeDestroyed(arg, serverId, index));
         var onTransfer = Gated<BridgeTransferInfo>(gate, info => OnTransfer(info, serverId, index, attachment));
         var onCallerJoined = Gated<string, AsteriskQueueEntry>(gate,
             (queueName, entry) => OnQueueCallerJoined(queueName, entry, server, serverId, index, attachment));
-        var onCallerLeft = Gated<QueueCallerLeaveReport>(gate, report => OnQueueCallerLeft(report, serverId, index));
+        var onCallerLeft = Gated<QueueCallerLeaveReport>(gate, report => OnQueueCallerLeft(report, serverId, index, attachment));
         var onAbandonReported = Gated<string, string>(gate, (id, queue) => OnQueueCallerAbandonReported(id, queue, serverId, index));
         var onQueueStatus = Gated<string, string, string>(gate, (id, channel, value) => OnCallerQueueStatus(id, channel, value, serverId, index));
         var onSnapshotCompleted = Gated<QueueSnapshotCompletion>(gate, completion => OnQueueSnapshotCompleted(completion, serverId));
@@ -424,7 +427,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             try
             {
                 if (_serverSubs.TryGetValue(serverId, out var current) && ReferenceEquals(current.Gate, gate))
+                {
+                    RollDialplanStepReading(index, current);
                     DecideCompleteTable(serverId, current);
+                }
             }
             finally { gate.Exit(); }
         };
@@ -434,7 +440,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             onHeld, onUnheld, onBridgeEntered, onBridgeDestroyed, onTransfer, onCallerJoined,
             onCallerLeft, onAbandonReported, onQueueStatus, onSnapshotCompleted, onAgentConnected, onQueueCallerConnected,
             onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan,
-            onDialBegan, onDialEnded);
+            onDialBegan, onDialEnded, onBridgeLeft, onDialplanStep);
+        StartDialplanStepReading(index);
         if (Subscribe(serverId, attachment))
         {
             Step(HandlerStep.AttachmentReadyToDecide, serverId, string.Empty);
@@ -1450,7 +1457,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                     // A queued call waits on app_queue: a member's leg that answers, carrying the
                     // caller's linked id, is not the queue connecting it. Only app_queue's own report
                     // does that (OnQueueCallerConnected, OnAgentConnected).
-                    if (session.State == CallSessionState.Queued)
+                    // A left-alone call's own answer is the dialplan's: nobody is with the caller.
+                    if (session.State is CallSessionState.Queued or CallSessionState.LeftAlone)
                         break;
 
                     // A never-connected call back from an unanswered visit (and dialing or ringing): the waiting
@@ -1501,6 +1509,12 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             {
                 // A second channel of the call is put on hold while a hold runs: it joins the running hold, which it
                 // neither restarts nor announces again, and the call keeps its state.
+                session.StartHold(channel.UniqueId);
+                _ = PersistAsync(session);
+            }
+            else if (session.State == CallSessionState.LeftAlone)
+            {
+                // A hold while left alone moves no state and publishes nothing; its time counts.
                 session.StartHold(channel.UniqueId);
                 _ = PersistAsync(session);
             }
@@ -1574,6 +1588,20 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             session.BridgeId = bridge.BridgeUniqueid;
             index.BridgeToSession[bridge.BridgeUniqueid] = session.SessionId;
             var returned = ReturnFromUnansweredVisit(session, uniqueId);
+            var callers = session.IsCaller(uniqueId);
+            if (callers)
+            {
+                session.AwaitsStepAfterEmptyLeave = false;
+                NoteArrivedCallerBridged(session, uniqueId, index, attachment);
+            }
+
+            // A left-alone call is connected again only by its caller entering a bridge where someone already is; another
+            // channel's entry, or the caller's into an empty bridge, leaves it alone.
+            if (session.State == CallSessionState.LeftAlone && (!callers || bridge.NumChannels < 2))
+            {
+                _ = PersistAsync(session);
+                return;
+            }
 
             // A queued call is connected only by app_queue's report of it (OnQueueCallerConnected,
             // OnAgentConnected): a member leg can enter a bridge that app_queue never connects, as a
@@ -1715,6 +1743,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             session.QueueVisitAbandonReported = false;
             session.QueueVisitEndedUnanswered = false;
             session.AwaitingAnswerAfterUnansweredVisit = false;
+            session.AwaitsStepAfterEmptyLeave = false;
             session.QueueVisitStartedAt = visitStartedAt;
             session.QueueVisitLossEpoch = entry.LossEpoch ?? server.ReadEventLossEpoch();
             session.QueueVisitJoinOrdinal = entry.JoinOrdinal;
@@ -1792,7 +1821,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// connects the caller, so the mark never keeps a visit from being announced.
     /// </para>
     /// </summary>
-    private void OnQueueCallerLeft(QueueCallerLeaveReport report, string serverId, ServerIndex index)
+    private void OnQueueCallerLeft(QueueCallerLeaveReport report, string serverId, ServerIndex index,
+        ServerSubscriptions attachment)
     {
         if (!index.ByChannelId.TryGetValue(report.UniqueId, out var session)) return;
 
@@ -1824,7 +1854,11 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 && !mayHaveLostEvents && IsExitKeyLeave(session.QueueVisitJoinLocation, report.Location);
             if (session.State == CallSessionState.Queued && (session.QueueVisitAbandonReported || leftByKey))
                 session.QueueVisitEndedUnanswered = true;
-            _ = PersistAsync(session);
+
+            // A call that was connected before is left alone at this leave, whatever state it had before the visit: its
+            // caller carries on in the dialplan with nobody. A call never connected waits for its caller's next report.
+            if (!(session.QueueVisitEndedUnanswered && session.HasBeenConnected && EnterLeftAlone(session, attachment)))
+                _ = PersistAsync(session);
 
             if (CurrentVisit(session, report.Queue) is not { } visit)
                 return;
@@ -2042,7 +2076,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// </summary>
     private static bool MakesConnection(CallSessionState? enteredFrom) =>
         enteredFrom is CallSessionState.Dialing or CallSessionState.Ringing or CallSessionState.Queued
-            or CallSessionState.Transferring;
+            or CallSessionState.Transferring or CallSessionState.LeftAlone;
 
     /// <summary>
     /// Records, for a move that makes a connection (<see cref="MakesConnection"/>), the agent and the member interface
@@ -2111,6 +2145,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         {
             CallSessionState.Queued => session.QueueVisitStartedAt,
             CallSessionState.Transferring => session.TransferringAt,
+            CallSessionState.LeftAlone => session.LeftAloneAt,
             _ => session.CreatedAt,
         };
         var wait = waitedFrom is { } start ? connectedAt - start : TimeSpan.Zero;
@@ -2822,6 +2857,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 return;
 
             var returned = ReturnFromUnansweredVisit(session, channel.UniqueId);
+            if (session.IsCaller(channel.UniqueId))
+                session.AwaitsStepAfterEmptyLeave = false;
             if (session.TryTransition(CallSessionState.Dialing))
             {
                 session.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow,
@@ -2853,7 +2890,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // it can still give up between the two. A queued call is connected only by app_queue's
             // report of the connection (OnQueueCallerConnected, OnAgentConnected); the dial outcome
             // stays in the trail above.
+            // A left-alone call is connected again only by a dial its caller placed that someone answered.
             if (channel.DialStatus == "ANSWER" && session.State != CallSessionState.Queued
+                && (session.State != CallSessionState.LeftAlone || session.IsCaller(channel.UniqueId))
                 && EnterConnected(session) is { } dialedFrom)
             {
                 RecordConnectionMember(session, dialedFrom, agentId: null, memberInterface: null);
@@ -2904,7 +2943,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Action<ChannelSnapshotCompletion> onChannelSnapshotCompleted,
         Action<string> onNoCallerDialBegan,
         Action<AsteriskChannel, string> onDialBegan,
-        Action<AsteriskChannel, string, string?> onDialEnded)
+        Action<AsteriskChannel, string, string?> onDialEnded,
+        Action<AsteriskBridge, string> onBridgeLeft,
+        Action<AsteriskChannel> onDialplanStep)
     {
         /// <summary>The gate every handler of this attachment runs through.</summary>
         public AttachmentGate Gate { get; } = gate;
@@ -2963,6 +3004,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelHeld += onHeld;
             Server.Channels.ChannelUnheld += onUnheld;
             Server.Bridges.ChannelEntered += onBridgeEntered;
+            Server.Bridges.ChannelLeft += onBridgeLeft;
+            Server.Channels.ChannelDialplanStep += onDialplanStep;
             Server.Bridges.BridgeDestroyed += onBridgeDestroyed;
             Server.Bridges.TransferOccurred += onTransfer;
             Server.Queues.CallerJoined += onCallerJoined;
@@ -2996,6 +3039,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelHeld -= onHeld;
             Server.Channels.ChannelUnheld -= onUnheld;
             Server.Bridges.ChannelEntered -= onBridgeEntered;
+            Server.Bridges.ChannelLeft -= onBridgeLeft;
+            Server.Channels.ChannelDialplanStep -= onDialplanStep;
             Server.Bridges.BridgeDestroyed -= onBridgeDestroyed;
             Server.Bridges.TransferOccurred -= onTransfer;
             Server.Queues.CallerJoined -= onCallerJoined;
