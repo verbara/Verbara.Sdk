@@ -970,7 +970,7 @@ and the AOT check reported the probe's exit code 143 as its own. The AOT check j
 workflow and `tools/verify-aot.sh` itself now opt out of .NET CLI telemetry, and the script checks each stage's exit code separately and names the stage of any failure,
 including one ended by a signal. Every existing check is unchanged. No package changes.
 
-### Changed — BREAKING: a connected inbound call ends on its caller's own hang-up cause (#PRNUM)
+### Changed — BREAKING: a connected inbound call ends on its caller's own hang-up cause (#818)
 
 `Verbara.Sdk.Sessions`: a connected inbound call that the session engine observed whole, from its creating channel,
 over the SDK's own `AmiConnection`, now ends on the caller's own cause: `Completed` with normal clearing when the
@@ -983,14 +983,14 @@ session handler or connection observer, or an `Events`/`Filter` action on that A
 still ends on the waiting caller's cause. The final state still follows the state table: a call still reported
 transferring ends `Failed`, as before.
 
-### Changed — BREAKING: a call with two overlapping holds stays on hold until its last held channel is resumed (#PRNUM)
+### Changed — BREAKING: a call with two overlapping holds stays on hold until its last held channel is resumed (#818)
 
 `Verbara.Sdk.Sessions`: `HoldTime` is the union of the hold intervals of the call's channels. A second hold while
 one runs joins it, an unhold of a channel that is not held ends nothing, and `CallResumedEvent` is raised once, at the
 end of hold of the last held channel (2.11 resumed the call, and stopped the clock, at the first unhold). Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0 with the SDK as the AMI observer, in both orders of the two ends of hold.
 
-### Added: `QueueSession.CallsLeftByKey` (#PRNUM)
+### Added: `QueueSession.CallsLeftByKey` (#818)
 
 `Verbara.Sdk.Sessions`: queue visits the caller left by pressing the queue's exit key, which app_queue counts neither
 answered nor abandoned. A visit is counted once, at the leave, when no abandon was reported, the leave's dialplan
