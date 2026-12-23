@@ -81,6 +81,11 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     /// </summary>
     private long _sequence;
 
+    // The last save of each call with a save still running, which the call's next save waits for (SaveAsync). An entry
+    // leaves when that save ends with none queued behind it. Guarded by _saveTailsGate.
+    private readonly Dictionary<string, Task> _saveTails = new(StringComparer.Ordinal);
+    private readonly Lock _saveTailsGate = new();
+
     /// <summary>
     /// Released ids taken off <see cref="_released"/>, with the newest count of each, whose write has not succeeded yet:
     /// kept for the next run until it does. Touched only by a maintenance run; runs never overlap.
@@ -355,8 +360,35 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var json = Serialize(snapshot);
         var owner = ArmedOwner;
         var seq = NextSaveSequence(owner);
-        await _dataSource.ExecuteAsync(UpsertSql(owner),
-            p => BindSaveParameters(p, session, snapshot, json, owner, seq), ct).ConfigureAwait(false);
+
+        // A call's saves run one after another, in the order they were called: the session manager does not wait for a
+        // save before it starts the next, and two saves of one call on two pooled connections could otherwise commit
+        // out of order and leave the older record, as one Redis connection never does.
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task previous;
+        lock (_saveTailsGate)
+        {
+            previous = _saveTails.TryGetValue(session.SessionId, out var tail) ? tail : Task.CompletedTask;
+            _saveTails[session.SessionId] = done.Task;
+        }
+
+        try
+        {
+            // Never faults: each tail completes in its save's finally.
+            await previous.ConfigureAwait(false);
+            await _dataSource.ExecuteAsync(UpsertSql(owner),
+                p => BindSaveParameters(p, session, snapshot, json, owner, seq), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_saveTailsGate)
+            {
+                if (_saveTails.TryGetValue(session.SessionId, out var tail) && ReferenceEquals(tail, done.Task))
+                    _saveTails.Remove(session.SessionId);
+            }
+
+            done.TrySetResult();
+        }
     }
 
     /// <inheritdoc />
