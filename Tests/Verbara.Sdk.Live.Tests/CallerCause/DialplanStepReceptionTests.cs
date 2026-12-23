@@ -227,6 +227,34 @@ public sealed class DialplanStepReceptionTests
     }
 
     [Fact]
+    public async Task Reception_ShouldBeReceivingAgain_WhenAReconnectFindsTheCapturedPermittedSessionAgain()
+    {
+        var log = new SignalingLogger<CallSessionManager>();
+        var second = new BootingAsterisk { BootedAtLogin = true };
+        await using var rig = await CallerCauseRig.StartAsync(second: second, managerLog: log);
+        await rig.ReplayAllAsync(Full);
+        Reading(rig).Reception.Should().Be(DialplanStepReception.Receiving, "premise: the first session is permitted");
+
+        await ReconnectAsync(rig, second);
+        var afterLogin = Reading(rig);
+        var frames = Full;
+        var firstStep = frames.ToList().FindIndex(f => f.Is("Newexten"));
+        await rig.ReplayAllAsync(frames.Take(firstStep + 1).ToList());
+        var atFirstStep = Reading(rig);
+        await rig.ReplayAllAsync(frames.Skip(firstStep + 1).ToList());
+
+        // The first session's first step spent the engine's ask for a step; the new session asks again, or its first
+        // step would never reach the engine.
+        using var scope = new AssertionScope();
+        afterLogin.Reception.Should().Be(DialplanStepReception.NotYetObserved, "a login starts a session with no evidence");
+        atFirstStep.Reception.Should().Be(DialplanStepReception.Receiving, "the new session's first step is its evidence");
+        Reading(rig).Reception.Should().Be(DialplanStepReception.Receiving, "the new session's steps are its evidence");
+        Reading(rig).PreviousSessionReception.Should().Be(DialplanStepReception.Receiving);
+        Warnings(log).Should().Be(0);
+        Recoveries(log).Should().Be(0, "nothing was missing");
+    }
+
+    [Fact]
     public async Task Reception_ShouldWarn_WhenAReconnectLosesTheCapturedDialplanClass()
     {
         var log = new SignalingLogger<CallSessionManager>();

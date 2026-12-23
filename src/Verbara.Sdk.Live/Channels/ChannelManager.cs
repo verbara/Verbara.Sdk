@@ -502,7 +502,8 @@ public sealed class ChannelManager
     /// Handle a <c>Newexten</c> event: the held channel moves to the reported dialplan step. <see cref="AsteriskChannel.Context"/>,
     /// <see cref="AsteriskChannel.Extension"/> and <see cref="AsteriskChannel.Priority"/> take the reported values and
     /// <see cref="AsteriskChannel.ExtensionHistory"/> records the visit, keeping the last 100. Then
-    /// <see cref="ChannelDialplanStep"/> is raised, when it has a subscriber; with none, the step queues nothing.
+    /// <see cref="ChannelDialplanStep"/> is raised, when it has a subscriber, and <see cref="DialplanStepNoticed"/>, when
+    /// the step was asked for; with neither, the step queues nothing.
     /// <para>
     /// A report for a channel the table does not hold, or one missing any of the three values, changes nothing, raises
     /// nothing and allocates nothing. Asterisk sends <c>Newexten</c> only to a manager user that reads the <c>dialplan</c> class
@@ -527,9 +528,20 @@ public sealed class ChannelManager
             channel.Extension = heldExten;
             channel.Priority = step;
             channel.AddExtensionHistory(new ExtensionHistoryEntry(heldContext, heldExten, step, DateTimeOffset.UtcNow));
-            if (ChannelDialplanStep is not null)
+            // The internal notice rides on the public event's entry, raised right after it, and is queued only for a
+            // step someone asked for: a channel armed by ArmDialplanStepNotice, or the first step after an arm of the
+            // whole table. Any other step costs Verbara.Sdk.Sessions two reads.
+            var notice = DialplanStepNoticed is not null && TakeDialplanStepNotice(channel);
+            if (ChannelDialplanStep is not null || notice)
             {
-                _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialplanStep, nameof(ChannelDialplanStep), (AsteriskChannel)c!), this, channel, null);
+                _events.Post(static (m, c, n) =>
+                {
+                    var manager = (ChannelManager)m;
+                    var stepped = (AsteriskChannel)c!;
+                    manager.Raise(manager.ChannelDialplanStep, nameof(ChannelDialplanStep), stepped);
+                    if (n is not null)
+                        manager.Raise(manager.DialplanStepNoticed, nameof(DialplanStepNoticed), stepped);
+                }, this, channel, notice ? channel : null);
                 posted = true;
             }
         }
@@ -695,6 +707,47 @@ public sealed class ChannelManager
     /// time a subscriber reads it; <see cref="AsteriskChannel.ExtensionHistory"/> keeps each step.
     /// </summary>
     public event Action<AsteriskChannel>? ChannelDialplanStep;
+
+    /// <summary>
+    /// Fires for a dialplan step someone asked for: the next step of a channel armed by
+    /// <see cref="ArmDialplanStepNotice(string)"/>, and the first step of any channel after
+    /// <see cref="ArmDialplanStepNotice()"/>. Each arm is spent by the step it notices. Read by Verbara.Sdk.Sessions,
+    /// which needs only those steps: unlike a subscriber to <see cref="ChannelDialplanStep"/>, a subscriber here queues
+    /// nothing for any other step. Raised from the same queued notification as <see cref="ChannelDialplanStep"/>, right
+    /// after it; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel>? DialplanStepNoticed;
+
+    // 1 while the next step of any channel is noticed; spent by that step. Written with Interlocked, read with Volatile.
+    private int _nextStepNoticed;
+
+    /// <summary>
+    /// Asks for the next dialplan step of any channel on <see cref="DialplanStepNoticed"/>. Called by Verbara.Sdk.Sessions
+    /// when it attaches and when it reads a new AMI session, and by the server before it reloads a new session.
+    /// </summary>
+    internal void ArmDialplanStepNotice() => Interlocked.Exchange(ref _nextStepNoticed, 1);
+
+    /// <summary>
+    /// Asks for the next dialplan step of the channel <paramref name="uniqueId"/> on <see cref="DialplanStepNoticed"/>;
+    /// a channel the table does not hold is ignored.
+    /// </summary>
+    internal void ArmDialplanStepNotice(string uniqueId)
+    {
+        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            return;
+        lock (channel.SyncRoot)
+            channel.NextStepNoticed = true;
+    }
+
+    // Under the channel's lock: spends the channel's arm and the table's, and says whether either was set.
+    private bool TakeDialplanStepNotice(AsteriskChannel channel)
+    {
+        var noticed = channel.NextStepNoticed;
+        channel.NextStepNoticed = false;
+        if (Volatile.Read(ref _nextStepNoticed) != 0 && Interlocked.Exchange(ref _nextStepNoticed, 0) != 0)
+            noticed = true;
+        return noticed;
+    }
 
     /// <summary>
     /// Fires for each <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
@@ -1254,6 +1307,9 @@ internal sealed class SnapshotReadWindow : IDisposable
 public sealed class AsteriskChannel : LiveObjectBase
 {
     internal readonly Lock SyncRoot = new();
+
+    /// <summary>Whether the channel's next dialplan step is noticed (<c>ChannelManager.DialplanStepNoticed</c>); under <see cref="SyncRoot"/>.</summary>
+    internal bool NextStepNoticed;
 
     public override string Id => UniqueId;
     public string UniqueId { get; init; } = string.Empty;

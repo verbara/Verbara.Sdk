@@ -402,7 +402,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onHeld = Gated<AsteriskChannel>(gate, arg => OnChannelHeld(arg, serverId, index, attachment));
         var onUnheld = Gated<AsteriskChannel>(gate, arg => OnChannelUnheld(arg, serverId, index, attachment));
         var onBridgeEntered = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelEntered(bridge, id, serverId, index, attachment));
-        var onBridgeLeft = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelLeft(bridge, id, index));
+        var onBridgeLeft = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelLeft(bridge, id, index, attachment));
         var onDialplanStep = Gated<AsteriskChannel>(gate, arg => OnDialplanStep(arg, serverId, index, attachment));
         var onBridgeDestroyed = Gated<AsteriskBridge>(gate, arg => OnBridgeDestroyed(arg, serverId, index));
         var onTransfer = Gated<BridgeTransferInfo>(gate, info => OnTransfer(info, serverId, index, attachment));
@@ -3011,7 +3011,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelUnheld += onUnheld;
             Server.Bridges.ChannelEntered += onBridgeEntered;
             Server.Bridges.ChannelLeft += onBridgeLeft;
-            Server.Channels.ChannelDialplanStep += onDialplanStep;
+            // Only the steps the engine asks for: the first one after the arm below or a new AMI session, and a caller's
+            // next one after an empty bridge leave. Any other step queues nothing for the engine.
+            Server.Channels.DialplanStepNoticed += onDialplanStep;
+            Server.Channels.ArmDialplanStepNotice();
             Server.Bridges.BridgeDestroyed += onBridgeDestroyed;
             Server.Bridges.TransferOccurred += onTransfer;
             Server.Queues.CallerJoined += onCallerJoined;
@@ -3046,7 +3049,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelUnheld -= onUnheld;
             Server.Bridges.ChannelEntered -= onBridgeEntered;
             Server.Bridges.ChannelLeft -= onBridgeLeft;
-            Server.Channels.ChannelDialplanStep -= onDialplanStep;
+            Server.Channels.DialplanStepNoticed -= onDialplanStep;
             Server.Bridges.BridgeDestroyed -= onBridgeDestroyed;
             Server.Bridges.TransferOccurred -= onTransfer;
             Server.Queues.CallerJoined -= onCallerJoined;

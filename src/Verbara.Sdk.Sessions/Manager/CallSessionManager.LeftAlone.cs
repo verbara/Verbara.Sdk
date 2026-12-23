@@ -33,9 +33,10 @@ public sealed partial class CallSessionManager
     /// channel of a connected or held call and the bridge it left is now empty, the call is marked to wait for that
     /// channel's next own report. Its next dialplan step leaves the call alone (<see cref="OnDialplanStep"/>); a hang-up,
     /// a dial, a bridge entry or a queue join clears the mark. The mark is read at the next report, never from a step
-    /// seen before the leave: in a blind transfer the caller's step at the target comes before its leave.
+    /// seen before the leave: in a blind transfer the caller's step at the target comes before its leave. A marked call
+    /// asks Live for that channel's next step, the only one of its steps the engine is handed.
     /// </summary>
-    private void OnBridgeChannelLeft(AsteriskBridge bridge, string uniqueId, ServerIndex index)
+    private void OnBridgeChannelLeft(AsteriskBridge bridge, string uniqueId, ServerIndex index, ServerSubscriptions attachment)
     {
         if (!index.ByChannelId.TryGetValue(uniqueId, out var session)) return;
 
@@ -47,12 +48,15 @@ public sealed partial class CallSessionManager
             session.AwaitsStepAfterEmptyLeave = session.State is CallSessionState.Connected or CallSessionState.OnHold
                 && session.IsCaller(uniqueId)
                 && bridge.NumChannels == 0;
+            if (session.AwaitsStepAfterEmptyLeave)
+                attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
         }
     }
 
     /// <summary>
-    /// A dialplan step of a channel Live holds (<c>Newexten</c>). It first counts as evidence that the server's AMI session
-    /// receives dialplan steps. Then, when the channel is the caller's own of a call marked by an empty bridge leave
+    /// A dialplan step of a channel Live holds (<c>Newexten</c>) that the engine asked for
+    /// (<c>ChannelManager.DialplanStepNoticed</c>): the first one after an arm, and a marked caller's next one. It first
+    /// counts as evidence that the server's AMI session receives dialplan steps. Then, when the channel is the caller's own of a call marked by an empty bridge leave
     /// (<see cref="OnBridgeChannelLeft"/>), the call still connected or on hold, the call is left alone; a step into the
     /// hang-up extension <c>h</c> is the hang-up's, not the dialplan carrying on, and only clears the mark.
     /// </summary>
@@ -123,8 +127,8 @@ public sealed partial class CallSessionManager
         var mark = _serverSubs.TryGetValue(serverId, out var attachment) ? attachment.Server.ReadSessionLossMark() : null;
         lock (state.Gate)
         {
-            if (mark is { } current)
-                RollLocked(state, current);
+            if (mark is { } current && RollLocked(state, current))
+                attachment!.Server.Channels.ArmDialplanStepNotice();
             return new DialplanStepReport(serverId, state.Value, state.ChangedAt, state.Previous);
         }
     }
@@ -141,12 +145,13 @@ public sealed partial class CallSessionManager
     /// <summary>
     /// Moves the reading to the AMI session <paramref name="mark"/> names when it is not the one the reading is for: that
     /// session's value becomes not yet observed, and a value the earlier one verified is kept as the previous one.
-    /// Called under the state's gate.
+    /// Returns whether the reading moved; a caller that moved it asks Live for the next step
+    /// (<c>ChannelManager.ArmDialplanStepNotice()</c>), the new session's evidence. Called under the state's gate.
     /// </summary>
-    private void RollLocked(DialplanStepState state, SessionLossMark mark)
+    private bool RollLocked(DialplanStepState state, SessionLossMark mark)
     {
         if (state.Keyed && state.Connection == mark.ConnectionId && state.Session == mark.Session)
-            return;
+            return false;
 
         var first = !state.Keyed;
         state.Keyed = true;
@@ -159,6 +164,8 @@ public sealed partial class CallSessionManager
             state.Value = DialplanStepReception.NotYetObserved;
             state.ChangedAt = _timeProvider.GetUtcNow();
         }
+
+        return true;
     }
 
     /// <summary>
@@ -170,7 +177,12 @@ public sealed partial class CallSessionManager
         if (index.Reception is not { } state || attachment.Server.ReadSessionLossMark() is not { } mark)
             return;
         lock (state.Gate)
+        {
+            // Until a step of this session is read, the next one is asked for, whether or not the reading moved here.
             RollLocked(state, mark);
+            if (state.Value != DialplanStepReception.Receiving)
+                attachment.Server.Channels.ArmDialplanStepNotice();
+        }
     }
 
     /// <summary>
@@ -226,7 +238,8 @@ public sealed partial class CallSessionManager
 
         lock (state.Gate)
         {
-            RollLocked(state, mark);
+            if (RollLocked(state, mark))
+                attachment.Server.Channels.ArmDialplanStepNotice();
             if (state.Value != DialplanStepReception.NotYetObserved)
                 return;
             state.Value = DialplanStepReception.NotReceiving;

@@ -988,6 +988,8 @@ public sealed class VerbaraServer : IVerbaraServer
         // First, before anything is reloaded or delivered: every event the outage swallowed lies before it.
         Interlocked.Increment(ref _reconnects);
         Volatile.Write(ref _channelTableVerified, 0);
+        // The new session's first dialplan step is the session engine's evidence that steps arrive on it.
+        Channels.ArmDialplanStepNotice();
 
         // A new AMI session: the channel reconciliation's first refusal on it is a Warning again.
         Volatile.Write(ref _statusRefusalWarned, 0);
