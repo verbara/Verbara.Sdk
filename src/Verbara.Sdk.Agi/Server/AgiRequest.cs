@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Verbara.Sdk;
 
 namespace Verbara.Sdk.Agi.Server;
@@ -46,20 +49,126 @@ public sealed class AgiRequest : IAgiRequest
     /// Parse AGI request from key: value lines.
     /// Lines are in format "agi_key: value" terminated by a blank line.
     /// </summary>
-    public static AgiRequest Parse(IEnumerable<string> lines)
+    /// <remarks>
+    /// Asterisk writes each variable on one line, <c>agi_&lt;name&gt;: &lt;value&gt;</c>, each once and in a fixed order
+    /// (<c>agi_network</c>, <c>agi_network_script</c>, <c>agi_request</c>, <c>agi_channel</c>, … <c>agi_threadid</c>,
+    /// then <c>agi_arg_1</c>, <c>agi_arg_2</c>, …), and does not escape the values: a value holding a line feed, a
+    /// caller's number or name for example, arrives as more than one line, and the line after the break can be shaped
+    /// like another variable. Its bytes cannot be told from a line of Asterisk's own, so the value cannot be rebuilt.
+    /// The lines are therefore refused, with an <see cref="AgiException"/>, when one is not an <c>agi_</c> variable
+    /// line (a name of letters, digits and <c>_</c>, then <c>:</c>), when a variable comes twice, or when a variable
+    /// Asterisk writes comes after one Asterisk writes later. A variable Asterisk does not write is accepted once,
+    /// anywhere. Up to 2.11.x a repeated variable replaced the earlier one and a line that was not a variable was
+    /// skipped.
+    /// <para>
+    /// A value holding two line feeds in a row ends the block at the blank line inside it; the lines read up to there
+    /// can be ones Asterisk writes, so they are read as the whole block, and Asterisk's remaining lines are read by
+    /// the first command as its reply. A line feed in the last value of the block can likewise add variables Asterisk
+    /// would write after it (a further <c>agi_arg_</c> line).
+    /// </para>
+    /// </remarks>
+    /// <exception cref="AgiException">The lines are not a block Asterisk writes for values with no line feed.</exception>
+    public static AgiRequest Parse(IEnumerable<string> lines) =>
+        TryParse(lines, out var request, out var refusal) ? request : throw new AgiException(refusal);
+
+    /// <summary>
+    /// Parses the lines as <see cref="Parse"/> does, and returns <see langword="false"/> with the reason instead of
+    /// throwing when they are refused.
+    /// </summary>
+    internal static bool TryParse(
+        IEnumerable<string> lines,
+        [NotNullWhen(true)] out AgiRequest? request,
+        [NotNullWhen(false)] out string? refusal)
     {
         var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var lastRank = -1L;
+        var lineNumber = 0;
         foreach (var line in lines)
         {
+            lineNumber++;
             var colonIdx = line.IndexOf(':');
-            if (colonIdx > 0)
+            if (colonIdx < 0 || !IsVariableName(line.AsSpan(0, colonIdx)))
             {
-                var key = line[..colonIdx].Trim();
-                var value = line[(colonIdx + 1)..].Trim();
-                vars[key] = value;
+                request = null;
+                refusal = $"AGI environment line {lineNumber} is not an agi_ variable line: a value in the block holds a line feed.";
+                return false;
             }
+
+            var key = line[..colonIdx];
+            if (vars.ContainsKey(key))
+            {
+                request = null;
+                refusal = $"AGI environment variable {key} comes twice (line {lineNumber}): a value in the block holds a line feed.";
+                return false;
+            }
+
+            var rank = RankOf(key);
+            if (rank >= 0)
+            {
+                if (rank <= lastRank)
+                {
+                    request = null;
+                    refusal = $"AGI environment variable {key} comes after a variable Asterisk writes later (line {lineNumber}): a value in the block holds a line feed.";
+                    return false;
+                }
+
+                lastRank = rank;
+            }
+
+            vars[key] = line[(colonIdx + 1)..].Trim();
         }
 
-        return new AgiRequest(vars);
+        request = new AgiRequest(vars);
+        refusal = null;
+        return true;
+    }
+
+    private const string VariablePrefix = "agi_";
+    private const string ArgumentPrefix = "agi_arg_";
+
+    // The variables Asterisk writes, in the order it writes them (launch_netscript, then setup_env, res/res_agi.c;
+    // the same in 22.12.0, 23.6.0 and 24.0.0). The argument lines agi_arg_<n> follow, in ascending n.
+    private static readonly string[] AsteriskOrder =
+    [
+        "agi_network", "agi_network_script", "agi_request", "agi_channel", "agi_language", "agi_type", "agi_uniqueid",
+        "agi_version", "agi_callerid", "agi_calleridname", "agi_callingpres", "agi_callingani2", "agi_callington",
+        "agi_callingtns", "agi_dnid", "agi_rdnis", "agi_context", "agi_extension", "agi_priority", "agi_enhanced",
+        "agi_accountcode", "agi_threadid",
+    ];
+
+    private static readonly FrozenDictionary<string, int> Ranks = AsteriskOrder
+        .Select((name, index) => (name, index))
+        .ToFrozenDictionary(entry => entry.name, entry => entry.index, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Where Asterisk writes <paramref name="key"/> in its block, or <c>-1</c> for a variable it does not write.
+    /// </summary>
+    private static long RankOf(string key)
+    {
+        if (Ranks.TryGetValue(key, out var rank))
+            return rank;
+
+        if (key.StartsWith(ArgumentPrefix, StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(key.AsSpan(ArgumentPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+        {
+            return (long)AsteriskOrder.Length + n;
+        }
+
+        return -1;
+    }
+
+    /// <summary>An <c>agi_</c> name of ASCII letters, digits and <c>_</c>, as every name Asterisk writes.</summary>
+    private static bool IsVariableName(ReadOnlySpan<char> name)
+    {
+        if (name.Length <= VariablePrefix.Length || !name.StartsWith(VariablePrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        foreach (var c in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c != '_')
+                return false;
+        }
+
+        return true;
     }
 }

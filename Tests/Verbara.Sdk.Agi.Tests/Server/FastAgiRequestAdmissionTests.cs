@@ -213,6 +213,58 @@ public sealed class FastAgiRequestAdmissionTests
         }
     }
 
+    // ------------------------------------------- a line feed inside a value: the block is refused
+
+    [Theory]
+    [InlineData("simple")]
+    [InlineData("catchall-answer")]
+    public async Task HandleConnectionAsync_ShouldRunNoScriptAndLogOneWarning_WhenACallerIdLineBreakRepeatsTheScriptVariable(
+        string strategy)
+    {
+        // Arrange: Asterisk names the unmapped script "other"; the caller's number carries a line feed followed by a line
+        // naming the mapped one.
+        using var counters = new AgiCounters();
+        using var spans = new SpanCapture();
+        var logger = new CountingLogger();
+        var script = new CountingScript(answer: strategy == "catchall-answer");
+        var server = new FastAgiServer(0, CreateStrategy(strategy, script), logger)
+        {
+            ConnectionTimeout = TimeSpan.FromSeconds(30),
+        };
+        var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, 1);
+        const string block =
+            "agi_network: yes\nagi_network_script: other\nagi_request: agi://host/other\nagi_channel: PJSIP/1\n"
+            + "agi_uniqueid: 1700000000.1\nagi_callerid: x\nagi_network_script: hello\nagi_calleridname: n\n"
+            + "agi_context: c\nagi_extension: 1\nagi_priority: 1\n\n";
+
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            // Act
+            await BlockPeerAsync(server.BoundPort, block);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+
+            // Assert
+            var seen = Describe(counters, spans, logger, script);
+            using (new AssertionScope())
+            {
+                script.Entries.Should().Be(0, "a block Asterisk does not write for clean values runs no script; seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsExecuted).Should().Be(0, "seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsNotFound).Should().Be(0, "the refused block is not mapped at all; seen: {0}", seen);
+                counters.Failed.Should().Be(0, "seen: {0}", seen);
+                spans.Total.Should().Be(0, "no script, so no script span; seen: {0}", seen);
+                logger.Count(LogLevel.Warning, "EnvironmentRefused").Should().Be(1, "one Warning per refused block; seen: {0}", seen);
+                logger.Count(LogLevel.Warning).Should().Be(1, "seen: {0}", seen);
+                logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(0, "the block was complete; seen: {0}", seen);
+                server.IsRunning.Should().BeTrue();
+            }
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
+    }
+
     // ------------------------------------------------------------------------------------ peers
 
     private static async Task RunPeersAsync(int port, string peer)
@@ -287,6 +339,25 @@ public sealed class FastAgiRequestAdmissionTests
         using var cts = new CancellationTokenSource(SignalTimeout);
         while (await reader.ReadLineAsync(cts.Token) is not null)
             await stream.WriteAsync("200 result=0\n"u8.ToArray(), cts.Token);
+    }
+
+    private static async Task BlockPeerAsync(int port, string block)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        var stream = client.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(block));
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        using var cts = new CancellationTokenSource(SignalTimeout);
+        try
+        {
+            while (await reader.ReadLineAsync(cts.Token) is not null)
+                await stream.WriteAsync("200 result=0\n"u8.ToArray(), cts.Token);
+        }
+        catch (IOException)
+        {
+            // The server reset its side instead of closing it; the fence decides what that means.
+        }
     }
 
     // ------------------------------------------------------------------------------- strategies

@@ -30,6 +30,9 @@ internal static partial class FastAgiServerLog
     [LoggerMessage(Level = LogLevel.Debug, Message = "[AGI] Connection closed before a request was read")]
     public static partial void ClosedBeforeRequest(ILogger logger);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[AGI] Request refused, no script run: {Reason}")]
+    public static partial void EnvironmentRefused(ILogger logger, string reason);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "[AGI] Connection error")]
     public static partial void ConnectionError(ILogger logger, Exception exception);
 
@@ -276,6 +279,14 @@ public sealed class FastAgiServer : IAgiServer
             var request = await reader.TryReadRequestAsync(connectionCt).ConfigureAwait(false);
             if (request is null)
             {
+                if (reader.RequestRefusal is { } refusal)
+                {
+                    // A complete block Asterisk does not write for values with no line feed: a value in it (a caller's
+                    // number or name) carried one, and the variables cannot be told from the value. No script runs.
+                    FastAgiServerLog.EnvironmentRefused(_logger, refusal);
+                    return;
+                }
+
                 // The stream ended before the blank line that ends the request: a reset or a close
                 // with no request (a liveness probe, a scanner) is not served.
                 FastAgiServerLog.ClosedBeforeRequest(_logger);

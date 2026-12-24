@@ -27,6 +27,11 @@ public sealed class FastAgiReader
     /// When the stream ends before the blank line, the request is parsed from the lines read so far
     /// (none at all gives a request whose <see cref="AgiRequest.Script"/> is <see langword="null"/>).
     /// </summary>
+    /// <remarks>
+    /// The lines are parsed by <see cref="AgiRequest.Parse"/>, which refuses a block whose values hold a line feed where
+    /// that shows (a variable twice, out of Asterisk's order, or a line that is not a variable).
+    /// </remarks>
+    /// <exception cref="AgiException">The block is refused: a value in it holds a line feed.</exception>
     public async ValueTask<AgiRequest> ReadRequestAsync(CancellationToken ct = default)
     {
         var (lines, _) = await ReadHeaderLinesAsync(ct).ConfigureAwait(false);
@@ -36,13 +41,26 @@ public sealed class FastAgiReader
     /// <summary>
     /// Read the AGI request header, or <see langword="null"/> when the stream ends before the blank
     /// line that terminates it: a request is complete only at that line, so a connection that resets
-    /// or closes first carries no request.
+    /// or closes first carries no request. A complete block that <see cref="AgiRequest.Parse"/> refuses also gives
+    /// <see langword="null"/>, with the reason in <see cref="RequestRefusal"/>.
     /// </summary>
     internal async ValueTask<AgiRequest?> TryReadRequestAsync(CancellationToken ct = default)
     {
         var (lines, complete) = await ReadHeaderLinesAsync(ct).ConfigureAwait(false);
-        return complete ? AgiRequest.Parse(lines) : null;
+        if (!complete)
+            return null;
+
+        if (AgiRequest.TryParse(lines, out var request, out var refusal))
+            return request;
+
+        RequestRefusal = refusal;
+        return null;
     }
+
+    /// <summary>
+    /// Why <see cref="TryReadRequestAsync"/> refused a complete block, or <see langword="null"/> when it did not.
+    /// </summary>
+    internal string? RequestRefusal { get; private set; }
 
     private async ValueTask<(List<string> Lines, bool Complete)> ReadHeaderLinesAsync(CancellationToken ct)
     {
