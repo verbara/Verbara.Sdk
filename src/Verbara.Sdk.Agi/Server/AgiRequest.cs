@@ -52,9 +52,9 @@ public sealed class AgiRequest : IAgiRequest
     /// <remarks>
     /// Asterisk writes each variable on one line, <c>agi_&lt;name&gt;: &lt;value&gt;</c>, each once and in a fixed order
     /// (<c>agi_network</c>, <c>agi_network_script</c>, <c>agi_request</c>, <c>agi_channel</c>, … <c>agi_threadid</c>,
-    /// then <c>agi_arg_1</c>, <c>agi_arg_2</c>, …), and does not escape the values: a value holding a line feed, a
-    /// caller's number or name for example, arrives as more than one line, and the line after the break can be shaped
-    /// like another variable. Its bytes cannot be told from a line of Asterisk's own, so the value cannot be rebuilt.
+    /// then <c>agi_arg_1</c>, <c>agi_arg_2</c>, …). A value holding a line feed, a caller's number or name for
+    /// example, would arrive as more than one line, and the line after the break could be shaped like another variable.
+    /// Its bytes cannot be told from a line of Asterisk's own, so the value cannot be rebuilt.
     /// The lines are therefore refused, with an <see cref="AgiException"/>, when one is not an <c>agi_</c> variable
     /// line (a name of letters, digits and <c>_</c>, then <c>:</c>), when a variable comes twice, or when a variable
     /// Asterisk writes comes after one Asterisk writes later. A variable Asterisk does not write is accepted once,

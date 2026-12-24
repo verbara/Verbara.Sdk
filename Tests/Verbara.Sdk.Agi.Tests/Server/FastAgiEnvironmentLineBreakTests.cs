@@ -9,9 +9,9 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// <summary>
 /// What the reader of the AGI environment block does with a value that holds a line feed. Asterisk writes the block
 /// with one <c>agi_&lt;name&gt;: &lt;value&gt;</c> line per variable, each variable once, in a fixed order, and a blank
-/// line after the last; it does not escape the values (<c>setup_env</c> and <c>launch_netscript</c> in
-/// <c>res/res_agi.c</c>, the same in 22.12.0, 23.6.0 and 24.0.0). A caller's number or name holding a line feed
-/// therefore arrives as more than one line, and the line after the break can be shaped like another variable.
+/// line after the last (<c>setup_env</c> and <c>launch_netscript</c> in <c>res/res_agi.c</c>, the same in 22.12.0,
+/// 23.6.0 and 24.0.0). A caller's number or name holding a line feed would arrive as more than one line, and the line
+/// after the break could be shaped like another variable.
 /// </summary>
 /// <remarks>
 /// <para>

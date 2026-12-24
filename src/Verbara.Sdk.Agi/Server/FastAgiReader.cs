@@ -31,7 +31,9 @@ public sealed class FastAgiReader
     /// The lines are parsed by <see cref="AgiRequest.Parse"/>, which refuses a block whose values hold a line feed where
     /// that shows (a variable twice, out of Asterisk's order, or a line that is not a variable).
     /// </remarks>
-    /// <exception cref="AgiException">The block is refused: a value in it holds a line feed.</exception>
+    /// <exception cref="AgiException">
+    /// The block is refused: it is not one Asterisk writes for values with no line feed.
+    /// </exception>
     public async ValueTask<AgiRequest> ReadRequestAsync(CancellationToken ct = default)
     {
         var (lines, _) = await ReadHeaderLinesAsync(ct).ConfigureAwait(false);

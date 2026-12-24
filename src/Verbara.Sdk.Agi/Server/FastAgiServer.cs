@@ -282,7 +282,7 @@ public sealed class FastAgiServer : IAgiServer
                 if (reader.RequestRefusal is { } refusal)
                 {
                     // A complete block Asterisk does not write for values with no line feed: a value in it (a caller's
-                    // number or name) carried one, and the variables cannot be told from the value. No script runs.
+                    // number or name) may hold one, and the variables cannot be told from the value. No script runs.
                     FastAgiServerLog.EnvironmentRefused(_logger, refusal);
                     return;
                 }
