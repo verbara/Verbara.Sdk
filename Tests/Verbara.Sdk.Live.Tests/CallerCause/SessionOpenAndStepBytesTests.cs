@@ -1,0 +1,277 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using FluentAssertions;
+using FluentAssertions.Execution;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Verbara.Sdk.Ami.Connection;
+using Verbara.Sdk.Ami.Transport;
+using Verbara.Sdk.Enums;
+using Verbara.Sdk.Live.Server;
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Extensions;
+using Verbara.Sdk.Sessions.Manager;
+
+namespace Verbara.Sdk.Live.Tests.CallerCause;
+
+/// <summary>
+/// The exact bytes of two per-call costs of the session engine, read with the per-thread allocation counter: the
+/// dialplan step that leaves a pending call alone, and the episode state a call that opens with the caller-cause proof
+/// allocates at its open. Each is paid once per call, never per event; a byte more or less fails here before it reaches a
+/// benchmark run.
+/// </summary>
+/// <remarks>
+/// Every reading starts from a fresh manager and server built outside the measured round, so each round consumes state
+/// of its own. The calls are driven through the server's channel and bridge tables, the way a server delivers them.
+/// </remarks>
+public sealed class SessionOpenAndStepBytesTests
+{
+    private const string ServerId = "srv-1";
+    private const int Calls = 100;
+
+    // A channel keeps its last 100 steps; filled first, each later step replaces one entry and the list never grows.
+    private const int FilledHistory = 101;
+
+    // The frozen readings. A pending call's step: what entering the left-alone state costs on top of the step itself
+    // (the state change, its notification and the save). The proven episode state: the object a call that opens with
+    // the caller-cause proof holds the proof and its dials in (176 bytes before this release added the PBX's answer, the
+    // left-alone instant and the caller's open dials to it).
+    private const long PendingStepExtraBytes = 400;
+    private const long ProvenEpisodeStateBytes = 248;
+
+    private static readonly string[] Callers = Ids("1700000010.");
+    private static readonly string[] Agents = Ids("1700000011.");
+    private static readonly string[] CallerNames = Callers.Select(static id => "PJSIP/trunk-" + id).ToArray();
+    private static readonly string[] AgentNames = Agents.Select(static id => "PJSIP/agent-" + id).ToArray();
+    private static readonly string[] Bridges = Callers.Select(static id => "bridge-" + id).ToArray();
+
+    private static string[] Ids(string prefix) => Enumerable.Range(0, Calls)
+        .Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+
+    [Fact]
+    public void OnNewExten_ShouldCostExactlyTheLeftAloneEntryMore_WhenTheStepLeavesAPendingCallAlone()
+    {
+        using var rig = new Rig();
+
+        var awaited = AllocationReadings.MeasureAfter(() => rig.ConnectedWithFullHistory(leaveEmpty: true), rig.StepAll);
+        var pendingStates = rig.States();
+        var unawaited = AllocationReadings.MeasureAfter(() => rig.ConnectedWithFullHistory(leaveEmpty: false), rig.StepAll);
+        var connectedStates = rig.States();
+
+        using var scope = new AssertionScope();
+        pendingStates.Should().Be("LeftAlone:" + Calls, "premise: every pending call's step left it alone");
+        connectedStates.Should().Be("Connected:" + Calls, "premise: a step of a caller still in its bridge moves nothing");
+        unawaited.Should().BePositive("premise: a step records its visit in the channel's history");
+        ((awaited - unawaited) % Calls).Should().Be(0, "every pending call pays the same");
+        ((awaited - unawaited) / Calls).Should().Be(PendingStepExtraBytes,
+            "a pending call's step costs the left-alone entry and nothing else, once per call");
+    }
+
+    [Fact]
+    public void Open_ShouldAllocateTheProvenEpisodeStateOncePerCall_WhenTheCallOpensWithTheProof()
+    {
+        using var rig = new Rig();
+
+        var proof = AllocationReadings.MeasureAfter(rig.FreshSessions, rig.ProveAll);
+        rig.Build(overAmiConnection: true);
+        rig.ArriveAndAnswerAll();
+        var provenOverAmi = rig.ProvenCalls();
+        rig.Build(overAmiConnection: false);
+        rig.ArriveAndAnswerAll();
+        var provenElsewhere = rig.ProvenCalls();
+
+        using var scope = new AssertionScope();
+        provenOverAmi.Should().Be(Calls, "premise: every call that arrives over the SDK's AMI connection opens with the proof");
+        provenElsewhere.Should().Be(0, "premise: a connection that names no AMI session gives no proof");
+        (proof % Calls).Should().Be(0, "every proven call pays the same");
+        (proof / Calls).Should().Be(ProvenEpisodeStateBytes,
+            "the proof and the caller's dials live in one episode state, allocated once at the open");
+    }
+
+    private sealed class Rig : IDisposable
+    {
+        private CallSessionManager? _manager;
+        private VerbaraServer? _server;
+        private AmiConnection? _ami;
+        private CallSession[] _sessions = [];
+
+        public void Build(bool overAmiConnection)
+        {
+            Dispose();
+            _manager = new CallSessionManager(Options.Create(new SessionOptions()),
+                NullLogger<CallSessionManager>.Instance, new KeepNothingStore());
+            IAmiConnection connection;
+            if (overAmiConnection)
+            {
+                _ami = new AmiConnection(Options.Create(new AmiConnectionOptions()), new NeverOpenedSocketFactory(),
+                    NullLogger<AmiConnection>.Instance);
+                connection = _ami;
+            }
+            else
+            {
+                connection = new IdleAmiConnection();
+            }
+
+            _server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
+            _manager.AttachToServer(_server, ServerId);
+        }
+
+        /// <summary>
+        /// Connected calls whose callers' step histories are full; with <paramref name="leaveEmpty"/>, each agent then
+        /// leaves the bridge and hangs up and each caller leaves it empty, so the call waits for its caller's next step.
+        /// </summary>
+        public void ConnectedWithFullHistory(bool leaveEmpty)
+        {
+            Build(overAmiConnection: false);
+            ArriveAll();
+            ConnectAll();
+            for (var h = 0; h < FilledHistory; h++)
+                StepAll();
+            if (!leaveEmpty)
+                return;
+            for (var i = 0; i < Calls; i++)
+            {
+                _server!.Bridges.OnChannelLeft(Bridges[i], Agents[i]);
+                _server.Channels.OnHangup(Agents[i], HangupCause.NormalClearing);
+                _server.Bridges.OnChannelLeft(Bridges[i], Callers[i]);
+            }
+        }
+
+        public void ArriveAndAnswerAll()
+        {
+            ArriveAll();
+            for (var i = 0; i < Calls; i++)
+                _server!.Channels.OnNewState(Callers[i], ChannelState.Up);
+        }
+
+        public void StepAll()
+        {
+            for (var i = 0; i < Calls; i++)
+                _server!.Channels.OnNewExten(Callers[i], "from-trunk", "600", 3);
+        }
+
+        public void FreshSessions()
+        {
+            _sessions = new CallSession[Calls];
+            for (var i = 0; i < Calls; i++)
+                _sessions[i] = new CallSession(Callers[i], Callers[i], ServerId, CallDirection.Inbound);
+        }
+
+        /// <summary>Gives each fresh session a proof, as the open does: the first write of its episode state.</summary>
+        public void ProveAll()
+        {
+            for (var i = 0; i < _sessions.Length; i++)
+                _sessions[i].CallerCauseProof = new CallerCauseProof();
+        }
+
+        public int ProvenCalls() => _manager!.ActiveSessions.Count(static s => s.CallerCauseProof is not null);
+
+        public string States() => string.Join(",", _manager!.ActiveSessions.GroupBy(static s => s.State)
+            .Select(static g => g.Key + ":" + g.Count().ToString(CultureInfo.InvariantCulture)));
+
+        public void Dispose()
+        {
+            _manager?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _ami?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _manager = null;
+            _server = null;
+            _ami = null;
+        }
+
+        private void ArriveAll()
+        {
+            for (var i = 0; i < Calls; i++)
+                _server!.Channels.OnNewChannel(Callers[i], CallerNames[i], ChannelState.Ring, context: "from-trunk",
+                    linkedId: Callers[i]);
+        }
+
+        private void ConnectAll()
+        {
+            for (var i = 0; i < Calls; i++)
+            {
+                var server = _server!;
+                server.Channels.OnNewChannel(Agents[i], AgentNames[i], ChannelState.Down, context: "agents",
+                    linkedId: Callers[i]);
+                server.Channels.OnDialBegin(Callers[i], Agents[i], AgentNames[i], "agent");
+                server.Channels.OnNewState(Agents[i], ChannelState.Up);
+                server.Channels.OnDialEnd(Callers[i], "ANSWER");
+                server.Channels.OnNewState(Callers[i], ChannelState.Up);
+                server.Bridges.OnBridgeCreated(Bridges[i], "basic", "simple_bridge", null, null);
+                server.Bridges.OnChannelEntered(Bridges[i], Agents[i]);
+                server.Bridges.OnChannelEntered(Bridges[i], Callers[i]);
+            }
+        }
+    }
+
+    /// <summary>A store that keeps nothing, so a save costs the manager's call and nothing else.</summary>
+    private sealed class KeepNothingStore : SessionStoreBase
+    {
+        public override ValueTask SaveAsync(CallSession session, CancellationToken ct) => ValueTask.CompletedTask;
+
+        public override ValueTask<CallSession?> GetAsync(string sessionId, CancellationToken ct) =>
+            ValueTask.FromResult<CallSession?>(null);
+    }
+
+    /// <summary>The socket factory of an <see cref="AmiConnection"/> these tests never connect.</summary>
+    private sealed class NeverOpenedSocketFactory : ISocketConnectionFactory
+    {
+        public ISocketConnection Create() => throw new NotSupportedException("These tests never connect.");
+
+        public ISocketConnection FromStream(Stream stream) => throw new NotSupportedException("These tests never connect.");
+    }
+
+    /// <summary>A connection that is never connected, names no AMI session and carries nothing.</summary>
+    private sealed class IdleAmiConnection : IAmiConnection
+    {
+        public AmiConnectionState State => AmiConnectionState.Disconnected;
+
+        public string? AsteriskVersion => "22.0.0";
+
+        public event Func<ManagerEvent, ValueTask>? OnEvent
+        {
+            add { }
+            remove { }
+        }
+
+        public event Action? Reconnected
+        {
+            add { }
+            remove { }
+        }
+
+        public ValueTask ConnectAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask<ManagerResponse> SendActionAsync(ManagerAction action,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<TResponse> SendActionAsync<TResponse>(ManagerAction action,
+            CancellationToken cancellationToken = default) where TResponse : ManagerResponse =>
+            throw new NotSupportedException();
+
+        public IAsyncEnumerable<ManagerEvent> SendEventGeneratingActionAsync(ManagerAction action,
+            CancellationToken cancellationToken = default) => Empty(cancellationToken);
+
+        public IDisposable Subscribe(IObserver<ManagerEvent> observer) => NoSubscription.Instance;
+
+        public ValueTask DisconnectAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private static async IAsyncEnumerable<ManagerEvent> Empty(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        private sealed class NoSubscription : IDisposable
+        {
+            public static readonly NoSubscription Instance = new();
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+}
