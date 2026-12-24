@@ -98,6 +98,35 @@ public sealed class CallSessionManagerHeldHangupTests
         session.HoldTime.Should().Be(atHangup, "the ending adds nothing to a hold that already ended");
     }
 
+    /// <summary>
+    /// A hang-up never resumes a call, even where two parties still talk: in a bridge of three whose holder hangs up, the
+    /// caller and the third party share the bridge, and the call stays on hold, its hold clock stopped at the hang-up, until
+    /// a held channel's end of hold, the next connection report, a left-alone entry or the ending.
+    /// </summary>
+    [Fact]
+    public async Task HoldersHangup_ShouldLeaveTheCallOnHoldWithNoResume_WhenTwoOtherPartiesStillShareItsBridge()
+    {
+        await using var rig = await ConnectedAsync();
+        rig.Deliver(NewChannel(ThirdLeg, "PJSIP/third-" + ThirdLeg, "Up", Caller));
+        rig.Deliver(BridgeEnter(Bridge(Caller), ThirdLeg));
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, AgentLeg);
+        var eventsBefore = rig.Events.Count;
+
+        AgentHangsUp(rig);
+        var atHangup = session.HoldTime;
+        SpinPast(DateTimeOffset.UtcNow);
+
+        using var scope = new AssertionScope();
+        session.CompletedAt.Should().BeNull("premise: the caller and the third party go on");
+        session.State.Should().Be(CallSessionState.OnHold, "a hang-up never resumes a call");
+        Resumed(rig).Should().Be(0);
+        rig.Events.Count.Should().Be(eventsBefore, "the holder's hang-up publishes nothing");
+        session._holdStartedAt.Should().BeNull("the holder's hold ended at its hang-up");
+        session.HoldTime.Should().Be(atHangup, "the hold clock stays stopped while the call stays on hold");
+        session.Events.Should().NotContain(e => e.Type == CallSessionEventType.Unhold);
+    }
+
     [Fact]
     public async Task HoldTime_ShouldKeepRunning_WhenOneOfTwoHeldChannelsHangsUp()
     {
