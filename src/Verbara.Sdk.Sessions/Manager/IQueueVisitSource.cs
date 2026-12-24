@@ -42,6 +42,10 @@ internal interface IQueueVisitSource
 /// On a leave: whether the leave itself was never received, and the visit is closed because a queue snapshot that
 /// completed no longer lists the caller. No connection can follow it.
 /// </param>
+/// <param name="LeftByKey">
+/// On a leave: whether the session judged it a key exit (no abandon reported, no possible loss since the visit opened, and
+/// a dialplan location that differs from the join's), so the tracker counts it left by key.
+/// </param>
 internal sealed record QueueVisitSignal(
     string SessionId, string QueueName, DateTimeOffset Visit, bool AbandonReported = false, bool EventsMayHaveBeenLost = false,
-    bool LeaveMissed = false);
+    bool LeaveMissed = false, bool LeftByKey = false);

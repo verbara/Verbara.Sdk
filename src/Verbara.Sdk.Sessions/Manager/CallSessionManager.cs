@@ -391,6 +391,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onRemoved = Gated<AsteriskChannel>(gate, ch => OnChannelRemoved(ch, serverId, index, attachment));
         var onStateChanged = Gated<AsteriskChannel>(gate, arg => OnChannelStateChanged(arg, serverId, index, attachment));
         var onDialBegin = Gated<AsteriskChannel>(gate, arg => OnChannelDialBegin(arg, serverId, index));
+        var onNoCallerDialBegan = Gated<string>(gate, destination => OnNoCallerDialBegan(destination, index, attachment));
         var onDialEnd = Gated<AsteriskChannel>(gate, arg => OnChannelDialEnd(arg, serverId, index, attachment));
         var onHeld = Gated<AsteriskChannel>(gate, arg => OnChannelHeld(arg, serverId, index, attachment));
         var onUnheld = Gated<AsteriskChannel>(gate, arg => OnChannelUnheld(arg, serverId, index, attachment));
@@ -427,7 +428,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             onAdded, onRemoved, onStateChanged, onDialBegin, onDialEnd,
             onHeld, onUnheld, onBridgeEntered, onBridgeDestroyed, onTransfer, onCallerJoined,
             onCallerLeft, onAbandonReported, onQueueStatus, onSnapshotCompleted, onAgentConnected, onQueueCallerConnected,
-            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted);
+            onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan);
         if (Subscribe(serverId, attachment))
         {
             Step(HandlerStep.AttachmentReadyToDecide, serverId, string.Empty);
@@ -550,6 +551,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         // Keep it pending until iii or completion, without borrowing a newer attachment for its birth stamp.
         session.Unverified = channel.AdmittedFromSnapshot || !delivery.HasBeenInstalled;
         session.AttachmentGeneration = delivery.Generation;
+        // The caller's own cause may decide how this call ends only if the engine sees it whole: it opens from its
+        // creating channel (Uniqueid equal to the Linkedid), arriving live and ringing, under an attachment already
+        // installed, with every reading of the proof available.
+        if (!channel.AdmittedFromSnapshot && delivery.HasBeenInstalled
+            && channel.AdmittedState == Verbara.Sdk.Enums.ChannelState.Ring
+            && !string.IsNullOrEmpty(channel.LinkedId)
+            && string.Equals(channel.UniqueId, channel.LinkedId, StringComparison.Ordinal))
+            session.CallerCauseProof = ReadCallerCauseProof(delivery);
         session.SetParticipantMark(channel.UniqueId, channel.AdmissionMark);
         session.Context = channel.Context;
         session.Extension = channel.Extension;
@@ -910,6 +919,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             }
 
             call.SetParticipantMark(channel.UniqueId, channel.AdmissionMark);
+            // A leg the engine did not watch arrive: the call is no longer seen whole.
+            if (channel.AdmittedFromSnapshot || !oracle.HasBeenInstalled || registrationJoin)
+                call.CallerCauseProof = null;
 
             var role = SessionCorrelator.InferRole(channel.Name, call.Participants.Count);
             call.AddParticipant(new SessionParticipant
@@ -1216,6 +1228,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                     call.LastDeparture = (departure.RemovedByReload, departure.RemovedByReload ? null : departure.HangupCause);
                     if (!departure.RemovedByReload)
                         call.RecordCallerHangup(departure.UniqueId, departure.HangupCause);
+                    if (call.CallerCauseProof is not null
+                        && string.Equals(departure.UniqueId, call.LinkedId, StringComparison.Ordinal)
+                        && WentOnWithoutCaller(call, subs.Server, departure.UniqueId))
+                        call.CallerCauseProof = null;
                     call.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow, CallSessionEventType.ParticipantLeft,
                         departure.Name, null, departure.RemovedByReload ? EndingProvenanceReload : departure.HangupCause.ToString()));
                 }
@@ -1299,6 +1315,15 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 session.SetMetadata(EndingProvenanceKey, EndingProvenanceReload);
             observedCause = callersOwn;
             byReload = false;
+        }
+        else if (!byReload && session.HasBeenConnected
+            && session.CallerHangupCause is { } callerCause and not HangupCause.NotDefined
+            && CallerCauseDecides(session, attachment))
+        {
+            // A connected inbound call the engine saw whole ends on its caller's own cause, whichever leg Asterisk
+            // reports leaving last: 16 completes it and any other defined cause fails it. A caller cause of 0 decides
+            // nothing, and every call without the proof keeps the previous rule (the last departure's cause).
+            observedCause = callerCause;
         }
         session.HangupCause = observedCause;
 
@@ -1452,7 +1477,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 return;
 
             var returned = ReturnFromUnansweredVisit(session, channel.UniqueId);
-            if (session.TryTransition(CallSessionState.OnHold))
+            if (session.IsHoldRunning)
+            {
+                // A second channel of the call is put on hold while a hold runs: it joins the running hold, which it
+                // neither restarts nor announces again, and the call keeps its state.
+                session.StartHold(channel.UniqueId);
+                _ = PersistAsync(session);
+            }
+            else if (session.TryTransition(CallSessionState.OnHold))
             {
                 session.StartHold(channel.UniqueId);
                 session.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow,
@@ -1478,25 +1510,25 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
             var returned = ReturnFromUnansweredVisit(session, channel.UniqueId);
 
-            // An unhold resumes only a call whose hold the manager counted. Asterisk also reports one when a channel
-            // enters a bridge, with no hold before it: from any other state it is no answer, so it moves and
-            // publishes nothing (a connection is made only by an answer, a dial outcome, a bridge entry or app_queue).
-            if (session.State == CallSessionState.OnHold && session.TryTransition(CallSessionState.Connected))
+            // An unhold ends only the hold of a channel that is held: Asterisk also reports one when a channel enters a
+            // bridge, with no hold before it, and that one ends nothing. The call's hold clock stops at the end of hold
+            // of its last held channel, and only then does a call on hold resume, with one call-resumed event; an end
+            // of hold while another channel of the call is still held moves and publishes nothing. From any other
+            // state it is no answer either (a connection is made only by an answer, a dial outcome, a bridge entry or
+            // app_queue): a held call that left on-hold meanwhile (a blind transfer of it) only stops counting.
+            // A call on hold with no hold clock running (none was ever started for it) resumes on any end of hold, as
+            // before.
+            var clockRan = session.IsHoldRunning;
+            var wasHeld = session.IsHeldChannel(channel.UniqueId);
+            var holdOver = session.EndHoldOf(channel.UniqueId) || !clockRan;
+            if (holdOver && session.State == CallSessionState.OnHold && session.TryTransition(CallSessionState.Connected))
             {
-                session.EndHold();
                 session.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow,
                     CallSessionEventType.Unhold, channel.Name, null, null));
                 Publish(new CallResumedEvent(session.SessionId, session.ServerId, DateTimeOffset.UtcNow), attachment);
                 _ = PersistAsync(session);
             }
-            else if (session.IsRunningHoldOf(channel.UniqueId))
-            {
-                // The held channel is off hold, although the call left on-hold meanwhile (a blind transfer of the held
-                // call): its hold is over, so its time stops growing. Nothing moves and nothing is published.
-                session.EndHold();
-                _ = PersistAsync(session);
-            }
-            else if (returned)
+            else if (wasHeld || returned)
                 _ = PersistAsync(session);
         }
     }
@@ -1556,6 +1588,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
     private void OnTransfer(BridgeTransferInfo info, string serverId, ServerIndex index, ServerSubscriptions attachment)
     {
+        if (string.Equals(info.TransferType, "Attended", StringComparison.Ordinal))
+            RecordAttendedTransfer(info, serverId, index, attachment);
+
         var session = GetByBridgeId(serverId, info.BridgeId);
         if (session is null) return;
 
@@ -1725,18 +1760,18 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // have been lost since the visit opened: the caller may have left and re-joined from elsewhere unseen, and a
             // reload that finds it waiting keeps the held visit with the first join's location. The call waits in queued
             // until the next report of the channel that waited there (ReturnFromUnansweredVisit), not at this leave.
-            if (session.State == CallSessionState.Queued
-                && (session.QueueVisitAbandonReported
-                    || (!mayHaveLostEvents && IsExitKeyLeave(session.QueueVisitJoinLocation, report.Location))))
-            {
+            // The key exit is the same judgement, told to the queue tracker on the leave's signal so it counts the visit
+            // left by key: no abandon reported, no possible loss, and a location that differs from the join's.
+            var leftByKey = session.State == CallSessionState.Queued && !session.QueueVisitAbandonReported
+                && !mayHaveLostEvents && IsExitKeyLeave(session.QueueVisitJoinLocation, report.Location);
+            if (session.State == CallSessionState.Queued && (session.QueueVisitAbandonReported || leftByKey))
                 session.QueueVisitEndedUnanswered = true;
-            }
 
             if (CurrentVisit(session, report.Queue) is not { } visit)
                 return;
 
             VisitLeft?.Invoke(new QueueVisitSignal(session.SessionId, session.QueueName!, visit,
-                session.QueueVisitAbandonReported, mayHaveLostEvents));
+                session.QueueVisitAbandonReported, mayHaveLostEvents, LeftByKey: leftByKey));
         }
     }
 
@@ -2532,6 +2567,139 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
     // --- Dial event handlers ---
 
+    /// <summary>
+    /// A dial that names no dialing channel (an originate's), heard on Live's internal notice that carries only that
+    /// shape: the call holding its destination was originated, so its caller's own cause no longer decides its ending.
+    /// Recorded whatever the call's ownership; a destination the index does not resolve is counted on the attachment as a
+    /// marker it could not place.
+    /// </summary>
+    private static void OnNoCallerDialBegan(string destinationUniqueId, ServerIndex index, ServerSubscriptions attachment)
+    {
+        if (!index.ByChannelId.TryGetValue(destinationUniqueId, out var session))
+        {
+            attachment.Gate.CountUnattributedMarker();
+            return;
+        }
+
+        lock (session.SyncRoot)
+            session.CallerCauseProof = null;
+    }
+
+    /// <summary>
+    /// An attended transfer, matched to the calls of its three channel ids, or of its bridge ids when none of those is
+    /// known. Only one shape is known to keep the caller (a successful transfer into a bridge whose transferee is the
+    /// call's caller and whose transferers are not); any other attended transfer of a call breaks its proof. Recorded
+    /// whatever the call's ownership; one placed on no call is counted on the attachment.
+    /// </summary>
+    private void RecordAttendedTransfer(BridgeTransferInfo info, string serverId, ServerIndex index,
+        ServerSubscriptions attachment)
+    {
+        // Every one of the three ids is judged, so no call they name escapes the judgement.
+        var placed = JudgeTransferOf(info.TransfererUniqueId, info, index);
+        placed = JudgeTransferOf(info.SecondTransfererUniqueId, info, index) || placed;
+        placed = JudgeTransferOf(info.TransfereeUniqueId, info, index) || placed;
+        if (placed) return;
+
+        if (GetByBridgeId(serverId, info.BridgeId) is { } first)
+        {
+            JudgeTransfer(first, info);
+            placed = true;
+        }
+        if (info.SecondBridgeId is { } secondBridge && GetByBridgeId(serverId, secondBridge) is { } second)
+        {
+            JudgeTransfer(second, info);
+            placed = true;
+        }
+        if (!placed)
+            attachment.Gate.CountUnattributedMarker();
+    }
+
+    private static bool JudgeTransferOf(string? uniqueId, BridgeTransferInfo info, ServerIndex index)
+    {
+        if (uniqueId is null || !index.ByChannelId.TryGetValue(uniqueId, out var session)) return false;
+        JudgeTransfer(session, info);
+        return true;
+    }
+
+    private static void JudgeTransfer(CallSession session, BridgeTransferInfo info)
+    {
+        lock (session.SyncRoot)
+        {
+            var caller = session.FirstParticipantUniqueId;
+            var keepsCaller = caller is not null
+                && string.Equals(info.Result, "Success", StringComparison.Ordinal)
+                && string.Equals(info.DestType, "Bridge", StringComparison.Ordinal)
+                && info.TransfererUniqueId is { } transferer && info.SecondTransfererUniqueId is { } second
+                && string.Equals(info.TransfereeUniqueId, caller, StringComparison.Ordinal)
+                && !string.Equals(transferer, caller, StringComparison.Ordinal)
+                && !string.Equals(second, caller, StringComparison.Ordinal);
+            if (!keepsCaller)
+                session.CallerCauseProof = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether, as the call's creating channel <paramref name="creating"/> departs, a bridge holding one of the call's
+    /// other participants holds two or more channels other than it: the conversation goes on without the caller. Read
+    /// from the server's bridge table, which every bridge entry and leave the attachment received has updated; a
+    /// channel whose leave was never received counts as still in.
+    /// </summary>
+    private static bool WentOnWithoutCaller(CallSession call, VerbaraServer server, string creating)
+    {
+        var participants = call.ParticipantStorage;
+        for (var i = 0; i < participants.Count; i++)
+        {
+            var id = participants[i].UniqueId;
+            if (string.Equals(id, creating, StringComparison.Ordinal)
+                || server.Bridges.GetBridgeForChannel(id) is not { } bridge)
+                continue;
+            var members = bridge.Channels;
+            if (members.Count - (members.ContainsKey(creating) ? 1 : 0) >= 2)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The proof read when a call opens under <paramref name="attachment"/>; <see langword="null"/> when a reading is not
+    /// available (the server's connection is not the SDK's <c>AmiConnection</c>) or an <c>Events</c> or <c>Filter</c>
+    /// action was written on the AMI session.
+    /// </summary>
+    private static CallerCauseProof? ReadCallerCauseProof(ServerSubscriptions attachment)
+    {
+        var server = attachment.Server;
+        if (server.ConnectionIdentity is not { } connection || server.ReadSessionLossMark() is not { } mark
+            || server.ReadConnectionGuards(mark.Session) is not { } guards || guards.ShapingActions != 0)
+            return null;
+        return new CallerCauseProof(attachment.EpochAttachment, server, connection, server.ReconnectCount, mark,
+            attachment.Gate.HandlerFaults, attachment.Gate.UnattributedMarkers, guards.ObserverFaults);
+    }
+
+    /// <summary>
+    /// Whether the caller's own cause decides the ending of <paramref name="session"/>, delivered by
+    /// <paramref name="attachment"/>: the call holds its proof, and every reading of it is unchanged. The attachment is
+    /// the one that opened the call, still the installed one and never detached; the server instance, its connection,
+    /// its reconnects and the AMI session's loss mark are the same; no handler of the attachment threw and no marker went
+    /// unplaced since; no observer of the connection threw; and no <c>Events</c> or <c>Filter</c> action was written on
+    /// the AMI session. Called under the session's lock.
+    /// </summary>
+    private bool CallerCauseDecides(CallSession session, ServerSubscriptions attachment)
+    {
+        if (session.CallerCauseProof is not { } proof) return false;
+        var server = attachment.Server;
+        return proof.AttachmentStamp == attachment.EpochAttachment
+            && !attachment.Detached.IsCompleted
+            && _serverSubs.TryGetValue(session.ServerId, out var installed) && ReferenceEquals(installed, attachment)
+            && ReferenceEquals(proof.Server, server)
+            && server.ConnectionIdentity == proof.Connection
+            && server.ReconnectCount == proof.Reconnects
+            && server.ReadSessionLossMark() is { } mark && mark == proof.Mark
+            && server.ReadConnectionGuards(mark.Session) is { } guards
+            && guards.ShapingActions == 0 && guards.ObserverFaults == proof.ObserverFaults
+            && attachment.Gate.HandlerFaults == proof.HandlerFaults
+            && attachment.Gate.UnattributedMarkers == proof.UnattributedMarkers;
+    }
+
     private void OnChannelDialBegin(AsteriskChannel channel, string serverId, ServerIndex index)
     {
         if (!index.ByChannelId.TryGetValue(channel.UniqueId, out var session)) return;
@@ -2623,7 +2791,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Action<string?, string?, string?> onQueueCallerConnected,
         Action<QueueCallerCompletion> onQueueCallerCompleted,
         Action<QueueMemberRingNoAnswer> onQueueMemberRingNoAnswer,
-        Action<ChannelSnapshotCompletion> onChannelSnapshotCompleted)
+        Action<ChannelSnapshotCompletion> onChannelSnapshotCompleted,
+        Action<string> onNoCallerDialBegan)
     {
         /// <summary>The gate every handler of this attachment runs through.</summary>
         public AttachmentGate Gate { get; } = gate;
@@ -2675,6 +2844,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelRemoved += onRemoved;
             Server.Channels.ChannelStateChanged += onStateChanged;
             Server.Channels.ChannelDialBegin += onDialBegin;
+            Server.Channels.NoCallerDialBegan += onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd += onDialEnd;
             Server.Channels.ChannelHeld += onHeld;
             Server.Channels.ChannelUnheld += onUnheld;
@@ -2705,6 +2875,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Channels.ChannelRemoved -= onRemoved;
             Server.Channels.ChannelStateChanged -= onStateChanged;
             Server.Channels.ChannelDialBegin -= onDialBegin;
+            Server.Channels.NoCallerDialBegan -= onNoCallerDialBegan;
             Server.Channels.ChannelDialEnd -= onDialEnd;
             Server.Channels.ChannelHeld -= onHeld;
             Server.Channels.ChannelUnheld -= onUnheld;

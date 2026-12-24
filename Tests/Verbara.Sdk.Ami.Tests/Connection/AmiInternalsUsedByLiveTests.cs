@@ -78,6 +78,10 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// <c>AmiConnection.SystemNameOf(long)</c>, a nullable <see cref="string"/> (since 2.11.0);
 /// </description></item>
 /// <item><description>
+/// <c>AmiConnection.ObserverFaultCount</c>, a <see cref="long"/>, and <c>AmiConnection.SessionShapingActions(long)</c>, a
+/// <see cref="long"/> (since 2.12.0);
+/// </description></item>
+/// <item><description>
 /// <c>AmiConnection.StateAndWriter</c>, a tuple of <see cref="AmiConnectionState"/> and <see cref="bool"/>;
 /// </description></item>
 /// <item><description>
@@ -177,6 +181,11 @@ public sealed class AmiInternalsUsedByLiveTests
         // AmiConnection.SystemNameOf: bound by its exact parameter and return type.
         Func<long, string?> systemNameOf = connection.SystemNameOf;
 
+        // AmiConnection.ObserverFaultCount and SessionShapingActions: the getter by its exact type, the method bound.
+        var observerFaults = connection.ObserverFaultCount;
+        Exactly<long>(ref observerFaults);
+        Func<long, long> sessionShaping = connection.SessionShapingActions;
+
         // new ListSnapshotMark(), its CompleteOrdinal and its wait, and the overload that fills it; bound only.
         var mark = new ListSnapshotMark();
         var completeOrdinal = mark.CompleteOrdinal;
@@ -220,6 +229,8 @@ public sealed class AmiInternalsUsedByLiveTests
             send.Should().NotBeNull("the overload binds to the delegate Live's call site needs");
             sendWithin.Should().NotBeNull("the overload binds to the delegate OriginateAsync's call site needs");
             systemNameOf.Should().NotBeNull("the lookup binds to the delegate Live's identity read needs");
+            sessionShaping.Should().NotBeNull("the count binds to the delegate Live's guard read needs");
+            observerFaults.Should().Be(0, "no observer has thrown");
             onLost.Should().NotBeNull("the event takes the handler type Live's call site declares");
             onCallerReconnected.Should().NotBeNull("the event takes the handler type Live's call site declares");
             onReconnectSettled.Should().NotBeNull("the event takes the handler type Live's call site declares");

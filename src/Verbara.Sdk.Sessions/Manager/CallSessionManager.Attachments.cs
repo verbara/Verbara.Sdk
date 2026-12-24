@@ -251,6 +251,10 @@ public sealed partial class CallSessionManager
         {
             handler(arg);
         }
+        catch (Exception) when (gate.CountHandlerFault())
+        {
+            // Never entered: the filter counts the fault and declines it, so the exception goes on to Live unchanged.
+        }
         finally
         {
             gate.Exit();
@@ -266,6 +270,10 @@ public sealed partial class CallSessionManager
         try
         {
             handler(arg1, arg2);
+        }
+        catch (Exception) when (gate.CountHandlerFault())
+        {
+            // Never entered: the filter counts the fault and declines it, so the exception goes on to Live unchanged.
         }
         finally
         {
@@ -284,6 +292,10 @@ public sealed partial class CallSessionManager
             {
                 handler(arg1, arg2, arg3);
             }
+            catch (Exception) when (gate.CountHandlerFault())
+            {
+                // Never entered: the filter counts the fault and declines it.
+            }
             finally
             {
                 gate.Exit();
@@ -300,6 +312,30 @@ public sealed partial class CallSessionManager
         private readonly Signal _drained = new();
         private int _inFlight;
         private int _closed;
+        private long _handlerFaults;
+        private long _unattributedMarkers;
+
+        /// <summary>
+        /// How many of this attachment's handlers threw: each fault lost its event for the session engine while every
+        /// other reading stayed unchanged.
+        /// </summary>
+        public long HandlerFaults => Interlocked.Read(ref _handlerFaults);
+
+        /// <summary>
+        /// How many originate dials or attended transfers this attachment received and could place on no call: a marker
+        /// that cannot be placed reads like no marker.
+        /// </summary>
+        public long UnattributedMarkers => Interlocked.Read(ref _unattributedMarkers);
+
+        /// <summary>Counts a handler's fault; returns <see langword="false"/>, so an exception filter declines it.</summary>
+        public bool CountHandlerFault()
+        {
+            Interlocked.Increment(ref _handlerFaults);
+            return false;
+        }
+
+        /// <summary>Counts a marker this attachment could place on no call.</summary>
+        public void CountUnattributedMarker() => Interlocked.Increment(ref _unattributedMarkers);
 
         /// <summary>
         /// Counts a handler in; false, counting nothing, when the gate is closed. The count is raised before the

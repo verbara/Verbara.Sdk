@@ -17,7 +17,8 @@ namespace Verbara.Sdk.Sessions.Manager;
 /// <item>The abandon is counted at app_queue's abandon report, which it sends just before the leave for every visit it
 /// counts abandoned (a hang-up, its timeout, an emptied queue, a withdrawal, a redirect).</item>
 /// <item>The leave ends the wait. A leave with no abandon report is a key exit, counted neither answered nor abandoned,
-/// but only while the SDK lost no event since the visit opened. Otherwise the report may have been lost: the visit is
+/// but only while the SDK lost no event since the visit opened; when the session judged it one (its location differs
+/// from the join's), it is counted in <see cref="QueueSession.CallsLeftByKey"/>. Otherwise the report may have been lost: the visit is
 /// counted abandoned at the call's next join or at its end, unless the queue connects it first (the connection follows
 /// the leave). A visit closed because a completed queue snapshot no longer lists the caller is counted abandoned
 /// there: its leave was never received, and no connection can follow.</item>
@@ -89,7 +90,7 @@ internal sealed class QueueSessionTracker : IQueueSessionTracker, IDisposable
     /// records <paramref name="answeredWait"/> as an answered visit's wait when given.
     /// </summary>
     private void Count(string queueName, int offered = 0, int answered = 0, int abandoned = 0, int timedOut = 0,
-        int waiting = 0, TimeSpan? answeredWait = null)
+        int waiting = 0, TimeSpan? answeredWait = null, int leftByKey = 0)
     {
         var queue = GetOrCreateQueue(queueName);
         lock (queue.SyncRoot)
@@ -100,6 +101,7 @@ internal sealed class QueueSessionTracker : IQueueSessionTracker, IDisposable
             queue.CallsAbandoned += abandoned;
             queue.CallsTimedOut += timedOut;
             queue.CallsWaiting += waiting;
+            queue.CallsLeftByKey += leftByKey;
 
             if (answeredWait is { } wait)
             {
@@ -219,6 +221,7 @@ internal sealed class QueueSessionTracker : IQueueSessionTracker, IDisposable
     private void HandleVisitLeft(QueueVisitSignal signal)
     {
         bool countAbandon;
+        bool countKey;
         lock (_waitingLock)
         {
             if (Named(signal) is not { State: VisitState.Open } visit)
@@ -236,16 +239,22 @@ internal sealed class QueueSessionTracker : IQueueSessionTracker, IDisposable
                 visit.AbandonCounted = true;
             else if (!visit.AbandonCounted && signal.EventsMayHaveBeenLost)
                 visit.AbandonPending = true;
+
+            // A leave the session judged a key exit is counted left by key, once: the visit is left, so a repeated leave
+            // finds it no longer open. It is never also counted abandoned (a later abandon report is ignored).
+            countKey = signal.LeftByKey && !visit.AbandonCounted && !signal.AbandonReported
+                && !signal.EventsMayHaveBeenLost && !signal.LeaveMissed;
+            visit.LeftByKey = countKey;
         }
 
-        Count(signal.QueueName, abandoned: countAbandon ? 1 : 0, waiting: -1);
+        Count(signal.QueueName, abandoned: countAbandon ? 1 : 0, waiting: -1, leftByKey: countKey ? 1 : 0);
     }
 
     private void HandleAbandonReported(QueueVisitSignal signal)
     {
         lock (_waitingLock)
         {
-            if (Named(signal) is not { } visit || visit.State == VisitState.Gone || visit.AbandonCounted)
+            if (Named(signal) is not { } visit || visit.State == VisitState.Gone || visit.AbandonCounted || visit.LeftByKey)
                 return;
 
             visit.AbandonCounted = true;
@@ -320,6 +329,9 @@ internal sealed class QueueSessionTracker : IQueueSessionTracker, IDisposable
         public bool AbandonPending { get; set; }
 
         public bool TimedOutCounted { get; set; }
+
+        /// <summary>Counted left by key at its leave: never also counted abandoned.</summary>
+        public bool LeftByKey { get; set; }
     }
 
     private sealed class EventObserver(QueueSessionTracker tracker) : IObserver<SessionDomainEvent>

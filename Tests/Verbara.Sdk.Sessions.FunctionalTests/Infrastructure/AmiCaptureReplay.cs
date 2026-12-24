@@ -184,6 +184,19 @@ internal static class AmiCaptureReplay
     ];
 
     /// <summary>
+    /// The overlapping-hold-and-caller-cause captures, one per image (22.12.0, 23.6.0, 24.0.0): a connected call whose
+    /// two channels are both put on hold and stay held to the hang-up (step <c>h2-1</c>), and three calls whose caller
+    /// and last leg leave with their own causes (<c>d1-1</c>, <c>d2-1</c>, <c>d3-1</c>); provenance in the replaying test
+    /// classes' headers.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OverlappingHoldCaptures =
+    [
+        "overlapping-hold-and-caller-cause-asterisk-22.12.0.raw",
+        "overlapping-hold-and-caller-cause-asterisk-23.6.0.raw",
+        "overlapping-hold-and-caller-cause-asterisk-24.0.0.raw",
+    ];
+
+    /// <summary>
     /// The caller-attended-transfer captures, one per image (22.12.0, 23.6.0, 24.0.0): an inbound caller who completes
     /// an attended transfer of the agent it talked to by hanging up (step <c>tx1-1</c>; the folder's README,
     /// <i>The dial-and-transfer-ids captures</i>).
