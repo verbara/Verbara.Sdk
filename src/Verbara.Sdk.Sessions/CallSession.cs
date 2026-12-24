@@ -1094,6 +1094,7 @@ public sealed class CallSession
         if (_holdStartedAt is null)
         {
             _holdStartedAt = DateTimeOffset.UtcNow;
+            HoldEndedAtDeparture = false;
             HeldChannels = channelUniqueId is null ? null : [channelUniqueId];
         }
         else if (channelUniqueId is not null)
@@ -1147,6 +1148,7 @@ public sealed class CallSession
             return false;
 
         EndHoldAt(departedAt);
+        HoldEndedAtDeparture = true;
         return true;
     }
 
@@ -1197,6 +1199,14 @@ public sealed class CallSession
 
     /// <summary>Whether the call's hold clock is running. Read under <see cref="SyncRoot"/>.</summary>
     internal bool IsHoldRunning => _holdStartedAt.HasValue;
+
+    /// <summary>
+    /// Whether the call's hold clock last stopped at a held channel's hang-up (<see cref="EndHoldOfDeparted"/>) rather
+    /// than at an end of hold: the call may still be on hold, and then only a held channel's end of hold resumes it, never
+    /// an end of hold from a channel that was not held. Cleared when a hold starts the clock again. Written only under
+    /// <see cref="SyncRoot"/>; stored with the call's record.
+    /// </summary>
+    internal bool HoldEndedAtDeparture { get; set; }
 
     /// <summary>
     /// Whether channel <paramref name="uniqueId"/> holds the call's running hold clock: a hold is running and that channel

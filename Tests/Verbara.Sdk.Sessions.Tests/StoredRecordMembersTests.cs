@@ -163,6 +163,23 @@ public sealed class StoredRecordMembersTests
     }
 
     [Fact]
+    public void RoundTrip_ShouldKeepThatTheHoldEndedAtAHangup_WhenTheHeldChannelHungUpWhileTheCallGoesOn()
+    {
+        var session = Connected();
+        session.StartHold("uid-agent");
+        session.Transition(CallSessionState.OnHold);
+        session.EndHoldOfDeparted("uid-agent", T0.AddSeconds(20)).Should().BeTrue("premise: the hang-up stopped the clock");
+
+        var restored = RoundTrip(session, out var json);
+
+        using var scope = new AssertionScope();
+        json.Should().Contain("\"holdEndedAtDeparture\":true");
+        restored.State.Should().Be(CallSessionState.OnHold);
+        restored.IsHoldRunning.Should().BeFalse();
+        restored.HoldEndedAtDeparture.Should().BeTrue("only a held channel's end of hold may resume the restored call");
+    }
+
+    [Fact]
     public void RoundTrip_ShouldKeepThePbxAnswer_WhenThePbxAnsweredTheCall()
     {
         var session = new CallSession("s-1", "L-1", "server-1", CallDirection.Inbound) { CreatedAt = T0 };
@@ -188,7 +205,7 @@ public sealed class StoredRecordMembersTests
                      "queueVisitEndedUnanswered", "awaitingAnswerAfterUnansweredVisit", "transferringAfterUnansweredVisit",
                      "queueVisitCallerUniqueId", "queueVisitCallerChannel", "queueVisitAbandonReported", "queueVisitLeft",
                      "queueVisitStartedAt", "callerHangupCause", "pbxAnsweredAt", "answeredInInitialStateAt",
-                     "heldChannels",
+                     "heldChannels", "holdEndedAtDeparture",
                  })
             json.Should().NotContain($"\"{name}\"", "a default member is not written");
     }

@@ -68,6 +68,7 @@ internal sealed class CallSessionSnapshot
     public DateTimeOffset? PbxAnsweredAt { get; init; }
     public DateTimeOffset? AnsweredInInitialStateAt { get; init; }
     public List<string>? HeldChannels { get; init; }
+    public bool? HoldEndedAtDeparture { get; init; }
 
     // Collections
     public List<SessionParticipant> Participants { get; init; } = [];
@@ -98,6 +99,7 @@ internal sealed class CallSessionSnapshot
         PbxAnsweredAt = session.PbxAnsweredAt,
         AnsweredInInitialStateAt = session.AnsweredInInitialStateAt,
         HeldChannels = session.HeldChannels is { Count: > 0 } held ? [.. held.Order(StringComparer.Ordinal)] : null,
+        HoldEndedAtDeparture = TrueOrNull(session.HoldEndedAtDeparture),
         Direction = session.Direction,
         Context = session.Context,
         Extension = session.Extension,
@@ -167,6 +169,7 @@ internal sealed class CallSessionSnapshot
         session._accumulatedHoldTime = AccumulatedHoldTime;
         if (HoldStartedAt is not null && HeldChannels is { Count: > 0 } held)
             session.RestoreHeldChannels(held);
+        session.HoldEndedAtDeparture = HoldStartedAt is null && HoldEndedAtDeparture == true;
 
         // A record that leaves a collection out, or holds it as null, is read with none of it: the reader does not
         // apply the members' empty initial values, and a record no release wrote must not fail the read of its call.

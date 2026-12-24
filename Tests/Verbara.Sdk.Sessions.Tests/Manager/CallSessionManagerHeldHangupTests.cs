@@ -27,6 +27,7 @@ public sealed class CallSessionManagerHeldHangupTests
     private static readonly TimeSpan HeldBefore = TimeSpan.FromSeconds(10);
 
     private static HoldEvent Hold(string uniqueId) => new() { EventType = "Hold", UniqueId = uniqueId };
+    private static UnholdEvent Unhold(string uniqueId) => new() { EventType = "Unhold", UniqueId = uniqueId };
 
     private static async Task<WrapUpRig> ConnectedAsync()
     {
@@ -178,5 +179,53 @@ public sealed class CallSessionManagerHeldHangupTests
         session.HoldTime.Should().BeGreaterThan(atHangup, "the new hold adds to what the first counted");
         session.State.Should().Be(CallSessionState.OnHold);
         rig.Events.OfType<CallHeldEvent>().Should().ContainSingle("the call was already on hold; the new hold announces nothing");
+    }
+
+    /// <summary>
+    /// An end of hold from a channel that was never held, once the held channel's hang-up stopped the hold clock: a third
+    /// channel of the call, or the caller's own channel, whose unhold is the shape Asterisk reports for a channel as it
+    /// enters a bridge with no hold before it. Neither ends a hold, so the call stays on hold and publishes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(ThirdLeg)]
+    [InlineData(Caller)]
+    public async Task Unhold_ShouldLeaveTheCallOnHold_WhenTheChannelItNamesWasNeverHeldAfterTheHeldChannelHungUp(
+        string neverHeld)
+    {
+        await using var rig = await ConnectedAsync();
+        rig.Deliver(NewChannel(ThirdLeg, "PJSIP/third-" + ThirdLeg, "Up", Caller));
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, AgentLeg);
+        AgentHangsUp(rig);
+        session._holdStartedAt.Should().BeNull("premise: the held channel's hang-up stopped the hold clock");
+        var atHangup = session.HoldTime;
+        var eventsBefore = rig.Events.Count;
+
+        rig.Deliver(Unhold(neverHeld));
+
+        using var scope = new AssertionScope();
+        session.CompletedAt.Should().BeNull("premise: the call goes on");
+        session.State.Should().Be(CallSessionState.OnHold, "an unhold of a channel that was never held ends no hold");
+        Resumed(rig).Should().Be(0);
+        rig.Events.Count.Should().Be(eventsBefore, "the unhold publishes nothing");
+        session.HoldTime.Should().Be(atHangup, "the stopped hold clock stays stopped");
+        session.Events.Should().NotContain(e => e.Type == CallSessionEventType.Unhold);
+    }
+
+    [Fact]
+    public async Task Unhold_ShouldResumeTheCall_WhenTheChannelHeldAgainAfterTheHeldChannelHungUpEndsItsHold()
+    {
+        await using var rig = await ConnectedAsync();
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, AgentLeg);
+        AgentHangsUp(rig);
+        rig.Deliver(Hold(Caller));
+
+        rig.Deliver(Unhold(Caller));
+
+        using var scope = new AssertionScope();
+        session.State.Should().Be(CallSessionState.Connected, "the end of hold of the channel held now resumes the call");
+        Resumed(rig).Should().Be(1);
+        session._holdStartedAt.Should().BeNull();
     }
 }

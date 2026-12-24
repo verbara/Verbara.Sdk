@@ -1578,11 +1578,13 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // of hold while another channel of the call is still held moves and publishes nothing. From any other
             // state it is no answer either (a connection is made only by an answer, a dial outcome, a bridge entry or
             // app_queue): a held call that left on-hold meanwhile (a blind transfer of it) only stops counting.
-            // A call on hold with no hold clock running (none was ever started for it) resumes on any end of hold, as
-            // before.
-            var clockRan = session.IsHoldRunning;
+            // A call on hold whose hold clock stopped at its held channel's hang-up while the call went on is resumed only
+            // by a held channel's end of hold (one held since): an unhold from a channel that was never held, such as
+            // the one Asterisk reports for a channel entering a bridge, ends nothing. A call on hold with no hold clock
+            // running for another reason (a record restored with none) resumes on any end of hold, as before.
+            var noHoldToEnd = !session.IsHoldRunning && !session.HoldEndedAtDeparture;
             var wasHeld = session.IsHeldChannel(channel.UniqueId);
-            var holdOver = session.EndHoldOf(channel.UniqueId) || !clockRan;
+            var holdOver = session.EndHoldOf(channel.UniqueId) || noHoldToEnd;
             if (holdOver && session.State == CallSessionState.OnHold && session.TryTransition(CallSessionState.Connected))
             {
                 session.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow,
