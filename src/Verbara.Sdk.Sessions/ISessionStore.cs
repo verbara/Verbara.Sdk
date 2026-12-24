@@ -83,6 +83,11 @@ public interface ISessionStore
     /// using a transaction or pipelined write; the default implementation on
     /// <see cref="Extensions.SessionStoreBase"/> falls back to per-session <see cref="SaveAsync"/>.
     /// </summary>
+    /// <remarks>
+    /// A batch is not ordered against <see cref="SaveAsync"/> calls for the same session: when one of its sessions is
+    /// being saved at the same time, the stored record is whichever of the two writes lands last, which need not be the
+    /// newer state. Batch only sessions that nothing else saves while the batch runs.
+    /// </remarks>
     /// <param name="sessions">The sessions to save.</param>
     /// <param name="ct">A <see cref="CancellationToken"/> to observe while waiting for the task to complete.</param>
     ValueTask SaveBatchAsync(IReadOnlyList<CallSession> sessions, CancellationToken ct);
