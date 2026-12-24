@@ -171,6 +171,7 @@ public sealed class ChannelManagerAllocationTests
         noticed.Should().Equal([UniqueIds[0]], "the first report spends the arm; the second finds none");
         stepped.Should().BeEmpty("the arm was spent by the hang-up, so the step that follows is not handed on");
         manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeFalse("a channel whose hang-up began is never armed again");
+        manager.ArmDialplanStepNotice(UnknownIds[0]).Should().BeFalse("a channel the table does not hold is never armed");
     }
 
     private void Count(AsteriskChannel channel) => _observed++;
