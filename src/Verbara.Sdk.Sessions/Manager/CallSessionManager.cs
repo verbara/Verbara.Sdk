@@ -1207,6 +1207,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             var complete = subs.Server.ChannelTableCovered;
             var changed = false;
             string? removedDepartureId = null;
+            string? heldDepartureId = null;
+            var heldDepartedAt = default(DateTimeOffset);
             if (complete)
             {
                 var participants = call.ParticipantStorage;
@@ -1238,10 +1240,16 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 if (call.RecordDeparture(departure.UniqueId, departure.AdmissionMark))
                 {
                     changed = true;
+                    var departedAt = DateTimeOffset.UtcNow;
+                    if (call.IsHeldChannel(departure.UniqueId))
+                    {
+                        heldDepartureId = departure.UniqueId;
+                        heldDepartedAt = departedAt;
+                    }
                     var participant = FindPresentParticipant(call, departure.UniqueId);
                     if (participant is not null && call.GetParticipantMark(participant.UniqueId) <= departure.AdmissionMark)
                     {
-                        participant.LeftAt = DateTimeOffset.UtcNow;
+                        participant.LeftAt = departedAt;
                         participant.HangupCause = departure.RemovedByReload ? null : departure.HangupCause;
                     }
                     call.LastDeparture = (departure.RemovedByReload, departure.RemovedByReload ? null : departure.HangupCause);
@@ -1304,6 +1312,12 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             }
             else if (complete && call.Unverified && allRemainingPresent && !presentDeparting && !departingUnrecorded)
                 call.Unverified = false;
+            // A held channel that departs while the call goes on ends its own hold at its departure: Asterisk sends no
+            // end of hold for it (none before or after its Hangup in any recorded capture), and the call's other
+            // channels may talk on for minutes, as after an attended transfer whose transferer held the call. The call
+            // keeps its state. A call that ended in this decision had every running hold stopped at its ending.
+            if (heldDepartureId is not null && !HasEnded(call))
+                call.EndHoldOfDeparted(heldDepartureId, heldDepartedAt);
             if (changed && !HasEnded(call)) _ = PersistAsync(call);
         }
         finally { call.SyncRoot.Exit(); }
@@ -1521,6 +1535,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             else if (session.State == CallSessionState.LeftAlone)
             {
                 // A hold while left alone moves no state and publishes nothing; its time counts.
+                session.StartHold(channel.UniqueId);
+                _ = PersistAsync(session);
+            }
+            else if (session.State == CallSessionState.OnHold)
+            {
+                // A call still on hold whose hold clock stopped (its held channel hung up while the call went on, or a
+                // record restored with none running): the new hold counts, and the call, already on hold, publishes
+                // nothing.
                 session.StartHold(channel.UniqueId);
                 _ = PersistAsync(session);
             }

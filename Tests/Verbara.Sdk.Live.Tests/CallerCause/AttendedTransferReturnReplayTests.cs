@@ -152,26 +152,56 @@ public sealed class AttendedTransferReturnReplayTests
     }
 
     [Theory]
-    [MemberData(nameof(Images))]
-    public async Task Transfer_ShouldLeaveTheTransferersHoldRunning_WhenTheCapturedAgentTransfersTheCaller(string image)
+    [MemberData(nameof(AttendedCases))]
+    public async Task Transfer_ShouldEndTheTransferersHoldAtItsHangup_WhenTheCapturedCallGoesOnAfterTheTransfer(
+        string image, string step)
     {
-        var frames = Read(AgentTransfersCaller, image);
-        var call = InboundCall(frames, AgentTransfersCaller);
-        var of = ConferenceReliefCapture.Of(frames, AgentTransfersCaller);
+        var frames = Read(step, image);
+        var call = InboundCall(frames, step);
+        var of = ConferenceReliefCapture.Of(frames, step);
         await using var rig = await CallerCauseRig.StartAsync();
 
-        var transfer = await ReplayToTransferAsync(rig, frames, AgentTransfersCaller);
+        var transfer = await ReplayToTransferAsync(rig, frames, step);
 
         var transferer = transfer.Header("OrigTransfererUniqueid")!;
-        of.TakeWhile(f => !ReferenceEquals(f, transfer)).Should().Contain(f => f.Is("Hold") && f.Header("Uniqueid") == transferer,
-            "premise: the transferer held the caller");
-        of.Should().NotContain(f => f.Is("Unhold") && f.Header("Uniqueid") == transferer, "premise: no end of hold is recorded");
+        var hangup = of.Single(f => f.Is("Hangup") && f.Header("Uniqueid") == transferer);
         var session = Live(rig, call);
-        session.State.Should().Be(CallSessionState.Connected);
-        session.IsHeldChannel(transferer).Should().BeTrue("{0}: the return to connected does not end the transferer's hold", image);
-        session.HoldTime.Should().BePositive();
+        using (new AssertionScope())
+        {
+            of.TakeWhile(f => !ReferenceEquals(f, transfer)).Should().Contain(f => f.Is("Hold") && f.Header("Uniqueid") == transferer,
+                "premise: the transferer held the call");
+            of.Should().NotContain(f => f.Is("Unhold") && f.Header("Uniqueid") == transferer, "premise: no end of hold is recorded");
+            session.State.Should().Be(CallSessionState.Connected);
+            session.IsHeldChannel(transferer).Should().BeTrue("{0} {1}: the transfer and the return do not end the hold", image, step);
+        }
+
+        // Then the frames after the transfer up to and including the transferer's hang-up, and the rest.
+        var toHangup = of.SkipWhile(f => !ReferenceEquals(f, transfer)).Skip(1)
+            .TakeWhile(f => !ReferenceEquals(f, hangup)).Append(hangup).ToHashSet();
+        await rig.ReplayAsync(frames, step, f => toHangup.Contains(f) ? f.Text : null);
+
+        var atHangup = session.HoldTime;
+        var spin = new SpinWait();
+        var readAt = DateTimeOffset.UtcNow;
+        while (DateTimeOffset.UtcNow - readAt < TimeSpan.FromMilliseconds(5))
+            spin.SpinOnce();
+        using (new AssertionScope())
+        {
+            rig.Manager.ActiveSessions.Should().Contain(session, "{0} {1}: premise: the call goes on after the hang-up", image, step);
+            session.IsHoldRunning.Should().BeFalse("{0} {1}: the held channel hung up, so its hold is over", image, step);
+            atHangup.Should().BePositive();
+            session.HoldTime.Should().Be(atHangup, "{0} {1}: the hold time counts only to the hang-up while the call goes on", image, step);
+            session.State.Should().Be(CallSessionState.Connected);
+        }
+
+        var rest = of.SkipWhile(f => !ReferenceEquals(f, hangup)).Skip(1).ToHashSet();
+        await rig.ReplayAsync(frames, step, f => rest.Contains(f) ? f.Text : null);
+
+        using var scope = new AssertionScope();
+        rig.EndingOf(call).Should().Be((CallSessionState.Completed, HangupCause.NormalClearing));
+        session.HoldTime.Should().Be(atHangup, "{0} {1}: the ending adds nothing to a hold that already ended", image, step);
         rig.Events.Where(e => e.SessionId == session.SessionId).OfType<CallResumedEvent>().Should().BeEmpty(
-            "the return is a connection, not a resume");
+            "the call was connected, not on hold, when the hold ended");
     }
 
     public static TheoryData<string, string> TeardownOrders

@@ -1,0 +1,182 @@
+using FluentAssertions;
+using FluentAssertions.Execution;
+using Verbara.Sdk.Ami.Events;
+using Verbara.Sdk.Sessions.Tests.Harness;
+using static Verbara.Sdk.Sessions.Tests.Manager.WrapUpFrames;
+
+namespace Verbara.Sdk.Sessions.Tests.Manager;
+
+/// <summary>
+/// A held channel that hangs up while its call goes on: its hold ends at its hang-up, since Asterisk sends no end of hold
+/// for it, and the call's hold time counts only to there. The call keeps its state.
+/// </summary>
+/// <remarks>
+/// Synthetic frames over <see cref="WrapUpRig"/>. The recorded attended-transfer captures show the shape on the wire (the
+/// transferer's <c>Hold</c>, no <c>Unhold</c>, its <c>Hangup</c>, the call going on); those replays live with the transfer
+/// tests. The hold clock reads the wall clock: each test moves the first hold's start back by <see cref="HeldBefore"/>
+/// under the session's lock, so a clock that kept running past the hang-up reads more than the time to it.
+/// </remarks>
+[Collection(SessionSubscriberFaultsGroup.Name)]
+public sealed class CallSessionManagerHeldHangupTests
+{
+    private const string Caller = "h1";
+    private const string AgentLeg = "h1-a";
+    private const string ThirdLeg = "h1-x";
+    private const string Member = "PJSIP/agent1";
+    private const string Agent = "1001";
+    private static readonly TimeSpan HeldBefore = TimeSpan.FromSeconds(10);
+
+    private static HoldEvent Hold(string uniqueId) => new() { EventType = "Hold", UniqueId = uniqueId };
+
+    private static async Task<WrapUpRig> ConnectedAsync()
+    {
+        var rig = await WrapUpRig.StartAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        rig.Deliver(NamedAgentCallConnected(Caller, AgentLeg, Member, Agent));
+        rig.Session(Caller).State.Should().Be(CallSessionState.Connected, "premise: the call is connected");
+        return rig;
+    }
+
+    /// <summary>Puts <paramref name="uniqueId"/> on hold and moves the hold clock's start <see cref="HeldBefore"/> back.</summary>
+    private static DateTimeOffset HoldSinceBefore(WrapUpRig rig, string uniqueId)
+    {
+        rig.Deliver(Hold(uniqueId));
+        var session = rig.Session(Caller);
+        lock (session.SyncRoot)
+        {
+            session._holdStartedAt.Should().NotBeNull("premise: the hold started the hold clock");
+            var startedAt = session._holdStartedAt!.Value - HeldBefore;
+            session._holdStartedAt = startedAt;
+            return startedAt;
+        }
+    }
+
+    private static void AgentHangsUp(WrapUpRig rig)
+    {
+        rig.Deliver(BridgeLeave(Bridge(Caller), AgentLeg));
+        rig.Deliver(Hangup(AgentLeg));
+    }
+
+    private static void SpinPast(DateTimeOffset instant)
+    {
+        var spin = new SpinWait();
+        while (DateTimeOffset.UtcNow <= instant)
+            spin.SpinOnce();
+    }
+
+    private static int Resumed(WrapUpRig rig) => rig.Events.OfType<CallResumedEvent>().Count();
+
+    [Fact]
+    public async Task HoldTime_ShouldStopAtTheHeldChannelsHangup_WhenTheCallGoesOn()
+    {
+        await using var rig = await ConnectedAsync();
+        var session = rig.Session(Caller);
+        var holdStart = HoldSinceBefore(rig, AgentLeg);
+
+        AgentHangsUp(rig);
+        var hungUpBy = DateTimeOffset.UtcNow;
+        var atHangup = session.HoldTime;
+        SpinPast(hungUpBy);
+        var later = session.HoldTime;
+
+        using (new AssertionScope())
+        {
+            session.CompletedAt.Should().BeNull("premise: the caller's channel is still up, so the call goes on");
+            session._holdStartedAt.Should().BeNull("the held channel hung up, so its hold is over");
+            atHangup.Should().BeGreaterThanOrEqualTo(HeldBefore);
+            atHangup.Should().BeLessThanOrEqualTo(hungUpBy - holdStart, "the hold ends at the hang-up");
+            later.Should().Be(atHangup, "the hold time no longer grows while the call goes on");
+            session.State.Should().Be(CallSessionState.OnHold, "the call keeps its state");
+            Resumed(rig).Should().Be(0, "the hang-up of a held channel announces no resume");
+        }
+
+        rig.Deliver(BridgeLeave(Bridge(Caller), Caller));
+        rig.Deliver(Hangup(Caller));
+
+        using var scope = new AssertionScope();
+        session.CompletedAt.Should().NotBeNull("premise: the call ended");
+        session.HoldTime.Should().Be(atHangup, "the ending adds nothing to a hold that already ended");
+    }
+
+    [Fact]
+    public async Task HoldTime_ShouldKeepRunning_WhenOneOfTwoHeldChannelsHangsUp()
+    {
+        await using var rig = await ConnectedAsync();
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, Caller);
+        rig.Deliver(Hold(AgentLeg));
+
+        AgentHangsUp(rig);
+        var first = session.HoldTime;
+        SpinPast(DateTimeOffset.UtcNow);
+
+        using var scope = new AssertionScope();
+        session._holdStartedAt.Should().NotBeNull("the caller's channel is still held");
+        session.IsHeldChannel(Caller).Should().BeTrue();
+        session.IsHeldChannel(AgentLeg).Should().BeFalse("the agent's hold ended at its hang-up");
+        session.HoldTime.Should().BeGreaterThan(first, "the caller's hold still runs");
+        session.State.Should().Be(CallSessionState.OnHold);
+    }
+
+    [Fact]
+    public async Task HoldTime_ShouldKeepRunning_WhenAChannelThatIsNotHeldHangsUp()
+    {
+        await using var rig = await ConnectedAsync();
+        rig.Deliver(NewChannel(ThirdLeg, "PJSIP/third-" + ThirdLeg, "Down", Caller));
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, Caller);
+
+        rig.Deliver(Hangup(ThirdLeg));
+        var first = session.HoldTime;
+        SpinPast(DateTimeOffset.UtcNow);
+
+        using var scope = new AssertionScope();
+        session.CompletedAt.Should().BeNull("premise: the call goes on");
+        session.IsHeldChannel(Caller).Should().BeTrue("only the held channel's own hang-up ends its hold");
+        session.HoldTime.Should().BeGreaterThan(first);
+    }
+
+    [Fact]
+    public async Task HoldTime_ShouldKeepRunning_WhenTheRunningHoldNamesNoChannel()
+    {
+        await using var rig = await ConnectedAsync();
+        var session = rig.Session(Caller);
+        rig.Deliver(Hold(AgentLeg));
+        lock (session.SyncRoot)
+        {
+            // Written: the hold as a record that names no held channel restores it.
+            session.EndHold();
+            session.StartHold(null);
+            session.HeldChannels.Should().BeNull("premise: the held channels are not known");
+        }
+
+        AgentHangsUp(rig);
+        var first = session.HoldTime;
+        SpinPast(DateTimeOffset.UtcNow);
+
+        using var scope = new AssertionScope();
+        session.CompletedAt.Should().BeNull("premise: the call goes on");
+        session._holdStartedAt.Should().NotBeNull("a hold whose channels are not known is ended only by an end of hold or the ending");
+        session.HoldTime.Should().BeGreaterThan(first);
+    }
+
+    [Fact]
+    public async Task Hold_ShouldCountAgainWithoutAnnouncing_WhenACallStillOnHoldIsHeldAfterItsHeldChannelHungUp()
+    {
+        await using var rig = await ConnectedAsync();
+        var session = rig.Session(Caller);
+        HoldSinceBefore(rig, AgentLeg);
+        AgentHangsUp(rig);
+        var atHangup = session.HoldTime;
+
+        rig.Deliver(Hold(Caller));
+        var heldAgainBy = DateTimeOffset.UtcNow;
+        SpinPast(heldAgainBy);
+
+        using var scope = new AssertionScope();
+        session._holdStartedAt.Should().NotBeNull("the new hold runs the clock again");
+        session.IsHeldChannel(Caller).Should().BeTrue();
+        session.HoldTime.Should().BeGreaterThan(atHangup, "the new hold adds to what the first counted");
+        session.State.Should().Be(CallSessionState.OnHold);
+        rig.Events.OfType<CallHeldEvent>().Should().ContainSingle("the call was already on hold; the new hold announces nothing");
+    }
+}

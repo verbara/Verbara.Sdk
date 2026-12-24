@@ -204,10 +204,12 @@ public sealed class CallSession
     /// <summary>
     /// How long the call has been on hold: every hold that has ended, plus the one still running, if any, up to now. The
     /// call is on hold while at least one of its channels is held, so time during which two of its channels are held
-    /// counts once: a hold runs from the first channel's hold to the end of hold of the last channel still held, or to the
-    /// call's ending, whichever comes first. Asterisk sends no end of hold for a call that ends while held, so the ending
-    /// stops every running hold at <see cref="CompletedAt"/>. Once the call has ended it is a fixed value, and so is
-    /// <see cref="TalkTime"/>; an end of hold reported after the ending adds nothing.
+    /// counts once: a hold runs from the first channel's hold until no channel is held any more, or to the call's ending,
+    /// whichever comes first. A channel stops being held at its own end of hold, or at its hang-up while the call goes on:
+    /// Asterisk sends no end of hold for a held channel that hangs up, so a transferer that held the call stops counting
+    /// when it hangs up after the transfer. The ending stops every running hold at <see cref="CompletedAt"/>. A hang-up does
+    /// not move the call's state. Once the call has ended it is a fixed value, and so is <see cref="TalkTime"/>; an end
+    /// of hold reported after the ending adds nothing.
     /// </summary>
     public TimeSpan HoldTime => _accumulatedHoldTime +
         (_holdStartedAt is { } startedAt ? HoldRunUntil(startedAt, CompletedAt ?? DateTimeOffset.UtcNow) : TimeSpan.Zero);
@@ -1125,6 +1127,26 @@ public sealed class CallSession
         }
 
         EndHold();
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the hold of channel <paramref name="uniqueId"/> at <paramref name="departedAt"/>, the instant its departure
+    /// was recorded, and returns whether that stopped the call's hold clock: Asterisk sends no end of hold for a held
+    /// channel that hangs up, so its hold ends there while the call goes on. Only a channel the running hold names ends
+    /// anything: a hold whose channels are not known (one restored from a record that names none, or started by a
+    /// channel not known) is ended only by an end of hold or the ending. Called under <see cref="SyncRoot"/>, for a call
+    /// that has not ended.
+    /// </summary>
+    internal bool EndHoldOfDeparted(string uniqueId, DateTimeOffset departedAt)
+    {
+        if (_holdStartedAt is null || HeldChannels is not { } held || !held.Remove(uniqueId))
+            return false;
+
+        if (held.Count != 0)
+            return false;
+
+        EndHoldAt(departedAt);
         return true;
     }
 
