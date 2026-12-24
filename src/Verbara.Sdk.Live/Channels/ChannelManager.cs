@@ -750,12 +750,42 @@ public sealed class ChannelManager
     }
 
     /// <summary>
-    /// Fires for each <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
-    /// <c>Originate</c>), with the destination's unique id as reported. Read by Verbara.Sdk.Sessions, which needs only
-    /// that shape: unlike a subscriber to <see cref="DialBegan"/>, a subscriber here queues nothing for a dial that names
-    /// a dialing channel. Raised after <see cref="DialBegan"/> for the same dial, each subscriber isolated as there.
+    /// Fires for a <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
+    /// <c>Originate</c>), with the destination's unique id as reported, when the dial was asked for: its destination is
+    /// a channel armed by <see cref="ArmNoCallerDialNotice"/>, or one the table does not hold. Read by
+    /// Verbara.Sdk.Sessions, which needs only those dials: unlike a subscriber to <see cref="DialBegan"/>, a subscriber
+    /// here queues nothing for a dial that names a dialing channel, nor for one to a channel no one armed. Raised from the
+    /// same queued notification as <see cref="DialBegan"/>, right after it; each subscriber isolated as there.
     /// </summary>
     internal event Action<string>? NoCallerDialBegan;
+
+    // The argument that tells a queued dial with no caller to raise NoCallerDialBegan after DialBegan.
+    private static readonly object NoCallerDialNoticed = new();
+
+    /// <summary>
+    /// Asks for the next dial with no caller whose destination is <paramref name="channel"/> on
+    /// <see cref="NoCallerDialBegan"/>; spent by that dial. Called by Verbara.Sdk.Sessions for each channel of a call
+    /// whose caller's own cause may decide its ending, the only calls such a dial changes.
+    /// </summary>
+    internal static void ArmNoCallerDialNotice(AsteriskChannel channel)
+    {
+        lock (channel.SyncRoot)
+            channel.NextNoCallerDialNoticed = true;
+    }
+
+    // Whether a dial with no caller to destUniqueId was asked for: its destination is armed (the arm is spent), or the
+    // table does not hold it, so no one could arm it and the subscriber must hear it to count it.
+    private bool TakeNoCallerDialNotice(string destUniqueId)
+    {
+        if (!_channelsByUniqueId.TryGetValue(destUniqueId, out var destination))
+            return true;
+        lock (destination.SyncRoot)
+        {
+            var noticed = destination.NextNoCallerDialNoticed;
+            destination.NextNoCallerDialNoticed = false;
+            return noticed;
+        }
+    }
 
     /// <summary>
     /// Whether anyone hears a dial with no caller, on <see cref="DialBegan"/> or <see cref="NoCallerDialBegan"/>: the
@@ -813,20 +843,20 @@ public sealed class ChannelManager
                             manager.RaiseCallerDial(dialing, dest, null, ended: false);
                     }, this, channel, destUniqueId);
                 if (announce)
-                    PostDialBegan(uniqueId, destUniqueId!);
+                    PostDialBegan(uniqueId, destUniqueId!, noCaller: false);
             }
             _events.Drain();
             return;
         }
 
-        // A dial with no dialing channel is also the internal notice's: the only dial it queues.
-        var noCaller = uniqueId is null && destUniqueId is not null && NoCallerDialBegan is not null;
+        // A dial with no dialing channel is also the internal notice's when it was asked for. The notice rides on the
+        // public event's entry, raised right after it, so a dial queues at most one entry, and one no one asked for and no
+        // one hears queues nothing.
+        var noCaller = uniqueId is null && destUniqueId is not null && NoCallerDialBegan is not null
+            && TakeNoCallerDialNotice(destUniqueId);
         if (!announce && !noCaller)
             return;
-        if (announce)
-            PostDialBegan(uniqueId, destUniqueId!);
-        if (noCaller)
-            PostNoCallerDialBegan(destUniqueId!);
+        PostDialBegan(uniqueId, destUniqueId!, noCaller);
         _events.Drain();
     }
 
@@ -866,20 +896,18 @@ public sealed class ChannelManager
         _events.Drain();
     }
 
-    // The three values travel as the outbox's own arguments, so a queued dial costs the entry and nothing else.
-    private void PostDialBegan(string? uniqueId, string destUniqueId) =>
-        _events.Post(static (m, caller, dest, _) =>
+    // The values travel as the outbox's own arguments, so a queued dial costs the entry and nothing else. A dial with no
+    // caller that was asked for raises NoCallerDialBegan from the same entry, right after DialBegan; DialBegan is
+    // raised only when it has a subscriber, so an entry queued for the notice alone builds no ChannelDialInfo.
+    private void PostDialBegan(string? uniqueId, string destUniqueId, bool noCaller) =>
+        _events.Post(static (m, caller, dest, notice) =>
         {
             var manager = (ChannelManager)m;
-            manager.RaiseDial(manager.DialBegan, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
-        }, this, uniqueId, destUniqueId, null);
-
-    private void PostNoCallerDialBegan(string destUniqueId) =>
-        _events.Post(static (m, dest, _) =>
-        {
-            var manager = (ChannelManager)m;
-            manager.RaiseNoCallerDial(manager.NoCallerDialBegan, (string)dest!);
-        }, this, destUniqueId, null);
+            if (manager.DialBegan is { } handlers)
+                manager.RaiseDial(handlers, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
+            if (notice is not null)
+                manager.RaiseNoCallerDial(manager.NoCallerDialBegan, (string)dest!);
+        }, this, uniqueId, destUniqueId, noCaller ? NoCallerDialNoticed : null);
 
     private void PostDialEnded(string? uniqueId, string destUniqueId, string? dialStatus) =>
         _events.Post(static (m, caller, dest, status) =>
@@ -1310,6 +1338,12 @@ public sealed class AsteriskChannel : LiveObjectBase
 
     /// <summary>Whether the channel's next dialplan step is noticed (<c>ChannelManager.DialplanStepNoticed</c>); under <see cref="SyncRoot"/>.</summary>
     internal bool NextStepNoticed;
+
+    /// <summary>
+    /// Whether the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); under
+    /// <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool NextNoCallerDialNoticed;
 
     public override string Id => UniqueId;
     public string UniqueId { get; init; } = string.Empty;

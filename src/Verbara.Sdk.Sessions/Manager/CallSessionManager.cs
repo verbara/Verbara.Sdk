@@ -573,6 +573,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             && string.Equals(channel.UniqueId, channel.LinkedId, StringComparison.Ordinal))
         {
             session.CallerCauseProof = ReadCallerCauseProof(delivery);
+            // An originate's dial to this channel breaks the proof: Live is asked for it (OnNoCallerDialBegan).
+            if (session.CallerCauseProof is not null)
+                ChannelManager.ArmNoCallerDialNotice(channel);
             // Without the proof (an Events or Filter action on the session), the arrival is still evidence for the
             // visible limit when the connection names its AMI session.
             if (session.CallerCauseProof is null && delivery.Server.ReadSessionLossMark() is { } arrivedOn)
@@ -941,6 +944,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // A leg the engine did not watch arrive: the call is no longer seen whole.
             if (channel.AdmittedFromSnapshot || !oracle.HasBeenInstalled || registrationJoin)
                 call.CallerCauseProof = null;
+            // A leg of a call that still holds its proof: an originate's dial to it breaks the proof, so Live is asked
+            // for it (OnNoCallerDialBegan). A dial to a leg of any other call changes nothing and is not asked for.
+            if (call.CallerCauseProof is not null)
+                ChannelManager.ArmNoCallerDialNotice(channel);
 
             var role = SessionCorrelator.InferRole(channel.Name, call.Participants.Count);
             call.AddParticipant(new SessionParticipant
@@ -2695,9 +2702,11 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
     /// <summary>
     /// A dial that names no dialing channel (an originate's), heard on Live's internal notice that carries only that
-    /// shape: the call holding its destination was originated, so its caller's own cause no longer decides its ending.
-    /// Recorded whatever the call's ownership; a destination the index does not resolve is counted on the attachment as a
-    /// marker it could not place.
+    /// shape, and only when it was asked for: its destination is a leg of a call that held its caller-cause proof when
+    /// the leg was indexed (<c>ChannelManager.ArmNoCallerDialNotice</c>), or a channel Live does not hold. The call
+    /// holding its destination was originated, so its caller's own cause no longer decides its ending. Recorded whatever
+    /// the call's ownership; a destination the index does not resolve is counted on the attachment as a marker it could
+    /// not place.
     /// </summary>
     private static void OnNoCallerDialBegan(string destinationUniqueId, ServerIndex index, ServerSubscriptions attachment)
     {
