@@ -84,6 +84,105 @@ public sealed class LeftAloneSyntheticTests
         rig.EndingOf(Caller).Should().Be((CallSessionState.Completed, HangupCause.NormalClearing));
     }
 
+    public static TheoryData<string> HangupSignals => new("SoftHangupRequest", "HangupRequest", "HangupHandlerRun");
+
+    /// <summary>A report that the channel's hang-up has begun: a requested hang-up, or its hang-up handler running.</summary>
+    private static Task HangupSignalAsync(CallerCauseRig rig, string signal, string uid) => signal switch
+    {
+        "HangupHandlerRun" => rig.SendAsync(signal, ("Channel", Chan(uid)), ("Uniqueid", uid), ("Linkedid", Caller),
+            ("Handler", "on-hangup,s,1")),
+        _ => rig.SendAsync(signal, ("Channel", Chan(uid)), ("Uniqueid", uid), ("Linkedid", Caller), ("Cause", "16")),
+    };
+
+    /// <summary>A hang-up handler's steps: its own context and extension, never <c>h</c>.</summary>
+    private static async Task HandlerStepsAsync(CallerCauseRig rig)
+    {
+        await StepAsync(rig, Caller, exten: "s", priority: 1, application: "NoOp");
+        await StepAsync(rig, Caller, exten: "s", priority: 2, application: "Return");
+    }
+
+    [Theory]
+    [MemberData(nameof(HangupSignals))]
+    public async Task LeftAlone_ShouldNotBeEntered_WhenTheCallersHangupBeginsAfterItsLeaveAndBeforeItsNextStep(string signal)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await AgentHangsUpFirstAsync(rig);
+
+        await HangupSignalAsync(rig, signal, Caller);
+        await HandlerStepsAsync(rig);
+        var beforeHangup = Live(rig).State;
+        await HangupAsync(rig, Caller, 16);
+
+        using var scope = new AssertionScope();
+        beforeHangup.Should().Be(CallSessionState.Connected, "a step of the caller's hang-up is not the dialplan going on");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().BeEmpty("the caller's {0} came before its next step", signal);
+        rig.EndingOf(Caller).Should().Be((CallSessionState.Completed, HangupCause.NormalClearing));
+    }
+
+    /// <summary>
+    /// The report that the caller's hang-up has begun arrives before its bridge leave: Live keeps it on the channel, so
+    /// the leave that empties the bridge marks nothing, whatever the order the two reach the engine in.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HangupSignals))]
+    public async Task LeftAlone_ShouldNotBeEntered_WhenTheCallersHangupBeganBeforeItLeftTheBridge(string signal)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        await LeaveBridgeAsync(rig, Caller, Agent);
+        await HangupAsync(rig, Agent, 16, Caller);
+
+        await HangupSignalAsync(rig, signal, Caller);
+        await LeaveBridgeAsync(rig, Caller, Caller);
+        await HandlerStepsAsync(rig);
+        var beforeHangup = Live(rig).State;
+        await HangupAsync(rig, Caller, 16);
+
+        using var scope = new AssertionScope();
+        beforeHangup.Should().Be(CallSessionState.Connected, "the caller's hang-up had begun before its leave");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().BeEmpty();
+        rig.EndingOf(Caller).Should().Be((CallSessionState.Completed, HangupCause.NormalClearing));
+    }
+
+    [Theory]
+    [MemberData(nameof(HangupSignals))]
+    public async Task LeftAlone_ShouldBeEntered_WhenTheHangupThatBeganIsAnotherChannels(string signal)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        await HangupSignalAsync(rig, signal, Agent);
+        await LeaveBridgeAsync(rig, Caller, Agent);
+        await HangupAsync(rig, Agent, 16, Caller);
+        await LeaveBridgeAsync(rig, Caller, Caller);
+        await HangupSignalAsync(rig, signal, Agent);
+
+        await StepAsync(rig, Caller);
+
+        using var scope = new AssertionScope();
+        Live(rig).State.Should().Be(CallSessionState.LeftAlone, "only the caller's own hang-up makes its step the hang-up's");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().ContainSingle();
+    }
+
+    [Theory]
+    [MemberData(nameof(HangupSignals))]
+    public async Task LeftAlone_ShouldStay_WhenTheCallersHangupBeginsAfterItWasLeftAlone(string signal)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        var call = await LeftAloneCallAsync(rig);
+
+        await HangupSignalAsync(rig, signal, Caller);
+        await HandlerStepsAsync(rig);
+        var beforeHangup = Live(rig).State;
+        await HangupAsync(rig, Caller, 16);
+
+        using var scope = new AssertionScope();
+        beforeHangup.Should().Be(CallSessionState.LeftAlone, "a hang-up that begins after the entry does not undo it");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().ContainSingle(e => e.SessionId == call.SessionId);
+        rig.EndingOf(Caller).Should().Be((CallSessionState.Completed, HangupCause.NormalClearing));
+    }
+
     [Fact]
     public async Task LeftAlone_ShouldNotBeEntered_WhenTheBridgeTheCallerLeavesStillHoldsSomeone()
     {

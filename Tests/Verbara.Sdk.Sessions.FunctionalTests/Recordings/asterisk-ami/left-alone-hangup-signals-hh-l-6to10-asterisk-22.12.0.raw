@@ -1,0 +1,8540 @@
+Asterisk Call Manager/11.0.0
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148089.820025
+UserEvent: CaptureProvenance
+AsteriskVersion: Asterisk 22.12.0
+Image: asterisk-sdk-test-cache:22.12.0@sha256:5bc7abc363980eb4806f09e0a5482bb4018cf1bcab46f3bb18632ad184bb1ed4
+Workload: left-alone-hangup-signals
+ActionID: cap-2
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148327.616490
+UserEvent: CaptureMarker
+Step: hh-l-6
+ActionID: cap-359
+
+Response: Success
+ActionID: cap-360
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.616850
+Channel: PJSIP/loop-000000ec
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.616861
+Channel: PJSIP/loop-000000ec
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148327.616867
+Channel: PJSIP/loop-000000ec
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.616872
+Channel: PJSIP/loop-000000ec
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148327.617200
+DestChannel: PJSIP/loop-000000ec
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3059
+DestCallerIDName: Hs
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-060-o
+DestLinkedid: hs-01-060-o
+DialString: hh-l@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.617387
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.617453
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Extension: hh-l
+Application: Set
+AppData: CHANNEL(hangup_handler_push)=cellh-handler,s,1
+
+Event: HangupHandlerPush
+Privilege: dialplan,all
+Timestamp: 1798148327.617466
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.617472
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Extension: hh-l
+Application: Dial
+AppData: Local/agentl@cellh-local/n,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.617535
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.617547
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.617562
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+Extension: hh-l
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148327.617564
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.617564
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148327.617569
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.617569
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: LocalBridge
+Privilege: call,all
+Timestamp: 1798148327.617581
+LocalOneChannel: Local/agentl@cellh-local-0000000d;1
+LocalOneChannelState: 0
+LocalOneChannelStateDesc: Down
+LocalOneCallerIDNum: hh-l
+LocalOneCallerIDName: <unknown>
+LocalOneConnectedLineNum: 3059
+LocalOneConnectedLineName: Hs
+LocalOneLanguage: en
+LocalOneAccountCode: 
+LocalOneContext: cellh-local
+LocalOneExten: hh-l
+LocalOnePriority: 1
+LocalOneUniqueid: 1798148327.264
+LocalOneLinkedid: 1798148327.263
+LocalTwoChannel: Local/agentl@cellh-local-0000000d;2
+LocalTwoChannelState: 4
+LocalTwoChannelStateDesc: Ring
+LocalTwoCallerIDNum: 3059
+LocalTwoCallerIDName: Hs
+LocalTwoConnectedLineNum: hh-l
+LocalTwoConnectedLineName: <unknown>
+LocalTwoLanguage: en
+LocalTwoAccountCode: 
+LocalTwoContext: cellh-local
+LocalTwoExten: agentl
+LocalTwoPriority: 1
+LocalTwoUniqueid: 1798148327.265
+LocalTwoLinkedid: 1798148327.263
+Context: cellh-local
+Exten: agentl
+LocalOptimization: No
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148327.617602
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+DestChannel: Local/agentl@cellh-local-0000000d;1
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hh-l
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148327.264
+DestLinkedid: 1798148327.263
+DialString: agentl@cellh-local/n
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.617613
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+Extension: agentl
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.617726
+Channel: PJSIP/agent1-000000ee
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.617741
+Channel: PJSIP/agent1-000000ee
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+Extension: agentl
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148327.617744
+Channel: PJSIP/agent1-000000ee
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.617746
+Channel: PJSIP/agent1-000000ee
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148327.617905
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+DestChannel: PJSIP/agent1-000000ee
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148327.266
+DestLinkedid: 1798148327.263
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.617921
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148327.617941
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148327.618037
+Channel: PJSIP/loop-000000ef
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.618084
+Channel: PJSIP/loop-000000ef
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148327.618094
+Channel: PJSIP/loop-000000ef
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148327.618158
+Channel: PJSIP/agent1-000000ee
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148327.618172
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148327.618176
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148327.618182
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 7
+LastCall: 1798148299
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148327.618198
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+DestChannel: PJSIP/agent1-000000ee
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148327.266
+DestLinkedid: 1798148327.263
+DialStatus: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148327.618202
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+DestChannel: Local/agentl@cellh-local-0000000d;1
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148327.264
+DestLinkedid: 1798148327.263
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148327.618226
+Channel: PJSIP/loop-000000ec
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148327.618259
+DestChannel: PJSIP/loop-000000ec
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3059
+DestCallerIDName: Hs
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-060-o
+DestLinkedid: hs-01-060-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148328.619155
+Channel: PJSIP/loop-000000ef
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619172
+Channel: PJSIP/loop-000000ef
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619510
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148328.619543
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+DestChannel: PJSIP/agent1-000000ee
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148327.266
+DestLinkedid: 1798148327.263
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148328.619551
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 7
+LastCall: 1798148299
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619555
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619558
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148328.619586
+Channel: PJSIP/loop-000000ed
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+DestChannel: Local/agentl@cellh-local-0000000d;1
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148327.264
+DestLinkedid: 1798148327.263
+DialStatus: ANSWER
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148328.619598
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619603
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148328.619653
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148328.619666
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148328.619719
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148328.619776
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148328.619823
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148328.619830
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148328.619859
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148328.619884
+Channel: PJSIP/loop-000000ec
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148328.619897
+DestChannel: PJSIP/loop-000000ec
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3059
+DestCallerIDName: Hs
+DestConnectedLineNum: 3059
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-060-o
+DestLinkedid: hs-01-060-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1798148328.619903
+ActionID: cap-360
+Response: Success
+Channel: PJSIP/loop-000000ec
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: hs-01-060-o
+CallerIDNum: 3059
+CallerIDName: Hs
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148329.119935
+Channel: PJSIP/loop-000000ef
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-361
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148330.123246
+UserEvent: CellHsHangupSent
+Target: PJSIP/loop-000000ef
+ActionID: cap-361
+
+Response: Success
+ActionID: cap-362
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148330.123418
+Channel: PJSIP/loop-000000ef
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.123653
+Channel: PJSIP/loop-000000ef
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148327.267
+Linkedid: 1798148327.267
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148330.123829
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148330.123948
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148330.123960
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148330.123973
+BridgeUniqueid: 11111111-1111-1111-1111-111111111111
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.124031
+Channel: PJSIP/agent1-000000ee
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.266
+Linkedid: 1798148327.263
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148330.124048
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148330.124065
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.124082
+Channel: Local/agentl@cellh-local-0000000d;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148327.265
+Linkedid: 1798148327.263
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148330.124095
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 7
+LastCall: 1798148299
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148330.124143
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148330.124154
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.124161
+Channel: Local/agentl@cellh-local-0000000d;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148327.264
+Linkedid: 1798148327.263
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148330.124166
+BridgeUniqueid: 22222222-2222-2222-2222-222222222222
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148330.124209
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Cause: 16
+
+Event: HangupHandlerRun
+Privilege: dialplan,all
+Timestamp: 1798148330.124216
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148330.124229
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 1
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Extension: s
+Application: NoOp
+AppData: cellh handler step 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148330.124235
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Extension: s
+Application: Return
+AppData: 
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.124307
+Channel: PJSIP/loop-000000ed
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148327.263
+Linkedid: 1798148327.263
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148330.124422
+Channel: PJSIP/loop-000000ec
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148330.124453
+Channel: PJSIP/loop-000000ec
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3059
+CallerIDName: Hs
+ConnectedLineNum: 3059
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-060-o
+Linkedid: hs-01-060-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Response: Success
+ActionID: cap-363
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-363
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-364
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148331.128648
+UserEvent: CellHsOutcome
+Row: hh-l
+Take: 1
+Iter: 6
+Result: ok
+O: hs-01-060-o
+I: 1798148327.263
+IName: PJSIP/loop-000000ed
+AgentPhone: 1798148327.267
+ObsEnd: B:1,C:1
+LeftOver: 0
+ActionID: cap-364
+
+Response: Success
+ActionID: cap-365
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148343.672490
+UserEvent: CaptureMarker
+Step: hh-l-7
+ActionID: cap-383
+
+Response: Success
+ActionID: cap-384
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.672878
+Channel: PJSIP/loop-000000fc
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.672897
+Channel: PJSIP/loop-000000fc
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148343.672908
+Channel: PJSIP/loop-000000fc
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.672915
+Channel: PJSIP/loop-000000fc
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148343.673284
+DestChannel: PJSIP/loop-000000fc
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3063
+DestCallerIDName: Hs
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-064-o
+DestLinkedid: hs-01-064-o
+DialString: hh-l@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.673526
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.673575
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Extension: hh-l
+Application: Set
+AppData: CHANNEL(hangup_handler_push)=cellh-handler,s,1
+
+Event: HangupHandlerPush
+Privilege: dialplan,all
+Timestamp: 1798148343.673602
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.673616
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Extension: hh-l
+Application: Dial
+AppData: Local/agentl@cellh-local/n,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.673759
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.673778
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.673801
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+Extension: hh-l
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148343.673808
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.673813
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148343.673836
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.673839
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: LocalBridge
+Privilege: call,all
+Timestamp: 1798148343.673852
+LocalOneChannel: Local/agentl@cellh-local-0000000e;1
+LocalOneChannelState: 0
+LocalOneChannelStateDesc: Down
+LocalOneCallerIDNum: hh-l
+LocalOneCallerIDName: <unknown>
+LocalOneConnectedLineNum: 3063
+LocalOneConnectedLineName: Hs
+LocalOneLanguage: en
+LocalOneAccountCode: 
+LocalOneContext: cellh-local
+LocalOneExten: hh-l
+LocalOnePriority: 1
+LocalOneUniqueid: 1798148343.282
+LocalOneLinkedid: 1798148343.281
+LocalTwoChannel: Local/agentl@cellh-local-0000000e;2
+LocalTwoChannelState: 4
+LocalTwoChannelStateDesc: Ring
+LocalTwoCallerIDNum: 3063
+LocalTwoCallerIDName: Hs
+LocalTwoConnectedLineNum: hh-l
+LocalTwoConnectedLineName: <unknown>
+LocalTwoLanguage: en
+LocalTwoAccountCode: 
+LocalTwoContext: cellh-local
+LocalTwoExten: agentl
+LocalTwoPriority: 1
+LocalTwoUniqueid: 1798148343.283
+LocalTwoLinkedid: 1798148343.281
+Context: cellh-local
+Exten: agentl
+LocalOptimization: No
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148343.673882
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+DestChannel: Local/agentl@cellh-local-0000000e;1
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hh-l
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148343.282
+DestLinkedid: 1798148343.281
+DialString: agentl@cellh-local/n
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.673893
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+Extension: agentl
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.674071
+Channel: PJSIP/agent1-000000fe
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.674102
+Channel: PJSIP/agent1-000000fe
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+Extension: agentl
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148343.674106
+Channel: PJSIP/agent1-000000fe
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.674107
+Channel: PJSIP/agent1-000000fe
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148343.674292
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+DestChannel: PJSIP/agent1-000000fe
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148343.284
+DestLinkedid: 1798148343.281
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.674312
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148343.674331
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148343.674477
+Channel: PJSIP/loop-000000ff
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.674544
+Channel: PJSIP/loop-000000ff
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148343.674560
+Channel: PJSIP/loop-000000ff
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148343.674636
+Channel: PJSIP/agent1-000000fe
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148343.674660
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148343.674664
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148343.674672
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 8
+LastCall: 1798148339
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148343.674708
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+DestChannel: PJSIP/agent1-000000fe
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148343.284
+DestLinkedid: 1798148343.281
+DialStatus: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148343.674717
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+DestChannel: Local/agentl@cellh-local-0000000e;1
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148343.282
+DestLinkedid: 1798148343.281
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148343.674821
+Channel: PJSIP/loop-000000fc
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148343.674836
+DestChannel: PJSIP/loop-000000fc
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3063
+DestCallerIDName: Hs
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-064-o
+DestLinkedid: hs-01-064-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148344.675633
+Channel: PJSIP/loop-000000ff
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.675651
+Channel: PJSIP/loop-000000ff
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.676208
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148344.676269
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+DestChannel: PJSIP/agent1-000000fe
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148343.284
+DestLinkedid: 1798148343.281
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148344.676285
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 8
+LastCall: 1798148339
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.676293
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.676305
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148344.676313
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148344.676352
+Channel: PJSIP/loop-000000fd
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+DestChannel: Local/agentl@cellh-local-0000000e;1
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148343.282
+DestLinkedid: 1798148343.281
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.676386
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148344.676400
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148344.676414
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148344.676442
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148344.676553
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148344.676621
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148344.676632
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148344.676653
+Channel: PJSIP/loop-000000fc
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148344.676666
+DestChannel: PJSIP/loop-000000fc
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3063
+DestCallerIDName: Hs
+DestConnectedLineNum: 3063
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-064-o
+DestLinkedid: hs-01-064-o
+DialStatus: ANSWER
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148344.676674
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1798148344.676678
+ActionID: cap-384
+Response: Success
+Channel: PJSIP/loop-000000fc
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: hs-01-064-o
+CallerIDNum: 3063
+CallerIDName: Hs
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148345.176554
+Channel: PJSIP/loop-000000ff
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-385
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148346.182041
+UserEvent: CellHsHangupSent
+Target: PJSIP/loop-000000ff
+ActionID: cap-385
+
+Response: Success
+ActionID: cap-386
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148346.182232
+Channel: PJSIP/loop-000000ff
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.182575
+Channel: PJSIP/loop-000000ff
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148343.285
+Linkedid: 1798148343.285
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148346.182852
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148346.182906
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148346.182921
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148346.182927
+BridgeUniqueid: 33333333-3333-3333-3333-333333333333
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.182941
+Channel: PJSIP/agent1-000000fe
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.284
+Linkedid: 1798148343.281
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148346.182970
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148346.182977
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.182979
+Channel: Local/agentl@cellh-local-0000000e;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148343.283
+Linkedid: 1798148343.281
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148346.183009
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.183016
+Channel: Local/agentl@cellh-local-0000000e;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148343.282
+Linkedid: 1798148343.281
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148346.183020
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148346.183025
+BridgeUniqueid: 44444444-4444-4444-4444-444444444444
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148346.183061
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Cause: 16
+
+Event: HangupHandlerRun
+Privilege: dialplan,all
+Timestamp: 1798148346.183063
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148346.183087
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 1
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Extension: s
+Application: NoOp
+AppData: cellh handler step 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148346.183094
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Extension: s
+Application: Return
+AppData: 
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.183207
+Channel: PJSIP/loop-000000fd
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148343.281
+Linkedid: 1798148343.281
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148346.183330
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 8
+LastCall: 1798148339
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148346.183334
+Channel: PJSIP/loop-000000fc
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148346.183374
+Channel: PJSIP/loop-000000fc
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3063
+CallerIDName: Hs
+ConnectedLineNum: 3063
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-064-o
+Linkedid: hs-01-064-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Response: Success
+ActionID: cap-387
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-387
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-388
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148347.188613
+UserEvent: CellHsOutcome
+Row: hh-l
+Take: 1
+Iter: 7
+Result: ok
+O: hs-01-064-o
+I: 1798148343.281
+IName: PJSIP/loop-000000fd
+AgentPhone: 1798148343.285
+ObsEnd: B:1,C:1
+LeftOver: 0
+ActionID: cap-388
+
+Response: Success
+ActionID: cap-389
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148359.732679
+UserEvent: CaptureMarker
+Step: hh-l-8
+ActionID: cap-407
+
+Response: Success
+ActionID: cap-408
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.733025
+Channel: PJSIP/loop-0000010c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.733041
+Channel: PJSIP/loop-0000010c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148359.733049
+Channel: PJSIP/loop-0000010c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.733055
+Channel: PJSIP/loop-0000010c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148359.733354
+DestChannel: PJSIP/loop-0000010c
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3067
+DestCallerIDName: Hs
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-068-o
+DestLinkedid: hs-01-068-o
+DialString: hh-l@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.733581
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.733656
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Extension: hh-l
+Application: Set
+AppData: CHANNEL(hangup_handler_push)=cellh-handler,s,1
+
+Event: HangupHandlerPush
+Privilege: dialplan,all
+Timestamp: 1798148359.733674
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.733680
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Extension: hh-l
+Application: Dial
+AppData: Local/agentl@cellh-local/n,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.733797
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.733809
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.733840
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+Extension: hh-l
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148359.733845
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.733848
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148359.733862
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.733864
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: LocalBridge
+Privilege: call,all
+Timestamp: 1798148359.733873
+LocalOneChannel: Local/agentl@cellh-local-0000000f;1
+LocalOneChannelState: 0
+LocalOneChannelStateDesc: Down
+LocalOneCallerIDNum: hh-l
+LocalOneCallerIDName: <unknown>
+LocalOneConnectedLineNum: 3067
+LocalOneConnectedLineName: Hs
+LocalOneLanguage: en
+LocalOneAccountCode: 
+LocalOneContext: cellh-local
+LocalOneExten: hh-l
+LocalOnePriority: 1
+LocalOneUniqueid: 1798148359.300
+LocalOneLinkedid: 1798148359.299
+LocalTwoChannel: Local/agentl@cellh-local-0000000f;2
+LocalTwoChannelState: 4
+LocalTwoChannelStateDesc: Ring
+LocalTwoCallerIDNum: 3067
+LocalTwoCallerIDName: Hs
+LocalTwoConnectedLineNum: hh-l
+LocalTwoConnectedLineName: <unknown>
+LocalTwoLanguage: en
+LocalTwoAccountCode: 
+LocalTwoContext: cellh-local
+LocalTwoExten: agentl
+LocalTwoPriority: 1
+LocalTwoUniqueid: 1798148359.301
+LocalTwoLinkedid: 1798148359.299
+Context: cellh-local
+Exten: agentl
+LocalOptimization: No
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148359.733894
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+DestChannel: Local/agentl@cellh-local-0000000f;1
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hh-l
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148359.300
+DestLinkedid: 1798148359.299
+DialString: agentl@cellh-local/n
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.733903
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+Extension: agentl
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.734034
+Channel: PJSIP/agent1-0000010e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.734053
+Channel: PJSIP/agent1-0000010e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+Extension: agentl
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148359.734056
+Channel: PJSIP/agent1-0000010e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.734058
+Channel: PJSIP/agent1-0000010e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148359.734219
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+DestChannel: PJSIP/agent1-0000010e
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148359.302
+DestLinkedid: 1798148359.299
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.734236
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148359.734250
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148359.734384
+Channel: PJSIP/loop-0000010f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.734446
+Channel: PJSIP/loop-0000010f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148359.734458
+Channel: PJSIP/loop-0000010f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148359.734544
+Channel: PJSIP/agent1-0000010e
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148359.734564
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148359.734569
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148359.734598
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148359.734615
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+DestChannel: PJSIP/agent1-0000010e
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148359.302
+DestLinkedid: 1798148359.299
+DialStatus: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148359.734623
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+DestChannel: Local/agentl@cellh-local-0000000f;1
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148359.300
+DestLinkedid: 1798148359.299
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148359.734671
+Channel: PJSIP/loop-0000010c
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148359.734689
+DestChannel: PJSIP/loop-0000010c
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3067
+DestCallerIDName: Hs
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-068-o
+DestLinkedid: hs-01-068-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148360.735523
+Channel: PJSIP/loop-0000010f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.735541
+Channel: PJSIP/loop-0000010f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.735905
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148360.735963
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+DestChannel: PJSIP/agent1-0000010e
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148359.302
+DestLinkedid: 1798148359.299
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148360.735978
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.735986
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.735992
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148360.736025
+Channel: PJSIP/loop-0000010d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+DestChannel: Local/agentl@cellh-local-0000000f;1
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148359.300
+DestLinkedid: 1798148359.299
+DialStatus: ANSWER
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148360.736032
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.736037
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148360.736076
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148360.736084
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148360.736120
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148360.736166
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148360.736205
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148360.736213
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148360.736250
+Channel: PJSIP/loop-0000010c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148360.736257
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148360.736265
+DestChannel: PJSIP/loop-0000010c
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3067
+DestCallerIDName: Hs
+DestConnectedLineNum: 3067
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-068-o
+DestLinkedid: hs-01-068-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1798148360.736268
+ActionID: cap-408
+Response: Success
+Channel: PJSIP/loop-0000010c
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: hs-01-068-o
+CallerIDNum: 3067
+CallerIDName: Hs
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148361.236335
+Channel: PJSIP/loop-0000010f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-409
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148362.238007
+UserEvent: CellHsHangupSent
+Target: PJSIP/loop-0000010f
+ActionID: cap-409
+
+Response: Success
+ActionID: cap-410
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148362.238140
+Channel: PJSIP/loop-0000010f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.238418
+Channel: PJSIP/loop-0000010f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148359.303
+Linkedid: 1798148359.303
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148362.238595
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148362.238665
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148362.238674
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148362.238683
+BridgeUniqueid: 55555555-5555-5555-5555-555555555555
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.238736
+Channel: PJSIP/agent1-0000010e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.302
+Linkedid: 1798148359.299
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148362.238748
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148362.238761
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.238775
+Channel: Local/agentl@cellh-local-0000000f;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148359.301
+Linkedid: 1798148359.299
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148362.238810
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148362.238829
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.238834
+Channel: Local/agentl@cellh-local-0000000f;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148359.300
+Linkedid: 1798148359.299
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148362.238840
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148362.238845
+BridgeUniqueid: 66666666-6666-6666-6666-666666666666
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148362.238876
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Cause: 16
+
+Event: HangupHandlerRun
+Privilege: dialplan,all
+Timestamp: 1798148362.238880
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148362.238891
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 1
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Extension: s
+Application: NoOp
+AppData: cellh handler step 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148362.238896
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Extension: s
+Application: Return
+AppData: 
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.238986
+Channel: PJSIP/loop-0000010d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148359.299
+Linkedid: 1798148359.299
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148362.239111
+Channel: PJSIP/loop-0000010c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148362.239160
+Channel: PJSIP/loop-0000010c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3067
+CallerIDName: Hs
+ConnectedLineNum: 3067
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-068-o
+Linkedid: hs-01-068-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Response: Success
+ActionID: cap-411
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-411
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-412
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148363.247392
+UserEvent: CellHsOutcome
+Row: hh-l
+Take: 1
+Iter: 8
+Result: ok
+O: hs-01-068-o
+I: 1798148359.299
+IName: PJSIP/loop-0000010d
+AgentPhone: 1798148359.303
+ObsEnd: B:1,C:1
+LeftOver: 0
+ActionID: cap-412
+
+Response: Success
+ActionID: cap-413
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148368.765709
+UserEvent: CaptureMarker
+Step: hh-l-9
+ActionID: cap-419
+
+Response: Success
+ActionID: cap-420
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.766153
+Channel: PJSIP/loop-00000114
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.766166
+Channel: PJSIP/loop-00000114
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148368.766172
+Channel: PJSIP/loop-00000114
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.766176
+Channel: PJSIP/loop-00000114
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148368.766491
+DestChannel: PJSIP/loop-00000114
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3069
+DestCallerIDName: Hs
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-070-o
+DestLinkedid: hs-01-070-o
+DialString: hh-l@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.766710
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.766779
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Extension: hh-l
+Application: Set
+AppData: CHANNEL(hangup_handler_push)=cellh-handler,s,1
+
+Event: HangupHandlerPush
+Privilege: dialplan,all
+Timestamp: 1798148368.766793
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.766799
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Extension: hh-l
+Application: Dial
+AppData: Local/agentl@cellh-local/n,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.766880
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.766886
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.766899
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+Extension: hh-l
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148368.766903
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.766904
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148368.766913
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.766914
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: LocalBridge
+Privilege: call,all
+Timestamp: 1798148368.766920
+LocalOneChannel: Local/agentl@cellh-local-00000010;1
+LocalOneChannelState: 0
+LocalOneChannelStateDesc: Down
+LocalOneCallerIDNum: hh-l
+LocalOneCallerIDName: <unknown>
+LocalOneConnectedLineNum: 3069
+LocalOneConnectedLineName: Hs
+LocalOneLanguage: en
+LocalOneAccountCode: 
+LocalOneContext: cellh-local
+LocalOneExten: hh-l
+LocalOnePriority: 1
+LocalOneUniqueid: 1798148368.310
+LocalOneLinkedid: 1798148368.309
+LocalTwoChannel: Local/agentl@cellh-local-00000010;2
+LocalTwoChannelState: 4
+LocalTwoChannelStateDesc: Ring
+LocalTwoCallerIDNum: 3069
+LocalTwoCallerIDName: Hs
+LocalTwoConnectedLineNum: hh-l
+LocalTwoConnectedLineName: <unknown>
+LocalTwoLanguage: en
+LocalTwoAccountCode: 
+LocalTwoContext: cellh-local
+LocalTwoExten: agentl
+LocalTwoPriority: 1
+LocalTwoUniqueid: 1798148368.311
+LocalTwoLinkedid: 1798148368.309
+Context: cellh-local
+Exten: agentl
+LocalOptimization: No
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148368.766935
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+DestChannel: Local/agentl@cellh-local-00000010;1
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hh-l
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148368.310
+DestLinkedid: 1798148368.309
+DialString: agentl@cellh-local/n
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.766944
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+Extension: agentl
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.767089
+Channel: PJSIP/agent1-00000116
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.767105
+Channel: PJSIP/agent1-00000116
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+Extension: agentl
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148368.767107
+Channel: PJSIP/agent1-00000116
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.767108
+Channel: PJSIP/agent1-00000116
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148368.767306
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+DestChannel: PJSIP/agent1-00000116
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148368.312
+DestLinkedid: 1798148368.309
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.767323
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148368.767339
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148368.767504
+Channel: PJSIP/loop-00000117
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.767566
+Channel: PJSIP/loop-00000117
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148368.767581
+Channel: PJSIP/loop-00000117
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148368.767649
+Channel: PJSIP/agent1-00000116
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148368.767659
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148368.767664
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148368.767695
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148368.767704
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+DestChannel: PJSIP/agent1-00000116
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148368.312
+DestLinkedid: 1798148368.309
+DialStatus: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148368.767722
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+DestChannel: Local/agentl@cellh-local-00000010;1
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148368.310
+DestLinkedid: 1798148368.309
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148368.767746
+Channel: PJSIP/loop-00000114
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148368.767769
+DestChannel: PJSIP/loop-00000114
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3069
+DestCallerIDName: Hs
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-070-o
+DestLinkedid: hs-01-070-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148369.768656
+Channel: PJSIP/loop-00000117
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.768678
+Channel: PJSIP/loop-00000117
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.769088
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148369.769140
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+DestChannel: PJSIP/agent1-00000116
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148368.312
+DestLinkedid: 1798148368.309
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148369.769151
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.769156
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.769160
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148369.769182
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148369.769188
+Channel: PJSIP/loop-00000115
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+DestChannel: Local/agentl@cellh-local-00000010;1
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148368.310
+DestLinkedid: 1798148368.309
+DialStatus: ANSWER
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.769198
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148369.769252
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148369.769266
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148369.769279
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148369.769303
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148369.769349
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148369.769359
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148369.769386
+Channel: PJSIP/loop-00000114
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148369.769397
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148369.769409
+DestChannel: PJSIP/loop-00000114
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3069
+DestCallerIDName: Hs
+DestConnectedLineNum: 3069
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-070-o
+DestLinkedid: hs-01-070-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1798148369.769411
+ActionID: cap-420
+Response: Success
+Channel: PJSIP/loop-00000114
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: hs-01-070-o
+CallerIDNum: 3069
+CallerIDName: Hs
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148370.269522
+Channel: PJSIP/loop-00000117
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-421
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148371.274875
+UserEvent: CellHsHangupSent
+Target: PJSIP/loop-00000117
+ActionID: cap-421
+
+Response: Success
+ActionID: cap-422
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148371.275003
+Channel: PJSIP/loop-00000117
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.275277
+Channel: PJSIP/loop-00000117
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148368.313
+Linkedid: 1798148368.313
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148371.275462
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148371.275517
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148371.275532
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148371.275565
+BridgeUniqueid: 77777777-7777-7777-7777-777777777777
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.275590
+Channel: PJSIP/agent1-00000116
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.312
+Linkedid: 1798148368.309
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148371.275630
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148371.275651
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.275659
+Channel: Local/agentl@cellh-local-00000010;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148368.311
+Linkedid: 1798148368.309
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148371.275693
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148371.275729
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.275746
+Channel: Local/agentl@cellh-local-00000010;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148368.310
+Linkedid: 1798148368.309
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148371.275757
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148371.275770
+BridgeUniqueid: 88888888-8888-8888-8888-888888888888
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148371.275828
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Cause: 16
+
+Event: HangupHandlerRun
+Privilege: dialplan,all
+Timestamp: 1798148371.275833
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148371.275847
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 1
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Extension: s
+Application: NoOp
+AppData: cellh handler step 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148371.275854
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Extension: s
+Application: Return
+AppData: 
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.275964
+Channel: PJSIP/loop-00000115
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148368.309
+Linkedid: 1798148368.309
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148371.276111
+Channel: PJSIP/loop-00000114
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148371.276134
+Channel: PJSIP/loop-00000114
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3069
+CallerIDName: Hs
+ConnectedLineNum: 3069
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-070-o
+Linkedid: hs-01-070-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Response: Success
+ActionID: cap-423
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-423
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-424
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148372.284122
+UserEvent: CellHsOutcome
+Row: hh-l
+Take: 1
+Iter: 9
+Result: ok
+O: hs-01-070-o
+I: 1798148368.309
+IName: PJSIP/loop-00000115
+AgentPhone: 1798148368.313
+ObsEnd: B:1,C:1
+LeftOver: 0
+ActionID: cap-424
+
+Response: Success
+ActionID: cap-425
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148395.868904
+UserEvent: CaptureMarker
+Step: hh-l-10
+ActionID: cap-455
+
+Response: Success
+ActionID: cap-456
+Message: Originate successfully queued
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.869324
+Channel: PJSIP/loop-0000012c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.869339
+Channel: PJSIP/loop-0000012c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+Extension: s
+Application: AppDial2
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148395.869344
+Channel: PJSIP/loop-0000012c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.869349
+Channel: PJSIP/loop-0000012c
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148395.869712
+DestChannel: PJSIP/loop-0000012c
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: 3075
+DestCallerIDName: Hs
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-076-o
+DestLinkedid: hs-01-076-o
+DialString: hh-l@loop
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.870037
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870139
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Extension: hh-l
+Application: Set
+AppData: CHANNEL(hangup_handler_push)=cellh-handler,s,1
+
+Event: HangupHandlerPush
+Privilege: dialplan,all
+Timestamp: 1798148395.870153
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870160
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Extension: hh-l
+Application: Dial
+AppData: Local/agentl@cellh-local/n,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.870281
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.870288
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870303
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+Extension: hh-l
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148395.870309
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.870314
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: hh-l
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148395.870331
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.870334
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: LocalBridge
+Privilege: call,all
+Timestamp: 1798148395.870348
+LocalOneChannel: Local/agentl@cellh-local-00000011;1
+LocalOneChannelState: 0
+LocalOneChannelStateDesc: Down
+LocalOneCallerIDNum: hh-l
+LocalOneCallerIDName: <unknown>
+LocalOneConnectedLineNum: 3075
+LocalOneConnectedLineName: Hs
+LocalOneLanguage: en
+LocalOneAccountCode: 
+LocalOneContext: cellh-local
+LocalOneExten: hh-l
+LocalOnePriority: 1
+LocalOneUniqueid: 1798148395.336
+LocalOneLinkedid: 1798148395.335
+LocalTwoChannel: Local/agentl@cellh-local-00000011;2
+LocalTwoChannelState: 4
+LocalTwoChannelStateDesc: Ring
+LocalTwoCallerIDNum: 3075
+LocalTwoCallerIDName: Hs
+LocalTwoConnectedLineNum: hh-l
+LocalTwoConnectedLineName: <unknown>
+LocalTwoLanguage: en
+LocalTwoAccountCode: 
+LocalTwoContext: cellh-local
+LocalTwoExten: agentl
+LocalTwoPriority: 1
+LocalTwoUniqueid: 1798148395.337
+LocalTwoLinkedid: 1798148395.335
+Context: cellh-local
+Exten: agentl
+LocalOptimization: No
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148395.870358
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+DestChannel: Local/agentl@cellh-local-00000011;1
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: hh-l
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148395.336
+DestLinkedid: 1798148395.335
+DialString: agentl@cellh-local/n
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870365
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+Extension: agentl
+Application: Dial
+AppData: PJSIP/agent1,15
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.870541
+Channel: PJSIP/agent1-0000012e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: <unknown>
+CallerIDName: <unknown>
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870572
+Channel: PJSIP/agent1-0000012e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+Extension: agentl
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148395.870577
+Channel: PJSIP/agent1-0000012e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.870581
+Channel: PJSIP/agent1-0000012e
+ChannelState: 0
+ChannelStateDesc: Down
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: DialBegin
+Privilege: call,all
+Timestamp: 1798148395.870724
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: hh-l
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+DestChannel: PJSIP/agent1-0000012e
+DestChannelState: 0
+DestChannelStateDesc: Down
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148395.338
+DestLinkedid: 1798148395.335
+DialString: agent1
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.870739
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: NewConnectedLine
+Privilege: call,all
+Timestamp: 1798148395.870758
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+
+Event: Newchannel
+Privilege: call,all
+Timestamp: 1798148395.870890
+Channel: PJSIP/loop-0000012f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870951
+Channel: PJSIP/loop-0000012f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 1
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Extension: agent1
+Application: Ringing
+AppData: 
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148395.870966
+Channel: PJSIP/loop-0000012f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 2
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Extension: agent1
+Application: Wait
+AppData: 1
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148395.871047
+Channel: PJSIP/agent1-0000012e
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148395.871060
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: NewCallerid
+Privilege: call,all
+Timestamp: 1798148395.871064
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+CID-CallingPres: 0 (Presentation Allowed, Not Screened)
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148395.871095
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 6
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148395.871111
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+DestChannel: PJSIP/agent1-0000012e
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: agentl
+DestPriority: 1
+DestUniqueid: 1798148395.338
+DestLinkedid: 1798148395.335
+DialStatus: RINGING
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148395.871130
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+DestChannel: Local/agentl@cellh-local-00000011;1
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: hh-l
+DestPriority: 1
+DestUniqueid: 1798148395.336
+DestLinkedid: 1798148395.335
+DialStatus: RINGING
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148395.871150
+Channel: PJSIP/loop-0000012c
+ChannelState: 5
+ChannelStateDesc: Ringing
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+
+Event: DialState
+Privilege: call,all
+Timestamp: 1798148395.871177
+DestChannel: PJSIP/loop-0000012c
+DestChannelState: 5
+DestChannelStateDesc: Ringing
+DestCallerIDNum: 3075
+DestCallerIDName: Hs
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-076-o
+DestLinkedid: hs-01-076-o
+DialStatus: RINGING
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148396.872089
+Channel: PJSIP/loop-0000012f
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Extension: agent1
+Application: Answer
+AppData: 
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872117
+Channel: PJSIP/loop-0000012f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 3
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872553
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148396.872609
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+DestChannel: PJSIP/agent1-0000012e
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148395.338
+DestLinkedid: 1798148395.335
+DialStatus: ANSWER
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148396.872626
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 2
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872638
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872646
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: hh-l
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148396.872700
+Channel: PJSIP/loop-0000012d
+ChannelState: 4
+ChannelStateDesc: Ring
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+DestChannel: Local/agentl@cellh-local-00000011;1
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: agentl
+DestCallerIDName: <unknown>
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: cellh-local
+DestExten: 
+DestPriority: 1
+DestUniqueid: 1798148395.336
+DestLinkedid: 1798148395.335
+DialStatus: ANSWER
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148396.872713
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872722
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148396.872738
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148396.872751
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148396.872773
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: BridgeCreate
+Privilege: call,all
+Timestamp: 1798148396.872782
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148396.872818
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+Extension: 
+Application: AppDial
+AppData: (Outgoing Line)
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148396.872837
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: Newstate
+Privilege: call,all
+Timestamp: 1798148396.872868
+Channel: PJSIP/loop-0000012c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+
+Event: DialEnd
+Privilege: call,all
+Timestamp: 1798148396.872878
+DestChannel: PJSIP/loop-0000012c
+DestChannelState: 6
+DestChannelStateDesc: Up
+DestCallerIDNum: 3075
+DestCallerIDName: Hs
+DestConnectedLineNum: 3075
+DestConnectedLineName: Hs
+DestLanguage: en
+DestAccountCode: 
+DestContext: capture-sip
+DestExten: s
+DestPriority: 1
+DestUniqueid: hs-01-076-o
+DestLinkedid: hs-01-076-o
+DialStatus: ANSWER
+
+Event: OriginateResponse
+Privilege: call,all
+Timestamp: 1798148396.872884
+ActionID: cap-456
+Response: Success
+Channel: PJSIP/loop-0000012c
+Application: Wait
+Data: 120
+Reason: 4
+Uniqueid: hs-01-076-o
+CallerIDNum: 3075
+CallerIDName: Hs
+
+Event: BridgeEnter
+Privilege: call,all
+Timestamp: 1798148396.872890
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 2
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148397.372953
+Channel: PJSIP/loop-0000012f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Extension: agent1
+Application: Wait
+AppData: 120
+
+Response: Success
+ActionID: cap-457
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148398.377938
+UserEvent: CellHsHangupSent
+Target: PJSIP/loop-0000012f
+ActionID: cap-457
+
+Response: Success
+ActionID: cap-458
+Message: Channel Hungup
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148398.378129
+Channel: PJSIP/loop-0000012f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.378384
+Channel: PJSIP/loop-0000012f
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: <unknown>
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: agent1
+Priority: 4
+Uniqueid: 1798148395.339
+Linkedid: 1798148395.339
+Cause: 0
+Cause-txt: Unknown
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148398.378712
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+Cause: 16
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148398.378734
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148398.378739
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148398.378743
+BridgeUniqueid: 99999999-9999-9999-9999-999999999999
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.378752
+Channel: PJSIP/agent1-0000012e
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.338
+Linkedid: 1798148395.335
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148398.378782
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+Cause: 16
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148398.378789
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.378793
+Channel: Local/agentl@cellh-local-00000011;2
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: agentl
+Priority: 1
+Uniqueid: 1798148395.337
+Linkedid: 1798148395.335
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: QueueMemberStatus
+Privilege: agent,all
+Timestamp: 1798148398.378856
+Queue: cellq-ans
+MemberName: PJSIP/agent1
+Interface: PJSIP/agent1
+StateInterface: PJSIP/agent1
+Membership: static
+Penalty: 0
+CallsTaken: 9
+LastCall: 1798148349
+LastPause: 0
+LoginTime: 1798148089
+InCall: 0
+Status: 1
+Paused: 0
+PausedReason: 
+Ringinuse: 1
+Wrapuptime: 0
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148398.378871
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 1
+BridgeVideoSourceMode: none
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+
+Event: BridgeLeave
+Privilege: call,all
+Timestamp: 1798148398.378879
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.378884
+Channel: Local/agentl@cellh-local-00000011;1
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: agentl
+CallerIDName: <unknown>
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: cellh-local
+Exten: 
+Priority: 1
+Uniqueid: 1798148395.336
+Linkedid: 1798148395.335
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: BridgeDestroy
+Privilege: call,all
+Timestamp: 1798148398.378898
+BridgeUniqueid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+BridgeType: basic
+BridgeTechnology: simple_bridge
+BridgeCreator: <unknown>
+BridgeName: <unknown>
+BridgeNumChannels: 0
+BridgeVideoSourceMode: none
+
+Event: SoftHangupRequest
+Privilege: call,all
+Timestamp: 1798148398.378924
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Cause: 16
+
+Event: HangupHandlerRun
+Privilege: dialplan,all
+Timestamp: 1798148398.378928
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Handler: cellh-handler,s,1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148398.378935
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 1
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Extension: s
+Application: NoOp
+AppData: cellh handler step 1
+
+Event: Newexten
+Privilege: dialplan,all
+Timestamp: 1798148398.378942
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: cellh-handler
+Exten: s
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Extension: s
+Application: Return
+AppData: 
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.379026
+Channel: PJSIP/loop-0000012d
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: agentl
+ConnectedLineName: <unknown>
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: hh-l
+Priority: 2
+Uniqueid: 1798148395.335
+Linkedid: 1798148395.335
+Cause: 16
+Cause-txt: Normal Clearing
+
+Event: HangupRequest
+Privilege: call,all
+Timestamp: 1798148398.379116
+Channel: PJSIP/loop-0000012c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+Cause: 16
+
+Event: Hangup
+Privilege: call,all
+Timestamp: 1798148398.379150
+Channel: PJSIP/loop-0000012c
+ChannelState: 6
+ChannelStateDesc: Up
+CallerIDNum: 3075
+CallerIDName: Hs
+ConnectedLineNum: 3075
+ConnectedLineName: Hs
+Language: en
+AccountCode: 
+Context: capture-sip
+Exten: s
+Priority: 1
+Uniqueid: hs-01-076-o
+Linkedid: hs-01-076-o
+Cause: 16
+Cause-txt: Normal Clearing
+
+Response: Success
+ActionID: cap-459
+EventList: start
+Message: Channels will follow
+
+Event: CoreShowChannelsComplete
+ActionID: cap-459
+EventList: Complete
+ListItems: 0
+
+Response: Success
+ActionID: cap-460
+Message: Event Sent
+
+Event: UserEvent
+Privilege: user,all
+Timestamp: 1798148399.387649
+UserEvent: CellHsOutcome
+Row: hh-l
+Take: 1
+Iter: 10
+Result: ok
+O: hs-01-076-o
+I: 1798148395.335
+IName: PJSIP/loop-0000012d
+AgentPhone: 1798148395.339
+ObsEnd: B:1,C:1
+LeftOver: 0
+ActionID: cap-460
+
+Response: Success
+ActionID: cap-461
+Message: Event Sent
+
