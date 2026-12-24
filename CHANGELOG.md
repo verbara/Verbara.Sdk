@@ -970,6 +970,34 @@ and the AOT check reported the probe's exit code 143 as its own. The AOT check j
 workflow and `tools/verify-aot.sh` itself now opt out of .NET CLI telemetry, and the script checks each stage's exit code separately and names the stage of any failure,
 including one ended by a signal. Every existing check is unchanged. No package changes.
 
+### Changed — BREAKING: a connected inbound call ends on its caller's own hang-up cause (#818)
+
+`Verbara.Sdk.Sessions`: a connected inbound call that the session engine observed whole, from its creating channel,
+over the SDK's own `AmiConnection`, now ends on the caller's own cause: `Completed` with normal clearing when the
+caller hangs up with 16, whatever the last leg's cause, and `Failed` with the caller's cause otherwise (2.11 read the
+last departure). A cause of 0 decides nothing. Every other call ends as in 2.11: a call that arrived over a wrapped or
+custom `IAmiConnection`, an originated call, a call after any attended transfer other than an agent's transfer of the
+caller, a call whose conversation goes on without its caller, a call joined from a snapshot or by an attach walk, and
+a call open across a reconnect, a dropped event, a detach or re-attach, a server instance replacement, a failed
+session handler or connection observer, or an `Events`/`Filter` action on that AMI session. A call waiting in a queue
+still ends on the waiting caller's cause. The final state still follows the state table: a call still reported
+transferring ends `Failed`, as before.
+
+### Changed — BREAKING: a call with two overlapping holds stays on hold until its last held channel is resumed (#818)
+
+`Verbara.Sdk.Sessions`: `HoldTime` is the union of the hold intervals of the call's channels. A second hold while
+one runs joins it, an unhold of a channel that is not held ends nothing, and `CallResumedEvent` is raised once, at the
+end of hold of the last held channel (2.11 resumed the call, and stopped the clock, at the first unhold). Measured on
+Asterisk 22.12.0, 23.6.0 and 24.0.0 with the SDK as the AMI observer, in both orders of the two ends of hold.
+
+### Added: `QueueSession.CallsLeftByKey` (#818)
+
+`Verbara.Sdk.Sessions`: queue visits the caller left by pressing the queue's exit key, which app_queue counts neither
+answered nor abandoned. A visit is counted once, at the leave, when no abandon was reported, the leave's dialplan
+location (context, extension or priority) differs from the join's, and no event may have been lost since the visit
+opened (no reconnect and no event dropped by the connection's full event buffer). `CallsOffered` equals answered +
+abandoned + left by key + waiting only for a settled set of visits within one metrics window.
+
 ### Changed: the release provenance gate sets aside performance runs (#680)
 
 The publish job's check that the tagged commit shipped through main now ignores the check runs of

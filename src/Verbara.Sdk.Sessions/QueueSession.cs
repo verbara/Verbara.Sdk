@@ -29,7 +29,7 @@ public sealed class QueueSession
     /// or the queue let it go without a connection (its timeout, the queue emptying, a withdrawal, a redirect). Counted
     /// when app_queue reports the abandon (<c>QueueCallerAbandon</c>), just before the caller's leave. It includes
     /// <see cref="CallsTimedOut"/>, and excludes a caller that left by pressing the queue's exit key, which Asterisk
-    /// counts neither answered nor abandoned.
+    /// counts neither answered nor abandoned (<see cref="CallsLeftByKey"/>).
     /// <para>
     /// A leave with no abandon report counts as a key exit only while the SDK lost no event since the visit opened: no
     /// reconnect, and no event dropped by the AMI connection's full event buffer (readable only over the SDK's own
@@ -64,6 +64,27 @@ public sealed class QueueSession
     /// </para>
     /// </summary>
     public int CallsTimedOut { get; internal set; }
+
+    /// <summary>
+    /// Queue visits the caller left by pressing the queue's exit key, which app_queue counts neither answered nor
+    /// abandoned. Counted once per visit, at the leave, when the session engine judged the leave a key exit: no abandon
+    /// was reported, the leave's dialplan context, extension or priority differs from the join's, and no event may have
+    /// been lost since the visit opened (no reconnect, and no event dropped by the AMI connection's full event buffer).
+    /// A leave after possible event loss, a leave with its join's location (how every answered visit leaves) and a visit
+    /// whose join the SDK did not see are not counted here.
+    /// <para>
+    /// <see cref="CallsOffered"/> equals <see cref="CallsAnswered"/> plus <see cref="CallsAbandoned"/> plus this plus
+    /// <see cref="CallsWaiting"/> only for a settled set of visits: all offered, ended and read within one metrics
+    /// window, none released without an outcome, and none awaiting an abandon after possible event loss. A window reset
+    /// clears this and the other outcome counts but not <see cref="CallsWaiting"/>, a release removes a waiting visit
+    /// with no outcome, and a leave after possible event loss is counted at the call's next join or end.
+    /// </para>
+    /// <para>
+    /// Over an <see cref="Manager.ICallSessionManager"/> other than the SDK's own, Asterisk's reports do not reach the
+    /// tracker and this stays 0.
+    /// </para>
+    /// </summary>
+    public int CallsLeftByKey { get; internal set; }
 
     /// <summary>The sum of the answered visits' waits, each from the visit's start to its connection.</summary>
     public TimeSpan TotalWaitTime { get; internal set; }
@@ -137,6 +158,7 @@ public sealed class QueueSession
         CallsAnswered = 0;
         CallsAbandoned = 0;
         CallsTimedOut = 0;
+        CallsLeftByKey = 0;
         TotalWaitTime = TimeSpan.Zero;
         MaxWaitTime = TimeSpan.Zero;
         MinWaitTime = TimeSpan.MaxValue;

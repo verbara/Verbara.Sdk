@@ -15,6 +15,14 @@ public sealed partial class CallSessionManager
             indexes.SelectMany(e => e.ChannelIds).ToArray(), indexes.SelectMany(e => e.Bridges).ToArray())
         { ServerIndexes = indexes };
     }
+
+    /// <summary>
+    /// Puts <paramref name="session"/> in the channel index of <paramref name="serverId"/> under
+    /// <paramref name="channelId"/>, without holding it, for friend tests: the state a handler meets when it resolves a
+    /// channel to an instance the engine no longer holds under its id. Nothing else writes the index this way.
+    /// </summary>
+    internal void IndexUnheldChannel(string serverId, string channelId, CallSession session) =>
+        IndexOf(serverId).ByChannelId[channelId] = session;
 }
 
 internal sealed record SessionIndexSnapshot(
