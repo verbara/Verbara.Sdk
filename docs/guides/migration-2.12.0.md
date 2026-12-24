@@ -45,6 +45,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions`, `Verbara.Sdk.Live` | [A successful attended transfer into a bridge returns the call to connected](#a-successful-attended-transfer-into-a-bridge-returns-the-call-to-connected) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A connected inbound call ends on its caller's own hang-up cause](#a-connected-inbound-call-ends-on-its-callers-own-hang-up-cause) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A call with two overlapping holds stays on hold until its last held channel is resumed](#a-call-with-two-overlapping-holds-stays-on-hold-until-its-last-held-channel-is-resumed) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A held channel's hold ends at its hang-up while the call goes on](#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A caller who leaves a queue by its exit key ends the visit unanswered](#a-caller-who-leaves-a-queue-by-its-exit-key-ends-the-visit-unanswered) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A call only the PBX answered is not connected](#a-call-only-the-pbx-answered-is-not-connected) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A call whose other party leaves is left alone](#a-call-whose-other-party-leaves-is-left-alone) | new state, new event, new members, behaviour, BREAKING (no compiler error) |
@@ -1502,8 +1503,10 @@ names, since each release publishes only one of them.
 and a `WaitTime` of zero. The destination is already in the bridge when Asterisk reports the transfer, and nothing
 after the report announces a connection, so up to 2.11.x the call stayed `Transferring` for the rest of its life and
 ended `Failed`, with the hang-up cause it read (normally 16). In 2.12.0 it ends as a connected call does: `Completed`
-when its legs clear normally. A transferer whose hold had no end of hold before the transfer keeps its hold running,
-as before; the return to connected is a connection, not a resume, and raises no `CallResumedEvent`.
+when its legs clear normally. The return to connected is a connection, not a resume, and raises no
+`CallResumedEvent`. A transferer whose hold had no end of hold before the transfer stops counting when its channel hangs
+up just after the transfer; see
+[A held channel's hold ends at its hang-up while the call goes on](#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on).
 
 `BridgeTransferInfo` gains `DestinationBridgeId` (Asterisk's `DestBridgeUniqueid`). `BridgeManager` has two
 `OnAttendedTransfer` overloads: the 2.11.x one, which takes no ids, and one that takes the three channel ids and the
@@ -1563,6 +1566,27 @@ each other on hold, or that pairs `CallHeldEvent` with `CallResumedEvent`.
 
 **What to do.** Nothing, unless you resumed your own hold timer at the first `Unhold`: resume it at
 `CallResumedEvent`.
+
+### A held channel's hold ends at its hang-up while the call goes on
+
+**What changed.** Asterisk sends no `Unhold` for a held channel that hangs up. Up to 2.11.x that channel's hold ran
+until the call ended, so after an attended transfer in which the transferer had put the call on hold, `HoldTime` kept
+growing through the whole conversation that followed the transfer. In 2.12.0 the hold of a held channel ends at its
+`Hangup` when the call goes on: `HoldTime` counts only to that hang-up. On the recorded attended transfers (Asterisk
+22.12.0, 23.6.0 and 24.0.0, an agent transferring the caller and a caller transferring its agent) the hold lasted about
+2.5 s and the call went on about 1.5 s after the transferer hung up; 2.11.x reported about 4.0 s of hold. While another
+channel of the call is still held, the hold goes on. A call that ends at that hang-up stops its hold at the ending, as
+before.
+
+The hang-up moves no state and raises no notification: a call on hold stays `OnHold` until a later report moves it,
+and a later hold of another of its channels counts again without a second `CallHeldEvent`. `TalkTime` grows by what
+`HoldTime` no longer counts.
+
+**Who is affected.** Code that reads `HoldTime` or `TalkTime` of a call one of whose held channels hangs up before
+the call ends, most often a call transferred by a party that had put it on hold.
+
+**What to do.** Nothing, unless you stored hold durations computed by 2.11.x and compare them with 2.12.0's: those
+calls now report less hold time and more talk time.
 
 ### A caller who leaves a queue by its exit key ends the visit unanswered
 
