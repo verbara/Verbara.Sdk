@@ -46,7 +46,7 @@ public sealed class CallerCauseUnheldMarkerTests
         sessions.IndexUnheldChannel(ServerId, "t.1", call);
 
         server.Bridges.OnAttendedTransfer("b-1", secondBridgeId: null, destType: "Bridge", result: "Fail",
-            transfererUniqueId: "t.1", secondTransfererUniqueId: null, transfereeUniqueId: null);
+            transfererUniqueId: "t.1", secondTransfererUniqueId: null, transfereeUniqueId: null, destinationBridgeId: null);
 
         ProofOf(call).Should().BeNull("a transfer that does not keep the caller sets its fact on the call it resolves to, held or not");
     }

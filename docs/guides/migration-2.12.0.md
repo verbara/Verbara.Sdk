@@ -1505,8 +1505,10 @@ ended `Failed`, with the hang-up cause it read (normally 16). In 2.12.0 it ends 
 when its legs clear normally. A transferer whose hold had no end of hold before the transfer keeps its hold running,
 as before; the return to connected is a connection, not a resume, and raises no `CallResumedEvent`.
 
-`BridgeTransferInfo` gains `DestinationBridgeId` (Asterisk's `DestBridgeUniqueid`), and `BridgeManager` gains an
-`OnAttendedTransfer` overload that takes it; the server's own dispatch fills it.
+`BridgeTransferInfo` gains `DestinationBridgeId` (Asterisk's `DestBridgeUniqueid`). `BridgeManager` has two
+`OnAttendedTransfer` overloads: the 2.11.x one, which takes no ids, and one that takes the three channel ids and the
+destination bridge, which the server's own dispatch calls. No overload takes the channel ids without the destination
+bridge.
 
 Every other transfer keeps the 2.11.x behaviour: a transfer that did not succeed, a transfer to an application, a report
 that names no destination bridge, a destination bridge holding fewer than two of the call's channels, and a call that is
@@ -1649,7 +1651,7 @@ visit's leave needs only the queue reports and still happens. The
 drops every `Newexten` on purpose; a host that uses it as written never sees the first kind of entry.
 
 The engine tells you which applies, per server, from what arrives, without sending anything to the PBX:
-`CallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReport` whose `Reception` is
+`ICallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReceptionInfo` whose `Reception` is
 `NotYetObserved` after each login, `Receiving` once a dialplan step arrives on that AMI session, and `NotReceiving`
 when a caller that arrived ringing on that session entered a bridge with no step before it. `PreviousSessionReception`
 keeps the last value an earlier session verified. The first `NotReceiving` of a server is logged once at `Warning`
@@ -1657,7 +1659,11 @@ keeps the last value an earlier session verified. The first `NotReceiving` of a 
 `Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. An `Events` or
 `Filter` action on the session does not hide a restriction. A server that carries only originated calls stays
 `NotYetObserved`, since the judgement needs a caller the engine saw arrive, and so does a server whose connection is
-not the SDK's `AmiConnection` (a wrapper of it included): its AMI sessions cannot be told apart.
+not the SDK's `AmiConnection` (a wrapper of it included): its AMI sessions cannot be told apart. The method returns `null` for a
+server the engine was never attached to. On the interface it has a default body that returns `null`, so an
+implementation of your own that does not override it compiles unchanged and reports no reading; `CallSessionManager`
+implements it. `DialplanStepReceptionInfo` is set through its properties (`ServerId`, `Reception`, `ChangedAt`,
+`PreviousSessionReception`), not a positional constructor.
 
 ## Session stores
 

@@ -119,7 +119,7 @@ public sealed partial class CallSessionManager
     /// names no AMI session (a connection other than the SDK's <c>AmiConnection</c>, a wrapper of it included): its
     /// sessions cannot be told apart, so neither a step nor a bridge entry is taken as evidence.
     /// </remarks>
-    public DialplanStepReport? GetDialplanStepReception(string serverId)
+    public DialplanStepReceptionInfo? GetDialplanStepReception(string serverId)
     {
         if (!_serverIndexes.TryGetValue(serverId, out var index) || index.Reception is not { } state)
             return null;
@@ -129,7 +129,13 @@ public sealed partial class CallSessionManager
         {
             if (mark is { } current && RollLocked(state, current))
                 attachment!.Server.Channels.ArmDialplanStepNotice();
-            return new DialplanStepReport(serverId, state.Value, state.ChangedAt, state.Previous);
+            return new DialplanStepReceptionInfo
+            {
+                ServerId = serverId,
+                Reception = state.Value,
+                ChangedAt = state.ChangedAt,
+                PreviousSessionReception = state.Previous,
+            };
         }
     }
 

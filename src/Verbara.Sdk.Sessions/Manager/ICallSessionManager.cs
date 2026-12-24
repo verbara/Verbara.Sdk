@@ -32,6 +32,18 @@ public interface ICallSessionManager : IAsyncDisposable
         var call = GetByBridgeId(bridgeId);
         return call?.ServerId == serverId ? call : null;
     }
+
+    /// <summary>
+    /// Whether dialplan steps reach the engine from <paramref name="serverId"/> on its current AMI session, when that
+    /// value last changed, and the last value an earlier AMI session verified: the visible limit of the left-alone rule.
+    /// <see langword="null"/> for a server the engine was never attached to.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation returns <see langword="null"/>: an implementation that does not override this member
+    /// reports no reading for any server. <see cref="CallSessionManager"/> implements it.
+    /// </remarks>
+    DialplanStepReceptionInfo? GetDialplanStepReception(string serverId) => null;
+
     IEnumerable<CallSession> ActiveSessions { get; }
     IEnumerable<CallSession> GetRecentCompleted(int count = 100);
 

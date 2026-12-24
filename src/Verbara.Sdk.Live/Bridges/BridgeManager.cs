@@ -336,28 +336,18 @@ public sealed class BridgeManager
     }
 
     /// <summary>
-    /// Called when Asterisk fires an AttendedTransfer event. The notification carries no channel ids; the overload that
-    /// takes them is the one the server's own dispatch calls.
+    /// Called when Asterisk fires an AttendedTransfer event. The notification carries no channel ids and no destination
+    /// bridge; the overload that takes them is the one the server's own dispatch calls.
     /// </summary>
     public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result) =>
         OnAttendedTransfer(origBridgeId, secondBridgeId, destType, result, transfererUniqueId: null,
-            secondTransfererUniqueId: null, transfereeUniqueId: null);
+            secondTransfererUniqueId: null, transfereeUniqueId: null, destinationBridgeId: null);
 
     /// <summary>
     /// Called when Asterisk fires an AttendedTransfer event: raises <see cref="TransferOccurred"/> with
-    /// <see cref="BridgeTransferInfo.TransfererUniqueId"/>, <see cref="BridgeTransferInfo.SecondTransfererUniqueId"/> and
-    /// <see cref="BridgeTransferInfo.TransfereeUniqueId"/> set from the event's <c>OrigTransfererUniqueid</c>,
-    /// <c>SecondTransfererUniqueid</c> and <c>TransfereeUniqueid</c>, as reported (<see langword="null"/> when the event
-    /// carried none).
-    /// </summary>
-    public void OnAttendedTransfer(string origBridgeId, string? secondBridgeId, string? destType, string? result,
-        string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId) =>
-        OnAttendedTransfer(origBridgeId, secondBridgeId, destType, result, transfererUniqueId, secondTransfererUniqueId,
-            transfereeUniqueId, destinationBridgeId: null);
-
-    /// <summary>
-    /// Called when Asterisk fires an AttendedTransfer event: raises <see cref="TransferOccurred"/> with the three channel
-    /// ids of the overload above and <see cref="BridgeTransferInfo.DestinationBridgeId"/> set from the event's
+    /// <see cref="BridgeTransferInfo.TransfererUniqueId"/>, <see cref="BridgeTransferInfo.SecondTransfererUniqueId"/>,
+    /// <see cref="BridgeTransferInfo.TransfereeUniqueId"/> and <see cref="BridgeTransferInfo.DestinationBridgeId"/> set
+    /// from the event's <c>OrigTransfererUniqueid</c>, <c>SecondTransfererUniqueid</c>, <c>TransfereeUniqueid</c> and
     /// <c>DestBridgeUniqueid</c>, as reported (<see langword="null"/> when the event carried none). The server's own
     /// dispatch calls this overload.
     /// </summary>

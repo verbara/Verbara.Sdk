@@ -1,5 +1,4 @@
 #nullable enable
-Verbara.Sdk.Live.Bridges.BridgeManager.OnAttendedTransfer(string! origBridgeId, string? secondBridgeId, string? destType, string? result, string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId) -> void
 Verbara.Sdk.Live.Bridges.BridgeManager.OnAttendedTransfer(string! origBridgeId, string? secondBridgeId, string? destType, string? result, string? transfererUniqueId, string? secondTransfererUniqueId, string? transfereeUniqueId, string? destinationBridgeId) -> void
 Verbara.Sdk.Live.Bridges.BridgeManager.OnBlindTransfer(string! bridgeId, string? targetChannel, string? extension, string? context, string? transfererUniqueId, string? transfereeUniqueId) -> void
 Verbara.Sdk.Live.Bridges.BridgeTransferInfo.DestinationBridgeId.get -> string?

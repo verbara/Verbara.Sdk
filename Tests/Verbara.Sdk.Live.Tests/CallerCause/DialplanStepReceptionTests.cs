@@ -60,7 +60,7 @@ public sealed class DialplanStepReceptionTests
     private static int Recoveries(SignalingLogger<CallSessionManager> log) =>
         log.Entries.Count(e => e.Level == LogLevel.Information && e.Line.Contains("Dialplan steps arrive", StringComparison.Ordinal));
 
-    private static DialplanStepReport Reading(CallerCauseRig rig, string serverId = CallerCauseRig.ServerId) =>
+    private static DialplanStepReceptionInfo Reading(CallerCauseRig rig, string serverId = CallerCauseRig.ServerId) =>
         rig.Manager.GetDialplanStepReception(serverId) ?? throw new InvalidOperationException("premise: the server is attached");
 
     /// <summary>The first frame index of the arrived caller's first bridge entry in <paramref name="frames"/>.</summary>
@@ -126,6 +126,22 @@ public sealed class DialplanStepReceptionTests
         Reading(rig).Reception.Should().Be(DialplanStepReception.NotYetObserved);
         Reading(rig).PreviousSessionReception.Should().BeNull();
         Warnings(log).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Reception_ShouldReadTheSameThroughTheInterface_WhenTheEngineIsReachedAsICallSessionManager()
+    {
+        // Written: the reading a host that injects the interface gets, after the session's first dialplan step.
+        await using var rig = await CallerCauseRig.StartAsync();
+        var call = ConferenceReliefCapture.Of(Full, "n1-1");
+        await rig.ReplayAllAsync(call.ToList());
+        ICallSessionManager injected = rig.Manager;
+
+        using var scope = new AssertionScope();
+        injected.GetDialplanStepReception(CallerCauseRig.ServerId).Should().Be(Reading(rig),
+            "the engine implements the interface member, not only its own method");
+        Reading(rig).Reception.Should().Be(DialplanStepReception.Receiving, "premise: the captured call ran dialplan steps");
+        injected.GetDialplanStepReception("never-attached").Should().BeNull();
     }
 
     [Fact]

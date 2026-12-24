@@ -32,18 +32,23 @@ public enum DialplanStepReception
 
 /// <summary>
 /// What the session engine knows, for one server, about the dialplan steps it receives
-/// (<see cref="Manager.CallSessionManager.GetDialplanStepReception"/>).
+/// (<see cref="Manager.ICallSessionManager.GetDialplanStepReception"/>).
 /// </summary>
-/// <param name="ServerId">The server the value is for, as it was attached.</param>
-/// <param name="Reception">The value on the server's current AMI session.</param>
-/// <param name="ChangedAt">When <paramref name="Reception"/> last changed, on the engine's clock.</param>
-/// <param name="PreviousSessionReception">
-/// The last value an earlier AMI session of the server verified (<see cref="DialplanStepReception.Receiving"/> or
-/// <see cref="DialplanStepReception.NotReceiving"/>), so a reconnect does not blank what was known;
-/// <see langword="null"/> when no earlier session verified one.
-/// </param>
-public sealed record DialplanStepReport(
-    string ServerId,
-    DialplanStepReception Reception,
-    DateTimeOffset ChangedAt,
-    DialplanStepReception? PreviousSessionReception);
+public sealed record DialplanStepReceptionInfo
+{
+    /// <summary>The server the value is for, as it was attached.</summary>
+    public required string ServerId { get; init; }
+
+    /// <summary>The value on the server's current AMI session.</summary>
+    public required DialplanStepReception Reception { get; init; }
+
+    /// <summary>When <see cref="Reception"/> last changed, on the engine's clock.</summary>
+    public required DateTimeOffset ChangedAt { get; init; }
+
+    /// <summary>
+    /// The last value an earlier AMI session of the server verified (<see cref="DialplanStepReception.Receiving"/> or
+    /// <see cref="DialplanStepReception.NotReceiving"/>), so a reconnect does not blank what was known;
+    /// <see langword="null"/> when no earlier session verified one.
+    /// </summary>
+    public DialplanStepReception? PreviousSessionReception { get; init; }
+}

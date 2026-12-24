@@ -9,30 +9,30 @@ Verbara.Sdk.Sessions.DialplanStepReception
 Verbara.Sdk.Sessions.DialplanStepReception.NotReceiving = 2 -> Verbara.Sdk.Sessions.DialplanStepReception
 Verbara.Sdk.Sessions.DialplanStepReception.NotYetObserved = 0 -> Verbara.Sdk.Sessions.DialplanStepReception
 Verbara.Sdk.Sessions.DialplanStepReception.Receiving = 1 -> Verbara.Sdk.Sessions.DialplanStepReception
-Verbara.Sdk.Sessions.DialplanStepReport
-Verbara.Sdk.Sessions.DialplanStepReport.<Clone>$() -> Verbara.Sdk.Sessions.DialplanStepReport!
-Verbara.Sdk.Sessions.DialplanStepReport.ChangedAt.get -> System.DateTimeOffset
-Verbara.Sdk.Sessions.DialplanStepReport.ChangedAt.init -> void
-Verbara.Sdk.Sessions.DialplanStepReport.Deconstruct(out string! ServerId, out Verbara.Sdk.Sessions.DialplanStepReception Reception, out System.DateTimeOffset ChangedAt, out Verbara.Sdk.Sessions.DialplanStepReception? PreviousSessionReception) -> void
-Verbara.Sdk.Sessions.DialplanStepReport.DialplanStepReport(string! ServerId, Verbara.Sdk.Sessions.DialplanStepReception Reception, System.DateTimeOffset ChangedAt, Verbara.Sdk.Sessions.DialplanStepReception? PreviousSessionReception) -> void
-Verbara.Sdk.Sessions.DialplanStepReport.Equals(Verbara.Sdk.Sessions.DialplanStepReport? other) -> bool
-Verbara.Sdk.Sessions.DialplanStepReport.PreviousSessionReception.get -> Verbara.Sdk.Sessions.DialplanStepReception?
-Verbara.Sdk.Sessions.DialplanStepReport.PreviousSessionReception.init -> void
-Verbara.Sdk.Sessions.DialplanStepReport.Reception.get -> Verbara.Sdk.Sessions.DialplanStepReception
-Verbara.Sdk.Sessions.DialplanStepReport.Reception.init -> void
-Verbara.Sdk.Sessions.DialplanStepReport.ServerId.get -> string!
-Verbara.Sdk.Sessions.DialplanStepReport.ServerId.init -> void
-Verbara.Sdk.Sessions.Manager.CallSessionManager.GetDialplanStepReception(string! serverId) -> Verbara.Sdk.Sessions.DialplanStepReport?
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.<Clone>$() -> Verbara.Sdk.Sessions.DialplanStepReceptionInfo!
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.ChangedAt.get -> System.DateTimeOffset
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.ChangedAt.init -> void
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.DialplanStepReceptionInfo() -> void
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.Equals(Verbara.Sdk.Sessions.DialplanStepReceptionInfo? other) -> bool
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.PreviousSessionReception.get -> Verbara.Sdk.Sessions.DialplanStepReception?
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.PreviousSessionReception.init -> void
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.Reception.get -> Verbara.Sdk.Sessions.DialplanStepReception
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.Reception.init -> void
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.ServerId.get -> string!
+Verbara.Sdk.Sessions.DialplanStepReceptionInfo.ServerId.init -> void
+Verbara.Sdk.Sessions.Manager.CallSessionManager.GetDialplanStepReception(string! serverId) -> Verbara.Sdk.Sessions.DialplanStepReceptionInfo?
+Verbara.Sdk.Sessions.Manager.ICallSessionManager.GetDialplanStepReception(string! serverId) -> Verbara.Sdk.Sessions.DialplanStepReceptionInfo?
 Verbara.Sdk.Sessions.QueueSession.CallsLeftByKey.get -> int
 override Verbara.Sdk.Sessions.CallLeftAloneEvent.<Clone>$() -> Verbara.Sdk.Sessions.CallLeftAloneEvent!
 override Verbara.Sdk.Sessions.CallLeftAloneEvent.Equals(object? obj) -> bool
 override Verbara.Sdk.Sessions.CallLeftAloneEvent.GetHashCode() -> int
 override Verbara.Sdk.Sessions.CallLeftAloneEvent.ToString() -> string!
-override Verbara.Sdk.Sessions.DialplanStepReport.Equals(object? obj) -> bool
-override Verbara.Sdk.Sessions.DialplanStepReport.GetHashCode() -> int
-override Verbara.Sdk.Sessions.DialplanStepReport.ToString() -> string!
+override Verbara.Sdk.Sessions.DialplanStepReceptionInfo.Equals(object? obj) -> bool
+override Verbara.Sdk.Sessions.DialplanStepReceptionInfo.GetHashCode() -> int
+override Verbara.Sdk.Sessions.DialplanStepReceptionInfo.ToString() -> string!
 override sealed Verbara.Sdk.Sessions.CallLeftAloneEvent.Equals(Verbara.Sdk.Sessions.SessionDomainEvent? other) -> bool
 static Verbara.Sdk.Sessions.CallLeftAloneEvent.operator !=(Verbara.Sdk.Sessions.CallLeftAloneEvent? left, Verbara.Sdk.Sessions.CallLeftAloneEvent? right) -> bool
 static Verbara.Sdk.Sessions.CallLeftAloneEvent.operator ==(Verbara.Sdk.Sessions.CallLeftAloneEvent? left, Verbara.Sdk.Sessions.CallLeftAloneEvent? right) -> bool
-static Verbara.Sdk.Sessions.DialplanStepReport.operator !=(Verbara.Sdk.Sessions.DialplanStepReport? left, Verbara.Sdk.Sessions.DialplanStepReport? right) -> bool
-static Verbara.Sdk.Sessions.DialplanStepReport.operator ==(Verbara.Sdk.Sessions.DialplanStepReport? left, Verbara.Sdk.Sessions.DialplanStepReport? right) -> bool
+static Verbara.Sdk.Sessions.DialplanStepReceptionInfo.operator !=(Verbara.Sdk.Sessions.DialplanStepReceptionInfo? left, Verbara.Sdk.Sessions.DialplanStepReceptionInfo? right) -> bool
+static Verbara.Sdk.Sessions.DialplanStepReceptionInfo.operator ==(Verbara.Sdk.Sessions.DialplanStepReceptionInfo? left, Verbara.Sdk.Sessions.DialplanStepReceptionInfo? right) -> bool

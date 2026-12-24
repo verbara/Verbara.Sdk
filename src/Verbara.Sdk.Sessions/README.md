@@ -67,7 +67,7 @@ setting that withholds both an attended transfer's report and the bridge reports
 call whose caller was replaced end on that caller's cause.
 
 Whether dialplan steps arrive is read per server, from what arrives:
-`CallSessionManager.GetDialplanStepReception(serverId)` returns `NotYetObserved` after each login, `Receiving` once a
+`ICallSessionManager.GetDialplanStepReception(serverId)` returns `NotYetObserved` after each login, `Receiving` once a
 step arrives, and `NotReceiving` when a caller that arrived ringing entered a bridge with no step before it, logged
 once per server at `Warning` (EventId 22, `DialplanStepsMissing`).
 
