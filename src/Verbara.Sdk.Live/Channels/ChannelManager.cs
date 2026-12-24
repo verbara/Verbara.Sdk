@@ -131,6 +131,7 @@ public sealed class ChannelManager
     {
         BeforeDeparturePublished?.Invoke(channel);
         channel.MarkOutsideTable();
+        DisarmNoCallerDialNotice(channel);
         {
             // All writers already hold _readWindowGate: only an existing incarnation needs a count read.
             if (!_departingChannels.TryAdd(channel.UniqueId, 1))
@@ -762,29 +763,44 @@ public sealed class ChannelManager
     // The argument that tells a queued dial with no caller to raise NoCallerDialBegan after DialBegan.
     private static readonly object NoCallerDialNoticed = new();
 
+    // How many channels of the table are armed for a dial with no caller. Written with Interlocked, each change paired
+    // with its channel's own flag; read with Volatile.
+    private int _armedNoCallerDials;
+
     /// <summary>
     /// Asks for the next dial with no caller whose destination is <paramref name="channel"/> on
-    /// <see cref="NoCallerDialBegan"/>; spent by that dial. Called by Verbara.Sdk.Sessions for each channel of a call
-    /// whose caller's own cause may decide its ending, the only calls such a dial changes.
+    /// <see cref="NoCallerDialBegan"/>; spent by that dial, and dropped when the channel leaves the table. Called by
+    /// Verbara.Sdk.Sessions for each channel of a call whose caller's own cause may decide its ending, the only calls such
+    /// a dial changes.
     /// </summary>
-    internal static void ArmNoCallerDialNotice(AsteriskChannel channel)
+    internal void ArmNoCallerDialNotice(AsteriskChannel channel)
     {
-        lock (channel.SyncRoot)
-            channel.NextNoCallerDialNoticed = true;
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, 1) == 0)
+            Interlocked.Increment(ref _armedNoCallerDials);
+        // A channel that left the table meanwhile keeps no arm: no dial can name it any more.
+        if (channel.IsOutsideTable)
+            DisarmNoCallerDialNotice(channel);
+    }
+
+    // Drops the channel's arm, if any, and says whether it had one.
+    private bool DisarmNoCallerDialNotice(AsteriskChannel channel)
+    {
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, 0) == 0)
+            return false;
+        Interlocked.Decrement(ref _armedNoCallerDials);
+        return true;
     }
 
     // Whether a dial with no caller to destUniqueId was asked for: its destination is armed (the arm is spent), or the
-    // table does not hold it, so no one could arm it and the subscriber must hear it to count it.
+    // table does not hold it, so no one could arm it and the subscriber must hear it to count it. With no channel armed,
+    // no call's caller-cause proof is left for such a dial to change, wherever it points, so it is not asked for and
+    // costs this one read.
     private bool TakeNoCallerDialNotice(string destUniqueId)
     {
-        if (!_channelsByUniqueId.TryGetValue(destUniqueId, out var destination))
-            return true;
-        lock (destination.SyncRoot)
-        {
-            var noticed = destination.NextNoCallerDialNoticed;
-            destination.NextNoCallerDialNoticed = false;
-            return noticed;
-        }
+        if (Volatile.Read(ref _armedNoCallerDials) == 0)
+            return false;
+        return !_channelsByUniqueId.TryGetValue(destUniqueId, out var destination)
+            || DisarmNoCallerDialNotice(destination);
     }
 
     /// <summary>
@@ -1246,6 +1262,7 @@ public sealed class ChannelManager
             foreach (var channel in cleared)
             {
                 channel.MarkOutsideTable();
+                DisarmNoCallerDialNotice(channel);
                 RemoveLinkedLocked(channel);
             }
             // Already-posted departures belong to their notifications until their handlers return.
@@ -1340,10 +1357,10 @@ public sealed class AsteriskChannel : LiveObjectBase
     internal bool NextStepNoticed;
 
     /// <summary>
-    /// Whether the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); under
-    /// <see cref="SyncRoot"/>.
+    /// 1 while the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); written
+    /// with Interlocked.
     /// </summary>
-    internal bool NextNoCallerDialNoticed;
+    internal int NextNoCallerDialNoticed;
 
     public override string Id => UniqueId;
     public string UniqueId { get; init; } = string.Empty;

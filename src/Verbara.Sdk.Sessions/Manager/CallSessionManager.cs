@@ -575,7 +575,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             session.CallerCauseProof = ReadCallerCauseProof(delivery);
             // An originate's dial to this channel breaks the proof: Live is asked for it (OnNoCallerDialBegan).
             if (session.CallerCauseProof is not null)
-                ChannelManager.ArmNoCallerDialNotice(channel);
+                delivery.Server.Channels.ArmNoCallerDialNotice(channel);
             // Without the proof (an Events or Filter action on the session), the arrival is still evidence for the
             // visible limit when the connection names its AMI session.
             if (session.CallerCauseProof is null && delivery.Server.ReadSessionLossMark() is { } arrivedOn)
@@ -947,7 +947,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // A leg of a call that still holds its proof: an originate's dial to it breaks the proof, so Live is asked
             // for it (OnNoCallerDialBegan). A dial to a leg of any other call changes nothing and is not asked for.
             if (call.CallerCauseProof is not null)
-                ChannelManager.ArmNoCallerDialNotice(channel);
+                oracle.Server.Channels.ArmNoCallerDialNotice(channel);
 
             var role = SessionCorrelator.InferRole(channel.Name, call.Participants.Count);
             call.AddParticipant(new SessionParticipant

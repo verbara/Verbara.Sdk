@@ -175,9 +175,20 @@ public sealed class ChannelDialDataTests
         allocated.Should().Be(0, "a dial nobody hears, with or without a dialing channel, queues nothing");
     }
 
+    /// <summary>
+    /// Arms a held channel, as the session engine arms a leg of a call that holds its caller-cause proof: while one is
+    /// armed, a dial with no caller to a destination the table does not hold is noticed.
+    /// </summary>
+    private void ArmAProvenLeg()
+    {
+        _sut.OnNewChannel("proven.1", "PJSIP/trunk-00000009", ChannelState.Ring);
+        _sut.ArmNoCallerDialNotice(_sut.GetByUniqueId("proven.1")!);
+    }
+
     [Fact]
     public void NoCallerDialBegan_ShouldNameTheDestinationAfterDialBegan_WhenTheDialNamesNoDialingChannel()
     {
+        ArmAProvenLeg();
         var order = new List<string>();
         _sut.DialBegan += d => order.Add($"DialBegan {d.CallerUniqueId}>{d.DestinationUniqueId}");
         _sut.NoCallerDialBegan += dest => order.Add($"NoCallerDialBegan {dest}");
@@ -193,6 +204,7 @@ public sealed class ChannelDialDataTests
     [Fact]
     public void NoCallerDialBegan_ShouldReachLaterSubscribers_WhenAnEarlierOneThrows()
     {
+        ArmAProvenLeg();
         var reached = new List<string>();
         _sut.NoCallerDialBegan += _ => throw new InvalidOperationException("subscriber fault");
         _sut.NoCallerDialBegan += reached.Add;
@@ -210,15 +222,31 @@ public sealed class ChannelDialDataTests
         _sut.OnNewChannel("plain.1", "PJSIP/agent1-00000002", ChannelState.Down);
         var heard = new List<string>();
         _sut.NoCallerDialBegan += heard.Add;
-        ChannelManager.ArmNoCallerDialNotice(_sut.GetByUniqueId("armed.1")!);
+        _sut.ArmNoCallerDialNotice(_sut.GetByUniqueId("armed.1")!);
 
         _sut.OnDialBeginReported(null, "plain.1", "PJSIP/agent1-00000002");
+        _sut.OnDialBeginReported(null, "unheld.1", "PJSIP/agent1-00000003");
         _sut.OnDialBeginReported(null, "armed.1", "PJSIP/agent1-00000001");
         _sut.OnDialBeginReported(null, "armed.1", "PJSIP/agent1-00000001");
         _sut.OnDialBeginReported(null, "unheld.1", "PJSIP/agent1-00000003");
 
-        heard.Should().Equal(["armed.1", "unheld.1"],
-            "a held destination is noticed only when armed, and the dial spends the arm; one the table does not hold always is");
+        heard.Should().Equal(["unheld.1", "armed.1"],
+            "a held destination is noticed only when armed, and the dial spends the arm; one the table does not hold is "
+            + "noticed while any channel is armed, and with none armed no call's proof is left for it to change");
+    }
+
+    [Fact]
+    public void NoCallerDialBegan_ShouldNotNoticeAnArmedChannel_WhenItLeftTheTable()
+    {
+        _sut.OnNewChannel("armed.1", "PJSIP/agent1-00000001", ChannelState.Down);
+        var heard = new List<string>();
+        _sut.NoCallerDialBegan += heard.Add;
+        _sut.ArmNoCallerDialNotice(_sut.GetByUniqueId("armed.1")!);
+
+        _sut.OnHangup("armed.1");
+        _sut.OnDialBeginReported(null, "unheld.1", "PJSIP/agent1-00000003");
+
+        heard.Should().BeEmpty("the arm left the table with its channel, so no channel is armed any more");
     }
 
     [Fact]
