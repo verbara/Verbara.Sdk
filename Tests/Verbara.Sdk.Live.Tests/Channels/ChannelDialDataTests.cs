@@ -204,6 +204,24 @@ public sealed class ChannelDialDataTests
     }
 
     [Fact]
+    public void NoCallerDialBegan_ShouldNoticeAHeldDestinationOnlyOncePerArm_WhenTheDialNamesNoDialingChannel()
+    {
+        _sut.OnNewChannel("armed.1", "PJSIP/agent1-00000001", ChannelState.Down);
+        _sut.OnNewChannel("plain.1", "PJSIP/agent1-00000002", ChannelState.Down);
+        var heard = new List<string>();
+        _sut.NoCallerDialBegan += heard.Add;
+        ChannelManager.ArmNoCallerDialNotice(_sut.GetByUniqueId("armed.1")!);
+
+        _sut.OnDialBeginReported(null, "plain.1", "PJSIP/agent1-00000002");
+        _sut.OnDialBeginReported(null, "armed.1", "PJSIP/agent1-00000001");
+        _sut.OnDialBeginReported(null, "armed.1", "PJSIP/agent1-00000001");
+        _sut.OnDialBeginReported(null, "unheld.1", "PJSIP/agent1-00000003");
+
+        heard.Should().Equal(["armed.1", "unheld.1"],
+            "a held destination is noticed only when armed, and the dial spends the arm; one the table does not hold always is");
+    }
+
+    [Fact]
     public void DialEntries_ShouldAllocateNothingForADialWithACaller_WhenOnlyTheNoCallerNoticeIsSubscribed()
     {
         var manager = Preloaded();
