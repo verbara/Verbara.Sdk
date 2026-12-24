@@ -99,6 +99,28 @@ public sealed class LeftAloneSyntheticTests
         rig.Events.OfType<CallLeftAloneEvent>().Should().BeEmpty();
     }
 
+    /// <summary>
+    /// The leave that empties the bridge is the agent's, after the caller left it while the agent was still there: only
+    /// the caller's own leave of an empty bridge marks the call, so the caller's next step, which the engine is handed as
+    /// the first step since it attached, leaves nothing alone.
+    /// </summary>
+    [Fact]
+    public async Task LeftAlone_ShouldNotBeEntered_WhenTheChannelThatLeavesTheBridgeEmptyIsNotTheCallers()
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        await LeaveBridgeAsync(rig, Caller, Caller);
+        await LeaveBridgeAsync(rig, Caller, Agent);
+
+        await StepAsync(rig, Caller);
+
+        using var scope = new AssertionScope();
+        rig.Server.Bridges.GetBridgeForChannel(Agent).Should().BeNull("premise: the agent's leave emptied the bridge");
+        Live(rig).State.Should().Be(CallSessionState.Connected, "the caller left a bridge the agent was still in");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().BeEmpty();
+    }
+
     [Fact]
     public async Task LeftAlone_ShouldNotBeEntered_WhenTheCallerEntersAnotherBridgeBeforeItsNextStep()
     {
