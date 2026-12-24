@@ -729,15 +729,59 @@ public sealed class ChannelManager
     internal void ArmDialplanStepNotice() => Interlocked.Exchange(ref _nextStepNoticed, 1);
 
     /// <summary>
-    /// Asks for the next dialplan step of the channel <paramref name="uniqueId"/> on <see cref="DialplanStepNoticed"/>;
-    /// a channel the table does not hold is ignored.
+    /// Asks for the next dialplan step of the channel <paramref name="uniqueId"/> on <see cref="DialplanStepNoticed"/>,
+    /// and for the start of its hang-up on <see cref="HangupBegunNoticed"/>, whichever comes first. Returns whether the
+    /// channel was armed: a channel the table does not hold, or one whose hang-up has already begun, is not.
     /// </summary>
-    internal void ArmDialplanStepNotice(string uniqueId)
+    internal bool ArmDialplanStepNotice(string uniqueId)
     {
         if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
-            return;
+            return false;
         lock (channel.SyncRoot)
+        {
+            if (channel.HangupBegun)
+                return false;
             channel.NextStepNoticed = true;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Fires when the hang-up of a channel armed by <see cref="ArmDialplanStepNotice(string)"/> begins before its next
+    /// dialplan step: Asterisk reported a requested hang-up of it (<c>SoftHangupRequest</c> or <c>HangupRequest</c>) or
+    /// its hang-up handler running (<c>HangupHandlerRun</c>). The notice spends the arm. Read by Verbara.Sdk.Sessions,
+    /// for which the channel's later steps are its hang-up's, not its dialplan going on. Queued on the same outbox as
+    /// <see cref="DialplanStepNoticed"/>, so the two keep Asterisk's order; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel>? HangupBegunNoticed;
+
+    /// <summary>
+    /// The server's entry for a report that the hang-up of the channel <paramref name="uniqueId"/> has begun
+    /// (<c>SoftHangupRequest</c>, <c>HangupRequest</c>, <c>HangupHandlerRun</c>). With a subscriber to
+    /// <see cref="HangupBegunNoticed"/>, a channel the table holds keeps the fact for the rest of its life, so a later
+    /// <see cref="ArmDialplanStepNotice(string)"/> refuses it whatever order the reports reach the engine in; an armed
+    /// channel spends its arm and raises the notice. With no subscriber, or for a channel the table does not hold, the
+    /// report changes nothing and allocates nothing; neither does it for a channel that is not armed.
+    /// </summary>
+    internal void OnHangupBegun(string? uniqueId)
+    {
+        if (HangupBegunNoticed is null || uniqueId is null || !_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            return;
+
+        lock (channel.SyncRoot)
+        {
+            channel.HangupBegun = true;
+            if (!channel.NextStepNoticed)
+                return;
+            channel.NextStepNoticed = false;
+            _events.Post(static (m, c, _) =>
+            {
+                var manager = (ChannelManager)m;
+                manager.Raise(manager.HangupBegunNoticed, nameof(HangupBegunNoticed), (AsteriskChannel)c!);
+            }, this, channel, null);
+        }
+
+        _events.Drain();
     }
 
     // Under the channel's lock: spends the channel's arm and the table's, and says whether either was set.
@@ -1355,6 +1399,12 @@ public sealed class AsteriskChannel : LiveObjectBase
 
     /// <summary>Whether the channel's next dialplan step is noticed (<c>ChannelManager.DialplanStepNoticed</c>); under <see cref="SyncRoot"/>.</summary>
     internal bool NextStepNoticed;
+
+    /// <summary>
+    /// Whether the channel's hang-up has begun (<c>ChannelManager.OnHangupBegun</c>): set once and never cleared, under
+    /// <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool HangupBegun;
 
     /// <summary>
     /// 1 while the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); written

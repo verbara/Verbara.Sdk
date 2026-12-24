@@ -1,4 +1,5 @@
 using FluentAssertions;
+using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Channels;
@@ -124,6 +125,52 @@ public sealed class ChannelManagerAllocationTests
         allocated.Should().BeLessThanOrEqualTo(
             (long)ObservedEventBound * Channels,
             "an observed change costs one queued entry and its drain, nothing captured per change");
+    }
+
+    [Fact]
+    public void OnHangupBegun_ShouldAllocateNothing_WhenTheChannelIsNotArmedOrNoOneListens()
+    {
+        var unheard = Preloaded();
+        var listened = Preloaded();
+        listened.HangupBegunNoticed += Count;
+
+        var allocated = Measure(() =>
+        {
+            foreach (var id in UniqueIds)
+            {
+                unheard.OnHangupBegun(id);
+                listened.OnHangupBegun(id);
+            }
+
+            foreach (var id in UnknownIds)
+                listened.OnHangupBegun(id);
+        });
+
+        using var scope = new AssertionScope();
+        allocated.Should().Be(0, "a hang-up that begins on a channel nobody armed is kept on the channel and queues nothing");
+        _observed.Should().Be(0);
+        listened.ArmDialplanStepNotice(UniqueIds[0]).Should().BeFalse("the listened table kept the fact on the channel");
+        unheard.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("with no one listening the report changed nothing");
+    }
+
+    [Fact]
+    public void OnHangupBegun_ShouldRaiseOneNoticeAndSpendTheArm_WhenTheChannelIsArmed()
+    {
+        var manager = Preloaded();
+        var noticed = new List<string>();
+        var stepped = new List<string>();
+        manager.HangupBegunNoticed += c => noticed.Add(c.UniqueId);
+        manager.DialplanStepNoticed += c => stepped.Add(c.UniqueId);
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("premise: the channel is armed");
+
+        manager.OnHangupBegun(UniqueIds[0]);
+        manager.OnHangupBegun(UniqueIds[0]);
+        manager.OnNewExten(UniqueIds[0], "on-hangup", "s", 1);
+
+        using var scope = new AssertionScope();
+        noticed.Should().Equal([UniqueIds[0]], "the first report spends the arm; the second finds none");
+        stepped.Should().BeEmpty("the arm was spent by the hang-up, so the step that follows is not handed on");
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeFalse("a channel whose hang-up began is never armed again");
     }
 
     private void Count(AsteriskChannel channel) => _observed++;

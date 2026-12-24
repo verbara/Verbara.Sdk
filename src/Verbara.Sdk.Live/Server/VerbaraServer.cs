@@ -3377,6 +3377,20 @@ public sealed class VerbaraServer : IVerbaraServer
                     server.Channels.OnNewExten(nee.UniqueId ?? "", nee.Context, nee.Exten, nee.Priority);
                     break;
 
+                // The channel's hang-up has begun: a requested hang-up (class call) or its hang-up handler running (class
+                // dialplan). Passed on only while Verbara.Sdk.Sessions listens; it costs nothing otherwise.
+                case SoftHangupRequestEvent shr:
+                    server.Channels.OnHangupBegun(shr.UniqueId);
+                    break;
+
+                case HangupRequestEvent hr:
+                    server.Channels.OnHangupBegun(hr.UniqueId);
+                    break;
+
+                case HangupHandlerRunEvent hhr:
+                    server.Channels.OnHangupBegun(hhr.UniqueId);
+                    break;
+
                 case NewCallerIdEvent nci:
                     server.Channels.OnNewCallerId(nci.UniqueId ?? "", nci.CallerIdNum, nci.CallerIdName);
                     break;

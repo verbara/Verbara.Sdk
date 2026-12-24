@@ -404,6 +404,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onBridgeEntered = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelEntered(bridge, id, serverId, index, attachment));
         var onBridgeLeft = Gated<AsteriskBridge, string>(gate, (bridge, id) => OnBridgeChannelLeft(bridge, id, index, attachment));
         var onDialplanStep = Gated<AsteriskChannel>(gate, arg => OnDialplanStep(arg, serverId, index, attachment));
+        var onHangupBegun = Gated<AsteriskChannel>(gate, arg => OnHangupBegun(arg, index));
         var onBridgeDestroyed = Gated<AsteriskBridge>(gate, arg => OnBridgeDestroyed(arg, serverId, index));
         var onTransfer = Gated<BridgeTransferInfo>(gate, info => OnTransfer(info, serverId, index, attachment));
         var onCallerJoined = Gated<string, AsteriskQueueEntry>(gate,
@@ -440,7 +441,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             onHeld, onUnheld, onBridgeEntered, onBridgeDestroyed, onTransfer, onCallerJoined,
             onCallerLeft, onAbandonReported, onQueueStatus, onSnapshotCompleted, onAgentConnected, onQueueCallerConnected,
             onQueueCallerCompleted, onQueueMemberRingNoAnswer, onChannelSnapshotCompleted, onNoCallerDialBegan,
-            onDialBegan, onDialEnded, onBridgeLeft, onDialplanStep);
+            onDialBegan, onDialEnded, onBridgeLeft, onDialplanStep, onHangupBegun);
         StartDialplanStepReading(index);
         if (Subscribe(serverId, attachment))
         {
@@ -2984,7 +2985,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         Action<AsteriskChannel, string> onDialBegan,
         Action<AsteriskChannel, string, string?> onDialEnded,
         Action<AsteriskBridge, string> onBridgeLeft,
-        Action<AsteriskChannel> onDialplanStep)
+        Action<AsteriskChannel> onDialplanStep,
+        Action<AsteriskChannel> onHangupBegun)
     {
         /// <summary>The gate every handler of this attachment runs through.</summary>
         public AttachmentGate Gate { get; } = gate;
@@ -3047,6 +3049,9 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             // Only the steps the engine asks for: the first one after the arm below or a new AMI session, and a caller's
             // next one after an empty bridge leave. Any other step queues nothing for the engine.
             Server.Channels.DialplanStepNoticed += onDialplanStep;
+            // The start of an armed caller's hang-up, which makes its next step the hang-up's; Live keeps the fact on every
+            // channel while this is subscribed.
+            Server.Channels.HangupBegunNoticed += onHangupBegun;
             Server.Channels.ArmDialplanStepNotice();
             Server.Bridges.BridgeDestroyed += onBridgeDestroyed;
             Server.Bridges.TransferOccurred += onTransfer;
@@ -3083,6 +3088,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             Server.Bridges.ChannelEntered -= onBridgeEntered;
             Server.Bridges.ChannelLeft -= onBridgeLeft;
             Server.Channels.DialplanStepNoticed -= onDialplanStep;
+            Server.Channels.HangupBegunNoticed -= onHangupBegun;
             Server.Bridges.BridgeDestroyed -= onBridgeDestroyed;
             Server.Bridges.TransferOccurred -= onTransfer;
             Server.Queues.CallerJoined -= onCallerJoined;

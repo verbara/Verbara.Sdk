@@ -1637,8 +1637,12 @@ dialplan with nobody else. A call enters it in two ways, each announced by one `
 
 - **After its bridge empties.** The caller's own channel leaves a bridge it leaves empty (the agent hung up first, as
   with `Dial(…,g)`), from `Connected` or `OnHold`, and the caller's next own report is a dialplan step (`Newexten`). A
-  step into the `h` extension, which runs at the hang-up, does not count. Up to 2.11.x the call stayed `Connected` and
-  ended on its last departure.
+  step that belongs to the caller's own hang-up does not count: a step into the `h` extension, and any step after
+  Asterisk reported that the caller's hang-up has begun (its `SoftHangupRequest` or `HangupRequest`, or its
+  `HangupHandlerRun`), such as the steps of a hang-up handler pushed with `CHANNEL(hangup_handler_push)`. So a caller
+  with a hang-up handler whose agent hangs up first is not left alone, while a caller whose dialplan carries on after
+  `Dial(…,g)` is, even when a hang-up handler runs later. A hang-up that begins after the call was left alone does not
+  undo the entry. Up to 2.11.x the call stayed `Connected` and ended on its last departure.
 - **At the leave of an unanswered queue visit.** A call that was connected before joins a queue, and the visit ends
   with nobody answering (a timeout or another abandon, then the leave; or the exit key). Up to 2.11.x the call waited in
   `Queued` until its caller's next report and then went back, silently, to the state it had before the visit

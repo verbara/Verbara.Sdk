@@ -32,9 +32,11 @@ public sealed partial class CallSessionManager
     /// A channel left a bridge (<c>BridgeLeave</c>), after the bridge manager removed it: when it is the caller's own
     /// channel of a connected or held call and the bridge it left is now empty, the call is marked to wait for that
     /// channel's next own report. Its next dialplan step leaves the call alone (<see cref="OnDialplanStep"/>); a hang-up,
-    /// a dial, a bridge entry or a queue join clears the mark. The mark is read at the next report, never from a step
-    /// seen before the leave: in a blind transfer the caller's step at the target comes before its leave. A marked call
-    /// asks Live for that channel's next step, the only one of its steps the engine is handed.
+    /// the start of its hang-up (<see cref="OnHangupBegun"/>), a dial, a bridge entry or a queue join clears the mark.
+    /// The mark is read at the next report, never from a step seen before the leave: in a blind transfer the caller's
+    /// step at the target comes before its leave. A marked call asks Live for that channel's next step, the only one of
+    /// its steps the engine is handed; Live refuses a channel whose hang-up has already begun, and the call is then not
+    /// marked, whichever of the leave and that report reached the engine first.
     /// </summary>
     private void OnBridgeChannelLeft(AsteriskBridge bridge, string uniqueId, ServerIndex index, ServerSubscriptions attachment)
     {
@@ -47,10 +49,25 @@ public sealed partial class CallSessionManager
 
             session.AwaitsStepAfterEmptyLeave = session.State is CallSessionState.Connected or CallSessionState.OnHold
                 && session.IsCaller(uniqueId)
-                && bridge.NumChannels == 0;
-            if (session.AwaitsStepAfterEmptyLeave)
-                attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
+                && bridge.NumChannels == 0
+                && attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
         }
+    }
+
+    /// <summary>
+    /// The hang-up of a channel the engine armed began before its next dialplan step
+    /// (<c>ChannelManager.HangupBegunNoticed</c>): a requested hang-up or its hang-up handler running. A step that belongs
+    /// to the channel's hang-up is not its dialplan going on, so the call's mark is cleared and the call stays as it is.
+    /// Live raises this only for a channel still armed, which <see cref="OnBridgeChannelLeft"/> arms only for a marked
+    /// call's caller: a call already left alone has spent the arm, and stays left alone.
+    /// </summary>
+    private static void OnHangupBegun(AsteriskChannel channel, ServerIndex index)
+    {
+        if (!index.ByChannelId.TryGetValue(channel.UniqueId, out var session) || !session.AwaitsStepAfterEmptyLeave)
+            return;
+
+        lock (session.SyncRoot)
+            session.AwaitsStepAfterEmptyLeave = false;
     }
 
     /// <summary>
@@ -58,7 +75,8 @@ public sealed partial class CallSessionManager
     /// (<c>ChannelManager.DialplanStepNoticed</c>): the first one after an arm, and a marked caller's next one. It first
     /// counts as evidence that the server's AMI session receives dialplan steps. Then, when the channel is the caller's own of a call marked by an empty bridge leave
     /// (<see cref="OnBridgeChannelLeft"/>), the call still connected or on hold, the call is left alone; a step into the
-    /// hang-up extension <c>h</c> is the hang-up's, not the dialplan carrying on, and only clears the mark.
+    /// hang-up extension <c>h</c> is the hang-up's, not the dialplan carrying on, and only clears the mark. A step after
+    /// the start of the channel's hang-up never reaches here marked: <see cref="OnHangupBegun"/> cleared the mark first.
     /// </summary>
     private void OnDialplanStep(AsteriskChannel channel, string serverId, ServerIndex index, ServerSubscriptions attachment)
     {
