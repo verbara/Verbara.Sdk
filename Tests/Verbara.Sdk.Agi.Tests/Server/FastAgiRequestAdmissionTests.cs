@@ -256,6 +256,10 @@ public sealed class FastAgiRequestAdmissionTests
                 logger.Count(LogLevel.Warning, "EnvironmentRefused").Should().Be(1, "one Warning per refused block; seen: {0}", seen);
                 logger.Count(LogLevel.Warning).Should().Be(1, "seen: {0}", seen);
                 logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(0, "the block was complete; seen: {0}", seen);
+                var warning = logger.Texts(LogLevel.Warning, "EnvironmentRefused").Should().ContainSingle().Subject;
+                warning.Should().Contain("line 7 ", "the Warning names the line that broke the rule");
+                warning.Should().NotContain("agi_network_script", "the name on the forged line is part of the caller's number")
+                    .And.NotContain("hello", "the value on the forged line is part of the caller's number");
                 server.IsRunning.Should().BeTrue();
             }
         }
@@ -418,10 +422,18 @@ public sealed class FastAgiRequestAdmissionTests
         }
     }
 
-    /// <summary>Counts the server's log entries by level and event name.</summary>
+    /// <summary>
+    /// Counts the server's log entries by level and event name, and keeps each entry's formatted message together with
+    /// its structured values.
+    /// </summary>
     private sealed class CountingLogger : ILogger<FastAgiServer>
     {
         private readonly ConcurrentDictionary<(LogLevel Level, string Name), int> _counts = new();
+        private readonly ConcurrentQueue<(LogLevel Level, string Name, string Text)> _texts = new();
+
+        /// <summary>Each matching entry's formatted message, then its structured values, one per line.</summary>
+        public IReadOnlyList<string> Texts(LogLevel level, string eventName) =>
+            [.. _texts.Where(t => t.Level == level && t.Name == eventName).Select(t => t.Text)];
 
         public int Count(LogLevel level) => _counts.Where(kv => kv.Key.Level == level).Sum(kv => kv.Value);
 
@@ -441,8 +453,15 @@ public sealed class FastAgiRequestAdmissionTests
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            _counts.AddOrUpdate((logLevel, eventId.Name ?? "(unnamed)"), 1, (_, n) => n + 1);
+            Func<TState, Exception?, string> formatter)
+        {
+            var name = eventId.Name ?? "(unnamed)";
+            var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                ? string.Join("\n", pairs.Select(pair => $"{pair.Key}={pair.Value}"))
+                : string.Empty;
+            _texts.Enqueue((logLevel, name, $"{formatter(state, exception)}\n{values}"));
+            _counts.AddOrUpdate((logLevel, name), 1, (_, n) => n + 1);
+        }
     }
 
     /// <summary>

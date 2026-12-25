@@ -67,7 +67,10 @@ public sealed class AgiRequest : IAgiRequest
     /// would write after it (a further <c>agi_arg_</c> line).
     /// </para>
     /// </remarks>
-    /// <exception cref="AgiException">The lines are not a block Asterisk writes for values with no line feed.</exception>
+    /// <exception cref="AgiException">
+    /// The lines are not a block Asterisk writes for values with no line feed. The message names the rule broken and the
+    /// line number only, no text from the lines: the name on a line after a break is part of a value.
+    /// </exception>
     public static AgiRequest Parse(IEnumerable<string> lines) =>
         TryParse(lines, out var request, out var refusal) ? request : throw new AgiException(refusal);
 
@@ -98,7 +101,7 @@ public sealed class AgiRequest : IAgiRequest
             if (vars.ContainsKey(key))
             {
                 request = null;
-                refusal = $"AGI environment variable {key} comes twice (line {lineNumber}): a value in the block holds a line feed.";
+                refusal = $"AGI environment line {lineNumber} names a variable an earlier line named: a value in the block holds a line feed.";
                 return false;
             }
 
@@ -108,7 +111,7 @@ public sealed class AgiRequest : IAgiRequest
                 if (rank <= lastRank)
                 {
                     request = null;
-                    refusal = $"AGI environment variable {key} comes after a variable Asterisk writes later (line {lineNumber}): a value in the block holds a line feed.";
+                    refusal = $"AGI environment line {lineNumber} names a variable Asterisk writes before one an earlier line named: a value in the block holds a line feed.";
                     return false;
                 }
 

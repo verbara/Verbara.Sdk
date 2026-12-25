@@ -15,8 +15,9 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The block every test starts from is the one Asterisk sent at the start of a FastAGI session, captured on each
-/// version (the inbound bytes before the first command, the agi_callerid value replaced where a test says so). A line
+/// The block every test starts from is transcribed from a capture of the block Asterisk sent at the start of a FastAGI
+/// session on each version (the inbound bytes before the first command, the agi_callerid value replaced where a test
+/// says so). A line
 /// feed inside a value cannot be told from the end of a line by its bytes, so the reader cannot rebuild the value; it
 /// can tell that the block is not one Asterisk writes for clean values (a variable twice, a variable of Asterisk's out
 /// of its order, a line that is not a variable), and refuses it.
@@ -51,7 +52,7 @@ public sealed class FastAgiEnvironmentLineBreakTests
 
     [Theory]
     [MemberData(nameof(EveryVersion))]
-    public async Task TryReadRequestAsync_ShouldReadEveryVariable_WhenTheBlockIsTheOneAsteriskSent(string version)
+    public async Task TryReadRequestAsync_ShouldReadEveryVariable_WhenTheBlockIsTranscribedFromACapture(string version)
     {
         var request = await TryReadAsync(Block(version));
 
@@ -196,11 +197,58 @@ public sealed class FastAgiEnvironmentLineBreakTests
     }
 
     [Fact]
-    public void Parse_ShouldThrowAgiException_WhenAVariableComesTwice()
+    public void Parse_ShouldThrowAgiExceptionNamingTheLine_WhenAVariableComesTwice()
     {
         var parse = () => AgiRequest.Parse(["agi_network: yes", "agi_network_script: a", "agi_network_script: b"]);
 
-        parse.Should().Throw<AgiException>().WithMessage("*agi_network_script*");
+        parse.Should().Throw<AgiException>().WithMessage("*line 3*");
+    }
+
+    // ── the refusal names the rule and the line, never text from the block ──────────────────────
+
+    /// <summary>
+    /// A forged line per rule, its name and value carrying a marker. The name on a line after a break is part of the
+    /// caller's value, as the text after its colon is.
+    /// </summary>
+    public static TheoryData<bool, string, string, string, int, string> ForgedLinesCarryingAMarker() => new()
+    {
+        // With the script line, the tail of agi_callerid is line 10, agi_calleridname moves to line 11 and its own tail
+        // is line 12. With no script line (a URL with no script) the tail of agi_callerid is line 9.
+        { true, "x\nZqxName: zqxvalue", "Agi", "ZqxName", 10, "is not an agi_ variable line" },
+        { true, "x\nagi_zqxname: zqxvalue", "Agi\nagi_zqxname: zqxvalue", "agi_zqxname", 12, "names a variable an earlier line named" },
+        { false, "x\nAgI_NeTwOrK_ScRiPt: zqxvalue", "Agi", "AgI_NeTwOrK_ScRiPt", 9, "names a variable Asterisk writes before one an earlier line named" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ForgedLinesCarryingAMarker))]
+    public async Task TryReadRequestAsync_ShouldNameOnlyTheRuleAndTheLine_WhenItRefusesABlockWithAForgedLine(
+        bool networkScript,
+        string callerId,
+        string callerIdName,
+        string forgedName,
+        int lineNumber,
+        string rule)
+    {
+        var block = Block("24.0.0", callerId: callerId, callerIdName: callerIdName, networkScript: networkScript);
+
+        var pipe = new Pipe();
+        var served = new FastAgiReader(pipe.Reader);
+        await WriteAsync(pipe, block);
+        var request = await served.TryReadRequestAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+        var read = await ReadBothAsync(block);
+
+        using (new AssertionScope())
+        {
+            request.Should().BeNull();
+            read.Verdict.Should().Be(BothReads.Refused);
+            foreach (var (reader, text) in new[] { ("server's reader", served.RequestRefusal), ("public reader", read.ReadError?.Message) })
+            {
+                text.Should().NotBeNull(reader);
+                text.Should().Contain(rule, reader).And.Contain($"line {lineNumber} ", reader);
+                text.Should().NotContain(forgedName, "{0}: the name on the forged line is part of the caller's value", reader);
+                text.Should().NotContainEquivalentOf("zqx", "{0}: no text of a value is echoed", reader);
+            }
+        }
     }
 
     [Fact]
@@ -249,8 +297,8 @@ public sealed class FastAgiEnvironmentLineBreakTests
     private static string Break(string lineBreak) => lineBreak == "CRLF" ? "\r\n" : "\n";
 
     /// <summary>
-    /// The block Asterisk sent at the start of a FastAGI session on <paramref name="version"/> (captured: the uniqueid,
-    /// port and thread id are each version's own), with agi_callerid and agi_calleridname replaced as given. With
+    /// The block Asterisk sent at the start of a FastAGI session on <paramref name="version"/>, transcribed from a capture
+    /// (the uniqueid, port and thread id are each version's own), with agi_callerid and agi_calleridname replaced as given. With
     /// <paramref name="networkScript"/> false the agi_network_script line is left out, as Asterisk does for a URL with
     /// no script, and agi_request carries no path; <paramref name="arguments"/> are written after agi_threadid as
     /// agi_arg_1, agi_arg_2, ….
