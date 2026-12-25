@@ -69,6 +69,48 @@ public sealed class ConnectedCallWaitingEndingReplayTests
             .Which.Cause.Should().Be(HangupCause.NormalClearing, "the ending carries the caller's own cause");
     }
 
+    /// <summary>
+    /// The calls of <see cref="WaitingCalls"/>, with the left-alone entries each one publishes: none for the call
+    /// transferred into the later queue, and one for the call answered by a plain dial, whose caller is left alone once
+    /// before it joins the queue (its agent hangs up and its dialplan carries on into <c>Queue()</c>).
+    /// </summary>
+    public static TheoryData<string, string, int> LeftAloneEntries
+    {
+        get
+        {
+            var data = new TheoryData<string, string, int>();
+            foreach (var fixture in AmiCaptureReplay.ConnectedSignalMatrixHangupCaptures)
+            {
+                data.Add(fixture, "requeue-hangup-01", 0);
+                data.Add(fixture, AnsweredThenQueued, 1);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>
+    /// The caller's <c>HangupRequest</c> comes before app_queue's <c>QueueCallerAbandon</c> and <c>QueueCallerLeave</c>
+    /// in every capture: the visit ends unanswered because the caller is hanging up, not because its dialplan carries
+    /// on, so the leave does not leave the call alone just before it ends.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LeftAloneEntries))]
+    public async Task CallLeftAloneEvent_ShouldNotBePublishedAtTheLeave_WhenTheCallerOfAConnectedCapturedCallHangsUpWaitingInALaterQueue(
+        string fixture, string step, int expected)
+    {
+        var run = await SignalMatrix.LiveAsync(fixture, step);
+
+        using var scope = new AssertionScope();
+        scope.AddReportable("run", run.Describe);
+        run.Swallowed.Should().Be(0, "no observer throws");
+        run.StatesWhenQueued.Should().NotBeEmpty("premise: the call joins the later queue");
+        run.StatesWhenLeftAlone.Should().Equal(Enumerable.Repeat(CallSessionState.LeftAlone, expected),
+            "the caller's hang-up had begun when the queue reported the visit over, so the leave is not the caller "
+            + "carrying on alone; an entry that is published finds the call left alone");
+        run.Session!.State.Should().Be(CallSessionState.Completed, "premise: the call ends as a connected call does");
+    }
+
     [Theory]
     [MemberData(nameof(WaitingCalls))]
     public async Task CallSession_ShouldEndCompletedWithNormalClearing_WhenAReloadOpenedTheCapturedCallWhileItWaited(
