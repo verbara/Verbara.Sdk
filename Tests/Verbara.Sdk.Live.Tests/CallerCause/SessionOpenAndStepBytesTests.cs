@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
 using FluentAssertions.Execution;
@@ -58,14 +60,31 @@ public sealed class SessionOpenAndStepBytesTests
         var unawaited = AllocationReadings.MeasureAfter(() => rig.ConnectedWithFullHistory(leaveEmpty: false), rig.StepAll);
         var connectedStates = rig.States();
 
-        using var scope = new AssertionScope();
-        pendingStates.Should().Be("LeftAlone:" + Calls, "premise: every pending call's step left it alone");
-        connectedStates.Should().Be("Connected:" + Calls, "premise: a step of a caller still in its bridge moves nothing");
-        unawaited.Should().BePositive("premise: a step records its visit in the channel's history");
-        ((awaited - unawaited) % Calls).Should().Be(0, "every pending call pays the same");
+        using (new AssertionScope())
+        {
+            pendingStates.Should().Be("LeftAlone:" + Calls, "premise: every pending call's step left it alone");
+            connectedStates.Should().Be("Connected:" + Calls, "premise: a step of a caller still in its bridge moves nothing");
+            unawaited.Should().BePositive("premise: a step records its visit in the channel's history");
+            ((awaited - unawaited) % Calls).Should().Be(0, "every pending call pays the same");
+        }
+
+        Assert.SkipUnless(SessionsOptimized, NotOptimized);
         ((awaited - unawaited) / Calls).Should().Be(PendingStepExtraBytes,
             "a pending call's step costs the left-alone entry and nothing else, once per call");
     }
+
+    /// <summary>
+    /// Whether the session engine was compiled with optimizations, as the packages ship and CI builds it. Without them
+    /// the compiler emits every async method's state machine as a class, so each save the left-alone entry starts
+    /// allocates one more object (72 bytes) even though the store completes it synchronously; the frozen reading is the
+    /// optimized build's.
+    /// </summary>
+    private static bool SessionsOptimized =>
+        typeof(CallSessionManager).Assembly.GetCustomAttribute<DebuggableAttribute>() is not { IsJITOptimizerDisabled: true };
+
+    private const string NotOptimized =
+        "The exact bytes are frozen for an optimized build (Release, as CI builds it): without optimizations every async "
+        + "method's state machine is a heap object, so the save adds 72 bytes. The premises above still ran.";
 
     /// <summary>The reports of the caller's call, after an empty bridge leave, that clear the wait for its next step.</summary>
     public enum Clearing
