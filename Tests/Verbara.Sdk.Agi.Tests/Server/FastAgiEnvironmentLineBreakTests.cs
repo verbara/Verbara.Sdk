@@ -169,6 +169,32 @@ public sealed class FastAgiEnvironmentLineBreakTests
     }
 
     [Theory]
+    [MemberData(nameof(EveryVersion))]
+    public async Task TryReadRequestAsync_ShouldRefuseTheBlock_WhenTheArgumentLinesComeOutOfAscendingOrder(string version)
+    {
+        var block = Block(version, arguments: ["a", "b"])
+            .Replace("agi_arg_1: a\nagi_arg_2: b\n", "agi_arg_2: b\nagi_arg_1: a\n", StringComparison.Ordinal);
+
+        var read = await ReadBothAsync(block);
+
+        read.Verdict.Should().Be(BothReads.Refused, "Asterisk writes agi_arg_1 before agi_arg_2");
+    }
+
+    [Theory]
+    [MemberData(nameof(VersionsAndBreaks))]
+    public async Task TryReadRequestAsync_ShouldRefuseTheBlock_WhenAnArgumentLineBreakAddsALaterArgumentLine(
+        string version,
+        string lineBreak)
+    {
+        // Two real arguments; the first holds a line feed and a line naming a third, so the real agi_arg_2 follows agi_arg_3.
+        var block = Block(version, arguments: [$"x{Break(lineBreak)}agi_arg_3: forged", "b"]);
+
+        var read = await ReadBothAsync(block);
+
+        read.Verdict.Should().Be(BothReads.Refused, "agi_arg_2 came after agi_arg_3, inside agi_arg_1");
+    }
+
+    [Theory]
     [MemberData(nameof(VersionsAndBreaks))]
     public async Task TryReadRequestAsync_ShouldRefuseTheBlock_WhenALineBreakLeavesATailThatIsNotAVariable(
         string version,
@@ -271,6 +297,47 @@ public sealed class FastAgiEnvironmentLineBreakTests
         request!.Variables["agi_extra"].Should().Be("1");
     }
 
+    // ── a stream cut before the blank line ──────────────────────────────────────────────────────
+
+    [Theory]
+    [MemberData(nameof(EveryVersion))]
+    public async Task ReadRequestAsync_ShouldThrowWhileTheServersReaderRecordsNoRefusal_WhenAStreamCutBeforeTheBlankLineCarriesAForgedLine(
+        string version)
+    {
+        var cut = Cut(Block(version, callerId: "x\nagi_network_script: forged"));
+
+        var pipe = new Pipe();
+        var reader = new FastAgiReader(pipe.Reader);
+        await WriteAsync(pipe, cut);
+        var read = () => reader.ReadRequestAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        var servedPipe = new Pipe();
+        var served = new FastAgiReader(servedPipe.Reader);
+        await WriteAsync(servedPipe, cut);
+        var request = await served.TryReadRequestAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        await read.Should().ThrowAsync<AgiException>("the public reader applies the rules to the lines it read");
+        using (new AssertionScope())
+        {
+            request.Should().BeNull("a cut stream carries no request");
+            served.RequestRefusal.Should().BeNull("a cut stream is not a refused block");
+        }
+    }
+
+    [Theory]
+    [InlineData("agi_network: yes\nagi_network_script: hello\nagi_channel: PJSIP/1\n", "hello")]
+    [InlineData(null, "81001")]
+    public async Task ReadRequestAsync_ShouldReturnTheLinesRead_WhenACleanStreamIsCutBeforeTheBlankLine(string? lines, string script)
+    {
+        var pipe = new Pipe();
+        var reader = new FastAgiReader(pipe.Reader);
+        await WriteAsync(pipe, lines ?? Cut(Block("24.0.0")));
+
+        var request = await reader.ReadRequestAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        request.Script.Should().Be(script, "a clean cut stream is read as before");
+    }
+
     // ── the documented limit: two line feeds in a row end the block early ───────────────────────
 
     [Fact]
@@ -347,6 +414,12 @@ public sealed class FastAgiEnvironmentLineBreakTests
         block.Append('\n');
         return block.ToString();
     }
+
+    /// <summary><paramref name="block"/> without the blank line that ends it, as a stream that ends first.</summary>
+    private static string Cut(string block) =>
+        block.EndsWith("\n\n", StringComparison.Ordinal)
+            ? block[..^1]
+            : throw new ArgumentException("the block does not end with its blank line", nameof(block));
 
     private static async Task WriteAsync(Pipe pipe, string bytes)
     {
