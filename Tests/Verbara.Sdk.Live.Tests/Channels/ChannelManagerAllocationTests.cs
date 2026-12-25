@@ -174,6 +174,41 @@ public sealed class ChannelManagerAllocationTests
         manager.ArmDialplanStepNotice(UnknownIds[0]).Should().BeFalse("a channel the table does not hold is never armed");
     }
 
+    [Fact]
+    public void HasHangupBegun_ShouldReadTheStickyFact_WhenAListenerKeepsItAndTheTableHoldsTheChannel()
+    {
+        var listened = Preloaded();
+        listened.HangupBegunNoticed += Count;
+        var unheard = Preloaded();
+
+        listened.OnHangupBegun(UniqueIds[0]);
+        unheard.OnHangupBegun(UniqueIds[0]);
+
+        using var scope = new AssertionScope();
+        listened.HasHangupBegun(UniqueIds[0]).Should().BeTrue("the listened table kept the fact on the channel");
+        listened.HasHangupBegun(UniqueIds[1]).Should().BeFalse("another channel's hang-up has not begun");
+        listened.HasHangupBegun(UnknownIds[0]).Should().BeFalse("a channel the table does not hold reads not begun");
+        unheard.HasHangupBegun(UniqueIds[0]).Should().BeFalse("with no one listening the report changed nothing");
+    }
+
+    [Fact]
+    public void DisarmDialplanStepNotice_ShouldWithdrawTheArm_WhenTheChannelIsArmed()
+    {
+        var manager = Preloaded();
+        var stepped = new List<string>();
+        manager.DialplanStepNoticed += c => stepped.Add(c.UniqueId);
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("premise: the channel is armed");
+        manager.ArmDialplanStepNotice(UniqueIds[1]).Should().BeTrue("premise: the channel is armed");
+
+        manager.DisarmDialplanStepNotice(UniqueIds[0]);
+        manager.DisarmDialplanStepNotice(UnknownIds[0]);
+        manager.OnNewExten(UniqueIds[0], "ivr", "s", 1);
+        manager.OnNewExten(UniqueIds[1], "ivr", "s", 1);
+
+        stepped.Should().Equal([UniqueIds[1]],
+            "the withdrawn channel's step is not handed on, the other armed channel's is, and an unknown id changes nothing");
+    }
+
     private void Count(AsteriskChannel channel) => _observed++;
 
     private static ChannelManager Preloaded()
