@@ -785,6 +785,19 @@ public sealed class ChannelManager
     }
 
     /// <summary>
+    /// Withdraws the ask of <see cref="ArmDialplanStepNotice(string)"/> for the channel <paramref name="uniqueId"/>, so
+    /// its next dialplan step queues no notice. Called by Verbara.Sdk.Sessions when the call that armed the channel no
+    /// longer waits for that step. A channel the table does not hold, or one not armed, is left as it is.
+    /// </summary>
+    internal void DisarmDialplanStepNotice(string uniqueId)
+    {
+        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            return;
+        lock (channel.SyncRoot)
+            channel.NextStepNoticed = false;
+    }
+
+    /// <summary>
     /// Whether the hang-up of the channel <paramref name="uniqueId"/> has begun, as <see cref="OnHangupBegun"/> recorded
     /// it: <see langword="false"/> for a channel the table does not hold, and for every channel while no one listens on
     /// <see cref="HangupBegunNoticed"/>. Read by Verbara.Sdk.Sessions; allocates nothing.

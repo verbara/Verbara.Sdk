@@ -391,7 +391,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         var onAdded = Gated<AsteriskChannel>(gate, ch => OnChannelAdded(ch, serverId, index, attachment));
         var onRemoved = Gated<AsteriskChannel>(gate, ch => OnChannelRemoved(ch, serverId, index, attachment));
         var onStateChanged = Gated<AsteriskChannel>(gate, arg => OnChannelStateChanged(arg, serverId, index, attachment));
-        var onDialBegin = Gated<AsteriskChannel>(gate, arg => OnChannelDialBegin(arg, serverId, index));
+        var onDialBegin = Gated<AsteriskChannel>(gate, arg => OnChannelDialBegin(arg, serverId, index, attachment));
         var onNoCallerDialBegan = Gated<string>(gate, destination => OnNoCallerDialBegan(destination, index, attachment));
         var onDialEnd = Gated<AsteriskChannel>(gate, arg => OnChannelDialEnd(arg, serverId, index, attachment));
         var onDialBegan = Gated<AsteriskChannel, string>(gate,
@@ -1629,7 +1629,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             var callers = session.IsCaller(uniqueId);
             if (callers)
             {
-                session.AwaitsStepAfterEmptyLeave = false;
+                ClearStepMark(session, attachment);
                 NoteArrivedCallerBridged(session, uniqueId, index, attachment);
             }
 
@@ -1781,7 +1781,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
             session.QueueVisitAbandonReported = false;
             session.QueueVisitEndedUnanswered = false;
             session.AwaitingAnswerAfterUnansweredVisit = false;
-            session.AwaitsStepAfterEmptyLeave = false;
+            ClearStepMark(session, attachment);
             session.QueueVisitStartedAt = visitStartedAt;
             session.QueueVisitLossEpoch = entry.LossEpoch ?? server.ReadEventLossEpoch();
             session.QueueVisitJoinOrdinal = entry.JoinOrdinal;
@@ -2888,7 +2888,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     private bool OnlyThePbxAnswered(CallSession session, ServerSubscriptions attachment) =>
         session.PbxAnsweredAt is not null && CallerCauseDecides(session, attachment);
 
-    private void OnChannelDialBegin(AsteriskChannel channel, string serverId, ServerIndex index)
+    private void OnChannelDialBegin(AsteriskChannel channel, string serverId, ServerIndex index,
+        ServerSubscriptions attachment)
     {
         if (!index.ByChannelId.TryGetValue(channel.UniqueId, out var session)) return;
 
@@ -2901,7 +2902,7 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
             var returned = ReturnFromUnansweredVisit(session, channel.UniqueId);
             if (session.IsCaller(channel.UniqueId))
-                session.AwaitsStepAfterEmptyLeave = false;
+                ClearStepMark(session, attachment);
             if (session.TryTransition(CallSessionState.Dialing))
             {
                 session.AddEvent(new CallSessionEvent(DateTimeOffset.UtcNow,

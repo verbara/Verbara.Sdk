@@ -54,11 +54,31 @@ public sealed partial class CallSessionManager
             if (!IsHeld(session) || HasEnded(session) || session.EndingDelivered)
                 return;
 
-            session.AwaitsStepAfterEmptyLeave = session.State is CallSessionState.Connected or CallSessionState.OnHold
+            var marked = session.State is CallSessionState.Connected or CallSessionState.OnHold
                 && session.IsCaller(uniqueId)
                 && bridge.NumChannels == 0
                 && attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
+            if (!marked)
+                ClearStepMark(session, attachment);
+            session.AwaitsStepAfterEmptyLeave = marked;
         }
+    }
+
+    /// <summary>
+    /// Clears the mark of <see cref="OnBridgeChannelLeft"/>, when it is set, and withdraws the ask it made of Live for the
+    /// caller's next step (<c>ChannelManager.DisarmDialplanStepNotice</c>), so that step queues no notice once nothing
+    /// waits for it. Every clearing by another report of the call goes through here: a dial, a bridge entry, a queue join
+    /// and a later leave. A call that is not marked costs one read. Called under the session's lock.
+    /// </summary>
+    private static void ClearStepMark(CallSession session, ServerSubscriptions attachment)
+    {
+        if (!session.AwaitsStepAfterEmptyLeave)
+            return;
+        session.AwaitsStepAfterEmptyLeave = false;
+        // The arm was made for the channel IsCaller named at the leave; nothing that names another caller runs between
+        // the leave and this clearing (a queue join clears before it opens its visit).
+        if ((session.QueueVisitCallerUniqueId ?? session.FirstParticipantUniqueId) is { } caller)
+            attachment.Server.Channels.DisarmDialplanStepNotice(caller);
     }
 
     /// <summary>
