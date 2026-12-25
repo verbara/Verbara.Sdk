@@ -11,10 +11,17 @@ public sealed partial class CallSessionManager
     /// Moves <paramref name="session"/> into <see cref="CallSessionState.LeftAlone"/> through the transition table and,
     /// when the table allowed it, records the instant and announces it with one <see cref="CallLeftAloneEvent"/>. A hold
     /// running at the entry keeps running. Returns whether the call entered the state. Called under the session's lock.
+    /// <para>
+    /// Every entry goes through here, and none is made once the hang-up of <paramref name="callerChannel"/>, the caller's
+    /// own channel the entry was judged on, has begun (<c>ChannelManager.HasHangupBegun</c>): a caller that is hanging up
+    /// does not carry on alone. That covers the leave of a queue visit that ended unanswered because its caller hung up
+    /// while waiting, which app_queue reports after the caller's <c>HangupRequest</c>. One table read, no allocation.
+    /// </para>
     /// </summary>
-    private bool EnterLeftAlone(CallSession session, ServerSubscriptions attachment)
+    private bool EnterLeftAlone(CallSession session, ServerSubscriptions attachment, string callerChannel)
     {
-        if (!session.TryTransition(CallSessionState.LeftAlone))
+        if (attachment.Server.Channels.HasHangupBegun(callerChannel)
+            || !session.TryTransition(CallSessionState.LeftAlone))
             return false;
 
         var at = _timeProvider.GetUtcNow();
@@ -96,7 +103,7 @@ public sealed partial class CallSessionManager
                 || string.Equals(channel.Extension, "h", StringComparison.Ordinal))
                 return;
 
-            EnterLeftAlone(session, attachment);
+            EnterLeftAlone(session, attachment, channel.UniqueId);
         }
     }
 

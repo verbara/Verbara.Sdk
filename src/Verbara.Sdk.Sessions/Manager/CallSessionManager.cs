@@ -1895,7 +1895,10 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
 
             // A call that was connected before is left alone at this leave, whatever state it had before the visit: its
             // caller carries on in the dialplan with nobody. A call never connected waits for its caller's next report.
-            if (!(session.QueueVisitEndedUnanswered && session.HasBeenConnected && EnterLeftAlone(session, attachment)))
+            // Not when the caller's hang-up has begun: a caller that hangs up while waiting is reported abandoned and
+            // leaving after its HangupRequest, and the call ends with its hang-up instead (EnterLeftAlone refuses it).
+            if (!(session.QueueVisitEndedUnanswered && session.HasBeenConnected
+                    && EnterLeftAlone(session, attachment, report.UniqueId)))
                 _ = PersistAsync(session);
 
             if (CurrentVisit(session, report.Queue) is not { } visit)

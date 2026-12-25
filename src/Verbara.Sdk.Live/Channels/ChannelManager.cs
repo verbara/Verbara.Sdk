@@ -784,6 +784,19 @@ public sealed class ChannelManager
         _events.Drain();
     }
 
+    /// <summary>
+    /// Whether the hang-up of the channel <paramref name="uniqueId"/> has begun, as <see cref="OnHangupBegun"/> recorded
+    /// it: <see langword="false"/> for a channel the table does not hold, and for every channel while no one listens on
+    /// <see cref="HangupBegunNoticed"/>. Read by Verbara.Sdk.Sessions; allocates nothing.
+    /// </summary>
+    internal bool HasHangupBegun(string uniqueId)
+    {
+        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            return false;
+        lock (channel.SyncRoot)
+            return channel.HangupBegun;
+    }
+
     // Under the channel's lock: spends the channel's arm and the table's, and says whether either was set.
     private bool TakeDialplanStepNotice(AsteriskChannel channel)
     {
