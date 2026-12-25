@@ -20,7 +20,6 @@ namespace Verbara.Sdk.Live.Tests.Channels;
 public sealed class ChannelDialDataTests
 {
     private const int Channels = 1_000;
-    private const int WarmUpRounds = 3;
 
     private static readonly string[] UniqueIds = Enumerable.Range(0, Channels)
         .Select(i => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{i}.1"))
@@ -335,10 +334,12 @@ public sealed class ChannelDialDataTests
 
         var publicOnly = Measure(() => Dial(alone));
         var withPairs = Measure(() => Dial(both));
+        pairs = 0;
+        Dial(both);
 
         using var scope = new FluentAssertions.Execution.AssertionScope();
         withPairs.Should().Be(publicOnly, "the pair rides the public event's queued notification");
-        pairs.Should().Be(2 * (WarmUpRounds + 1) * Channels);
+        pairs.Should().Be(2 * Channels, "premise: each dial of a round raises its pair");
 
         static void Dial(ChannelManager manager)
         {
@@ -442,13 +443,7 @@ public sealed class ChannelDialDataTests
             ValueTask.FromResult<CallSession?>(null);
     }
 
-    private static long Measure(Action round) => AllocationReadings.OnEmptyExecutionContext(() =>
-    {
-        for (var i = 0; i < WarmUpRounds; i++)
-            round();
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        round();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    });
+    // Rounds until two readings in a row agree (AllocationReadings): a single reading can be a few bytes to a few
+    // kilobytes off when a background collection runs while it is taken.
+    private static long Measure(Action round) => AllocationReadings.Measure(round);
 }
