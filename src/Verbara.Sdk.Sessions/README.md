@@ -45,7 +45,7 @@ you need it. Saves started after the stop still run under the token the host's s
 | `OnHold` | Connected, with one or more of its channels held | a `Hold`; it lasts until the last held channel's `Unhold` |
 | `Transferring` | A transfer was reported and nothing has returned the call yet | a blind transfer, or an attended transfer that does not return it to connected |
 | `Conference` | In a conference | not entered by the SDK's session engine; kept for stored records and custom managers |
-| `LeftAlone` | Connected before, and now its caller runs its dialplan with nobody else | its caller leaves a bridge it leaves empty and its next report is a dialplan step that does not belong to its own hang-up (not the `h` extension, nor a step after its `SoftHangupRequest`, `HangupRequest` or `HangupHandlerRun`, such as a hang-up handler's); or the leave of an unanswered queue visit of a call that was connected before |
+| `LeftAlone` | Connected before, and now its caller runs its dialplan with nobody else | its caller leaves a bridge it leaves empty and its next report is a dialplan step that does not belong to its own hang-up (not the `h` extension, nor a step after its `SoftHangupRequest`, `HangupRequest` or `HangupHandlerRun`, such as a hang-up handler's); or the leave of an unanswered queue visit of a call that was connected before, unless its caller's hang-up has already begun |
 | `Completed`, `Failed` | Ended | its last channel is gone; [the ending](../../docs/guides/migration-2.12.0.md#a-connected-inbound-call-ends-on-its-callers-own-hang-up-cause) decides which |
 
 A `LeftAlone` call ends `Completed` when its caller's channel hangs up with cause 16, and `Failed` on any other cause.

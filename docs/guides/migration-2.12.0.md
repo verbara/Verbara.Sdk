@@ -1647,7 +1647,8 @@ dialplan with nobody else. A call enters it in two ways, each announced by one `
   with nobody answering (a timeout or another abandon, then the leave; or the exit key). Up to 2.11.x the call waited in
   `Queued` until its caller's next report and then went back, silently, to the state it had before the visit
   (`Connected`, or `Transferring` after a blind transfer into the queue); with no such report it stayed `Queued` to its
-  end.
+  end. A caller that hangs up while it waits is not left alone at the leave: Asterisk reports its `HangupRequest`
+  before the abandon and the leave, and the call ends with that hang-up as a connected call waiting in a queue does.
 
 While left alone, an answer of the caller's channel, a hold, an end of hold or an entry into a bridge where nobody is
 moves no state and publishes nothing. A hold reported while left alone counts in `HoldTime`, and so lowers `TalkTime`.
