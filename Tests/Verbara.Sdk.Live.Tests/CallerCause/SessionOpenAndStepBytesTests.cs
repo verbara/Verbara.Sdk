@@ -67,6 +67,53 @@ public sealed class SessionOpenAndStepBytesTests
             "a pending call's step costs the left-alone entry and nothing else, once per call");
     }
 
+    /// <summary>The reports of the caller's call, after an empty bridge leave, that clear the wait for its next step.</summary>
+    public enum Clearing
+    {
+        /// <summary>The caller dials.</summary>
+        Dial,
+
+        /// <summary>The caller enters a bridge where someone already is.</summary>
+        BridgeEntry,
+
+        /// <summary>The caller joins a queue.</summary>
+        QueueJoin,
+
+        /// <summary>Another channel of the call leaves a bridge.</summary>
+        LaterLeave,
+    }
+
+    /// <summary>
+    /// A call that waited for its caller's next step and stopped waiting asks Live for nothing more: that step costs what
+    /// the step of a call that never waited costs, the history entry and no queued notice.
+    /// </summary>
+    [Theory]
+    [InlineData(Clearing.Dial)]
+    [InlineData(Clearing.BridgeEntry)]
+    [InlineData(Clearing.QueueJoin)]
+    [InlineData(Clearing.LaterLeave)]
+    public void OnNewExten_ShouldCostWhatAnUnmarkedCallsStepCosts_WhenTheCallStoppedWaitingForIt(Clearing clearing)
+    {
+        using var rig = new Rig();
+
+        var marked = 0;
+        var cleared = AllocationReadings.MeasureAfter(() =>
+        {
+            rig.ConnectedWithFullHistory(leaveEmpty: true);
+            marked = rig.Marked();
+            rig.ClearAll(clearing);
+        }, rig.StepAll);
+        var markedAfterClearing = rig.Marked();
+        var neverMarked = AllocationReadings.MeasureAfter(() => rig.ConnectedWithFullHistory(leaveEmpty: false), rig.StepAll);
+
+        using var scope = new AssertionScope();
+        marked.Should().Be(Calls, "premise: every caller's empty leave marked its call");
+        markedAfterClearing.Should().Be(0, "premise: the {0} cleared every mark", clearing);
+        rig.States().Should().NotContain("LeftAlone", "premise: no step after the clearing left a call alone");
+        cleared.Should().Be(neverMarked,
+            "a call that no longer waits for its caller's step has withdrawn its ask, so the step queues nothing");
+    }
+
     [Fact]
     public void Open_ShouldAllocateTheProvenEpisodeStateOncePerCall_WhenTheCallOpensWithTheProof()
     {
@@ -136,6 +183,44 @@ public sealed class SessionOpenAndStepBytesTests
                 _server.Bridges.OnChannelLeft(Bridges[i], Callers[i]);
             }
         }
+
+        /// <summary>Clears every call's wait for its caller's next step with <paramref name="clearing"/>.</summary>
+        public void ClearAll(Clearing clearing)
+        {
+            var server = _server!;
+            for (var i = 0; i < Calls; i++)
+            {
+                var other = "other-" + Callers[i];
+                var otherName = "PJSIP/other-" + Callers[i];
+                switch (clearing)
+                {
+                    case Clearing.Dial:
+                        server.Channels.OnNewChannel(other, otherName, ChannelState.Down, context: "agents",
+                            linkedId: Callers[i]);
+                        server.Channels.OnDialBegin(Callers[i], other, otherName, "other");
+                        break;
+                    case Clearing.BridgeEntry:
+                        server.Channels.OnNewChannel(other, otherName, ChannelState.Up, context: "agents",
+                            linkedId: Callers[i]);
+                        server.Bridges.OnBridgeCreated("second-" + Bridges[i], "basic", "simple_bridge", null, null);
+                        server.Bridges.OnChannelEntered("second-" + Bridges[i], other);
+                        server.Bridges.OnChannelEntered("second-" + Bridges[i], Callers[i]);
+                        break;
+                    case Clearing.QueueJoin:
+                        server.Queues.OnCallerJoined("q-" + Callers[i], CallerNames[i], "5550100", 1);
+                        break;
+                    case Clearing.LaterLeave:
+                        server.Channels.OnNewChannel(other, otherName, ChannelState.Up, context: "agents",
+                            linkedId: Callers[i]);
+                        server.Bridges.OnBridgeCreated("second-" + Bridges[i], "basic", "simple_bridge", null, null);
+                        server.Bridges.OnChannelEntered("second-" + Bridges[i], other);
+                        server.Bridges.OnChannelLeft("second-" + Bridges[i], other);
+                        break;
+                }
+            }
+        }
+
+        public int Marked() => _manager!.ActiveSessions.Count(static s => s.AwaitsStepAfterEmptyLeave);
 
         public void ArriveAndAnswerAll()
         {
