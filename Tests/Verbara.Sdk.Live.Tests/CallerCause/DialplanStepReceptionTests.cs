@@ -18,7 +18,7 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Captures of one cell, taken on the CI cache images built from <c>docker/Dockerfile.asterisk</c> (image ids
+/// Captures of one capture run, taken on the CI cache images built from <c>docker/Dockerfile.asterisk</c> (image ids
 /// <c>5bc7abc363980eb4…</c>, <c>be9d4303945c10aa…</c>, <c>d124df51e57ae6aa…</c>) with the driver of
 /// <c>scripts/capture-ami-recording.py</c> (sha256 <c>17cffbb75382bd3c…</c>), in which three AMI users heard the same
 /// calls at once on 22.12.0, 23.6.0 and 24.0.0: one that
