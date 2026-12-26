@@ -216,24 +216,32 @@ public sealed class PostgresDistributedLockTests
     }
 
     [Fact]
-    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheLock_WhenOwnerDoesNotMatch()
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheOtherOwnersLock_WhenAnotherOwnerHoldsItUnexpired()
     {
         var lk = CreateLock();
         var resource = NewResource();
         var ct = TestContext.Current.CancellationToken;
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        var expiresAt = await ReadExpiresAt(resource);
 
-        (await lk.TryReleaseAsync(resource, "owner-B", ct)).Should().BeFalse();
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeFalse("the row names owner-B, so owner-A's release deletes nothing");
 
-        (await CountRows(resource)).Should().Be(1, "owner-A's row stays");
+        (await CountRows(resource)).Should().Be(1, "owner-B's row stays");
+        (await ReadExpiresAt(resource)).Should().Be(expiresAt, "the release left owner-B's row untouched");
+        (await lk.TryAcquireAsync(resource, "owner-C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("owner-B still holds the unexpired lock");
+        (await lk.TryReleaseAsync(resource, "owner-B", ct)).Should().BeTrue("owner-B's row was left in place");
     }
 
     [Fact]
-    public async Task TryReleaseAsync_ShouldReturnFalse_WhenNoLockExists()
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheLockWasNeverTaken()
     {
         var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
 
-        (await lk.TryReleaseAsync(NewResource(), "owner-A", TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeFalse("no row for the resource exists");
+
+        (await CountRows(resource)).Should().Be(0, "the release created nothing");
     }
 
     [Fact]
