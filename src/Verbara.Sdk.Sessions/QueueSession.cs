@@ -75,9 +75,11 @@ public sealed class QueueSession
     /// <para>
     /// <see cref="CallsOffered"/> equals <see cref="CallsAnswered"/> plus <see cref="CallsAbandoned"/> plus this plus
     /// <see cref="CallsWaiting"/> only for a settled set of visits: all offered, ended and read within one metrics
-    /// window, none released without an outcome, and none awaiting an abandon after possible event loss. A window reset
-    /// clears this and the other outcome counts but not <see cref="CallsWaiting"/>, a release removes a waiting visit
-    /// with no outcome, and a leave after possible event loss is counted at the call's next join or end.
+    /// window, none released without an outcome, none awaiting an abandon after possible event loss, and none whose join
+    /// the SDK did not see. A window reset clears this and the other outcome counts but not <see cref="CallsWaiting"/>, a
+    /// release removes a waiting visit with no outcome, a leave after possible event loss is counted at the call's next
+    /// join or end, and a visit first seen in a queue snapshot that its caller leaves with no abandon report is counted
+    /// offered and, unless an event may have been lost since, in no other term.
     /// </para>
     /// <para>
     /// Over an <see cref="Manager.ICallSessionManager"/> other than the SDK's own, Asterisk's reports do not reach the

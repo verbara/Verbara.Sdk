@@ -142,4 +142,50 @@ public sealed class QueueLeftByKeyCountTests
         atTheLeave.LeftByKey.Should().Be(0, "across a reconnect the leave's location is not judged");
         Tally(tracker).Should().Be((1, 0, 1, 0, 0), "the missing abandon report counts as an abandon at the end");
     }
+
+    [Fact]
+    public async Task Tracker_ShouldCountOnlyTheOffer_WhenAVisitOpenedFromAQueueSnapshotIsLeftByKey()
+    {
+        var (rig, tracker) = await StartAsync();
+        await using var _ = rig;
+        using var __ = tracker;
+
+        // The call is known, but its join is not seen: the reconnect's queue snapshot is the first report of the visit,
+        // and it carries no join location to compare the leave's with.
+        rig.Deliver(NewChannel(Caller, CallerChan, "Ring", Caller, context: "from-trunk", exten: "500"));
+        await rig.ReconnectAsync(
+            [
+                new StatusEvent
+                {
+                    UniqueId = Caller, Channel = CallerChan,
+                    RawFields = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["ChannelState"] = "6", ["ChannelStateDesc"] = "Up", ["Linkedid"] = Caller,
+                        ["Context"] = JoinedAt.Context, ["Exten"] = JoinedAt.Exten, ["Priority"] = JoinedAt.Priority,
+                    },
+                },
+            ],
+            [
+                new QueueParamsEvent
+                {
+                    Queue = Queue, Max = 0, Strategy = "ringall", Calls = 1, HoldTime = 0, TalkTime = 0, Completed = 0,
+                    Abandoned = 0,
+                },
+                new QueueEntryEvent
+                {
+                    Queue = Queue, Position = 1, Channel = CallerChan, Uniqueid = Caller, CallerIDNum = Caller,
+                    CallerIDName = Caller, Wait = 3, Priority = 0,
+                },
+            ]);
+        var atTheSnapshot = Tally(tracker);
+        rig.Deliver(At(Leave(Queue, CallerChan, Caller, Caller), ExitAt));
+        var atTheLeave = Tally(tracker);
+        rig.Deliver(Hangup(Caller));
+
+        using var scope = new AssertionScope();
+        atTheSnapshot.Should().Be((1, 0, 0, 0, 1), "the snapshot opens the visit: offered and waiting");
+        atTheLeave.Should().Be((1, 0, 0, 0, 0), "a visit whose join was not seen is not judged a key exit");
+        Tally(tracker).Should().Be((1, 0, 0, 0, 0),
+            "nor counted abandoned: it is offered and in no other term, outside the set the equation covers");
+    }
 }

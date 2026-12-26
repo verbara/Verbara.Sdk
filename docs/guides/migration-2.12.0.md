@@ -1599,7 +1599,9 @@ counts such visits, once, at the leave; app_queue counts them neither answered n
 `CallsAnswered` and `CallsAbandoned`. A leave is judged by its location only while no event may have been lost since the
 visit opened (no reconnect and no event dropped by the connection's full event buffer); otherwise it is counted
 abandoned at the call's next join or ending, as before. `CallsOffered` equals answered + abandoned + left by key +
-waiting only for a settled set of visits within one metrics window.
+waiting only for a settled set of visits within one metrics window. A visit first seen in a queue snapshot (for
+example after a reconnect) is outside that set: its join location is unknown, so a leave with no abandon report is not
+judged a key exit, and the visit is counted offered and, unless an event may have been lost since, in no other term.
 
 **Who is affected.** Code that reads a call's state after a key exit, or that reconciles `CallsOffered` against the
 other counters.
