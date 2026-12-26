@@ -25,7 +25,7 @@ line feed (#804); and a value holding a line feed arrives over several reply lin
 (#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
-### Changed — BREAKING: AGI refuses an environment block Asterisk would not write (#PRNUM)
+### Changed — BREAKING: AGI refuses an environment block Asterisk would not write (#824)
 
 The AGI environment block reader (`AgiRequest.Parse`, `FastAgiReader.ReadRequestAsync` and `FastAgiServer`,
 `Verbara.Sdk.Agi`) kept the last copy of a repeated variable and any other `name: value` line under its trimmed name,
