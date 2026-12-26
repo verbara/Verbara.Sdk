@@ -192,6 +192,54 @@ public sealed class StoredRecordMembersTests
     }
 
     [Fact]
+    public void RoundTrip_ShouldKeepBothEpisodeInstantsToTheTick_WhenTheCallHoldsThem()
+    {
+        var session = Connected();
+        session.PbxAnsweredAt = T0.AddTicks(12_345_671);
+        session.Transition(CallSessionState.LeftAlone);
+        session.LeftAloneAt = T0.AddTicks(98_765_432_1);
+
+        var restored = RoundTrip(session, out var json);
+        var rewritten = JsonSerializer.Serialize(CallSessionSnapshot.FromSession(restored),
+            SessionJsonContext.Default.CallSessionSnapshot);
+
+        using var scope = new AssertionScope();
+        restored.PbxAnsweredAt!.Value.UtcTicks.Should().Be(T0.AddTicks(12_345_671).UtcTicks);
+        restored.LeftAloneAt!.Value.UtcTicks.Should().Be(T0.AddTicks(98_765_432_1).UtcTicks);
+        rewritten.Should().Be(json, "a restored record is written back as it was read");
+    }
+
+    /// <summary>
+    /// The session engine writes both instants on its UTC clock, and a call keeps them as UTC ticks: a stored record
+    /// whose instants carry another offset (written by hand or by another writer) restores the same instants, in UTC.
+    /// </summary>
+    [Fact]
+    public void Restore_ShouldKeepTheInstantsInUtc_WhenTheStoredRecordGivesThemAnotherOffset()
+    {
+        var plus2 = TimeSpan.FromHours(2);
+        var answered = new DateTimeOffset(2026, 12, 22, 12, 0, 2, plus2);
+        var leftAlone = new DateTimeOffset(2026, 12, 22, 12, 0, 30, plus2);
+        var json = JsonSerializer.Serialize(CallSessionSnapshot.FromSession(Connected()),
+                SessionJsonContext.Default.CallSessionSnapshot)
+            .Replace("\"state\":\"Connected\"",
+                "\"state\":\"Connected\",\"leftAlone\":true,\"leftAloneAt\":\"2026-12-22T12:00:30+02:00\","
+                + "\"pbxAnsweredAt\":\"2026-12-22T12:00:02+02:00\"", StringComparison.Ordinal);
+
+        var restored = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot)!.ToSession();
+
+        using var scope = new AssertionScope();
+        restored.State.Should().Be(CallSessionState.LeftAlone, "premise: the hand-written members were read");
+        restored.PbxAnsweredAt.Should().Be(answered, "the same instant");
+        restored.PbxAnsweredAt!.Value.Offset.Should().Be(TimeSpan.Zero, "kept in UTC");
+        restored.LeftAloneAt.Should().Be(leftAlone, "the same instant");
+        restored.LeftAloneAt!.Value.Offset.Should().Be(TimeSpan.Zero, "kept in UTC");
+        var rewritten = JsonSerializer.Serialize(CallSessionSnapshot.FromSession(restored),
+            SessionJsonContext.Default.CallSessionSnapshot);
+        PreviousRelease.PreviousReleaseRecord.Read(rewritten)!.State.Should().Be(PreviousRelease.PreviousReleaseState.Connected,
+            "the 2.11.0 reader still reads the record this release writes back");
+    }
+
+    [Fact]
     public void Save_ShouldWriteNoNewMember_WhenTheCallHoldsNoneOfThem()
     {
         var session = Connected();

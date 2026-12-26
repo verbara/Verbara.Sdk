@@ -35,11 +35,13 @@ public sealed class SessionOpenAndStepBytesTests
     private const int FilledHistory = 101;
 
     // The frozen readings. A pending call's step: what entering the left-alone state costs on top of the step itself
-    // (the state change, its notification and the save). The proven episode state: the object a call that opens with
-    // the caller-cause proof holds the proof and its dials in (176 bytes before this release added the PBX's answer, the
-    // left-alone instant and the caller's open dials to it).
-    private const long PendingStepExtraBytes = 400;
-    private const long ProvenEpisodeStateBytes = 248;
+    // (the step notice Live queues, 176 bytes; the episode state the left-alone instant is the first write of, 88; the
+    // public notification, 104; the save, nothing with a store that completes at once). The proven episode state: the
+    // object a call that opens with the caller-cause proof holds the proof and its dials in (176 bytes before this
+    // release added the PBX's answer, the left-alone instant and the caller's open dials to it; the two instants are
+    // kept as 8-byte UTC ticks, not as 24-byte nullable offsets).
+    private const long PendingStepExtraBytes = 368;
+    private const long ProvenEpisodeStateBytes = 216;
 
     private static readonly string[] Callers = Ids("1700000010.");
     private static readonly string[] Agents = Ids("1700000011.");

@@ -168,31 +168,41 @@ public sealed class CallSession
     /// was observed, and for a call the session engine did not see whole up to its caller's answer: one a state reload
     /// or a restore found, one whose creating channel did not arrive ringing under an installed attachment, or one whose
     /// AMI session may have lost an event, was reconnected or shaped by an <c>Events</c> or <c>Filter</c> action.
+    /// Kept in UTC, as the session engine's clock writes it: a value with another offset, such as one a restored record
+    /// carries, reads back as the same instant with a zero offset.
     /// </summary>
     public DateTimeOffset? PbxAnsweredAt
     {
-        get => _episode?.PbxAnsweredAt;
+        get => _episode is { } episode ? FromStoredInstant(episode.PbxAnsweredTicks) : null;
         internal set
         {
             if (value is not null || _episode is not null)
-                Episode.PbxAnsweredAt = value;
+                Episode.PbxAnsweredTicks = ToStoredInstant(value);
         }
     }
 
     /// <summary>
     /// When the call last entered <see cref="CallSessionState.LeftAlone"/>, on the manager's clock: the instant its
     /// latest <see cref="CallLeftAloneEvent"/> carries. The announcement of the connection that ends the stretch waits
-    /// from it. <see langword="null"/> until the call is first left alone. Written only under <see cref="SyncRoot"/>.
+    /// from it. <see langword="null"/> until the call is first left alone. Kept in UTC, as <see cref="PbxAnsweredAt"/>.
+    /// Written only under <see cref="SyncRoot"/>.
     /// </summary>
     internal DateTimeOffset? LeftAloneAt
     {
-        get => _episode?.LeftAloneAt;
+        get => _episode is { } episode ? FromStoredInstant(episode.LeftAloneTicks) : null;
         set
         {
             if (value is not null || _episode is not null)
-                Episode.LeftAloneAt = value;
+                Episode.LeftAloneTicks = ToStoredInstant(value);
         }
     }
+
+    // An episode instant as the episode state keeps it: its UTC ticks plus one, so 0 is "none" and every instant,
+    // DateTimeOffset.MinValue included, has a value of its own. 8 bytes where a nullable DateTimeOffset takes 24.
+    private static long ToStoredInstant(DateTimeOffset? value) => value is { } instant ? instant.UtcTicks + 1 : 0;
+
+    private static DateTimeOffset? FromStoredInstant(long stored) =>
+        stored == 0 ? null : new DateTimeOffset(stored - 1, TimeSpan.Zero);
 
     // Computed
     public TimeSpan Duration => (CompletedAt ?? DateTimeOffset.UtcNow) - CreatedAt;
@@ -266,8 +276,9 @@ public sealed class CallSession
         internal bool QueueVisitEndedUnanswered;
         internal bool AwaitingAnswerAfterUnansweredVisit;
         internal bool TransferringAfterUnansweredVisit;
-        internal DateTimeOffset? PbxAnsweredAt;
-        internal DateTimeOffset? LeftAloneAt;
+        // PbxAnsweredAt and LeftAloneAt, as ToStoredInstant keeps them.
+        internal long PbxAnsweredTicks;
+        internal long LeftAloneTicks;
     }
 
     /// <summary>
