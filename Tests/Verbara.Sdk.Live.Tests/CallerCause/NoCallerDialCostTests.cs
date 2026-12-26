@@ -43,7 +43,8 @@ public sealed class NoCallerDialCostTests
 
         using var scope = new AssertionScope();
         sessions.ActiveSessions.Should().HaveCount(Channels, "the premise: every originated channel's call is open");
-        attached.Channels.HasDialBeganSubscriber.Should().BeTrue("the premise: the manager hears dials with no caller");
+        attached.Channels.ForwardsDialWithoutCaller.Should().BeFalse(
+            "no call holds the proof, so no channel is armed and the server does not even pass such a dial in");
         readings[1].Should().Be(readings[0],
             "a dial with no caller to a call that holds no caller-cause proof queues nothing: 0 bytes more per dial");
     }

@@ -248,6 +248,32 @@ public sealed class ChannelDialDataTests
         heard.Should().BeEmpty("the arm left the table with its channel, so no channel is armed any more");
     }
 
+    /// <summary>
+    /// The server's test before a dial with no caller: such a dial is passed into the table only when someone would hear
+    /// it, so with only the internal notice subscribed and no channel armed it costs that test and no call.
+    /// </summary>
+    [Fact]
+    public void ForwardsDialWithoutCaller_ShouldBeTrueOnlyWhileAChannelIsArmed_WhenOnlyTheNoCallerNoticeIsSubscribed()
+    {
+        _sut.OnNewChannel("armed.1", "PJSIP/agent1-00000001", ChannelState.Down);
+        var noSubscriber = _sut.ForwardsDialWithoutCaller;
+        _sut.NoCallerDialBegan += _ => { };
+        var subscribedNoneArmed = _sut.ForwardsDialWithoutCaller;
+        _sut.ArmNoCallerDialNotice(_sut.GetByUniqueId("armed.1")!);
+        var armed = _sut.ForwardsDialWithoutCaller;
+        _sut.OnDialBeginReported(null, "armed.1", "PJSIP/agent1-00000001");
+        var armSpent = _sut.ForwardsDialWithoutCaller;
+        _sut.DialBegan += _ => { };
+        var publicSubscriber = _sut.ForwardsDialWithoutCaller;
+
+        using var scope = new FluentAssertions.Execution.AssertionScope();
+        noSubscriber.Should().BeFalse("no one hears a dial with no caller");
+        subscribedNoneArmed.Should().BeFalse("with no channel armed the notice would take no such dial, wherever it points");
+        armed.Should().BeTrue("an armed channel's next dial with no caller is noticed");
+        armSpent.Should().BeFalse("the dial spent the only arm");
+        publicSubscriber.Should().BeTrue("a subscriber to the public event hears every dial that names a destination");
+    }
+
     [Fact]
     public void DialEntries_ShouldAllocateNothingForADialWithACaller_WhenOnlyTheNoCallerNoticeIsSubscribed()
     {
@@ -269,7 +295,7 @@ public sealed class ChannelDialDataTests
         allocated.Should().Be(0,
             "the internal notice carries only a dial with no dialing channel: a dial with one queues nothing for it");
         heard.Should().Be(0);
-        manager.HasDialBeganSubscriber.Should().BeTrue("the server still forwards a dial with no caller to the notice");
+        manager.ForwardsDialWithoutCaller.Should().BeFalse("with no channel armed the server passes no dial with no caller in");
     }
 
     [Fact]
@@ -378,7 +404,8 @@ public sealed class ChannelDialDataTests
                 using var scope = new FluentAssertions.Execution.AssertionScope();
                 allocated.Should().Be(0,
                     "the engine reads a dial with no caller from the internal notice, so a dial with one queues nothing");
-                channels.HasDialBeganSubscriber.Should().BeTrue("the attached engine still hears a dial with no caller");
+                channels.ForwardsDialWithoutCaller.Should().BeFalse(
+                    "the attached engine armed no channel, so the server passes no dial with no caller in");
             }
         }
     }

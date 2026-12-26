@@ -863,8 +863,9 @@ public sealed class ChannelManager
 
     // Whether a dial with no caller to destUniqueId was asked for: its destination is armed (the arm is spent), or the
     // table does not hold it, so no one could arm it and the subscriber must hear it to count it. With no channel armed,
-    // no call's caller-cause proof is left for such a dial to change, wherever it points, so it is not asked for and
-    // costs this one read.
+    // no call's caller-cause proof is left for such a dial to change, wherever it points, so it is not asked for: the
+    // server's test (ForwardsDialWithoutCaller) already read that and did not call in, and this read covers a caller
+    // that does not test first.
     private bool TakeNoCallerDialNotice(string destUniqueId)
     {
         if (Volatile.Read(ref _armedNoCallerDials) == 0)
@@ -874,10 +875,13 @@ public sealed class ChannelManager
     }
 
     /// <summary>
-    /// Whether anyone hears a dial with no caller, on <see cref="DialBegan"/> or <see cref="NoCallerDialBegan"/>: the
-    /// server's test before such a dial.
+    /// Whether anyone would hear a dial with no caller: a subscriber to <see cref="DialBegan"/>, or one to
+    /// <see cref="NoCallerDialBegan"/> while a channel is armed (with none armed that notice takes no such dial, wherever
+    /// it points). The server's test before such a dial, so one no one would hear costs this test and no call into the
+    /// table. Allocates nothing.
     /// </summary>
-    internal bool HasDialBeganSubscriber => DialBegan is not null || NoCallerDialBegan is not null;
+    internal bool ForwardsDialWithoutCaller =>
+        DialBegan is not null || (NoCallerDialBegan is not null && Volatile.Read(ref _armedNoCallerDials) != 0);
 
     /// <summary>
     /// Fires for each <c>DialBegin</c> whose dialing channel the table holds and that names a destination, with that
