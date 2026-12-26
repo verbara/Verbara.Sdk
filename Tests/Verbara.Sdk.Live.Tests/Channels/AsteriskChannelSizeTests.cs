@@ -21,7 +21,7 @@ public sealed class AsteriskChannelSizeTests
 
     private static AsteriskChannel? s_channel;
     private static Lock? s_lock;
-    private static List<ExtensionHistoryEntry>? s_history;
+    private static object? s_history;
 
     [Fact]
     public void NewAsteriskChannel_ShouldAllocateExactlyTheFrozenSize_WhenTheTableAdmitsAChannel()
@@ -33,6 +33,8 @@ public sealed class AsteriskChannelSizeTests
         using var scope = new AssertionScope();
         lockAlone.Should().BePositive("premise: the channel's lock is an object of its own");
         historyAlone.Should().BePositive("premise: the channel's step history is a list of its own");
+        s_history.Should().BeOfType<List<ExtensionHistoryEntry>>("premise: the history read alone is the list a channel holds");
+        s_channel!.ExtensionHistory.Should().BeEmpty("premise: a new channel's step history is empty");
         (withParts - lockAlone - historyAlone).Should().Be(ChannelBytes,
             "a field more of any size moves the channel to the next 8-byte size, paid by every channel of every call");
     }
