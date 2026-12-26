@@ -40,9 +40,8 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
         var server = AttachNew(manager, "a");
         var call = Arrive(manager, server, "a", "r1");
 
-        manager.DetachFromServer("a", DetachedCalls.Release).Should().ContainSingle()
+        ReleaseThenDisposeHost(manager, server, "a").Should().ContainSingle()
             .Which.Should().BeSameAs(call, "premise: the release lets the server's one call go");
-        DisposeHost(server);
 
         IsAlive(server).Should().BeFalse(
             "after a release that left no call of the id held, the manager must hold no reference to the server");
@@ -71,9 +70,8 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
         var call = Arrive(manager, server, "a", "kr");
 
         manager.DetachFromServer("a", DetachedCalls.Keep).Should().BeEmpty();
-        manager.DetachFromServer("a", DetachedCalls.Release).Should().ContainSingle()
+        ReleaseThenDisposeHost(manager, server, "a").Should().ContainSingle()
             .Which.Should().BeSameAs(call, "premise: the release lets the kept call go");
-        DisposeHost(server);
 
         IsAlive(server).Should().BeFalse(
             "a release lets go of the attachment a previous keep left as the id's latest, not only of one it closed");
@@ -203,6 +201,23 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
     {
         var disposal = Instance(server).DisposeAsync().AsTask();
         disposal.Wait(Bound).Should().BeTrue("premise: the server's disposal completes");
+    }
+
+    /// <summary>
+    /// Releases the id's calls while the host still holds the server, then disposes the server and drops that reference.
+    /// The release may let go of the manager's last reference, so without the host's own a collection before the disposal
+    /// would take the server and leave nothing to dispose. The reference lives in this frame only: it is gone when the
+    /// test asks whether the server is still reachable.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IReadOnlyList<CallSession> ReleaseThenDisposeHost(CallSessionManager manager, WeakReference server,
+        string serverId)
+    {
+        var host = Instance(server);
+        var released = manager.DetachFromServer(serverId, DetachedCalls.Release);
+        DisposeHost(server);
+        GC.KeepAlive(host);
+        return released;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
