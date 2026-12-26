@@ -5,6 +5,10 @@ using Verbara.Sdk.Benchmarks;
 if (args is ["--control-connected-call"])
     return SessionConnectedCallControl.Run();
 
+// The untimed positive control of the dial-pair rows, likewise.
+if (args is ["--control-dial-pair"])
+    return SessionDialPairControl.Run();
+
 // Run all benchmarks in this assembly
 BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
 return 0;
