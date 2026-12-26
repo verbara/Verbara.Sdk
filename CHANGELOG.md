@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Added — BREAKING for implementers: `IDistributedLock.TryReleaseAsync` says whether a release removed the lock (#PRNUM)
+### Added — BREAKING for implementers: `IDistributedLock.TryReleaseAsync` says whether a release removed the lock (#823)
 
 `IDistributedLock` (`Verbara.Sdk.Cluster.Primitives`) gains `TryReleaseAsync(resource, owner, cancellationToken)`,
 returning `ValueTask<bool>`: `true` when that call removed the entry naming `owner`, expired or not; `false` when it removed
@@ -15,7 +15,7 @@ unknown. `ReleaseAsync` is unchanged for callers, and both shipped locks now imp
 member is abstract, so an `IDistributedLock` of your own stops compiling until it adds the member. See
 [the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
-### Fixed: an in-memory lock release no longer deletes the lock another owner just took (#PRNUM)
+### Fixed: an in-memory lock release no longer deletes the lock another owner just took (#823)
 
 `InMemoryDistributedLock.ReleaseAsync` read the entry, checked the owner, then removed the entry by name. When another
 owner took over the expired lock between those two steps, the old owner's release deleted the new owner's lock (4 152 to
