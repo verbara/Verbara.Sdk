@@ -32,8 +32,10 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// earlier SDK's upsert sets only <c>owner</c> and <c>expires_at</c> and leaves the previous value.
 /// </para>
 /// <para>
-/// Release is an unconditional <c>DELETE WHERE resource = … AND owner = …</c>; a no-op when
-/// the lock is not held by the supplied owner, per the <see cref="IDistributedLock"/> contract.
+/// Release is a single <c>DELETE WHERE resource = … AND owner = …</c>, scoped by owner only: it deletes
+/// the owner's row whether or not <c>expires_at</c> has passed, and deletes nothing when the row is
+/// absent or names another owner. <see cref="TryReleaseAsync"/> reports the affected-row count as
+/// <c>true</c> exactly when it is one; <see cref="ReleaseAsync"/> runs the same statement.
 /// </para>
 /// </remarks>
 internal sealed class PostgresDistributedLock : IDistributedLock
@@ -103,11 +105,15 @@ internal sealed class PostgresDistributedLock : IDistributedLock
 
     /// <inheritdoc />
     public async ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+        => await TryReleaseAsync(resource, owner, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(resource);
         ArgumentException.ThrowIfNullOrEmpty(owner);
 
-        await _dataSource.ExecuteAsync(
+        var deleted = await _dataSource.ExecuteAsync(
             ReleaseSql,
             p =>
             {
@@ -115,5 +121,7 @@ internal sealed class PostgresDistributedLock : IDistributedLock
                 p.Add(new NpgsqlParameter("owner", NpgsqlDbType.Text) { Value = owner });
             },
             cancellationToken).ConfigureAwait(false);
+
+        return deleted == 1;
     }
 }

@@ -125,13 +125,18 @@ public sealed class InMemoryDistributedLock : IDistributedLock
     }
 
     /// <inheritdoc />
-    public ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
-    {
-        if (_locks.TryGetValue(resource, out var entry) && entry.Owner == owner)
-        {
-            _locks.TryRemove(resource, out _);
-        }
+    public async ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+        => await TryReleaseAsync(resource, owner, cancellationToken).ConfigureAwait(false);
 
-        return ValueTask.CompletedTask;
+    /// <inheritdoc />
+    public ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+    {
+        // Compare-and-remove: TryRemove(KeyValuePair) removes only while the stored value still equals the
+        // snapshot, so a takeover written between the read and the removal is never removed.
+        var removed = _locks.TryGetValue(resource, out var entry)
+            && entry.Owner == owner
+            && _locks.TryRemove(new KeyValuePair<string, (string Owner, DateTimeOffset Expiry)>(resource, entry));
+
+        return ValueTask.FromResult(removed);
     }
 }

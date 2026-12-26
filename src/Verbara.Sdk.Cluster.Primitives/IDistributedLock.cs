@@ -10,7 +10,8 @@ namespace Verbara.Sdk.Cluster.Primitives;
 /// <list type="bullet">
 /// <item><description>A successful <see cref="TryAcquireAsync"/> call grants exclusive access to <em>resource</em> for the supplied owner until either <see cref="ReleaseAsync"/> is called or the expiry elapses.</description></item>
 /// <item><description>Re-acquisition by the same owner is allowed and refreshes the expiry.</description></item>
-/// <item><description><see cref="ReleaseAsync"/> is a no-op when the lock is not currently owned by the supplied owner (e.g. expired or owned by another party).</description></item>
+/// <item><description><see cref="ReleaseAsync"/> and <see cref="TryReleaseAsync"/> remove the entry for <em>resource</em> only while it names the supplied owner, checked and removed in one atomic step, whether or not its expiry has passed. They remove nothing when the entry is absent, already released, or taken over by another owner, so a release never removes another owner's lock.</description></item>
+/// <item><description><see cref="TryReleaseAsync"/> reports whether it removed the entry; <see cref="ReleaseAsync"/> removes the same entries without reporting.</description></item>
 /// </list>
 /// </remarks>
 public interface IDistributedLock
@@ -23,5 +24,30 @@ public interface IDistributedLock
     ValueTask<bool> TryAcquireAsync(string resource, string owner, TimeSpan expiry, CancellationToken cancellationToken = default);
 
     /// <summary>Releases the lock for <paramref name="resource"/> when owned by <paramref name="owner"/>.</summary>
+    /// <remarks>
+    /// Removes the same entries as <see cref="TryReleaseAsync"/> and discards the answer. A no-op when no entry for
+    /// <paramref name="resource"/> names <paramref name="owner"/>.
+    /// </remarks>
     ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases the lock for <paramref name="resource"/> when owned by <paramref name="owner"/>, and reports whether
+    /// this call removed it.
+    /// </summary>
+    /// <param name="resource">The lock's resource name.</param>
+    /// <param name="owner">The owner token the entry must name for it to be removed.</param>
+    /// <param name="cancellationToken">Cancels the release.</param>
+    /// <returns>
+    /// <c>true</c> when this call removed the entry for <paramref name="resource"/> that named
+    /// <paramref name="owner"/>, including an entry whose expiry had passed and that no other owner had acquired yet.
+    /// <c>false</c> when this call removed nothing because no entry for <paramref name="resource"/> named
+    /// <paramref name="owner"/>: the entry was absent, already released, or taken over by another owner, whose lock is
+    /// left in place.
+    /// </returns>
+    /// <remarks>
+    /// The owner check and the removal are one atomic step, so a takeover that lands while the release runs is never
+    /// removed. A retry after a failed release can return <c>false</c> because the lock expired and another owner took
+    /// it; that is not an error.
+    /// </remarks>
+    ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }

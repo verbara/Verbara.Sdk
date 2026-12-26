@@ -161,6 +161,82 @@ public sealed class PostgresDistributedLockTests
     }
 
     [Fact]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndFreeTheLock_WhenOwnerHoldsIt()
+    {
+        var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeTrue("owner-A held the row and this call deleted it");
+
+        (await CountRows(resource)).Should().Be(0);
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue("the lock is free after the release");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheLockWasAlreadyReleased()
+    {
+        var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeTrue();
+
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeFalse("the second release deletes nothing");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheNewOwnersLock_WhenAnotherOwnerTookOverAfterExpiry()
+    {
+        var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500), ct)).Should().BeTrue();
+        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeFalse("owner-B took the row over, so owner-A's release deletes nothing");
+
+        (await lk.TryAcquireAsync(resource, "owner-C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("owner-B still holds the lock");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndDeleteTheRow_WhenTheExpiredLockWasNotTakenOver()
+    {
+        var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500), ct)).Should().BeTrue();
+        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+
+        (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeTrue("the expired row still named owner-A and this call deleted it");
+
+        (await CountRows(resource)).Should().Be(0, "the row is gone");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheLock_WhenOwnerDoesNotMatch()
+    {
+        var lk = CreateLock();
+        var resource = NewResource();
+        var ct = TestContext.Current.CancellationToken;
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await lk.TryReleaseAsync(resource, "owner-B", ct)).Should().BeFalse();
+
+        (await CountRows(resource)).Should().Be(1, "owner-A's row stays");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenNoLockExists()
+    {
+        var lk = CreateLock();
+
+        (await lk.TryReleaseAsync(NewResource(), "owner-A", TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task TryAcquireAsync_ShouldHandleVeryShortExpiry_WithoutNegativeInterval()
     {
         var lk = CreateLock();
@@ -169,6 +245,16 @@ public sealed class PostgresDistributedLockTests
         var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         acquired.Should().BeTrue("1-second TTL is the lower bound used by the leader-election service");
+    }
+
+    /// <summary>Count the lock rows stored for a given resource (test-only helper).</summary>
+    private async Task<long> CountRows(string resource)
+    {
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM cluster_distributed_lock WHERE resource = @r", conn);
+        cmd.Parameters.AddWithValue("r", resource);
+        return (long)(await cmd.ExecuteScalarAsync() ?? 0L);
     }
 
     /// <summary>Read the current <c>expires_at</c> for a given resource (test-only helper).</summary>

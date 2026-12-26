@@ -66,4 +66,120 @@ public sealed class InMemoryDistributedLockTests
 
         (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndFreeTheLock_WhenOwnerHoldsIt()
+    {
+        var locks = new InMemoryDistributedLock();
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeTrue("A held the lock and this call removed it");
+
+        (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue("the lock is free after the release");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheLockWasAlreadyReleased()
+    {
+        var locks = new InMemoryDistributedLock();
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeTrue();
+
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeFalse("the second release removes nothing");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheNewOwnersLock_WhenAnotherOwnerTookOverAfterExpiry()
+    {
+        var time = new FakeTimeProvider();
+        var locks = new InMemoryDistributedLock(time);
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(1), ct)).Should().BeTrue();
+        time.Advance(TimeSpan.FromSeconds(2));
+        (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeFalse("B took the lock over, so A's release removes nothing");
+
+        (await locks.TryAcquireAsync("r", "C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("B still holds the lock");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndRemoveTheEntry_WhenTheExpiredLockWasNotTakenOver()
+    {
+        var time = new FakeTimeProvider();
+        var locks = new InMemoryDistributedLock(time);
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(1), ct)).Should().BeTrue();
+        time.Advance(TimeSpan.FromSeconds(2));
+
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeTrue("the expired entry still named A and this call removed it");
+
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeFalse("the entry is gone");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheLock_WhenOwnerDoesNotMatch()
+    {
+        var locks = new InMemoryDistributedLock();
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        (await locks.TryReleaseAsync("r", "B", ct)).Should().BeFalse();
+
+        (await locks.TryAcquireAsync("r", "C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("A still owns the lock");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenNoLockExists()
+    {
+        var locks = new InMemoryDistributedLock();
+
+        (await locks.TryReleaseAsync("r", "A", TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReleaseAsync_ShouldNotRemoveAnotherOwnersLock_WhenItTakesOverTheExpiredLockConcurrently()
+    {
+        var lost = await CountTakeoversLostToARacingRelease(async (locks, ct) => await locks.ReleaseAsync("r", "A", ct));
+
+        lost.Should().Be(0, "a release by the previous owner must never delete the lock B now holds");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldNotRemoveAnotherOwnersLock_WhenItTakesOverTheExpiredLockConcurrently()
+    {
+        var lost = await CountTakeoversLostToARacingRelease(async (locks, ct) => await locks.TryReleaseAsync("r", "A", ct));
+
+        lost.Should().Be(0, "a release by the previous owner must never delete the lock B now holds");
+    }
+
+    // A's lease has expired but its entry is still stored. A's release and B's takeover race:
+    // whichever order they land in, B's lock must survive when B's acquisition reports success.
+    private static async Task<int> CountTakeoversLostToARacingRelease(Func<InMemoryDistributedLock, CancellationToken, Task> release)
+    {
+        const int iterations = 20_000;
+        var time = new FakeTimeProvider();
+        var ct = TestContext.Current.CancellationToken;
+        var lost = 0;
+
+        for (var i = 0; i < iterations; i++)
+        {
+            var locks = new InMemoryDistributedLock(time);
+            (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(1), ct)).Should().BeTrue();
+            time.Advance(TimeSpan.FromSeconds(2));
+
+            using var start = new Barrier(2);
+            var releasing = Task.Run(async () => { start.SignalAndWait(ct); await release(locks, ct); }, ct);
+            var takeover = Task.Run(async () => { start.SignalAndWait(ct); return await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct); }, ct);
+            await releasing;
+            var bWon = await takeover;
+
+            if (bWon && await locks.TryAcquireAsync("r", "C", TimeSpan.FromSeconds(30), ct))
+                lost++;
+        }
+
+        return lost;
+    }
 }
