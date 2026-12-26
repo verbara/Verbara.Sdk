@@ -88,7 +88,8 @@ public sealed class FastAgiRequestAdmissionTests
         using var spans = new SpanCapture();
         var logger = new CountingLogger();
         var script = new CountingScript(answer: strategy == "catchall-answer");
-        var server = new FastAgiServer(0, CreateStrategy(strategy, script), logger)
+        var mapping = CreateStrategy(strategy, script);
+        var server = new FastAgiServer(0, mapping, logger)
         {
             ConnectionTimeout = TimeSpan.FromSeconds(30),
         };
@@ -102,7 +103,7 @@ public sealed class FastAgiRequestAdmissionTests
             await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
-            var seen = Describe(counters, spans, logger, script);
+            var seen = Describe(counters, spans, logger, script, mapping);
             using (new AssertionScope())
             {
                 counters.Get(AgiCounters.ScriptsNotFound).Should().Be(0, "a connection with no request names no script; seen: {0}", seen);
@@ -113,6 +114,7 @@ public sealed class FastAgiRequestAdmissionTests
                 logger.Count(LogLevel.Error).Should().Be(0, "a probe is not a connection error; seen: {0}", seen);
                 spans.Total.Should().Be(0, "no request, so no script span; seen: {0}", seen);
                 script.Entries.Should().Be(0, "the script is never entered for a connection with no request; seen: {0}", seen);
+                mapping.Calls.Should().Be(0, "a connection with no request is not mapped; seen: {0}", seen);
                 logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(
                     N, "each connection that ends before its request logs one Debug line; seen: {0}", seen);
                 counters.Accepted.Should().Be(N, "every connection was accepted; seen: {0}", seen);
@@ -136,7 +138,8 @@ public sealed class FastAgiRequestAdmissionTests
         using var spans = new SpanCapture();
         var logger = new CountingLogger();
         var script = new CountingScript(answer: strategy == "catchall-answer");
-        var server = new FastAgiServer(0, CreateStrategy(strategy, script), logger)
+        var mapping = CreateStrategy(strategy, script);
+        var server = new FastAgiServer(0, mapping, logger)
         {
             ConnectionTimeout = TimeSpan.FromSeconds(30),
         };
@@ -150,11 +153,12 @@ public sealed class FastAgiRequestAdmissionTests
             await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
-            var seen = Describe(counters, spans, logger, script);
+            var seen = Describe(counters, spans, logger, script, mapping);
             using (new AssertionScope())
             {
                 counters.Get(AgiCounters.ScriptsExecuted).Should().Be(N, "every complete request is served; seen: {0}", seen);
                 script.Entries.Should().Be(N, "the script runs once per request; seen: {0}", seen);
+                mapping.Calls.Should().Be(N, "the strategy is asked once per request; seen: {0}", seen);
                 script.EntriesFor(ScriptName).Should().Be(N, "every request named the script; seen: {0}", seen);
                 counters.Get(AgiCounters.ScriptsNotFound).Should().Be(0, "seen: {0}", seen);
                 counters.Failed.Should().Be(0, "seen: {0}", seen);
@@ -183,7 +187,8 @@ public sealed class FastAgiRequestAdmissionTests
         using var spans = new SpanCapture();
         var logger = new CountingLogger();
         var script = new CountingScript(answer: false);
-        var server = new FastAgiServer(0, CreateStrategy("simple", script), logger)
+        var mapping = CreateStrategy("simple", script);
+        var server = new FastAgiServer(0, mapping, logger)
         {
             ConnectionTimeout = TimeSpan.FromSeconds(30),
         };
@@ -197,7 +202,7 @@ public sealed class FastAgiRequestAdmissionTests
             await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
             // Assert
-            var seen = Describe(counters, spans, logger, script);
+            var seen = Describe(counters, spans, logger, script, mapping);
             using (new AssertionScope())
             {
                 counters.Get(AgiCounters.ScriptsNotFound).Should().Be(1, "a request for an unmapped script is a mapping gap; seen: {0}", seen);
@@ -205,6 +210,121 @@ public sealed class FastAgiRequestAdmissionTests
                 logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(0, "seen: {0}", seen);
                 spans.Count("NotFound", "other").Should().Be(1, "seen: {0}", seen);
                 script.Entries.Should().Be(0, "seen: {0}", seen);
+                mapping.Calls.Should().Be(1, "the strategy is asked once for the request; seen: {0}", seen);
+            }
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
+    }
+
+    // ------------------------------------------- a line feed inside a value: the block is refused
+
+    [Theory]
+    [InlineData("simple")]
+    [InlineData("catchall-answer")]
+    public async Task HandleConnectionAsync_ShouldRunNoScriptAndLogOneWarning_WhenACallerIdLineBreakRepeatsTheScriptVariable(
+        string strategy)
+    {
+        // Arrange: Asterisk names the unmapped script "other"; the caller's number carries a line feed followed by a line
+        // naming the mapped one.
+        using var counters = new AgiCounters();
+        using var spans = new SpanCapture();
+        var logger = new CountingLogger();
+        var script = new CountingScript(answer: strategy == "catchall-answer");
+        var mapping = CreateStrategy(strategy, script);
+        var server = new FastAgiServer(0, mapping, logger)
+        {
+            ConnectionTimeout = TimeSpan.FromSeconds(30),
+        };
+        var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, 1);
+        const string block =
+            "agi_network: yes\nagi_network_script: other\nagi_request: agi://host/other\nagi_channel: PJSIP/1\n"
+            + "agi_uniqueid: 1700000000.1\nagi_callerid: x\nagi_network_script: hello\nagi_calleridname: n\n"
+            + "agi_context: c\nagi_extension: 1\nagi_priority: 1\n\n";
+
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            // Act
+            await BlockPeerAsync(server.BoundPort, block);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+
+            // Assert
+            var seen = Describe(counters, spans, logger, script, mapping);
+            using (new AssertionScope())
+            {
+                script.Entries.Should().Be(0, "a block Asterisk does not write for clean values runs no script; seen: {0}", seen);
+                mapping.Calls.Should().Be(0, "a refused block is never handed to the strategy; seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsExecuted).Should().Be(0, "seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsNotFound).Should().Be(0, "the refused block is not mapped at all; seen: {0}", seen);
+                counters.Failed.Should().Be(0, "seen: {0}", seen);
+                spans.Total.Should().Be(0, "no script, so no script span; seen: {0}", seen);
+                logger.Count(LogLevel.Warning, "EnvironmentRefused").Should().Be(1, "one Warning per refused block; seen: {0}", seen);
+                logger.Count(LogLevel.Warning).Should().Be(1, "seen: {0}", seen);
+                logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(0, "the block was complete; seen: {0}", seen);
+                var warning = logger.Texts(LogLevel.Warning, "EnvironmentRefused").Should().ContainSingle().Subject;
+                warning.Should().Contain("line 7 ", "the Warning names the line that broke the rule");
+                warning.Should().NotContain("agi_network_script", "the name on the forged line is part of the caller's number")
+                    .And.NotContain("hello", "the value on the forged line is part of the caller's number");
+                server.IsRunning.Should().BeTrue();
+            }
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
+    }
+
+    // ------------------------------------- a forged line in a stream cut before the blank line
+
+    [Theory]
+    [InlineData("simple")]
+    [InlineData("catchall-answer")]
+    public async Task HandleConnectionAsync_ShouldLogOneClosedBeforeRequestDebugLine_WhenAStreamCutBeforeTheBlankLineCarriesAForgedLine(
+        string strategy)
+    {
+        // Arrange: the lines of the refused block above, with the forged line seventh, and no blank line after them: the
+        // stream ends first, so it carries no request and is not a refused block.
+        using var counters = new AgiCounters();
+        using var spans = new SpanCapture();
+        var logger = new CountingLogger();
+        var script = new CountingScript(answer: strategy == "catchall-answer");
+        var mapping = CreateStrategy(strategy, script);
+        var server = new FastAgiServer(0, mapping, logger)
+        {
+            ConnectionTimeout = TimeSpan.FromSeconds(30),
+        };
+        var fence = counters.WhenRecorded(AgiCounters.ScriptDuration, 1);
+        const string cut =
+            "agi_network: yes\nagi_network_script: other\nagi_request: agi://host/other\nagi_channel: PJSIP/1\n"
+            + "agi_uniqueid: 1700000000.1\nagi_callerid: x\nagi_network_script: hello\nagi_calleridname: n\n";
+
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            // Act
+            await CutPeerAsync(server.BoundPort, cut);
+            await fence.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+
+            // Assert
+            var seen = Describe(counters, spans, logger, script, mapping);
+            using (new AssertionScope())
+            {
+                script.Entries.Should().Be(0, "a cut stream carries no request; seen: {0}", seen);
+                mapping.Calls.Should().Be(0, "a cut stream is not mapped; seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsExecuted).Should().Be(0, "seen: {0}", seen);
+                counters.Get(AgiCounters.ScriptsNotFound).Should().Be(0, "seen: {0}", seen);
+                counters.Failed.Should().Be(0, "seen: {0}", seen);
+                spans.Total.Should().Be(0, "no request, so no script span; seen: {0}", seen);
+                logger.Count(LogLevel.Debug, ClosedBeforeRequest).Should().Be(
+                    1, "the server logs a cut stream as a connection closed before its request; seen: {0}", seen);
+                logger.Count(LogLevel.Warning, "EnvironmentRefused").Should().Be(
+                    0, "a cut stream is not a refused block; seen: {0}", seen);
+                logger.Count(LogLevel.Warning).Should().Be(0, "seen: {0}", seen);
+                logger.Count(LogLevel.Error).Should().Be(0, "seen: {0}", seen);
+                server.IsRunning.Should().BeTrue();
             }
         }
         finally
@@ -289,16 +409,45 @@ public sealed class FastAgiRequestAdmissionTests
             await stream.WriteAsync("200 result=0\n"u8.ToArray(), cts.Token);
     }
 
+    private static async Task BlockPeerAsync(int port, string block)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        var stream = client.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(block));
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        using var cts = new CancellationTokenSource(SignalTimeout);
+        try
+        {
+            while (await reader.ReadLineAsync(cts.Token) is not null)
+                await stream.WriteAsync("200 result=0\n"u8.ToArray(), cts.Token);
+        }
+        catch (IOException)
+        {
+            // The server reset its side instead of closing it; the fence decides what that means.
+        }
+    }
+
+    /// <summary>Sends <paramref name="bytes"/>, closes its sending side, and reads until the server closes.</summary>
+    private static async Task CutPeerAsync(int port, string bytes)
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await socket.ConnectAsync(IPAddress.Loopback, port);
+        await socket.SendAsync(Encoding.ASCII.GetBytes(bytes), SocketFlags.None);
+        socket.Shutdown(SocketShutdown.Send);
+        await DrainAsync(socket);
+    }
+
     // ------------------------------------------------------------------------------- strategies
 
-    private static IMappingStrategy CreateStrategy(string strategy, IAgiScript script) => strategy switch
+    private static CountingStrategy CreateStrategy(string strategy, IAgiScript script) => new(strategy switch
     {
         "simple" => Simple(script),
         "typename" => TypeName(script),
         "composite" => new CompositeMappingStrategy(Simple(script), TypeName(script)),
         "catchall-noio" or "catchall-answer" => new CatchAllStrategy(script),
         _ => throw new ArgumentOutOfRangeException(nameof(strategy), strategy, "unknown strategy"),
-    };
+    });
 
     private static SimpleMappingStrategy Simple(IAgiScript script)
     {
@@ -314,6 +463,23 @@ public sealed class FastAgiRequestAdmissionTests
         return strategy;
     }
 
+    /// <summary>
+    /// Counts how many times the server asks a strategy to resolve a request, then asks it. A consumer's strategy is the
+    /// consumer's code (a type-name factory builds a script), so a call is observable even when its result is dropped.
+    /// </summary>
+    private sealed class CountingStrategy(IMappingStrategy inner) : IMappingStrategy
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public IAgiScript? Resolve(IAgiRequest request)
+        {
+            Interlocked.Increment(ref _calls);
+            return inner.Resolve(request);
+        }
+    }
+
     /// <summary>A consumer's strategy that returns its script for any request.</summary>
     private sealed class CatchAllStrategy(IAgiScript script) : IMappingStrategy
     {
@@ -322,8 +488,9 @@ public sealed class FastAgiRequestAdmissionTests
 
     // ---------------------------------------------------------------------------- counting sinks
 
-    private static string Describe(AgiCounters counters, SpanCapture spans, CountingLogger logger, CountingScript script) =>
-        $"accepted={counters.Accepted} executed={counters.Get(AgiCounters.ScriptsExecuted)} " +
+    private static string Describe(
+        AgiCounters counters, SpanCapture spans, CountingLogger logger, CountingScript script, CountingStrategy strategy) =>
+        $"accepted={counters.Accepted} resolves={strategy.Calls} executed={counters.Get(AgiCounters.ScriptsExecuted)} " +
         $"not_found={counters.Get(AgiCounters.ScriptsNotFound)} failed={counters.Failed} " +
         $"hangups={counters.Get(AgiCounters.Hangups)} duration_records={counters.Records(AgiCounters.ScriptDuration)} " +
         $"entries={script.Entries} (null Script: {script.EntriesFor(null)}) " +
@@ -347,10 +514,18 @@ public sealed class FastAgiRequestAdmissionTests
         }
     }
 
-    /// <summary>Counts the server's log entries by level and event name.</summary>
+    /// <summary>
+    /// Counts the server's log entries by level and event name, and keeps each entry's formatted message together with
+    /// its structured values.
+    /// </summary>
     private sealed class CountingLogger : ILogger<FastAgiServer>
     {
         private readonly ConcurrentDictionary<(LogLevel Level, string Name), int> _counts = new();
+        private readonly ConcurrentQueue<(LogLevel Level, string Name, string Text)> _texts = new();
+
+        /// <summary>Each matching entry's formatted message, then its structured values, one per line.</summary>
+        public IReadOnlyList<string> Texts(LogLevel level, string eventName) =>
+            [.. _texts.Where(t => t.Level == level && t.Name == eventName).Select(t => t.Text)];
 
         public int Count(LogLevel level) => _counts.Where(kv => kv.Key.Level == level).Sum(kv => kv.Value);
 
@@ -370,8 +545,15 @@ public sealed class FastAgiRequestAdmissionTests
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            _counts.AddOrUpdate((logLevel, eventId.Name ?? "(unnamed)"), 1, (_, n) => n + 1);
+            Func<TState, Exception?, string> formatter)
+        {
+            var name = eventId.Name ?? "(unnamed)";
+            var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                ? string.Join("\n", pairs.Select(pair => $"{pair.Key}={pair.Value}"))
+                : string.Empty;
+            _texts.Enqueue((logLevel, name, $"{formatter(state, exception)}\n{values}"));
+            _counts.AddOrUpdate((logLevel, name), 1, (_, n) => n + 1);
+        }
     }
 
     /// <summary>
