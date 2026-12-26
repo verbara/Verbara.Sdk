@@ -8,7 +8,7 @@ namespace Verbara.Sdk.Cluster.Primitives;
 /// <remarks>
 /// Implementations must honor these invariants:
 /// <list type="bullet">
-/// <item><description>A successful <see cref="TryAcquireAsync"/> call grants exclusive access to <em>resource</em> for the supplied owner until either <see cref="ReleaseAsync"/> is called or the expiry elapses.</description></item>
+/// <item><description>A successful <see cref="TryAcquireAsync"/> call grants exclusive access to <em>resource</em> for the supplied owner until either <see cref="ReleaseAsync"/> or <see cref="TryReleaseAsync"/> removes it or the expiry elapses.</description></item>
 /// <item><description>Re-acquisition by the same owner is allowed and refreshes the expiry.</description></item>
 /// <item><description><see cref="ReleaseAsync"/> and <see cref="TryReleaseAsync"/> remove the entry naming the owner whether or not it expired; they are a no-op when the entry is absent or names another owner.</description></item>
 /// <item><description><see cref="TryReleaseAsync"/> reports whether it removed the entry; <see cref="ReleaseAsync"/> removes the same entries without reporting.</description></item>
@@ -51,13 +51,13 @@ public interface IDistributedLock
     /// still names the owner, so it is removed and the call returns <c>true</c>.
     /// </para>
     /// <para>
-    /// A call that throws (a timeout, a cancellation, a lost connection) reports nothing: the removal may already have
-    /// happened before the exception surfaced, so the outcome is unknown. A later call that returns <c>false</c> is
+    /// A call that throws after the release was sent (a timeout, a cancellation, a lost connection) reports nothing: the
+    /// removal may already have happened before the exception surfaced, so the outcome is unknown. A later call that returns <c>false</c> is
     /// then not proof that another owner took the entry over; it may only mean the earlier call removed it.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was cancelled. Whether the entry was removed is unknown.
+    /// May be thrown when <paramref name="cancellationToken"/> is cancelled; whether the entry was removed is then unknown.
     /// </exception>
     ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }

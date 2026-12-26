@@ -44,6 +44,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
+| `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.0 or later](#stackexchangeredis-350-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
@@ -1525,6 +1526,25 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+## Cluster locks
+
+### `IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock
+
+**Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), and code that
+needs to know whether a release removed its lock. Callers of `ReleaseAsync` change nothing.
+
+`IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
+It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
+no other owner has taken; `false` when it removed nothing (the lock was never taken, was already released, or another
+owner holds it). A call that throws after the release was sent leaves the outcome unknown, so a later `false` does not
+prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
+
+The member is abstract, so an implementation of your own stops compiling until it adds it. Implement it as an atomic
+compare-and-remove: remove the entry only while it still names `owner`, and return whether you removed it.
+
+`InMemoryDistributedLock` also changes behaviour: a release that raced another owner's takeover of an expired lock could
+delete the new owner's lock; it no longer does.
 
 ## Dependencies
 
