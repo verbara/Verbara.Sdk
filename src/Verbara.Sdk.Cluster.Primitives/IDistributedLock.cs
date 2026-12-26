@@ -10,7 +10,7 @@ namespace Verbara.Sdk.Cluster.Primitives;
 /// <list type="bullet">
 /// <item><description>A successful <see cref="TryAcquireAsync"/> call grants exclusive access to <em>resource</em> for the supplied owner until either <see cref="ReleaseAsync"/> is called or the expiry elapses.</description></item>
 /// <item><description>Re-acquisition by the same owner is allowed and refreshes the expiry.</description></item>
-/// <item><description><see cref="ReleaseAsync"/> and <see cref="TryReleaseAsync"/> remove the entry for <em>resource</em> only while it names the supplied owner, checked and removed in one atomic step, whether or not its expiry has passed. They remove nothing when the entry is absent, already released, or taken over by another owner, so a release never removes another owner's lock.</description></item>
+/// <item><description><see cref="ReleaseAsync"/> and <see cref="TryReleaseAsync"/> remove the entry naming the owner whether or not it expired; they are a no-op when the entry is absent or names another owner.</description></item>
 /// <item><description><see cref="TryReleaseAsync"/> reports whether it removed the entry; <see cref="ReleaseAsync"/> removes the same entries without reporting.</description></item>
 /// </list>
 /// </remarks>
@@ -45,9 +45,19 @@ public interface IDistributedLock
     /// left in place.
     /// </returns>
     /// <remarks>
+    /// <para>
     /// The owner check and the removal are one atomic step, so a takeover that lands while the release runs is never
-    /// removed. A retry after a failed release can return <c>false</c> because the lock expired and another owner took
-    /// it; that is not an error.
+    /// removed, and a renewal by the same owner that lands while the release runs does not make it miss: the entry
+    /// still names the owner, so it is removed and the call returns <c>true</c>.
+    /// </para>
+    /// <para>
+    /// A call that throws (a timeout, a cancellation, a lost connection) reports nothing: the removal may already have
+    /// happened before the exception surfaced, so the outcome is unknown. A later call that returns <c>false</c> is
+    /// then not proof that another owner took the entry over; it may only mean the earlier call removed it.
+    /// </para>
     /// </remarks>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled. Whether the entry was removed is unknown.
+    /// </exception>
     ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }

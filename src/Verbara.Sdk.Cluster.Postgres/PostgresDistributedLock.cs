@@ -32,10 +32,13 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// earlier SDK's upsert sets only <c>owner</c> and <c>expires_at</c> and leaves the previous value.
 /// </para>
 /// <para>
-/// Release is a single <c>DELETE WHERE resource = … AND owner = …</c>, scoped by owner only: it deletes
-/// the owner's row whether or not <c>expires_at</c> has passed, and deletes nothing when the row is
-/// absent or names another owner. <see cref="TryReleaseAsync"/> reports the affected-row count as
-/// <c>true</c> exactly when it is one; <see cref="ReleaseAsync"/> runs the same statement.
+/// Release is a single <c>DELETE WHERE resource = … AND owner = …</c>: <see cref="ReleaseAsync"/> and
+/// <see cref="TryReleaseAsync"/> remove the row naming the owner whether or not it expired; they are a no-op
+/// when the row is absent or names another owner. <see cref="TryReleaseAsync"/> returns <c>true</c> exactly
+/// when the statement deleted one row (<c>resource</c> is the primary key, so it deletes zero or one). Under
+/// READ COMMITTED a DELETE that waits on a concurrent upsert re-checks the owner on the new row version, so a
+/// takeover is never deleted and a same-owner renewal is still deleted. A call that throws may have committed
+/// the DELETE before the exception surfaced, so its outcome is unknown.
 /// </para>
 /// </remarks>
 internal sealed class PostgresDistributedLock : IDistributedLock
