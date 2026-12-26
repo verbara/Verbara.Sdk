@@ -32,8 +32,13 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// earlier SDK's upsert sets only <c>owner</c> and <c>expires_at</c> and leaves the previous value.
 /// </para>
 /// <para>
-/// Release is an unconditional <c>DELETE WHERE resource = … AND owner = …</c>; a no-op when
-/// the lock is not held by the supplied owner, per the <see cref="IDistributedLock"/> contract.
+/// Release is a single <c>DELETE WHERE resource = … AND owner = …</c>: <see cref="ReleaseAsync"/> and
+/// <see cref="TryReleaseAsync"/> remove the row naming the owner whether or not it expired; they are a no-op
+/// when the row is absent or names another owner. <see cref="TryReleaseAsync"/> returns <c>true</c> exactly
+/// when the statement deleted one row (<c>resource</c> is the primary key, so it deletes zero or one). Under
+/// READ COMMITTED a DELETE that waits on a concurrent upsert re-checks the owner on the new row version, so a
+/// takeover is never deleted and a same-owner renewal is still deleted. A call that throws may have committed
+/// the DELETE before the exception surfaced, so its outcome is unknown.
 /// </para>
 /// </remarks>
 internal sealed class PostgresDistributedLock : IDistributedLock
@@ -103,11 +108,15 @@ internal sealed class PostgresDistributedLock : IDistributedLock
 
     /// <inheritdoc />
     public async ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+        => await TryReleaseAsync(resource, owner, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(resource);
         ArgumentException.ThrowIfNullOrEmpty(owner);
 
-        await _dataSource.ExecuteAsync(
+        var deleted = await _dataSource.ExecuteAsync(
             ReleaseSql,
             p =>
             {
@@ -115,5 +124,7 @@ internal sealed class PostgresDistributedLock : IDistributedLock
                 p.Add(new NpgsqlParameter("owner", NpgsqlDbType.Text) { Value = owner });
             },
             cancellationToken).ConfigureAwait(false);
+
+        return deleted == 1;
     }
 }

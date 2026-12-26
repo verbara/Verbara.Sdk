@@ -49,6 +49,7 @@ if (await locks.TryAcquireAsync("resource-x", owner: "instance-A", expiry: TimeS
     try { /* critical section */ }
     finally { await locks.ReleaseAsync("resource-x", "instance-A"); }
 }
+// TryReleaseAsync releases the same way and returns whether this call removed the owner's entry.
 
 // Membership
 var members = new InMemoryMembershipProvider();

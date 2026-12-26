@@ -125,13 +125,23 @@ public sealed class InMemoryDistributedLock : IDistributedLock
     }
 
     /// <inheritdoc />
-    public ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+    public async ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
+        => await TryReleaseAsync(resource, owner, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
     {
-        if (_locks.TryGetValue(resource, out var entry) && entry.Owner == owner)
+        // Compare-and-remove: TryRemove(KeyValuePair) removes only while the stored value still equals the
+        // snapshot, so a takeover written between the read and the removal is never removed. The value holds
+        // the expiry too, so a renewal by the same owner also fails the comparison; the entry still names the
+        // owner, so read it again. Each failed attempt means a concurrent write landed; the loop stops once the
+        // entry is removed, gone, or names another owner.
+        while (_locks.TryGetValue(resource, out var entry) && entry.Owner == owner)
         {
-            _locks.TryRemove(resource, out _);
+            if (_locks.TryRemove(new KeyValuePair<string, (string Owner, DateTimeOffset Expiry)>(resource, entry)))
+                return ValueTask.FromResult(true);
         }
 
-        return ValueTask.CompletedTask;
+        return ValueTask.FromResult(false);
     }
 }
