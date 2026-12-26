@@ -23,7 +23,8 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// of its order, a line that is not a variable), and refuses it.
 /// </para>
 /// <para>
-/// A value holding two line feeds in a row ends the block early, at the blank line inside it, and leaves Asterisk's
+/// A value holding a line feed followed by an empty line (two line feeds in a row, or with only carriage returns between
+/// them: a line's trailing carriage returns are dropped) ends the block early, at that empty line, and leaves Asterisk's
 /// remaining lines on the connection, where the first command reads them as its reply. The block read up to there
 /// is one Asterisk could have written, so the reader cannot tell it from a whole one; that limit is pinned here.
 /// </para>
@@ -338,14 +339,19 @@ public sealed class FastAgiEnvironmentLineBreakTests
         request.Script.Should().Be(script, "a clean cut stream is read as before");
     }
 
-    // ── the documented limit: two line feeds in a row end the block early ───────────────────────
+    // ── the documented limit: a line feed followed by an empty line ends the block early ────────
 
-    [Fact]
-    public async Task TryReadRequestAsync_ShouldEndTheRequestAtTheBlankLineInsideAValue_WhenACallerIdHoldsTwoLineBreaks()
+    [Theory]
+    [InlineData("x\n")]
+    [InlineData("x\n\r")]
+    [InlineData("x\r\n\r")]
+    public async Task TryReadRequestAsync_ShouldEndTheRequestAtTheBlankLineInsideAValue_WhenACallerIdHoldsTwoLineBreaks(string callerId)
     {
+        // The value's line feed and the line's own make an empty line; carriage returns between them are dropped with
+        // the line's trailing ones.
         var pipe = new Pipe();
         var reader = new FastAgiReader(pipe.Reader);
-        await WriteAsync(pipe, Block("24.0.0", callerId: "x\n"));
+        await WriteAsync(pipe, Block("24.0.0", callerId: callerId));
 
         var request = await reader.TryReadRequestAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         var next = await reader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);

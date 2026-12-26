@@ -58,12 +58,13 @@ public sealed class AgiRequest : IAgiRequest
     /// The lines are therefore refused, with an <see cref="AgiException"/>, when one is not an <c>agi_</c> variable
     /// line (a name of letters, digits and <c>_</c>, then <c>:</c>), when a variable comes twice, or when a variable
     /// Asterisk writes comes after one Asterisk writes later. A variable Asterisk does not write is accepted once,
-    /// anywhere. Up to 2.11.x a repeated variable replaced the earlier one and a line that was not a variable was
-    /// skipped.
+    /// anywhere. Up to 2.11.x a repeated variable replaced the earlier one, any other <c>name: value</c> line was
+    /// kept under its trimmed name, and only a line with no name before a colon was skipped.
     /// <para>
-    /// A value holding two line feeds in a row ends the block at the blank line inside it; the lines read up to there
-    /// can be ones Asterisk writes, so they are read as the whole block, and Asterisk's remaining lines are read by
-    /// the first command as its reply. A line feed in the last value of the block can likewise add variables Asterisk
+    /// A value holding a line feed followed by an empty line (two line feeds in a row, or with only carriage returns
+    /// between them, since a line's trailing carriage returns are dropped) ends the block at that empty line; the
+    /// lines read up to there can be ones Asterisk writes, so they are read as the whole block, and Asterisk's
+    /// remaining lines are read by the first command as its reply. A line feed in the last value of the block can likewise add variables Asterisk
     /// would write after it (a further <c>agi_arg_</c> line).
     /// </para>
     /// </remarks>
