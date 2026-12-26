@@ -120,23 +120,29 @@ public sealed class InMemoryDistributedLockTests
     }
 
     [Fact]
-    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheLock_WhenOwnerDoesNotMatch()
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheOtherOwnersLock_WhenAnotherOwnerHoldsItUnexpired()
     {
-        var locks = new InMemoryDistributedLock();
+        var time = new FakeTimeProvider();
+        var locks = new InMemoryDistributedLock(time);
         var ct = TestContext.Current.CancellationToken;
-        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        time.Advance(TimeSpan.FromSeconds(10));
 
-        (await locks.TryReleaseAsync("r", "B", ct)).Should().BeFalse();
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeFalse("the entry names B, so A's release removes nothing");
 
-        (await locks.TryAcquireAsync("r", "C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("A still owns the lock");
+        (await locks.TryAcquireAsync("r", "C", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("B still holds the unexpired lock");
+        (await locks.TryReleaseAsync("r", "B", ct)).Should().BeTrue("B's entry was left in place");
     }
 
     [Fact]
-    public async Task TryReleaseAsync_ShouldReturnFalse_WhenNoLockExists()
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheLockWasNeverTaken()
     {
         var locks = new InMemoryDistributedLock();
+        var ct = TestContext.Current.CancellationToken;
 
-        (await locks.TryReleaseAsync("r", "A", TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await locks.TryReleaseAsync("r", "A", ct)).Should().BeFalse("no entry for the resource exists");
+
+        (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue("the release created nothing");
     }
 
     [Fact]
@@ -153,6 +159,43 @@ public sealed class InMemoryDistributedLockTests
         var lost = await CountTakeoversLostToARacingRelease(async (locks, ct) => await locks.TryReleaseAsync("r", "A", ct));
 
         lost.Should().Be(0, "a release by the previous owner must never delete the lock B now holds");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldRemoveTheOwnersLock_WhenTheSameOwnerRenewsItConcurrently()
+    {
+        var missed = await CountReleasesMissedOnARacingRenewal();
+
+        missed.Should().Be(0, "A's entry names A for the whole race, so A's release must remove it and return true");
+    }
+
+    // A holds the lock. A's release races A's own re-acquisition with the clock advanced, so the renewal
+    // writes a different expiry. A renewal never removes the entry, so some entry naming A exists until the
+    // release removes it: every release must return true, whichever order the two land in.
+    private static async Task<int> CountReleasesMissedOnARacingRenewal()
+    {
+        const int iterations = 20_000;
+        var time = new FakeTimeProvider();
+        var ct = TestContext.Current.CancellationToken;
+        var missed = 0;
+
+        for (var i = 0; i < iterations; i++)
+        {
+            var locks = new InMemoryDistributedLock(time);
+            (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+            time.Advance(TimeSpan.FromSeconds(1));
+
+            using var start = new Barrier(2);
+            var releasing = Task.Run(async () => { start.SignalAndWait(ct); return await locks.TryReleaseAsync("r", "A", ct); }, ct);
+            var renewing = Task.Run(async () => { start.SignalAndWait(ct); return await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct); }, ct);
+            var released = await releasing;
+            (await renewing).Should().BeTrue("A may always renew its own lock");
+
+            if (!released)
+                missed++;
+        }
+
+        return missed;
     }
 
     // A's lease has expired but its entry is still stored. A's release and B's takeover race:
