@@ -29,6 +29,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Agi` | [An AGI environment block Asterisk would not write is refused](#an-agi-environment-block-asterisk-would-not-write-is-refused) | behaviour, new exception, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
@@ -1066,6 +1067,45 @@ After:
 ```csharp
 await channel.ExecAsync("Set", "GREETING=hello world", cancellationToken);
 ```
+
+### An AGI environment block Asterisk would not write is refused
+
+**What changed.** Before a script runs, Asterisk sends a block of `agi_<name>: <value>` lines, each variable once and
+in a fixed order. Up to 2.11.x the reader kept the last copy of a repeated variable, and kept any other `name: value`
+line too, so a value holding a line feed could add a line shaped like `agi_network_script` and choose the script the
+server ran. From 2.12.0 the whole block is refused when:
+
+- a line is not an `agi_` variable line (`agi_`, then ASCII letters, digits or `_`, then `:`);
+- a variable comes twice; or
+- a variable Asterisk writes comes after one it writes later.
+
+The order is: `agi_network`, `agi_network_script`, `agi_request`, `agi_channel`, `agi_language`, `agi_type`,
+`agi_uniqueid`, `agi_version`, `agi_callerid`, `agi_calleridname`, `agi_callingpres`, `agi_callingani2`,
+`agi_callington`, `agi_callingtns`, `agi_dnid`, `agi_rdnis`, `agi_context`, `agi_extension`, `agi_priority`,
+`agi_enhanced`, `agi_accountcode`, `agi_threadid`, then `agi_arg_1`, `agi_arg_2` and so on. Any of them can be
+missing. An `agi_` variable that is not in this list is accepted once, anywhere.
+
+| You use | On a refused block |
+|---|---|
+| `FastAgiServer` | runs no script, does not call your `IMappingStrategy`, logs one Warning with the rule broken and the line number, and closes the connection |
+| `AgiRequest.Parse`, `FastAgiReader.ReadRequestAsync` | throws `AgiException` with the same reason |
+
+**Who is affected.**
+
+- A FastAGI peer of your own, such as a test double or a load generator, that repeats a variable, writes the variables
+  in another order or adds lines that are not `agi_` variables: its connection is closed and no script runs.
+- Code that calls `AgiRequest.Parse` or `FastAgiReader.ReadRequestAsync` with such lines: it now gets an exception.
+- Calls from Asterisk are affected only when a value in the block holds a line feed.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Write each variable once and in the order above, and catch `AgiException` where you parse a block
+yourself. If the Warning appears for calls from Asterisk, look in the dialplan for what puts a line feed in the caller
+number, the caller name or another value of the block, and remove it before the `AGI` step.
+
+**What it does not catch.** A value holding two line feeds in a row (or with only carriage returns between them) ends
+the block at the empty line inside it, and the lines before it can be ones Asterisk writes. A line feed in the last
+value of the block can add a further `agi_arg_` line. Do not take a script's choice or its permissions from a value a
+caller controls.
 
 ### AGI scripts and an activity's late endings leave the caller's context
 
