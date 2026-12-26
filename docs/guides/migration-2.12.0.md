@@ -1533,13 +1533,15 @@ return a session it knows has ended should read that session with `GetAsync` and
 
 **Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
 already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
-`TryAcquireAsync` and `ReleaseAsync` is not affected, and a binary of it built against 2.11.x keeps working.
+`TryAcquireAsync` and `ReleaseAsync` is not affected, and this change does not break a binary of it built against 2.11.x.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
 no other owner has taken; `false` when it removed nothing (the lock was never taken, was already released, or another
-owner holds it). A call that throws after the release was sent leaves the outcome unknown, so a later `false` does not
-prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
+owner holds it). A call that throws after the release was sent leaves the outcome unknown: the removal may have
+happened, or may still happen after the exception and remove a lock the same owner name renewed or acquired in the
+meantime. A later `false` does not prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the
+same entries without reporting.
 
 The member is abstract, so the change is source- and binary-breaking for an implementation of your own. Its source
 reports `CS0535` (`'CustomLock' does not implement interface member 'IDistributedLock.TryReleaseAsync(string, string,

@@ -109,12 +109,28 @@ public sealed class PostgresDistributedLockInterleavingTests
     [Theory]
     [InlineData("owner-B")]
     [InlineData("owner-A")]
-    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheNewRow_WhenAnotherReleaseDeletesTheRowAndItIsAcquiredAgainWhileItWaits(string nextOwner)
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheNewRow_WhenTheRowIsDeletedAndInsertedAgainWhileItWaits(string nextOwner)
+    {
+        var resource = NewResource();
+        await using var ownerA = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: false);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+        await gate.DeleteAndInsertAsync(nextOwner);
+
+        var release = ownerA.Release(resource, "owner-A");
+        await WaitUntilBlocked(ownerA, release);
+        await gate.CommitAsync();
+
+        (await release).Should().BeFalse("the row it waited for is gone");
+        (await ReadOwner(resource)).Should().Be(nextOwner, "the waiting release does not reach the row inserted after it");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenAnotherReleaseOfTheSameOwnerIsAheadOfItInTheQueue()
     {
         var resource = NewResource();
         await using var firstReleaser = new Caller(_fixture);
         await using var secondReleaser = new Caller(_fixture);
-        await using var acquirer = new Caller(_fixture);
         await InsertRow(resource, "owner-A", expired: false);
         await using var gate = await Gate.HoldRow(_fixture, resource);
 
@@ -122,14 +138,11 @@ public sealed class PostgresDistributedLockInterleavingTests
         await WaitUntilBlocked(firstReleaser, firstRelease);
         var secondRelease = secondReleaser.Release(resource, "owner-A");
         await WaitUntilBlocked(secondReleaser, secondRelease);
-        var acquire = acquirer.Acquire(resource, nextOwner);
-        await WaitUntilBlocked(acquirer, acquire);
         await gate.CommitAsync();
 
         (await firstRelease).Should().BeTrue("the first release got the row first");
         (await secondRelease).Should().BeFalse("the row it waited for was already released");
-        (await acquire).Should().BeTrue("the lock was free once the first release committed");
-        (await ReadOwner(resource)).Should().Be(nextOwner, "the waiting release does not reach the row acquired after the first release");
+        (await ReadOwner(resource)).Should().BeNull();
     }
 
     /// <summary>Returns once the server reports the caller's statement waiting on a lock.</summary>
@@ -213,6 +226,14 @@ public sealed class PostgresDistributedLockInterleavingTests
 
         public Task TakeOverAsync(string owner) => ExecuteOnRow(
             "UPDATE cluster_distributed_lock SET owner = @o, expires_at = NOW() + INTERVAL '10 minutes' WHERE resource = @r", owner);
+
+        public async Task DeleteAndInsertAsync(string owner)
+        {
+            await ExecuteOnRow("DELETE FROM cluster_distributed_lock WHERE resource = @r");
+            await ExecuteOnRow(
+                "INSERT INTO cluster_distributed_lock (resource, owner, expires_at, acquired_at) " +
+                "VALUES (@r, @o, NOW() + INTERVAL '10 minutes', NOW())", owner);
+        }
 
         public Task CommitAsync() => _transaction.CommitAsync();
 

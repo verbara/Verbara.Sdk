@@ -11,8 +11,13 @@ returning `ValueTask<bool>`: `true` when that call removed the entry naming `own
 nothing (never taken, already released, or held by another owner). Up to 2.11.x `ReleaseAsync` returned nothing, so a
 caller could not tell a release that freed its lock from a retry that found it already taken over; the Postgres lock
 already had the deleted-row count and dropped it. A call that throws after the release was sent leaves the outcome
-unknown. `ReleaseAsync` is unchanged for callers, and both shipped locks now implement it through `TryReleaseAsync`. The
-member is abstract, so an `IDistributedLock` of your own stops compiling until it adds the member. See
+unknown: the removal may have happened, or may still happen after the exception. `ReleaseAsync` is unchanged for
+callers, and both shipped locks now implement it through `TryReleaseAsync`. The member is abstract, so this is source-
+and binary-breaking for an `IDistributedLock` of your own: its source stops compiling (`CS0535`) until it adds the
+member, and a binary built against 2.11.x fails with `TypeLoadException` when the class is loaded. Add the member,
+rebuild, and deploy it together with 2.12.0. On Postgres, a release that waits for a concurrent takeover, renewal or
+release of the same row checks the owner again before it deletes (measured on PostgreSQL 13, 18 and 19 at the default
+READ COMMITTED isolation). See
 [the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
 ### Fixed: an in-memory lock release no longer deletes the lock another owner just took (#823)

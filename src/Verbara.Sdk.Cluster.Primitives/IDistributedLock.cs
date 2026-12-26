@@ -51,9 +51,10 @@ public interface IDistributedLock
     /// still names the owner, so it is removed and the call returns <c>true</c>.
     /// </para>
     /// <para>
-    /// A call that throws after the release was sent (a timeout, a cancellation, a lost connection) reports nothing: the
-    /// removal may already have happened before the exception surfaced, so the outcome is unknown. A later call that returns <c>false</c> is
-    /// then not proof that another owner took the entry over; it may only mean the earlier call removed it.
+    /// A call that throws after the release was sent (a timeout, a cancellation, a lost connection) reports nothing, so
+    /// the outcome is unknown. The removal may already have happened, or may still happen after the exception, and can
+    /// then remove a lock the same owner name renewed or acquired in the meantime. A later call that returns
+    /// <c>false</c> is not proof that another owner took the entry over; it may only mean the earlier call removed it.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">

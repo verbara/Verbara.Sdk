@@ -37,8 +37,10 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// when the row is absent or names another owner. <see cref="TryReleaseAsync"/> returns <c>true</c> exactly
 /// when the statement deleted one row (<c>resource</c> is the primary key, so it deletes zero or one). Under
 /// READ COMMITTED a DELETE that waits on a concurrent upsert re-checks the owner on the new row version, so a
-/// takeover is never deleted and a same-owner renewal is still deleted. A call that throws may have committed
-/// the DELETE before the exception surfaced, so its outcome is unknown.
+/// takeover is never deleted and a same-owner renewal is still deleted. A call that throws leaves its
+/// outcome unknown: the server may have committed the DELETE already, or may still run it after the exception (a
+/// connection lost while the DELETE waits for the row does not stop it), and it then removes a row the same owner
+/// name renewed or acquired in the meantime.
 /// </para>
 /// </remarks>
 internal sealed class PostgresDistributedLock : IDistributedLock
