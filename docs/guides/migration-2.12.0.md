@@ -1531,8 +1531,9 @@ return a session it knows has ended should read that session with `GetAsync` and
 
 ### `IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock
 
-**Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), and code that
-needs to know whether a release removed its lock. Callers of `ReleaseAsync` change nothing.
+**Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
+already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
+`TryAcquireAsync` and `ReleaseAsync` is not affected, and a binary of it built against 2.11.x keeps working.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
@@ -1540,8 +1541,13 @@ no other owner has taken; `false` when it removed nothing (the lock was never ta
 owner holds it). A call that throws after the release was sent leaves the outcome unknown, so a later `false` does not
 prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
 
-The member is abstract, so an implementation of your own stops compiling until it adds it. Implement it as an atomic
-compare-and-remove: remove the entry only while it still names `owner`, and return whether you removed it.
+The member is abstract, so the change is source- and binary-breaking for an implementation of your own. Its source
+reports `CS0535` (`'CustomLock' does not implement interface member 'IDistributedLock.TryReleaseAsync(string, string,
+CancellationToken)'`) until it adds the member. A binary built against 2.11.x that holds it fails with
+`TypeLoadException` when the class is loaded (`Method 'TryReleaseAsync' in type 'CustomLock' … does not have an
+implementation`). So add the member, rebuild the assembly that holds the class, and deploy it together with 2.12.0.
+Implement it as an atomic compare-and-remove: remove the entry only while it still names `owner`, and return whether you
+removed it.
 
 `InMemoryDistributedLock` also changes behaviour: a release that raced another owner's takeover of an expired lock could
 delete the new owner's lock; it no longer does.
