@@ -192,8 +192,8 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
         var ct = TestContext.Current.CancellationToken;
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500), ct)).Should().BeTrue();
-        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        await ExpireRow(resource);
         (await lk.TryAcquireAsync(resource, "owner-B", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
 
         (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeFalse("owner-B took the row over, so owner-A's release deletes nothing");
@@ -207,8 +207,8 @@ public sealed class PostgresDistributedLockTests
         var lk = CreateLock();
         var resource = NewResource();
         var ct = TestContext.Current.CancellationToken;
-        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromMilliseconds(500), ct)).Should().BeTrue();
-        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        (await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+        await ExpireRow(resource);
 
         (await lk.TryReleaseAsync(resource, "owner-A", ct)).Should().BeTrue("the expired row still named owner-A and this call deleted it");
 
@@ -245,6 +245,19 @@ public sealed class PostgresDistributedLockTests
         var acquired = await lk.TryAcquireAsync(resource, "owner-A", TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         acquired.Should().BeTrue("1-second TTL is the lower bound used by the leader-election service");
+    }
+
+    /// <summary>
+    /// Move a lock row's <c>expires_at</c> into the past by the server clock, so the test controls expiry
+    /// without waiting for wall-clock time to pass (test-only helper).
+    /// </summary>
+    private async Task ExpireRow(string resource)
+    {
+        await using var conn = await _fixture.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE cluster_distributed_lock SET expires_at = NOW() - INTERVAL '1 second' WHERE resource = @r", conn);
+        cmd.Parameters.AddWithValue("r", resource);
+        (await cmd.ExecuteNonQueryAsync()).Should().Be(1, "the row to expire must exist");
     }
 
     /// <summary>Count the lock rows stored for a given resource (test-only helper).</summary>
