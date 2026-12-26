@@ -25,6 +25,24 @@ line feed (#804); and a value holding a line feed arrives over several reply lin
 (#812). See
 [the migration guide](docs/guides/migration-2.12.0.md#getvariableasync-returns-null-for-a-variable-with-no-value).
 
+### Changed — BREAKING: AGI refuses an environment block Asterisk would not write (#PRNUM)
+
+The AGI environment block reader (`AgiRequest.Parse`, `FastAgiReader.ReadRequestAsync` and `FastAgiServer`,
+`Verbara.Sdk.Agi`) kept the last copy of a repeated variable and any other `name: value` line under its trimmed name,
+so a value holding a line feed (a caller number or name, for example) could add a line shaped like
+`agi_network_script` and choose the script the server ran. Asterisk writes each variable once and in a fixed order, so
+the reader now refuses a block in which a line is not an `agi_` variable line (`agi_`, then ASCII letters, digits or
+`_`, then `:`), a variable comes twice, or a variable Asterisk writes comes after one it writes later (`agi_arg_1`,
+`agi_arg_2`, … come last, in ascending order). A variable Asterisk does not write is accepted once, anywhere. For a
+refused block `FastAgiServer` runs no script, records no span or script metric, writes one Warning
+(`EnvironmentRefused`, with the rule broken and the line number, no text from the block) and closes the connection;
+`AgiRequest.Parse` and `FastAgiReader.ReadRequestAsync` throw `AgiException`. Up to 2.11.x such a block was read. A
+scripted FastAGI peer of your own (a test double, for example) must write each variable once and in Asterisk's order.
+No public member changed. Two limits stay: a value holding two line feeds in a row (or with only carriage returns
+between them) ends the block at the blank line inside it, and the lines before it can be ones Asterisk writes, so the
+reader cannot tell; and a line feed in the last value of the block can add a further `agi_arg_` line. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-agi-environment-block-asterisk-would-not-write-is-refused).
+
 ### Added: AGI `GetFullVariableAsync` expands an expression and returns its value whole (#804)
 
 `IAgiChannel.GetFullVariableAsync` and `AgiChannel.GetFullVariableAsync` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) send
