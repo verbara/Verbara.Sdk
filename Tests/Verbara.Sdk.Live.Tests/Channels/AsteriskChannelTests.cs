@@ -7,6 +7,27 @@ namespace Verbara.Sdk.Live.Tests.Channels;
 public sealed class AsteriskChannelTests
 {
     [Fact]
+    public void AdmittedState_ShouldReadBackEveryNamedState_WhenTheChannelIsAdmittedInIt()
+    {
+        var states = Enum.GetValues<ChannelState>();
+
+        var readBack = states.Select(state => new AsteriskChannel { AdmittedState = state }.AdmittedState);
+
+        readBack.Should().Equal(states, "the admitted state is kept in a byte, which holds every named state");
+    }
+
+    [Theory]
+    [InlineData(256)]
+    [InlineData(260)]
+    [InlineData(-1)]
+    public void AdmittedState_ShouldReadUnknown_WhenTheStateIsNoneAByteHolds(int value)
+    {
+        var channel = new AsteriskChannel { AdmittedState = (ChannelState)value };
+
+        channel.AdmittedState.Should().Be(ChannelState.Unknown, "a value a byte cannot hold is not cut to another state");
+    }
+
+    [Fact]
     public void CreatedAt_ShouldBeSetAutomatically()
     {
         var before = DateTimeOffset.UtcNow;

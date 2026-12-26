@@ -845,7 +845,7 @@ public sealed class ChannelManager
     /// </summary>
     internal void ArmNoCallerDialNotice(AsteriskChannel channel)
     {
-        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, 1) == 0)
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, (byte)1) == 0)
             Interlocked.Increment(ref _armedNoCallerDials);
         // A channel that left the table meanwhile keeps no arm: no dial can name it any more.
         if (channel.IsOutsideTable)
@@ -855,7 +855,7 @@ public sealed class ChannelManager
     // Drops the channel's arm, if any, and says whether it had one.
     private bool DisarmNoCallerDialNotice(AsteriskChannel channel)
     {
-        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, 0) == 0)
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, (byte)0) == 0)
             return false;
         Interlocked.Decrement(ref _armedNoCallerDials);
         return true;
@@ -1434,9 +1434,10 @@ public sealed class AsteriskChannel : LiveObjectBase
 
     /// <summary>
     /// 1 while the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); written
-    /// with Interlocked.
+    /// with Interlocked. A byte, so it shares the 8-byte slot of the two flags above with the other small fields and the
+    /// channel stays at its size (pinned by a test).
     /// </summary>
-    internal int NextNoCallerDialNoticed;
+    internal byte NextNoCallerDialNoticed;
 
     public override string Id => UniqueId;
     public string UniqueId { get; init; } = string.Empty;
@@ -1591,7 +1592,15 @@ public sealed class AsteriskChannel : LiveObjectBase
     /// <see cref="State"/>, it cannot be changed by an earlier event subscriber before the session
     /// consumer classifies a channel admitted from a snapshot.
     /// </summary>
-    internal ChannelState AdmittedState { get; init; }
+    internal ChannelState AdmittedState
+    {
+        get => (ChannelState)_admittedState;
+        init => _admittedState = (uint)value <= byte.MaxValue ? (byte)value : (byte)ChannelState.Unknown;
+    }
+
+    // AdmittedState as a byte: its values run from Down = 0 to Unknown = 10, and a byte keeps the channel at its size
+    // (pinned by a test); a value a byte cannot hold is read as Unknown, as the server reads an unknown state.
+    private readonly byte _admittedState;
 
     /// <summary>
     /// Marks this channel as removed by a state reload. One-way and idempotent: a removal is
