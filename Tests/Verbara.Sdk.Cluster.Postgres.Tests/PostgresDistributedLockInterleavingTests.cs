@@ -11,7 +11,8 @@ namespace Verbara.Sdk.Cluster.Postgres.Tests;
 /// each order forced instead of raced. A gate transaction holds the row lock; each call under test is started only once
 /// the server reports the previous one waiting (<c>pg_stat_activity</c>), and Postgres serves the waiters of one row in
 /// the order they queued. Ending the gate then runs the calls in that order, each in its own implicit transaction, as in
-/// production.
+/// production. A release that reaches the server after its call has ended goes through a <see cref="LateDeleteProxy"/>,
+/// and a cancellation between two statements of one call is placed with a <see cref="StatementLog"/>.
 /// </summary>
 [Collection("Postgres")]
 [Trait("Category", "Integration")]
@@ -49,13 +50,15 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await ReadOwner(resource)).Should().Be("owner-B", "a release never removes another owner's lock");
     }
 
-    [Fact]
-    public async Task TryReleaseAsync_ShouldReturnTrueAndDeleteTheRow_WhenItsOwnersRenewalCommitsWhileItWaits()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndDeleteTheRow_WhenItsOwnersRenewalCommitsWhileItWaits(bool acquiredAtKnown)
     {
         var resource = NewResource();
         await using var releaser = new Caller(_fixture);
         await using var renewer = new Caller(_fixture);
-        await InsertRow(resource, "owner-A", expired: false);
+        await InsertRow(resource, "owner-A", expired: false, acquiredAtKnown);
         await using var gate = await Gate.HoldRow(_fixture, resource);
 
         var renewal = renewer.Acquire(resource, "owner-A");
@@ -67,6 +70,163 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await renewal).Should().BeTrue("owner-A renews its own lock");
         (await release).Should().BeTrue("the renewed row still names owner-A");
         (await ReadOwner(resource)).Should().BeNull("the release deleted the renewed row");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheRow_WhenItsOwnerAcquiresTheExpiredLockAgainWhileItWaits()
+    {
+        var resource = NewResource();
+        await using var releaser = new Caller(_fixture);
+        await using var acquirer = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: true);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+
+        var acquire = acquirer.Acquire(resource, "owner-A");
+        await WaitUntilBlocked(acquirer, acquire);
+        var release = releaser.Release(resource, "owner-A");
+        await WaitUntilBlocked(releaser, release);
+        await gate.CommitAsync();
+
+        (await acquire).Should().BeTrue("the row had expired, so owner-A acquires the lock anew");
+        (await release).Should().BeFalse("the tenure it set out to release ended before it got the row");
+        (await ReadOwner(resource)).Should().Be("owner-A", "the row belongs to the tenure owner-A began meanwhile");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryReleaseAsync_ShouldKeepTheRowItsOwnerAcquiredAgain_WhenItsDeleteArrivesAfterTheCancellation(bool expired)
+    {
+        var resource = NewResource();
+        await using var proxy = new LateDeleteProxy(ServerPort);
+        await using var releaser = new Caller(_fixture, proxy: proxy);
+        await using var acquirer = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired);
+
+        using var cancellation = new CancellationTokenSource();
+        var release = releaser.Release(resource, "owner-A", cancellation.Token);
+        await proxy.DeleteHeld.WaitAsync(GuardTimeout, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+        (await acquirer.Acquire(resource, "owner-A")).Should().BeTrue("owner-A may always acquire its own lock");
+        await release.Invoking(call => call).Should().ThrowAsync<Exception>("its DELETE got no answer");
+        var deleted = await proxy.DeliverAsync().WaitAsync(GuardTimeout, TestContext.Current.CancellationToken);
+
+        (await ReadOwner(resource)).Should().Be("owner-A", "owner-A acquired the row after it cancelled the release");
+        deleted.Should().Be(0, "the late DELETE names a version of the row that no longer exists");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldStillRemoveTheOriginalRow_WhenItsDeleteArrivesAfterTheCancellation()
+    {
+        var resource = NewResource();
+        await using var proxy = new LateDeleteProxy(ServerPort);
+        await using var releaser = new Caller(_fixture, proxy: proxy);
+        await InsertRow(resource, "owner-A", expired: false);
+
+        using var cancellation = new CancellationTokenSource();
+        var release = releaser.Release(resource, "owner-A", cancellation.Token);
+        await proxy.DeleteHeld.WaitAsync(GuardTimeout, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+        await release.Invoking(call => call).Should().ThrowAsync<Exception>("its DELETE got no answer");
+        (await ReadOwner(resource)).Should().Be("owner-A", "the DELETE has not reached the server yet");
+        var deleted = await proxy.DeliverAsync().WaitAsync(GuardTimeout, TestContext.Current.CancellationToken);
+
+        deleted.Should().Be(1, "nobody wrote the row since the release read it");
+        (await ReadOwner(resource)).Should().BeNull("a call that threw may still remove the entry it set out to release");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldThrowAndSendNoDelete_WhenItIsCancelledAfterItsFirstRead()
+    {
+        var resource = NewResource();
+        using var cancellation = new CancellationTokenSource();
+        var log = new StatementLog { ReadCompleted = _ => cancellation.Cancel() };
+        await using var releaser = new Caller(_fixture, log);
+        await InsertRow(resource, "owner-A", expired: false);
+
+        await releaser.Invoking(caller => caller.Release(resource, "owner-A", cancellation.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
+
+        log.ReadsCompleted.Should().Be(1);
+        log.DeletesSent.Should().Be(0, "a DELETE sent now could remove an entry acquired after the cancellation");
+        (await ReadOwner(resource)).Should().Be("owner-A");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldThrowAndSendNoSecondDelete_WhenItIsCancelledAfterARenewalMadeTheFirstMiss()
+    {
+        var resource = NewResource();
+        using var cancellation = new CancellationTokenSource();
+        var log = new StatementLog
+        {
+            ReadCompleted = count =>
+            {
+                if (count == 2)
+                    cancellation.Cancel();
+            },
+        };
+        await using var releaser = new Caller(_fixture, log);
+        await using var renewer = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: false);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+
+        var renewal = renewer.Acquire(resource, "owner-A");
+        await WaitUntilBlocked(renewer, renewal);
+        var release = releaser.Release(resource, "owner-A", cancellation.Token);
+        await WaitUntilBlocked(releaser, release);
+        await gate.CommitAsync();
+
+        (await renewal).Should().BeTrue("owner-A renews its own lock");
+        await release.Invoking(call => call).Should().ThrowAsync<OperationCanceledException>();
+        log.ReadsCompleted.Should().Be(2, "the first DELETE matched nothing, so the release read the row again");
+        log.DeletesSent.Should().Be(1, "the version it read last may be newer than the cancellation");
+        (await ReadOwner(resource)).Should().Be("owner-A", "the renewed row is still there");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("owner-B")]
+    public async Task TryReleaseAsync_ShouldReturnFalseAndSendNoDelete_WhenNoRowNamesTheOwner(string? holder)
+    {
+        var resource = NewResource();
+        var log = new StatementLog();
+        await using var releaser = new Caller(_fixture, log);
+        if (holder is not null)
+            await InsertRow(resource, holder, expired: true);
+
+        (await releaser.Release(resource, "owner-A")).Should().BeFalse("no row names owner-A");
+
+        log.ReadsCompleted.Should().Be(1);
+        log.DeletesSent.Should().Be(0, "there is no version to delete");
+        (await ReadOwner(resource)).Should().Be(holder);
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheDatabaseSuppressesTheDelete()
+    {
+        var resource = NewResource();
+        var log = new StatementLog();
+        await using var releaser = new Caller(_fixture, log);
+        await InsertRow(resource, "owner-A", expired: false);
+        await Execute($"""
+            CREATE FUNCTION keep_row() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END';
+            CREATE TRIGGER keep_row BEFORE DELETE ON cluster_distributed_lock
+                FOR EACH ROW WHEN (OLD.resource = '{resource}') EXECUTE FUNCTION keep_row();
+            """);
+        try
+        {
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            guard.CancelAfter(GuardTimeout);
+
+            (await releaser.Release(resource, "owner-A", guard.Token)).Should().BeFalse("the DELETE removed nothing");
+        }
+        finally
+        {
+            await Execute("DROP TRIGGER keep_row ON cluster_distributed_lock; DROP FUNCTION keep_row();");
+        }
+
+        log.DeletesSent.Should().Be(1, "the same version would be refused again, for ever");
+        (await ReadOwner(resource)).Should().Be("owner-A");
     }
 
     [Fact]
@@ -159,14 +319,23 @@ public sealed class PostgresDistributedLockInterleavingTests
             call.IsCompleted.Should().BeFalse("the call must wait for the row while the gate holds it");
     }
 
-    private async Task InsertRow(string resource, string owner, bool expired)
+    private int ServerPort => new NpgsqlConnectionStringBuilder(_fixture.ConnectionString).Port;
+
+    private async Task Execute(string sql)
+    {
+        await using var cmd = _fixture.DataSource.CreateCommand(sql);
+        await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task InsertRow(string resource, string owner, bool expired, bool acquiredAtKnown = true)
     {
         await using var cmd = _fixture.DataSource.CreateCommand(
             "INSERT INTO cluster_distributed_lock (resource, owner, expires_at, acquired_at) " +
-            "VALUES (@r, @o, NOW() + CASE WHEN @expired THEN INTERVAL '-1 second' ELSE INTERVAL '10 minutes' END, NOW())");
+            "VALUES (@r, @o, NOW() + CASE WHEN @expired THEN INTERVAL '-1 second' ELSE INTERVAL '10 minutes' END, CASE WHEN @known THEN NOW() END)");
         cmd.Parameters.AddWithValue("r", resource);
         cmd.Parameters.AddWithValue("o", owner);
         cmd.Parameters.AddWithValue("expired", expired);
+        cmd.Parameters.AddWithValue("known", acquiredAtKnown);
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -183,11 +352,25 @@ public sealed class PostgresDistributedLockInterleavingTests
         private readonly NpgsqlDataSource _dataSource;
         private readonly PostgresDistributedLock _lock;
 
-        public Caller(PostgresFixture fixture)
+        public Caller(PostgresFixture fixture, StatementLog? log = null, LateDeleteProxy? proxy = null)
         {
             Name = $"caller-{Guid.NewGuid():N}";
-            _dataSource = NpgsqlDataSource.Create(
-                new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { ApplicationName = Name }.ConnectionString);
+            var builder = new NpgsqlDataSourceBuilder(fixture.ConnectionString);
+            builder.ConnectionStringBuilder.ApplicationName = Name;
+            if (log is not null)
+                builder.UseLoggerFactory(log);
+            if (proxy is not null)
+            {
+                builder.ConnectionStringBuilder.Host = "127.0.0.1";
+                builder.ConnectionStringBuilder.Port = proxy.Port;
+                builder.ConnectionStringBuilder.CancellationTimeout = -1; // no wait for an answer to a lost cancel request
+
+                // A token cancelled in the instant between the driver sending a command and waiting for its answer ends
+                // the call only at the command timeout. The outcome is the same; this keeps the test short.
+                builder.ConnectionStringBuilder.CommandTimeout = 3;
+            }
+
+            _dataSource = builder.Build();
             _lock = new PostgresDistributedLock(_dataSource, NullLogger<PostgresDistributedLock>.Instance, TimeProvider.System);
         }
 
@@ -196,8 +379,8 @@ public sealed class PostgresDistributedLockInterleavingTests
         public Task<bool> Acquire(string resource, string owner) =>
             _lock.TryAcquireAsync(resource, owner, Expiry, TestContext.Current.CancellationToken).AsTask();
 
-        public Task<bool> Release(string resource, string owner) =>
-            _lock.TryReleaseAsync(resource, owner, TestContext.Current.CancellationToken).AsTask();
+        public Task<bool> Release(string resource, string owner, CancellationToken? cancellationToken = null) =>
+            _lock.TryReleaseAsync(resource, owner, cancellationToken ?? TestContext.Current.CancellationToken).AsTask();
 
         public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
     }
