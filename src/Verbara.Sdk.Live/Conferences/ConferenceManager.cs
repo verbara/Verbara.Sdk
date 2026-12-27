@@ -227,9 +227,15 @@ public sealed class ConferenceManager
     /// <summary>Creates a manager with an empty conference table, for a caller that feeds it its own events.</summary>
     /// <param name="logger">Receives the manager's <c>[CONFERENCE]</c> lines.</param>
     public ConferenceManager(ILogger logger)
+        : this(logger, LiveEventOutbox.DefaultTurnWait)
+    {
+    }
+
+    /// <summary>A manager whose notifications wait up to <paramref name="turnWait"/> for the earlier ones, for tests that check the order itself.</summary>
+    internal ConferenceManager(ILogger logger, TimeSpan turnWait)
     {
         _logger = logger;
-        _events = new LiveEventOutbox(ex => ConferenceManagerLog.NotificationFailed(logger, ex), LiveEventOutbox.DefaultTurnWait);
+        _events = new LiveEventOutbox(ex => ConferenceManagerLog.NotificationFailed(logger, ex), turnWait);
     }
 
     /// <summary>A copy of the rooms the table holds when it is read.</summary>

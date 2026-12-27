@@ -24,6 +24,10 @@ public sealed class LiveEventOrderAcrossThreadsTests
     private readonly ConferenceManager _rooms = new(NullLogger.Instance);
     private readonly HandlerOffloadProbe _probe = new();
 
+    // Past its turn wait a notification is raised alongside the earlier ones, by design. A test that checks the order of
+    // many raced events must not reach that bound when the machine stops one of its threads for a second.
+    private static readonly TimeSpan PatientTurnWait = TimeSpan.FromMinutes(1);
+
     [Fact]
     public void NotifySnapshotEntry_ShouldRaiseTheJoinBeforeTheLeave_WhenItsHandlerWaitsForAThreadReportingThatLeave()
     {
@@ -184,12 +188,13 @@ public sealed class LiveEventOrderAcrossThreadsTests
     [Fact]
     public void QueueManager_ShouldRaiseEachEntrysAndMembersEventsInOrder_WhenManyThreadsChangeThem()
     {
+        var queues = new QueueManager(NullLogger.Instance, PatientTurnWait);
         var log = new ConcurrentQueue<(object Key, char Kind)>();
-        _queues.CallerJoined += (_, entry) => { log.Enqueue((entry, 'J')); YieldSometimes(); };
-        _queues.CallerLeft += (_, entry) => log.Enqueue((entry, 'L'));
-        _queues.MemberAdded += (_, member) => { log.Enqueue((member, 'A')); YieldSometimes(); };
-        _queues.MemberRemoved += (_, member) => log.Enqueue((member, 'R'));
-        _queues.MemberStatusChanged += (_, member) => log.Enqueue((member, 'S'));
+        queues.CallerJoined += (_, entry) => { log.Enqueue((entry, 'J')); YieldSometimes(); };
+        queues.CallerLeft += (_, entry) => log.Enqueue((entry, 'L'));
+        queues.MemberAdded += (_, member) => { log.Enqueue((member, 'A')); YieldSometimes(); };
+        queues.MemberRemoved += (_, member) => log.Enqueue((member, 'R'));
+        queues.MemberStatusChanged += (_, member) => log.Enqueue((member, 'S'));
 
         RunConcurrently((thread, i) =>
         {
@@ -197,11 +202,11 @@ public sealed class LiveEventOrderAcrossThreadsTests
             var iface = "PJSIP/agent-" + (i % 3);
             switch ((thread + i) % 5)
             {
-                case 0: _queues.OnCallerJoined(Queue, channel, "1", 1, "u-" + channel, Epoch); break;
-                case 1: _queues.OnCallerLeft(Queue, channel); break;
-                case 2: _queues.OnMemberAdded(Queue, iface, "agent", 0, false, 1); break;
-                case 3: _queues.OnMemberRemoved(Queue, iface); break;
-                default: _queues.OnMemberStatusChanged(Queue, iface, 2 + (i % 3)); break;
+                case 0: queues.OnCallerJoined(Queue, channel, "1", 1, "u-" + channel, Epoch); break;
+                case 1: queues.OnCallerLeft(Queue, channel); break;
+                case 2: queues.OnMemberAdded(Queue, iface, "agent", 0, false, 1); break;
+                case 3: queues.OnMemberRemoved(Queue, iface); break;
+                default: queues.OnMemberStatusChanged(Queue, iface, 2 + (i % 3)); break;
             }
         });
 
@@ -214,25 +219,26 @@ public sealed class LiveEventOrderAcrossThreadsTests
     [Fact]
     public void ConferenceManager_ShouldRaiseEachParticipantsEventsInOrder_WhenManyThreadsChangeThem()
     {
+        var rooms = new ConferenceManager(NullLogger.Instance, PatientTurnWait);
         var log = new ConcurrentQueue<(object Key, char Kind)>();
-        _rooms.UserJoined += (_, user) => { log.Enqueue((user, 'J')); YieldSometimes(); };
-        _rooms.UserLeft += (_, user) => log.Enqueue((user, 'L'));
-        _rooms.UserStateChanged += (_, user) => log.Enqueue((user, 'S'));
+        rooms.UserJoined += (_, user) => { log.Enqueue((user, 'J')); YieldSometimes(); };
+        rooms.UserLeft += (_, user) => log.Enqueue((user, 'L'));
+        rooms.UserStateChanged += (_, user) => log.Enqueue((user, 'S'));
 
         RunConcurrently((thread, i) =>
         {
             var channel = "PJSIP/m-" + (i % 4);
             switch ((thread + i) % 5)
             {
-                case 0: _rooms.OnUserJoined(Room, i, channel, "user", muted: false); break;
-                case 1: _rooms.OnUserLeft(Room, channel); break;
-                case 2: _rooms.OnUserMuted(Room, channel, true); break;
-                case 3: _rooms.OnUserMuted(Room, channel, false); break;
+                case 0: rooms.OnUserJoined(Room, i, channel, "user", muted: false); break;
+                case 1: rooms.OnUserLeft(Room, channel); break;
+                case 2: rooms.OnUserMuted(Room, channel, true); break;
+                case 3: rooms.OnUserMuted(Room, channel, false); break;
                 default:
                     if (i % 97 == 0)
-                        _rooms.OnConferenceEnded(Room);
+                        rooms.OnConferenceEnded(Room);
                     else
-                        _rooms.OnUserTalking(Room, channel, i % 2 == 0);
+                        rooms.OnUserTalking(Room, channel, i % 2 == 0);
                     break;
             }
         });
