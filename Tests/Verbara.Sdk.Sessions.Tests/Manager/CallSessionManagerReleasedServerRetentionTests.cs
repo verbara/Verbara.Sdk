@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Verbara.Sdk.Ami.Connection;
+using Verbara.Sdk.Ami.Transport;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Sessions.Internal;
@@ -107,6 +108,26 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
             + "too leaves the manager no reference to it");
     }
 
+    /// <summary>
+    /// The attachment keeps the last caller-cause proof it read, which names the server, for the calls that open next to
+    /// share. It goes with the attachment: once a release has let go of the id's calls, that proof holds no server. The
+    /// kept case is the control: over the same connection, the harness sees a server that is still held.
+    /// </summary>
+    [Theory]
+    [InlineData(DetachedCalls.Release)]
+    [InlineData(DetachedCalls.Keep)]
+    public async Task DetachFromServer_ShouldHoldTheServerOnlyForKeptCalls_WhenItsCallsSharedAProof(DetachedCalls calls)
+    {
+        await using var manager = NewManager();
+        var server = AttachNewOverAmi(manager, "a");
+
+        ArriveProven(manager, server, "a", "p1", "p2").Should().Be(2, "premise: both calls opened with a proof");
+        DetachThenDisposeHost(manager, server, "a", calls);
+
+        IsAlive(server).Should().Be(calls == DetachedCalls.Keep,
+            "only a call the manager still holds may keep the server, never the proof the attachment read last");
+    }
+
     // --- A call still held keeps the server --------------------------------------------------------------------
 
     [Fact]
@@ -179,6 +200,39 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
         foreach (var id in serverIds)
             manager.AttachToServer(server, id);
         return new WeakReference(server);
+    }
+
+    /// <summary>
+    /// As <see cref="AttachNew"/>, over the SDK's own AMI connection, never opened: only over it do the calls of a server
+    /// open with a caller-cause proof.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference AttachNewOverAmi(CallSessionManager manager, string serverId)
+    {
+        var connection = new AmiConnection(Options.Create(new AmiConnectionOptions()), new NeverOpenedSocketFactory(),
+            NullLogger<AmiConnection>.Instance);
+        var server = new VerbaraServer(connection, NullLogger<VerbaraServer>.Instance);
+        manager.AttachToServer(server, serverId);
+        return new WeakReference(server);
+    }
+
+    /// <summary>Calls seen from their creating channel's ringing arrival; returns how many opened with a proof.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ArriveProven(CallSessionManager manager, WeakReference server, string serverId, params string[] ids)
+    {
+        foreach (var id in ids)
+            Instance(server).Channels.OnNewChannel(id, $"PJSIP/trunk-{id}", ChannelState.Ring, context: "from-trunk", linkedId: id);
+        return ids.Count(id => manager.GetByLinkedId(serverId, id)?.CallerCauseProof is not null);
+    }
+
+    /// <summary>As <see cref="ReleaseThenDisposeHost"/>, for either detach, handing back no call: a call names its server.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void DetachThenDisposeHost(CallSessionManager manager, WeakReference server, string serverId, DetachedCalls calls)
+    {
+        var host = Instance(server);
+        manager.DetachFromServer(serverId, calls);
+        DisposeHost(server);
+        GC.KeepAlive(host);
     }
 
     /// <summary>A one-leg inbound call on the instance: leg <c>{id}-a</c>, linkedid <c>{id}-L</c>; returns the call under <paramref name="serverId"/>.</summary>
@@ -255,6 +309,14 @@ public sealed class CallSessionManagerReleasedServerRetentionTests
         {
             // Completed when the manager is disposed.
         }
+    }
+
+    /// <summary>The socket factory of an <see cref="AmiConnection"/> these tests never connect.</summary>
+    private sealed class NeverOpenedSocketFactory : ISocketConnectionFactory
+    {
+        public ISocketConnection Create() => throw new NotSupportedException("These tests never connect.");
+
+        public ISocketConnection FromStream(Stream stream) => throw new NotSupportedException("These tests never connect.");
     }
 
     /// <summary>

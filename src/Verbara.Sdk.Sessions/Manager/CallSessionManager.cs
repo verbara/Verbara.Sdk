@@ -2802,7 +2802,8 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
     /// <summary>
     /// The proof read when a call opens under <paramref name="attachment"/>; <see langword="null"/> when a reading is not
     /// available (the server's connection is not the SDK's <c>AmiConnection</c>) or an <c>Events</c> or <c>Filter</c>
-    /// action was written on the AMI session.
+    /// action was written on the AMI session. Every reading is taken at each open; a call whose readings all equal those
+    /// of the proof the attachment read last gets that same instance.
     /// </summary>
     private static CallerCauseProof? ReadCallerCauseProof(ServerSubscriptions attachment)
     {
@@ -2810,8 +2811,22 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         if (server.ConnectionIdentity is not { } connection || server.ReadSessionLossMark() is not { } mark
             || server.ReadConnectionGuards(mark.Session) is not { } guards || guards.ShapingActions != 0)
             return null;
-        return new CallerCauseProof(attachment.EpochAttachment, server, connection, server.ReconnectCount, mark,
-            attachment.Gate.HandlerFaults, attachment.Gate.UnattributedMarkers, guards.ObserverFaults);
+        var reconnects = server.ReconnectCount;
+        var handlerFaults = attachment.Gate.HandlerFaults;
+        var unattributedMarkers = attachment.Gate.UnattributedMarkers;
+        // Every reading that can move on one attachment is compared. Its stamp and its server never change, and the mark
+        // names the connection.
+        if (Volatile.Read(ref attachment.LastProof) is { } last && last.Mark == mark && last.Reconnects == reconnects
+            && last.HandlerFaults == handlerFaults && last.UnattributedMarkers == unattributedMarkers
+            && last.ObserverFaults == guards.ObserverFaults)
+        {
+            return last;
+        }
+
+        var proof = new CallerCauseProof(attachment.EpochAttachment, server, connection, reconnects, mark,
+            handlerFaults, unattributedMarkers, guards.ObserverFaults);
+        Volatile.Write(ref attachment.LastProof, proof);
+        return proof;
     }
 
     /// <summary>
@@ -3009,6 +3024,12 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
         // session shares one instance and the hot path compares the session instead of reading the name. Replaced whole;
         // two raises that miss it together each build an equal value, and either may stay.
         private InstanceStamp? _lastInstance;
+
+        // The caller-cause proof this attachment read last, for the next call that opens on the same readings
+        // (ReadCallerCauseProof, the only reader and writer). Replaced whole, never changed; two arrivals that miss it
+        // together each build their own, and either may stay, since each arrival compares it with its own readings. It
+        // names no server but the attachment's own and no call, so it keeps nothing alive that the attachment does not.
+        public CallerCauseProof? LastProof;
 
         /// <summary>
         /// The identity read at the login of the AMI session <paramref name="mark"/> names: <see langword="null"/> when

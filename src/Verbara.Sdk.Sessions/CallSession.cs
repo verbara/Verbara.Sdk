@@ -282,9 +282,9 @@ public sealed class CallSession
     }
 
     /// <summary>
-    /// The episode state of a call opened with the caller-cause proof, which it holds inline, with the dials its creating
-    /// channel placed: the destination of the one open dial, the others still open (a list: a call has few open at once),
-    /// and whether any ended answered. An open destination is in one of the two places, once.
+    /// The episode state of a call opened with the caller-cause proof, which it may share with other calls, with the dials
+    /// its creating channel placed: the destination of the one open dial, the others still open (a list: a call has few
+    /// open at once), and whether any ended answered. An open destination is in one of the two places, once.
     /// </summary>
     private sealed class ProvenEpisodeState : EpisodeState
     {

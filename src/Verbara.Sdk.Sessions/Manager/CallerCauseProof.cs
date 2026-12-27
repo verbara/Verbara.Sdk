@@ -9,8 +9,8 @@ namespace Verbara.Sdk.Sessions.Manager;
 /// </summary>
 /// <remarks>
 /// Every reading is taken over the SDK's own <c>AmiConnection</c>; over any other connection the readings do not exist and
-/// no proof is built. Kept in memory only, inline in the call's episode state: a value, so the proof costs no object of
-/// its own.
+/// no proof is built. Kept in memory only. Immutable, so the calls an attachment opens on the same readings hold the same
+/// instance, and only the first of them pays for it. It names the server and no call.
 /// </remarks>
 /// <param name="AttachmentStamp">The opening attachment's stamp, distinct for every real attach in the process.</param>
 /// <param name="Server">The server instance the attachment is subscribed to.</param>
@@ -20,7 +20,7 @@ namespace Verbara.Sdk.Sessions.Manager;
 /// <param name="HandlerFaults">How many of the attachment's handlers had thrown.</param>
 /// <param name="UnattributedMarkers">How many originate or transfer reports the attachment could place on no call.</param>
 /// <param name="ObserverFaults">How many times an observer of the connection had thrown.</param>
-internal readonly record struct CallerCauseProof(
+internal sealed record CallerCauseProof(
     long AttachmentStamp,
     VerbaraServer Server,
     Guid Connection,

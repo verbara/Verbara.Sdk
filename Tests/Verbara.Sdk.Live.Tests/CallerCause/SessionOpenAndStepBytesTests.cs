@@ -19,8 +19,9 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// <summary>
 /// The exact bytes of two per-call costs of the session engine, read with the per-thread allocation counter: the
 /// dialplan step that leaves a pending call alone, and the episode state a call that opens with the caller-cause proof
-/// allocates at its open. Each is paid once per call, never per event; a byte more or less fails here before it reaches a
-/// benchmark run.
+/// allocates at its open, with the proof when no earlier call opened on the same readings. Each is paid once per call,
+/// never per event. A byte more or less in what these readings compare fails here: a byte that every step pays, or one the
+/// open spends outside the episode state and the proof, does not show.
 /// </summary>
 /// <remarks>
 /// Every reading starts from a fresh manager and server built outside the measured round, so each round consumes state
@@ -37,11 +38,12 @@ public sealed class SessionOpenAndStepBytesTests
     // The frozen readings. A pending call's step: what entering the left-alone state costs on top of the step itself
     // (the step notice Live queues, 176 bytes; the episode state the left-alone instant is the first write of, 88; the
     // public notification, 104; the save, nothing with a store that completes at once). The proven episode state: the
-    // object a call that opens with the caller-cause proof holds the proof and its dials in (176 bytes before this
-    // release added the PBX's answer, the left-alone instant and the caller's open dials to it; the two instants are
-    // kept as 8-byte UTC ticks, not as 24-byte nullable offsets).
+    // object a call that opens with the caller-cause proof keeps a reference to the proof and its dials in (its two
+    // instants are kept as 8-byte UTC ticks, not as 24-byte nullable offsets). The proof: one object for all the calls
+    // that open on the same readings, so a call pays for it only when it is the first to open after a reading moved.
     private const long PendingStepExtraBytes = 368;
-    private const long ProvenEpisodeStateBytes = 216;
+    private const long ProvenEpisodeStateBytes = 120;
+    private const long ProofBytes = 112;
 
     private static readonly string[] Callers = Ids("1700000010.");
     private static readonly string[] Agents = Ids("1700000011.");
@@ -136,11 +138,11 @@ public sealed class SessionOpenAndStepBytesTests
     }
 
     [Fact]
-    public void Open_ShouldAllocateTheProvenEpisodeStateOncePerCall_WhenTheCallOpensWithTheProof()
+    public void Open_ShouldAllocateOnlyTheProvenEpisodeState_WhenTheCallSharesItsProof()
     {
         using var rig = new Rig();
 
-        var proof = AllocationReadings.MeasureAfter(rig.FreshSessions, rig.ProveAll);
+        var proof = AllocationReadings.MeasureAfter(rig.FreshSessions, rig.ProveAllWithOneProof);
         rig.Build(overAmiConnection: true);
         rig.ArriveAndAnswerAll();
         var provenOverAmi = rig.ProvenCalls();
@@ -153,7 +155,36 @@ public sealed class SessionOpenAndStepBytesTests
         provenElsewhere.Should().Be(0, "premise: a connection that names no AMI session gives no proof");
         (proof % Calls).Should().Be(0, "every proven call pays the same");
         (proof / Calls).Should().Be(ProvenEpisodeStateBytes,
-            "the proof and the caller's dials live in one episode state, allocated once at the open");
+            "the reference to the proof and the caller's dials live in one episode state, allocated once at the open");
+    }
+
+    [Fact]
+    public void Open_ShouldAllocateTheProvenEpisodeStateAndAProof_WhenTheCallsProofIsItsOwn()
+    {
+        using var rig = new Rig();
+
+        var proof = AllocationReadings.MeasureAfter(rig.FreshSessions, rig.ProveEachWithItsOwnProof);
+
+        using var scope = new AssertionScope();
+        (proof % Calls).Should().Be(0, "every proven call pays the same");
+        (proof / Calls).Should().Be(ProvenEpisodeStateBytes + ProofBytes,
+            "a call that opens on readings no other call opened on pays for its proof too");
+    }
+
+    /// <summary>The same two costs on the manager's own open: only the arrival after a reading moved builds a proof.</summary>
+    [Fact]
+    public void OnNewChannel_ShouldAllocateAProofMore_WhenAReadingMovedSinceTheLastOpen()
+    {
+        using var rig = new Rig();
+
+        var unmoved = AllocationReadings.MeasureAfter(() => rig.ArriveFirst(thenMoveAReading: false), rig.ArriveSecond);
+        var provenUnmoved = rig.ProvenCalls();
+        var moved = AllocationReadings.MeasureAfter(() => rig.ArriveFirst(thenMoveAReading: true), rig.ArriveSecond);
+        var provenMoved = rig.ProvenCalls();
+
+        using var scope = new AssertionScope();
+        (provenUnmoved, provenMoved).Should().Be((2, 2), "premise: both calls of each reading opened with the proof");
+        (moved - unmoved).Should().Be(ProofBytes, "an open on the readings of the last one shares its proof");
     }
 
     private sealed class Rig : IDisposable
@@ -263,12 +294,38 @@ public sealed class SessionOpenAndStepBytesTests
                 _sessions[i] = new CallSession(Callers[i], Callers[i], ServerId, CallDirection.Inbound);
         }
 
-        /// <summary>Gives each fresh session a proof, as the open does: the first write of its episode state.</summary>
-        public void ProveAll()
+        /// <summary>Gives every fresh session one proof, as the open does: the first write of its episode state.</summary>
+        public void ProveAllWithOneProof()
         {
             for (var i = 0; i < _sessions.Length; i++)
-                _sessions[i].CallerCauseProof = new CallerCauseProof();
+                _sessions[i].CallerCauseProof = _sharedProof;
         }
+
+        /// <summary>As <see cref="ProveAllWithOneProof"/>, with a proof built for each session.</summary>
+        public void ProveEachWithItsOwnProof()
+        {
+            for (var i = 0; i < _sessions.Length; i++)
+                _sessions[i].CallerCauseProof = NewProof();
+        }
+
+        // These tests compare no reading, so the proof names no server.
+        private static CallerCauseProof NewProof() => new(1, null!, Guid.Empty, 0, default, 0, 0, 0);
+
+        private readonly CallerCauseProof _sharedProof = NewProof();
+
+        /// <summary>
+        /// One call arrives over the SDK's AMI connection; with <paramref name="thenMoveAReading"/>, a dial that names no
+        /// caller and no known channel is reported after it, which the engine counts as a marker it could place on no call.
+        /// </summary>
+        public void ArriveFirst(bool thenMoveAReading)
+        {
+            Build(overAmiConnection: true);
+            Arrive(0);
+            if (thenMoveAReading)
+                _server!.Channels.OnDialBeginReported(uniqueId: null, "nobody", "PJSIP/nobody");
+        }
+
+        public void ArriveSecond() => Arrive(1);
 
         public int ProvenCalls() => _manager!.ActiveSessions.Count(static s => s.CallerCauseProof is not null);
 
@@ -288,9 +345,11 @@ public sealed class SessionOpenAndStepBytesTests
         private void ArriveAll()
         {
             for (var i = 0; i < Calls; i++)
-                _server!.Channels.OnNewChannel(Callers[i], CallerNames[i], ChannelState.Ring, context: "from-trunk",
-                    linkedId: Callers[i]);
+                Arrive(i);
         }
+
+        private void Arrive(int call) => _server!.Channels.OnNewChannel(Callers[call], CallerNames[call],
+            ChannelState.Ring, context: "from-trunk", linkedId: Callers[call]);
 
         private void ConnectAll()
         {
