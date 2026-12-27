@@ -51,7 +51,8 @@ public interface IDistributedLock
     /// The owner check and the removal are one atomic step, so a takeover that lands while the release runs is never
     /// removed. A renewal of an unexpired entry by the same owner that lands while the release runs does not make it miss:
     /// the renewed entry is removed and the call returns <c>true</c>, unless its cancellation was requested first. A store that
-    /// runs at a stricter isolation than its default may throw instead, and then removes nothing.
+    /// runs at a stricter isolation than its default may throw instead, and so may an implementation whose removal missed many
+    /// times in a row; neither then removes anything.
     /// </para>
     /// <para>
     /// A call that throws after the release was sent (a timeout, a cancellation, a lost connection) reports nothing, so
@@ -68,15 +69,17 @@ public interface IDistributedLock
     /// <para>
     /// To an implementer: comparing the owner is not enough, because a removal that arrives late finds the same owner's new
     /// entry. Compare something that every acquisition and renewal changes, read it before the removal is sent, and check
-    /// <paramref name="cancellationToken"/> between the two, again before every retry.
+    /// <paramref name="cancellationToken"/> between the two, again before every retry. Against a remote store, limit the
+    /// retries and throw at the limit.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">
     /// May be thrown when <paramref name="cancellationToken"/> is cancelled; whether the entry was removed is then unknown.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// May be thrown when the store refuses to remove the entry although it still names <paramref name="owner"/>; the entry is
-    /// then left in place. A derived type, such as <see cref="ObjectDisposedException"/>, does not carry this meaning.
+    /// May be thrown when the store refuses to remove the entry although it still names <paramref name="owner"/>, or when the
+    /// removal keeps missing because the entry is written again each time; the entry is then left in place. A derived type,
+    /// such as <see cref="ObjectDisposedException"/>, does not carry this meaning.
     /// </exception>
     ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }

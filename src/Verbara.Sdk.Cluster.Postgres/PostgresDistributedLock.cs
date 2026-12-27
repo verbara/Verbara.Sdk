@@ -50,7 +50,8 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// If the row read again is the very version the DELETE named, nobody wrote it and the database refused the DELETE (a trigger
 /// or a row-security policy). The row still names the owner, so the call throws <see cref="InvalidOperationException"/>
 /// instead of answering <c>false</c>. A trigger that keeps the row but writes it again cannot be told from a renewal: every
-/// read finds a new version with the same <c>acquired_at</c>, and the call repeats until its token is cancelled.
+/// read finds a new version with the same <c>acquired_at</c>. So the call also throws
+/// <see cref="InvalidOperationException"/>, and the row stays, once 100 DELETEs in a row have removed nothing.
 /// </para>
 /// <para>
 /// Any other call that throws leaves unknown whether the row it read was removed: the server may have committed the DELETE already, or
@@ -86,6 +87,13 @@ internal sealed class PostgresDistributedLock : IDistributedLock
         DELETE FROM cluster_distributed_lock
         WHERE resource = @resource AND owner = @owner AND xmin = @version;
         """;
+
+    /// <summary>
+    /// How many DELETEs in a row may remove nothing, while the row still names the owner with the same <c>acquired_at</c>,
+    /// before a release gives up. Why 100: each miss needs a renewal between a read and its DELETE, and a holder renews far less
+    /// often than that, so real renewals stay well below it, while a trigger that writes the row again reaches it soon.
+    /// </summary>
+    private const int MaxConsecutiveMisses = 100;
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly ILogger<PostgresDistributedLock> _logger;
@@ -140,14 +148,23 @@ internal sealed class PostgresDistributedLock : IDistributedLock
 
         var first = await ReadVersionAsync(resource, owner, cancellationToken).ConfigureAwait(false);
         var current = first;
+        var misses = 0;
         while (current is not null && current.AcquiredAt == first!.AcquiredAt)
         {
+            if (misses == MaxConsecutiveMisses)
+            {
+                throw new InvalidOperationException(
+                    $"The lock on '{resource}' was not released: {MaxConsecutiveMisses} DELETEs in a row removed nothing and its row still names the owner. " +
+                    "Look for a trigger on cluster_distributed_lock that writes the row again instead of letting it go.");
+            }
+
             // After every read and before every DELETE: a version read before the cancellation can never be that of a row
             // acquired after it.
             cancellationToken.ThrowIfCancellationRequested();
             if (await DeleteVersionAsync(resource, owner, current.Version, cancellationToken).ConfigureAwait(false))
                 return true;
 
+            misses++;
             var tried = current.Version;
             current = await ReadVersionAsync(resource, owner, cancellationToken).ConfigureAwait(false);
 

@@ -1575,8 +1575,8 @@ return a session it knows has ended should read that session with `GetAsync` and
 **Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
 already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
 `TryAcquireAsync` and `ReleaseAsync` keeps compiling, and a binary of it built against 2.11.x keeps loading. Two of its
-releases now throw: one the database refuses, and one on `InMemoryDistributedLock` with a cancelled token. Both are
-described below.
+releases now throw: one the database does not let through, and one on `InMemoryDistributedLock` with a cancelled token.
+Both are described below.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
@@ -1588,7 +1588,9 @@ prove another owner took the lock. `ReleaseAsync` keeps its signature and remove
 
 `false` never means that the owner still holds the lock it set out to release. When the database refuses to delete the row
 (a trigger or a row-security policy on `cluster_distributed_lock`), both methods of `PostgresDistributedLock` throw
-`InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock.
+`InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock. They
+throw the same exception after 100 `DELETE`s in a row that removed nothing while the row still names the owner with the
+same `acquired_at`. The likely cause is a trigger that writes the row again instead of letting it go.
 
 Neither method removes a lock the same owner acquired or renewed after the call ended or after its cancellation was
 requested, whichever came first, so an owner may acquire its lock again right after a release that threw. An acquisition
@@ -1608,8 +1610,9 @@ removes it. Read something that every acquisition and renewal changes (a row ver
 check the cancellation token, and remove the entry only while it names `owner` and still carries the value you read. Send
 that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and
 the owner only renewed its unexpired lock, check the cancellation token again and repeat with the new value: a value read
-after the cancellation may belong to a lock the owner acquired since. When nothing matched and the entry still carries the
-value you sent, the store refused the removal: throw, do not return `false`.
+after the cancellation may belong to a lock the owner acquired since. Limit those repeats, and throw at
+the limit. When nothing matched and the entry still carries the value you sent, the store refused the removal: throw, do
+not return `false`.
 
 `InMemoryDistributedLock` also changes behaviour. A release that raced another owner's takeover of an expired lock could
 delete the new owner's lock; it no longer does. A release of a held lock whose token is already cancelled now throws
