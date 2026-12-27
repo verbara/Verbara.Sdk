@@ -202,7 +202,7 @@ public sealed class PostgresDistributedLockInterleavingTests
     }
 
     [Fact]
-    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheDatabaseSuppressesTheDelete()
+    public async Task TryReleaseAsync_ShouldThrowAndKeepTheRow_WhenTheDatabaseRefusesTheDelete()
     {
         var resource = NewResource();
         var log = new StatementLog();
@@ -218,7 +218,9 @@ public sealed class PostgresDistributedLockInterleavingTests
             using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             guard.CancelAfter(GuardTimeout);
 
-            (await releaser.Release(resource, "owner-A", guard.Token)).Should().BeFalse("the DELETE removed nothing");
+            (await releaser.Invoking(caller => caller.Release(resource, "owner-A", guard.Token))
+                .Should().ThrowAsync<InvalidOperationException>("false would say that no row names owner-A any more"))
+                .WithMessage($"*'{resource}'*refused to delete*");
         }
         finally
         {
@@ -226,7 +228,7 @@ public sealed class PostgresDistributedLockInterleavingTests
         }
 
         log.DeletesSent.Should().Be(1, "the same version would be refused again, for ever");
-        (await ReadOwner(resource)).Should().Be("owner-A");
+        (await ReadOwner(resource)).Should().Be("owner-A", "the database kept the row");
     }
 
     [Fact]
