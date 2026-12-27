@@ -13,7 +13,7 @@ nothing (never taken, already released, held by another owner, or acquired anew 
 it already taken over; the Postgres lock already had the deleted-row count and dropped it. A call that throws after the release was sent leaves unknown whether
 the lock it set out to release was removed: it may have been, or may still be after the exception. `ReleaseAsync` keeps its
 signature, and both shipped locks now implement it through `TryReleaseAsync`; the cases where it now throws are in the
-entry on late releases below (#PRNUM). The member is abstract, so this is source-
+entry on late releases below (#827). The member is abstract, so this is source-
 and binary-breaking for an `IDistributedLock` of your own: its source stops compiling (`CS0535`) until it adds the
 member, and a binary built against 2.11.x fails with `TypeLoadException` when the class is loaded. Add the member,
 rebuild, and deploy it together with 2.12.0. See
@@ -27,7 +27,7 @@ owner took over the expired lock between those two steps, the old owner's releas
 names the owner, so a renewal by the same owner at the same moment does not make it miss either, unless the release is
 cancelled.
 
-### Fixed — BREAKING: a lock release that arrives late no longer deletes the lock its owner acquired again (#PRNUM)
+### Fixed — BREAKING: a lock release that arrives late no longer deletes the lock its owner acquired again (#827)
 
 A `PostgresDistributedLock` release that was cancelled, timed out or lost its connection could still be on its way to the
 server. Up to 2.11.x its `DELETE` compared only the owner, so when the same owner had acquired the lock again meanwhile,
