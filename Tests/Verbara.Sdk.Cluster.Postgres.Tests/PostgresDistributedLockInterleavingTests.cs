@@ -251,6 +251,88 @@ public sealed class PostgresDistributedLockInterleavingTests
     }
 
     [Fact]
+    public async Task TryReleaseAsync_ShouldThrowAfterAHundredDeletesAndKeepTheRow_WhenATriggerWritesTheRowAgainInsteadOfDeletingIt()
+    {
+        var resource = NewResource();
+        var log = new StatementLog();
+        await using var releaser = new Caller(_fixture, log);
+        await InsertRow(resource, "owner-A", expired: false);
+        await Execute($"""
+            CREATE FUNCTION rewrite_row() RETURNS trigger LANGUAGE plpgsql AS '
+                BEGIN
+                    UPDATE cluster_distributed_lock SET expires_at = expires_at WHERE resource = OLD.resource;
+                    RETURN NULL;
+                END';
+            CREATE TRIGGER rewrite_row BEFORE DELETE ON cluster_distributed_lock
+                FOR EACH ROW WHEN (OLD.resource = '{resource}') EXECUTE FUNCTION rewrite_row();
+            """);
+        try
+        {
+            // No token ends this call. If it does not end by itself, the wait does, and dropping the trigger lets it finish.
+            var release = releaser.Release(resource, "owner-A", CancellationToken.None);
+
+            (await release.Invoking(call => call.WaitAsync(GuardTimeout, TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<InvalidOperationException>("a trigger that writes the row again would keep the release busy for ever"))
+                .WithMessage($"*'{resource}'*trigger*writes the row again*");
+        }
+        finally
+        {
+            await Execute("DROP TRIGGER rewrite_row ON cluster_distributed_lock; DROP FUNCTION rewrite_row();");
+        }
+
+        log.DeletesSent.Should().Be(100);
+        (await ReadOwner(resource)).Should().Be("owner-A", "the trigger kept the row");
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(99)]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndDeleteTheRow_WhenItsOwnerRenewsBeforeEachOfTheFirstDeletes(int renewals)
+    {
+        var resource = NewResource();
+        await using var renewer = new Caller(_fixture);
+        var log = new StatementLog
+        {
+            ReadCompleted = count =>
+            {
+                if (count <= renewals)
+                    RunNow(() => renewer.Acquire(resource, "owner-A")).Should().BeTrue("owner-A renews its own lock");
+            },
+        };
+        await using var releaser = new Caller(_fixture, log);
+        await InsertRow(resource, "owner-A", expired: false);
+
+        (await releaser.Release(resource, "owner-A")).Should().BeTrue("the renewals ended, and the row still names owner-A");
+
+        log.DeletesSent.Should().Be(renewals + 1, "each renewal makes one DELETE miss");
+        (await ReadOwner(resource)).Should().BeNull("the release deleted the renewed row");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnFalse_WhenTheRowIsGoneAfterItsHundredthDeleteMissed()
+    {
+        var resource = NewResource();
+        await using var other = new Caller(_fixture);
+        var log = new StatementLog
+        {
+            ReadCompleted = count =>
+            {
+                if (count < 100)
+                    RunNow(() => other.Acquire(resource, "owner-A")).Should().BeTrue("owner-A renews its own lock");
+                else if (count == 100)
+                    RunNow(() => other.Release(resource, "owner-A")).Should().BeTrue("another release of owner-A gets the row first");
+            },
+        };
+        await using var releaser = new Caller(_fixture, log);
+        await InsertRow(resource, "owner-A", expired: false);
+
+        (await releaser.Release(resource, "owner-A")).Should().BeFalse("no row names owner-A any more, so there is nothing to give up on");
+
+        log.DeletesSent.Should().Be(100);
+        (await ReadOwner(resource)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task TryAcquireAsync_ShouldReturnTrueAndInsertTheRow_WhenTheOwnersReleaseCommitsWhileItWaits()
     {
         var resource = NewResource();
@@ -325,6 +407,9 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await secondRelease).Should().BeFalse("the row it waited for was already released");
         (await ReadOwner(resource)).Should().BeNull();
     }
+
+    /// <summary>Runs a call to its end from inside a <see cref="StatementLog"/> callback, which cannot await.</summary>
+    private static bool RunNow(Func<Task<bool>> call) => Task.Run(call).WaitAsync(GuardTimeout).GetAwaiter().GetResult();
 
     /// <summary>Returns once the server reports the caller's statement waiting on a lock.</summary>
     private async Task WaitUntilBlocked(Caller caller, Task<bool> call)
