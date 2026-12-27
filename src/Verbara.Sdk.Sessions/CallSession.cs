@@ -263,8 +263,9 @@ public sealed class CallSession
     // The state only a queue visit, a transfer or a hold writes: allocated by the first write of a value other than
     // its default, so a call that never queues, transfers or holds carries one null reference for all of it and its
     // arrival allocates nothing more. A read of an unallocated one is the default (null or false). A call that opens
-    // with the caller-cause proof allocates it at the open, as the derived ProvenEpisodeState that also holds the proof
-    // inline: one object for both, and nothing on a call opened without the proof. Read and written under SyncRoot.
+    // with the caller-cause proof allocates it at the open, as the derived ProvenEpisodeState that also keeps a reference
+    // to the proof, an object of its own that the calls opened on the same readings share; a call opened without the proof
+    // allocates neither. Read and written under SyncRoot.
     private EpisodeState? _episode;
 
     private class EpisodeState
