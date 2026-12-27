@@ -121,4 +121,22 @@ public sealed class StoredRecordOneOfManyTests
         read.Should().BeTrue();
         snapshot!.ToSession().Metadata.Should().ContainKey("k").WhoseValue.Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void TryReadOneOfMany_ShouldReadExactlyTheHoldTimesTheLongestHoldCanBeAddedTo(long ticksPast, bool readable)
+    {
+        var accumulated = TimeSpan.MaxValue - (DateTimeOffset.MaxValue - DateTimeOffset.MinValue) + TimeSpan.FromTicks(ticksPast);
+        var json = "{" + Keys + ",\"holdStartedAt\":\"0001-01-01T00:00:00+00:00\",\"completedAt\":\"9999-12-31T23:59:59.9999999+00:00\","
+            + "\"accumulatedHoldTime\":\"" + accumulated + "\"}";
+
+        var read = CallSessionSnapshot.TryReadOneOfMany(json, out var snapshot, out _);
+
+        read.Should().Be(readable);
+        if (!readable) return;
+        var session = snapshot!.ToSession();
+        session.TryEndUntracked().Should().BeTrue();
+        session.HoldTime.Should().Be(TimeSpan.MaxValue, "the longest hold still fits");
+    }
 }
