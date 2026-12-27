@@ -47,8 +47,9 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
-| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.0 or later](#stackexchangeredis-350-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.15 or later](#stackexchangeredis-3515-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.22](#opentelemetry-122) | dependency floor (restore error on an older pin), upstream behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
@@ -1617,7 +1618,7 @@ release. If a `finally` block releases with a token that may be cancelled, pass 
 
 ## Dependencies
 
-Three packages the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
+Four libraries the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
 restore names the package and both versions:
 
 - A project that references the library itself at an older version fails restore with NU1605 (a warning the .NET SDK
@@ -1637,15 +1638,31 @@ references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
-### StackExchange.Redis 3.5.0 or later
+### StackExchange.Redis 3.5.15 or later
 
-**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.0`. 2.11.0 declared
-`>= 3.4.35`.
+**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.15`. 2.11.0 declared
+`>= 3.4.35`. 3.5.15 addresses two advisories in the client:
+[GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6) (a
+hostile server could make the client buffer gigabytes for one reply) and
+[GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33) (the
+password could reach structured logs).
 
-**Who is affected.** An application that references or pins `StackExchange.Redis` below 3.5.0, as above.
+For the first, 3.5.15 adds a maximum reply size, and its default is 2 GiB: upgrading alone still lets a hostile server
+make the client buffer up to that much for one reply.
 
-**What to do.** Move the pin to 3.5.0 or later. It is a minor release: read its release notes if your own code uses
-the library directly.
+That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
+floor for its six `Microsoft.Extensions.*` dependencies, so all of them rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
+declares `>= 10.0.0`.
+
+**Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
+`StackExchange.Redis` below 3.5.15 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16.
+
+**What to do.** Move the `StackExchange.Redis` pin to 3.5.15 or later and those `Microsoft.Extensions.*` pins to 10.0.16
+or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
+string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0 and 3.5.15 release notes if your own
+code uses the library directly. If you give the client an
+`ILoggerFactory` and authenticate with a password, follow GHSA-jjm8-4h9p-fx33 to check the logs you already have:
+upgrading does not remove a password from them.
 
 ### NATS.Client.Core 3.4.1 or later
 
@@ -1655,6 +1672,51 @@ the library directly.
 
 **What to do.** Move the pin to 3.4.1 or later. It is a minor release: read its release notes if your own code uses
 the library directly.
+
+### OpenTelemetry 1.22
+
+**What changed.** `Verbara.Sdk.OpenTelemetry` declares its five OpenTelemetry packages at `>= 1.22.0`
+(`OpenTelemetry.Exporter.Prometheus.AspNetCore` at `>= 1.22.0-beta.1`). 2.11.0 declared 1.21.0 and 1.21.0-beta.1.
+OpenTelemetry 1.22 changes four behaviours:
+
+- The `HttpClient` the OTLP exporter creates no longer keeps cookies from the endpoint's responses.
+- With `ExportProcessorType.Simple`, the OTLP exporter sends each span from a thread of the processor. The call that
+  ends a span can return before the span is sent, and at most 2048 spans wait before further ones are dropped.
+- `Baggage.Current` flows into an awaited method as a snapshot: a change made there no longer reaches the caller. The
+  static `Baggage` helpers use an empty baggage you pass them, where they used `Baggage.Current`.
+- On .NET outside Windows, with the experimental OTLP disk retry on, creating the exporter throws
+  `UnauthorizedAccessException` when the retry directory, or one above it, is writable by its group or by other users,
+  `/tmp` included.
+- With batch export, the default, `ForceFlush()` waits for exports still in progress. It can take longer, or return
+  `false` where it reported success too early.
+
+**Who is affected.** An application that references or pins any of the five below 1.22, as above, or that pins another
+OpenTelemetry package they need, such as `OpenTelemetry.Api`, below 1.22 with central transitive pinning (NU1109). For
+the behaviours:
+
+- one whose OTLP endpoint, or the load balancer in front of it, relies on a cookie it set (session affinity);
+- one that sets `ExportProcessorType.Simple` and counts on a span being sent when it ends, for example in a
+  short-lived process or a test;
+- one that writes `Baggage.Current` in an awaited method and reads it in the caller, or passes an empty baggage to a
+  static `Baggage` helper;
+- one that turned on the disk retry (`OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=disk`).
+
+An application that calls `WithAllSources()` with `WithOtlpExporter`, `WithPrometheusExporter` or `WithConsoleExporter`
+and does none of the above needs no change: the default endpoint, protocol, headers and timeout, the
+`OTEL_EXPORTER_OTLP_*` settings and the SDK's metric names are the same.
+
+**What to do.** Move every OpenTelemetry pin together, never one alone. Then, for what applies to you:
+
+- Cookies: set a fixed one through `Headers` (`o.Headers = "Cookie=route=a"`), or give the exporter a client that keeps
+  them through `HttpClientFactory`. Over HTTP/protobuf in a host that registers `IHttpClientFactory`, the exporter takes
+  its client from there, and that client keeps cookies as before.
+- `Simple`: call `ForceFlush()` on the `TracerProvider` where you need the spans sent, and check that it returned `true`.
+- Baggage: return the changed baggage from the method and assign it to `Baggage.Current` in the caller. The AppContext
+  switch `OpenTelemetry.Baggage.AllowUnsafeLegacyFlow`, set at startup, restores the old flow for the time being.
+- Disk retry: point it at a directory only the application's user can write to, under parents that user or root owns.
+  A directory an older version created keeps its permissions, so tighten it by hand. Where the platform sets the
+  permissions of the volume (a Kubernetes `emptyDir`, an OpenShift volume) and nobody else can reach it,
+  `OTEL_DOTNET_EXPERIMENTAL_OTLP_DISK_RETRY_CHECK_PERMISSIONS=false` turns the check off.
 
 ## Database schema
 

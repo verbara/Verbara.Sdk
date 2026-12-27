@@ -308,21 +308,45 @@ async caller awaits from a single-threaded context, as every notification Live r
 API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-live-loads-notifications-can-arrive-off-the-callers-context).
 
-### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754)
+### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825)
 
 Three dependency floors rose since 2.11.0:
 
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.5.0 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
-  release.
+- **StackExchange.Redis 3.5.15 or later** (#754, #825) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
+  release and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
 An application that references one of these libraries itself below the new floor fails restore with NU1605, and one
 that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that
 does not pin them sees nothing. See
 [the migration guide](docs/guides/migration-2.12.0.md#dependencies).
+
+### Security: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that addresses two advisories (#825)
+
+StackExchange.Redis 3.0.0 to 3.5.0 is affected by two advisories its maintainers published, both addressed in 3.5.15:
+
+- [GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6)
+  (high): a malicious or compromised Redis server, or anyone able to change its replies, could make the client buffer
+  gigabytes for one reply. **Upgrading alone leaves a high limit:** 3.5.15 adds a maximum reply size whose default is
+  2 GiB. To lower it, add `maxReplySize=<bytes>` to the configuration string you pass to `UseRedis`, above the largest
+  reply your application expects.
+- [GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33)
+  (medium): the client could write the Redis password to structured logs when it reconnects, if it was given an
+  `ILoggerFactory` whose provider serializes whole objects. `UseRedis` with a configuration string gives the client no
+  logger factory; an application that passes its own multiplexer may. Upgrading does not remove a password already
+  logged: the advisory says how to look for one.
+
+3.5.15 still has a bug that StackExchange.Redis 3.6.0 lists as fixed: since 3.0.7, a connection can stop sending for
+good. 2.11.0's floor, 3.4.35, has it too.
+
+The package now declares `StackExchange.Redis >= 3.5.15` and `Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared
+10.0.13). That release requires 10.0.16 of the logging and dependency-injection abstractions; the package keeps one floor
+for all six of its `Microsoft.Extensions.*` dependencies. An application that uses this package and pins either
+lower must move the pin. Every other package keeps `Microsoft.Extensions.* >= 10.0.0`. See
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-3515-or-later).
 
 ### Documentation: the README performance rows name what they time (#799)
 
@@ -941,6 +965,42 @@ is renamed in one step, with no release that emits both names, so a sum over eve
 counts each fault once. An alert or dashboard on the old name reads 0 until it moves to the new one; nothing fails to
 compile. The number of instruments is unchanged. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-conference-subscriber-fault-counter-is-renamed).
+
+### Changed: `Verbara.Sdk.OpenTelemetry` moves to OpenTelemetry 1.22 (#826)
+
+`Verbara.Sdk.OpenTelemetry` now declares `OpenTelemetry`, `OpenTelemetry.Extensions.Hosting`,
+`OpenTelemetry.Exporter.OpenTelemetryProtocol` and `OpenTelemetry.Exporter.Console` at `>= 1.22.0` instead of
+`>= 1.21.0`, and `OpenTelemetry.Exporter.Prometheus.AspNetCore` at `>= 1.22.0-beta.1` instead of `>= 1.21.0-beta.1`, so
+the five packages move together. An application that references one of them itself below the new floor, or
+pins another OpenTelemetry package they need (such as `OpenTelemetry.Api`) below 1.22 with central transitive pinning,
+fails restore until it moves. Upstream changes an application can see, breaking ones first:
+
+- **OTLP cookies (upstream breaking):** the `HttpClient` the exporter creates no longer keeps a cookie the endpoint sets
+  and sends it back. This reaches `WithOtlpExporter` with its defaults. A `Cookie` set through `Headers` is still sent.
+  Over HTTP/protobuf in a host that registers `IHttpClientFactory`, the exporter uses the host's client, which keeps
+  cookies as before.
+- **OTLP `ExportProcessorType.Simple` (upstream breaking):** a span is exported by a thread of the processor, not by the
+  thread that ended it, so it may not have been sent when the call that ended it returns, and at most 2048 wait before
+  further ones are dropped. `ForceFlush()` waits for them. The default, `Batch`, is what `WithOtlpExporter` uses.
+- **`Baggage.Current` (upstream breaking):** a change made inside an awaited method no longer reaches its caller, and the
+  static `Baggage` helpers honour an empty baggage passed to them. The SDK does not use baggage.
+- **Experimental OTLP disk retry, on non-Windows (upstream breaking):** a retry directory under one that its group or
+  other users can write to, `/tmp` included, makes creating the exporter throw `UnauthorizedAccessException`.
+  `OTEL_DOTNET_EXPERIMENTAL_OTLP_DISK_RETRY_CHECK_PERMISSIONS=false` turns the check off. Disk retry is off unless an
+  application turns it on.
+- **`ForceFlush()` with batch export:** it waits for exports still in progress, where it could report success before they
+  ended. With the default, `Batch`, it can now take longer or return `false`.
+- **OTLP fixes:** a metrics batch above `MaxRequestSizeBytes` is sent as several requests instead of being dropped,
+  which with cumulative temporality stopped every metric until a restart; and a gRPC export over `https` recovers after
+  a connection that did not negotiate HTTP/2.
+- **Prometheus scrape:** metrics that do not fit in `MaxScrapeResponseSizeBytes` are left out, with an error event,
+  instead of failing the whole scrape with HTTP 500, which still happens when none of them fits; counter and histogram points that end up as the same series are
+  added together, where only the first was served; and a tag named `__name__` is not written.
+
+The default endpoint (`http://localhost:4317`), protocol (gRPC), headers and timeout are unchanged, and so are the
+`OTEL_EXPORTER_OTLP_*` settings and the names the SDK's metrics are served under. New tests pin the exporter defaults,
+those settings, the cookie handling and the `Simple` export. No public API change. See
+[the migration guide](docs/guides/migration-2.12.0.md#opentelemetry-122).
 
 ### Changed: Dependabot no longer proposes Microsoft.Extensions version updates, or Npgsql and Microsoft.Bcl majors (#686, #739, #796)
 
