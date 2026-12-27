@@ -283,13 +283,14 @@ public sealed class CallSession
 
     /// <summary>
     /// The episode state of a call opened with the caller-cause proof, which it holds inline, with the dials its creating
-    /// channel placed: the destination of the one open dial, the others still open, and whether any ended answered.
+    /// channel placed: the destination of the one open dial, the others still open (a list: a call has few open at once),
+    /// and whether any ended answered. An open destination is in one of the two places, once.
     /// </summary>
     private sealed class ProvenEpisodeState : EpisodeState
     {
         internal Manager.CallerCauseProof? Proof;
         internal string? OpenDial;
-        internal HashSet<string>? MoreOpenDials;
+        internal List<string>? MoreOpenDials;
         internal bool DialAnswered;
     }
 
@@ -647,17 +648,21 @@ public sealed class CallSession
 
     /// <summary>
     /// Records a dial the call's creating channel placed to <paramref name="destinationUniqueId"/>, open until the end of
-    /// the same pair. Kept only for a call opened with the caller-cause proof, the only call whose answer can be read as
-    /// the PBX's. Called under <see cref="SyncRoot"/>.
+    /// the same pair; a begin repeated while the pair is open adds nothing. Kept only for a call opened with the
+    /// caller-cause proof, the only call whose answer can be read as the PBX's. Called under <see cref="SyncRoot"/>.
     /// </summary>
     internal void RecordCallerDialBegan(string destinationUniqueId)
     {
         if (_episode is not ProvenEpisodeState proven)
             return;
+        // Before the field is looked at: once the dial it held has ended, a repeated begin would fill it with a
+        // destination the list still holds, and one end would close only one of the two.
+        if (proven.MoreOpenDials is { } more && more.Contains(destinationUniqueId))
+            return;
         if (proven.OpenDial is null)
             proven.OpenDial = destinationUniqueId;
         else if (!string.Equals(proven.OpenDial, destinationUniqueId, StringComparison.Ordinal))
-            (proven.MoreOpenDials ??= new HashSet<string>(StringComparer.Ordinal)).Add(destinationUniqueId);
+            (proven.MoreOpenDials ??= []).Add(destinationUniqueId);
     }
 
     /// <summary>

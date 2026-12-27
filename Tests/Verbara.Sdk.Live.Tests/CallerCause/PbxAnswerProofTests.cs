@@ -149,6 +149,27 @@ public sealed class PbxAnswerProofTests
     }
 
     [Fact]
+    public async Task PbxAnswer_ShouldBeRead_WhenAnOpenDialWasReportedAgainAfterTheFirstEndedAndEveryDialEnded()
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await LegAsync(rig, Agent);
+        await LegAsync(rig, Other);
+        await DialBeginAsync(rig, Agent);
+        await DialBeginAsync(rig, Other);
+        await DialEndAsync(rig, Agent, "NOANSWER");
+        await DialBeginAsync(rig, Other);
+        await DialEndAsync(rig, Other, "NOANSWER");
+
+        await AnswerAsync(rig);
+
+        var live = Live(rig);
+        using var scope = new AssertionScope();
+        live.PbxAnsweredAt.Should().NotBeNull("every dial of the caller ended unanswered, however often one was reported");
+        live.ConnectedAt.Should().BeNull("only the PBX answered");
+    }
+
+    [Fact]
     public async Task PbxAnswer_ShouldBeAbsent_WhenADialOfTheCallerWasAnswered()
     {
         await using var rig = await CallerCauseRig.StartAsync();

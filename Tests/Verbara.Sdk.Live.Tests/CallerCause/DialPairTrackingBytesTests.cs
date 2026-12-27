@@ -18,7 +18,8 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// <summary>
 /// The exact bytes a call that holds the caller-cause proof pays to keep the dials its caller has open at once, read with
 /// the per-thread allocation counter against the same dials on calls without the proof, which keep none. What it pays it
-/// pays once per call; a byte more or less fails here before it reaches a benchmark run.
+/// pays once per call. A byte more or less that only the calls with the proof pay fails here; one that every call pays is
+/// on both sides of the difference and does not show.
 /// </summary>
 /// <remarks>
 /// Both sides run over the SDK's own AMI connection, never connected: named directly, it gives every call the proof;
@@ -40,18 +41,18 @@ public sealed class DialPairTrackingBytesTests
     /// <summary>
     /// What a call that holds the proof pays for the dial that makes <paramref name="open"/> dials of its caller open at
     /// once, over the same dial on a call without the proof, which keeps no dials. The first dial takes a field; the
-    /// second creates the set the others are kept in, and the fifth and the ninth make it grow. No end costs a byte.
+    /// second creates the list the others are kept in, and the sixth makes it grow. No end costs a byte.
     /// </summary>
     [Theory]
     [InlineData(1, 0)]
-    [InlineData(2, 176)]
+    [InlineData(2, 88)]
     [InlineData(3, 0)]
     [InlineData(4, 0)]
-    [InlineData(5, 192)]
-    [InlineData(6, 0)]
+    [InlineData(5, 0)]
+    [InlineData(6, 88)]
     [InlineData(7, 0)]
     [InlineData(8, 0)]
-    [InlineData(9, 392)]
+    [InlineData(9, 0)]
     public void OnDialBegin_ShouldCostExactlyTheTrackingMore_WhenTheCallHoldsTheProof(int open, long expectedPerCall)
     {
         using var rig = new Rig();
