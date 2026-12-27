@@ -156,7 +156,7 @@ internal sealed class PostgresDistributedLock : IDistributedLock
             {
                 throw new InvalidOperationException(
                     $"The lock on '{resource}' was not released: {MaxConsecutiveMisses} DELETEs in a row removed nothing and its row still names the owner. " +
-                    "Look for a trigger on cluster_distributed_lock that writes the row again instead of letting it go.");
+                    "Look for a trigger on cluster_distributed_lock that writes the row again instead of letting it go, or for callers that keep renewing this lock.");
             }
 
             // After every read and before every DELETE: a version read before the cancellation can never be that of a row

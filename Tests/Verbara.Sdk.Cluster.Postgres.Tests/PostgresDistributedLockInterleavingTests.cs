@@ -273,7 +273,7 @@ public sealed class PostgresDistributedLockInterleavingTests
 
             (await release.Invoking(call => call.WaitAsync(GuardTimeout, TestContext.Current.CancellationToken))
                 .Should().ThrowAsync<InvalidOperationException>("a trigger that writes the row again would keep the release busy for ever"))
-                .WithMessage($"*'{resource}'*trigger*writes the row again*");
+                .WithMessage($"*'{resource}'*trigger*writes the row again*callers that keep renewing*");
         }
         finally
         {
