@@ -1619,21 +1619,26 @@ references nor pins Npgsql below 10.0.4 sees nothing.
 ### StackExchange.Redis 3.5.15 or later
 
 **What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.15`. 2.11.0 declared
-`>= 3.4.35`. 3.5.15 fixes two advisories in the client:
+`>= 3.4.35`. 3.5.15 addresses two advisories in the client:
 [GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6) (a
 hostile server could make the client buffer gigabytes for one reply) and
 [GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33) (the
 password could reach structured logs).
 
-That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`, so the `Microsoft.Extensions.*`
-dependencies of `Verbara.Sdk.Sessions.Redis` rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
+For the first, 3.5.15 adds a maximum reply size, and its default is 2 GiB: upgrading alone still lets a hostile server
+make the client buffer up to that much for one reply.
+
+That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
+floor for its six `Microsoft.Extensions.*` dependencies, so all of them rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
 declares `>= 10.0.0`.
 
 **Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
 `StackExchange.Redis` below 3.5.15 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16.
 
 **What to do.** Move the `StackExchange.Redis` pin to 3.5.15 or later and those `Microsoft.Extensions.*` pins to 10.0.16
-or later. Read the 3.5.0 and 3.5.15 release notes if your own code uses the library directly. If you give the client an
+or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
+string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0 and 3.5.15 release notes if your own
+code uses the library directly. If you give the client an
 `ILoggerFactory` and authenticate with a password, follow GHSA-jjm8-4h9p-fx33 to check the logs you already have:
 upgrading does not remove a password from them.
 
