@@ -11,6 +11,7 @@ namespace Verbara.Sdk.Cluster.Primitives;
 /// <item><description>A successful <see cref="TryAcquireAsync"/> call grants exclusive access to <em>resource</em> for the supplied owner until either <see cref="ReleaseAsync"/> or <see cref="TryReleaseAsync"/> removes it or the expiry elapses.</description></item>
 /// <item><description>Re-acquisition by the same owner is allowed and refreshes the expiry.</description></item>
 /// <item><description><see cref="ReleaseAsync"/> and <see cref="TryReleaseAsync"/> remove the entry naming the owner whether or not it expired; they are a no-op when the entry is absent or names another owner.</description></item>
+/// <item><description>A release never removes an entry that the same owner acquired or renewed after the call ended or after its cancellation was requested, whichever came first, however late the removal reaches the store.</description></item>
 /// <item><description><see cref="TryReleaseAsync"/> reports whether it removed the entry; <see cref="ReleaseAsync"/> removes the same entries without reporting.</description></item>
 /// </list>
 /// </remarks>
@@ -38,23 +39,32 @@ public interface IDistributedLock
     /// <param name="owner">The owner token the entry must name for it to be removed.</param>
     /// <param name="cancellationToken">Cancels the release.</param>
     /// <returns>
-    /// <c>true</c> when this call removed the entry for <paramref name="resource"/> that named
+    /// <c>true</c> when this call removed an entry for <paramref name="resource"/> that named
     /// <paramref name="owner"/>, including an entry whose expiry had passed and that no other owner had acquired yet.
     /// <c>false</c> when this call removed nothing because no entry for <paramref name="resource"/> named
     /// <paramref name="owner"/>: the entry was absent, already released, or taken over by another owner, whose lock is
-    /// left in place.
+    /// left in place. <c>false</c> also covers an entry that the same owner acquired anew while the call ran (after its
+    /// expiry, or after a removal): an implementation may keep that entry.
     /// </returns>
     /// <remarks>
     /// <para>
     /// The owner check and the removal are one atomic step, so a takeover that lands while the release runs is never
-    /// removed, and a renewal by the same owner that lands while the release runs does not make it miss: the entry
-    /// still names the owner, so it is removed and the call returns <c>true</c>.
+    /// removed. A renewal of an unexpired entry by the same owner that lands while the release runs does not make it miss:
+    /// the renewed entry is removed and the call returns <c>true</c>, unless its cancellation was requested first. A store that
+    /// runs at a stricter isolation than its default may throw instead, and then removes nothing.
     /// </para>
     /// <para>
     /// A call that throws after the release was sent (a timeout, a cancellation, a lost connection) reports nothing, so
-    /// the outcome is unknown. The removal may already have happened, or may still happen after the exception, and can
-    /// then remove a lock the same owner name renewed or acquired in the meantime. A later call that returns
-    /// <c>false</c> is not proof that another owner took the entry over; it may only mean the earlier call removed it.
+    /// it is unknown whether the entry it set out to release was removed: the removal may already have happened, or may still
+    /// happen after the exception. It never reaches an entry that the same owner acquired or renewed after the call ended or
+    /// after its cancellation was requested, whichever came first, so the owner may acquire the lock again at once. A later
+    /// call that returns <c>false</c> is not proof that another owner took the entry over; it may only mean the earlier call
+    /// removed it.
+    /// </para>
+    /// <para>
+    /// To an implementer: comparing the owner is not enough, because a removal that arrives late finds the same owner's new
+    /// entry. Compare something that every acquisition and renewal changes, read it before the removal is sent, and check
+    /// <paramref name="cancellationToken"/> between the two.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">
