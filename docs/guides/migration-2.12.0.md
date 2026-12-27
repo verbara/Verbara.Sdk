@@ -47,7 +47,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
-| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.0 or later](#stackexchangeredis-350-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.15 or later](#stackexchangeredis-3515-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
 
@@ -1616,15 +1616,31 @@ references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
-### StackExchange.Redis 3.5.0 or later
+### StackExchange.Redis 3.5.15 or later
 
-**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.0`. 2.11.0 declared
-`>= 3.4.35`.
+**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.15`. 2.11.0 declared
+`>= 3.4.35`. 3.5.15 addresses two advisories in the client:
+[GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6) (a
+hostile server could make the client buffer gigabytes for one reply) and
+[GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33) (the
+password could reach structured logs).
 
-**Who is affected.** An application that references or pins `StackExchange.Redis` below 3.5.0, as above.
+For the first, 3.5.15 adds a maximum reply size, and its default is 2 GiB: upgrading alone still lets a hostile server
+make the client buffer up to that much for one reply.
 
-**What to do.** Move the pin to 3.5.0 or later. It is a minor release: read its release notes if your own code uses
-the library directly.
+That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
+floor for its six `Microsoft.Extensions.*` dependencies, so all of them rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
+declares `>= 10.0.0`.
+
+**Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
+`StackExchange.Redis` below 3.5.15 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16.
+
+**What to do.** Move the `StackExchange.Redis` pin to 3.5.15 or later and those `Microsoft.Extensions.*` pins to 10.0.16
+or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
+string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0 and 3.5.15 release notes if your own
+code uses the library directly. If you give the client an
+`ILoggerFactory` and authenticate with a password, follow GHSA-jjm8-4h9p-fx33 to check the logs you already have:
+upgrading does not remove a password from them.
 
 ### NATS.Client.Core 3.4.1 or later
 
