@@ -42,7 +42,8 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// <para>
 /// When the DELETE matches nothing, the row is read again. If it is gone, names another owner, or its <c>acquired_at</c> is not
 /// the one read first, the entry this call set out to release no longer exists: the answer is <c>false</c> and the row stays. If
-/// <c>acquired_at</c> is the same, the owner renewed the lock meanwhile, and the renewed version is deleted instead. Under READ
+/// <c>acquired_at</c> is the same, the owner renewed the lock meanwhile, and the renewed version is deleted instead. An earlier
+/// SDK that does not write <c>acquired_at</c> looks the same when it acquires the expired lock for that owner. Under READ
 /// COMMITTED a DELETE that waits on a concurrent write of the row checks the owner and the version again on the new one.
 /// <see cref="ReleaseAsync"/> does the same and discards the answer.
 /// </para>

@@ -116,6 +116,24 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await ReadOwner(resource)).Should().Be("owner-A", "the row belongs to the tenure owner-A began meanwhile");
     }
 
+    [Fact]
+    public async Task TryReleaseAsync_ShouldReturnTrueAndDeleteTheRow_WhenAnEarlierSdkAcquiresTheExpiredLockForItsOwnerWhileItWaits()
+    {
+        // Up to 2.10.1 the upsert wrote only owner and expires_at, so this acquisition cannot be told from a renewal.
+        var resource = NewResource();
+        await using var releaser = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: true);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+
+        var release = releaser.Release(resource, "owner-A");
+        await WaitUntilBlocked(releaser, release);
+        await gate.TakeOverAsync("owner-A");
+        await gate.CommitAsync();
+
+        (await release).Should().BeTrue("the acquired_at it read first is still there");
+        (await ReadOwner(resource)).Should().BeNull("a release that is still running follows what looks like a renewal");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

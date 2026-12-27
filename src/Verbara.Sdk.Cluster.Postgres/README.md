@@ -27,7 +27,7 @@ Each row carries `acquired_at`: the server time at which the current `owner` nam
 - It measures the tenure of the **owner name** (typically the machine or pod name), not of the process. A renewal by the same owner before `expires_at` keeps it, so a process restarted under the same name before expiry inherits the time of the one that died.
 - Taking a free row, or winning an expired one (whoever held it, the same owner included), stamps `NOW()`.
 - Rows that existed before the column was added stay `NULL` ("unknown"); no time is invented for them, and a renewal by the same owner keeps them `NULL` until the lock expires and is taken again.
-- During a staggered deploy, a node still on an earlier SDK sets only `owner` and `expires_at`: its rows are `NULL`, and its takeover of an expired row leaves the previous tenure's `acquired_at` in place.
+- During a staggered deploy, a node still on an earlier SDK sets only `owner` and `expires_at`: its rows are `NULL`, and its takeover of an expired row leaves the previous tenure's `acquired_at` in place. A release that is still running takes such an acquisition by its own owner for a renewal, and removes it.
 
 A reader that needs the tenure of what it is watching therefore uses `max(acquired_at, the time it first observed this owner)` and treats `NULL` as unknown. There is no API for it: read the table.
 
