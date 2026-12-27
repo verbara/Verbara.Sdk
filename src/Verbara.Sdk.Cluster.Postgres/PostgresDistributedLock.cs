@@ -52,6 +52,7 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// instead of answering <c>false</c>. A trigger that keeps the row but writes it again cannot be told from a renewal: every
 /// read finds a new version with the same <c>acquired_at</c>. So the call also throws
 /// <see cref="InvalidOperationException"/>, and the row stays, once 100 DELETEs in a row have removed nothing.
+/// Callers that renew the lock within milliseconds of each other while it is released can reach that limit too.
 /// </para>
 /// <para>
 /// Any other call that throws leaves unknown whether the row it read was removed: the server may have committed the DELETE already, or
