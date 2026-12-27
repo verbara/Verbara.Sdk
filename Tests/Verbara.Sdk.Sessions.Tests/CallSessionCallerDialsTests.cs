@@ -45,9 +45,9 @@ public sealed class CallSessionCallerDialsTests
         var sequences = 1;
         for (var i = 0; i < Reports; i++)
             sequences *= kinds;
-        string? diverged = null;
+        var diverged = new List<string>();
 
-        for (var sequence = 0; sequence < sequences && diverged is null; sequence++)
+        for (var sequence = 0; sequence < sequences && diverged.Count == 0; sequence++)
         {
             var call = ProvenCall(server);
             var open = new HashSet<string>(StringComparer.Ordinal);
@@ -68,13 +68,13 @@ public sealed class CallSessionCallerDialsTests
 
                 if (call.CallerDialsEndedUnanswered != (open.Count == 0))
                 {
-                    diverged = Describe(sequence, report + 1);
+                    diverged.Add(Describe(sequence, report + 1));
                     break;
                 }
             }
         }
 
-        diverged.Should().BeNull("a call's open dials are the ones begun and not ended since");
+        diverged.Should().BeEmpty("a call's open dials are the ones begun and not ended since");
 
         static string Describe(int sequence, int reports)
         {
