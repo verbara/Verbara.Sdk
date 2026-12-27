@@ -1783,15 +1783,18 @@ return a session it knows has ended should read that session with `GetAsync` and
 ### A stored session that cannot be read is skipped by a list read and by the maintenance
 
 **What changed.** The Redis and Postgres stores read each record of a list on its own. `GetActiveAsync`, the Redis
-maintenance and the Postgres sweep skip a record they cannot read (one that is not valid JSON for this release, such as
-one written by a later release, or one with no session id, LinkedID or server id), log a Warning with its session id,
-and go on with the rest; up to 2.11.x one such record failed the whole read. A record that leaves out, or holds as
-null, its participants, events or metadata is read with none of them instead of failing. The
-Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended or skipped;
-a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still
-throws on a record it cannot read, and now also on one with no session id, LinkedID or server id or one that holds a
-JSON `null`, which up to 2.11.x it returned as a call with that key missing or as no call (or, in a lookup, skipped as
-another server's call). A key that does not exist is still no call.
+maintenance and the Postgres sweep skip a record they cannot read (one that is not valid JSON for this release, such
+as one written by a later release, one with no session id, LinkedID or server id, or one that holds a null
+participant, event or held channel, a participant without its unique id, channel or technology, or a hold time too
+long to add to), log a Warning with its session id, and go on with the rest; up to 2.11.x one such record could fail
+the whole read. A record that leaves out, or holds as null, its participants, events or metadata is read with none of
+them instead of failing. The Postgres sweep reads the expired rows in session-id order, page after page, past every
+row it read, ended or skipped; a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`,
+either `GetByLinkedIdAsync`) still throws on a record it cannot read, and now also on one with no session id, LinkedID
+or server id, one with any of the unusable parts above, or one that holds a JSON `null`, which up to 2.11.x it
+returned as a call with that part missing or null, or as no call (or, in a lookup, skipped as another server's call).
+A key that does not exist is still no call. The Redis store's `DeleteAsync` needs only the record's keys, so it still
+deletes a record with an unusable part.
 
 The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
 written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.

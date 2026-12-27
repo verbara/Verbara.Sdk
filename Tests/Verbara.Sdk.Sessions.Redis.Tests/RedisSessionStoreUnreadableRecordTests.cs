@@ -32,12 +32,24 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     private const string NoServer =
         """{"sessionId":"%ID%","linkedId":"%L%","serverId":null,"state":"Connected"}""";
 
+    /// <summary>A record with every key whose only participant is null: rebuilt, the call fails when its caller is read.</summary>
+    private const string NullParticipant =
+        """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":"Connected","participants":[null]}""";
+
+    private const string NullEvent =
+        """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":"Connected","events":[null]}""";
+
     private readonly UnreadableKeyLogger _log = new();
 
-    private RedisSessionStore CreateStore()
+    private RedisSessionStore CreateStore(TimeSpan? ttl = null)
     {
-        var store = new RedisSessionStore(_fixture.Redis,
-            new RedisSessionStoreOptions { KeyPrefix = Prefix, CompletedRetention = TimeSpan.FromMinutes(10) });
+        var store = new RedisSessionStore(_fixture.Redis, new RedisSessionStoreOptions
+        {
+            KeyPrefix = Prefix,
+            CompletedRetention = TimeSpan.FromMinutes(10),
+            ActiveRecordTtl = ttl,
+        });
+        if (ttl is not null) store.ArmMaintenance();
         store.MaintenanceLogger = _log;
         return store;
     }
@@ -87,9 +99,59 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
+    public async Task GetActiveAsync_ShouldReturnTheReadableRecords_WhenAPartOfOneRecordCannotBeUsed(string record)
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilAsync("s-2", "L-s-2", record: record);
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "a record with a part no call can be rebuilt from is unreadable too, and logged");
+    }
+
+    [Theory]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
+    public async Task MaintainAsync_ShouldGiveTheReadableRecordsADeadline_WhenAPartOfOneRecordCannotBeUsed(string record)
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await old.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilAsync("s-2", "L-s-2", record: record);
+
+        await CreateStore(TimeSpan.FromMinutes(5)).MaintainAsync([], CancellationToken.None);
+
+        var db = _fixture.Redis.GetDatabase();
+        (await db.KeyTimeToLiveAsync($"{Prefix}session:s-1")).Should().NotBeNull();
+        (await db.KeyTimeToLiveAsync($"{Prefix}session:s-3")).Should().NotBeNull();
+        _log.Keys.Should().Equal(["s-2"], "the record that cannot be used is skipped and its key logged");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldDeleteTheRecord_WhenOnlyAPartADeleteDoesNotUseCannotBeUsed()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
+        await SpoilAsync("s-1", record: NullParticipant);
+
+        await store.DeleteAsync("s-1", CancellationToken.None);
+
+        var db = _fixture.Redis.GetDatabase();
+        (await db.KeyExistsAsync($"{Prefix}session:s-1")).Should().BeFalse("a delete needs the record's keys alone");
+        (await db.KeyExistsAsync($"{Prefix}idx:linked-by-server:L-1")).Should().BeFalse("its LinkedID entry goes with it");
+    }
+
+    [Theory]
     [InlineData(Unreadable)]
     [InlineData(NoServer)]
     [InlineData("null")]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
     public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(string record)
     {
         var store = CreateStore();
@@ -105,6 +167,8 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(Unreadable)]
     [InlineData(NoServer)]
     [InlineData("null")]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
     public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead(
         string record)
     {

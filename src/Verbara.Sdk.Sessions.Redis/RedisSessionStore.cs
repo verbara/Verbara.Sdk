@@ -538,8 +538,8 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         batch.Execute();
         var values = await Task.WhenAll(getTasks).WaitAsync(ct).ConfigureAwait(false);
 
-        // Each record on its own: one that cannot be read (a later release's shape, a record with no key) is skipped
-        // and its key logged, and the rest of the list is returned.
+        // Each record on its own: one that cannot be read (a later release's shape, a record with no key or with a part
+        // no call can be rebuilt from) is skipped and its key logged, and the rest of the list is returned.
         for (var i = 0; i < values.Length; i++)
         {
             if (ReadOneOfMany(values[i], memberIds[i].ToString()) is { } snapshot)
@@ -557,7 +557,7 @@ public sealed partial class RedisSessionStore : SessionStoreBase
 
         // Read session first to get linkedId
         var value = await db.StringGetAsync(SessionKey(sessionId)).ConfigureAwait(false);
-        var snapshot = Deserialize(value);
+        var snapshot = value.IsNullOrEmpty ? null : CallSessionSnapshot.ReadOneForItsKeys(value.ToString());
 
         ct.ThrowIfCancellationRequested();
 

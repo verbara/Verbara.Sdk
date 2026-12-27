@@ -29,6 +29,17 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     private const string NoServer =
         """{"sessionId":"x","linkedId":"x","serverId":null,"state":"Connected"}""";
 
+    /// <summary>A record with every key whose only participant is null: rebuilt, the call fails when its caller is read.</summary>
+    private const string NullParticipant =
+        """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"Connected","participants":[null]}""";
+
+    private const string NullEvent =
+        """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"Connected","events":[null]}""";
+
+    /// <summary>A record whose hold time cannot take the running hold: rebuilt, the call fails when it is ended.</summary>
+    private const string HoldTimeTooLong =
+        """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"OnHold","holdStartedAt":"2026-12-01T10:00:00+00:00","accumulatedHoldTime":"10675199.02:48:05.4775807"}""";
+
     private readonly PostgresFixture _fixture;
     private readonly UnreadableKeyLogger _log = new();
 
@@ -144,9 +155,71 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooLong)]
+    public async Task GetActiveAsync_ShouldReturnTheReadableRows_WhenAPartOfOneRowCannotBeUsed(string record)
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-2'", record);
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "a row with a part no call can be rebuilt from is unreadable too, and logged");
+    }
+
+    [Theory]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooLong)]
+    public async Task MaintainAsync_ShouldEndTheReadableExpiredRows_WhenAPartOfTheFirstRowInKeyOrderCannotBeUsed(string record)
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "a-1", "s-1", "s-2" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 'a-1'", record);
+        await AgeAsync("true");
+
+        var store = CreateStore(Ttl, arm: true);
+        var maintain = async () => await store.MaintainAsync([], CancellationToken.None);
+
+        await maintain.Should().NotThrowAsync("one row must not stop the run");
+        (await ActiveCountAsync("session_id IN ('s-1', 's-2')")).Should().Be(0, "every readable expired row behind it is ended");
+        (await ActiveCountAsync("session_id = 'a-1'")).Should().Be(1, "the row that cannot be used stays active, skipped");
+        _log.Keys.Should().Equal(["a-1"], "its key is logged");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldEndEveryExpiredRow_WhenTheFirstRecordsEndingIsNotInUtc()
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "a-1", "s-1", "s-2" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        // Readable: only its offset is one a timestamptz parameter does not take.
+        await SpoilAsync("session_id = 'a-1'",
+            """{"sessionId":"a-1","linkedId":"x","serverId":"server-a","state":"Completed","completedAt":"2026-12-01T10:00:00-05:00"}""");
+        await AgeAsync("true");
+
+        var store = CreateStore(Ttl, arm: true);
+        var maintain = async () => await store.MaintainAsync([], CancellationToken.None);
+
+        await maintain.Should().NotThrowAsync("one row must not stop the run");
+        (await ActiveCountAsync("true")).Should().Be(0, "every expired row is ended");
+        (await ScalarAsync<DateTime>($"SELECT completed_at FROM {Table} WHERE session_id = 'a-1'"))
+            .Should().Be(new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc), "the ending is the same instant");
+        _log.Keys.Should().BeEmpty("the record was read");
+    }
+
+    [Theory]
     [InlineData(Unreadable)]
     [InlineData(NoServer)]
     [InlineData("null")]
+    [InlineData(NullParticipant)]
+    [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooLong)]
     public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead(string record)
     {
         var store = CreateStore();

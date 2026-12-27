@@ -188,7 +188,9 @@ internal sealed class CallSessionSnapshot
     /// cannot be read returns <see langword="false"/> with its <paramref name="error"/>, so the caller skips it, logs
     /// its key and reads the rest. A read of one record, by its key or as the one answer to a lookup, does not use
     /// this: it fails, as the caller asked for that record. A record that parses but holds no session id, LinkedID or
-    /// server id is unreadable too: no call can be rebuilt from it.
+    /// server id, or a part <see cref="UnusablePart"/> names, is unreadable too: no call can be rebuilt from it. This is
+    /// the one guard a record of several has: what a caller does with it next (rebuild it, end it, write it back) runs
+    /// under none, so a value that would fail there is refused here.
     /// </summary>
     internal static bool TryReadOneOfMany(string json, out CallSessionSnapshot? snapshot, out JsonException? error)
     {
@@ -203,7 +205,7 @@ internal sealed class CallSessionSnapshot
             return false;
         }
 
-        error = MissingKey(snapshot) is { } missing ? NoCall(missing) : null;
+        error = Unreadable(snapshot);
         if (error is null) return true;
         snapshot = null;
         return false;
@@ -211,14 +213,33 @@ internal sealed class CallSessionSnapshot
 
     /// <summary>
     /// Reads one stored record asked for by its key, or one candidate of a lookup: a record that cannot be read throws,
-    /// the one that parses but holds no session id, LinkedID or server id included, and so does a stored JSON
-    /// <c>null</c>, which is a value no call can be rebuilt from, not an absent record (the store reads an absent key
-    /// as no record before it calls this).
+    /// the one that parses but holds no session id, LinkedID or server id, or a part <see cref="UnusablePart"/> names,
+    /// included, and so does a stored JSON <c>null</c>, which is a value no call can be rebuilt from, not an absent
+    /// record (the store reads an absent key as no record before it calls this).
     /// </summary>
     internal static CallSessionSnapshot ReadOne(string json)
     {
         var snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
+        return Unreadable(snapshot) is { } error ? throw error : snapshot!;
+    }
+
+    /// <summary>
+    /// Reads one stored record for its keys alone, as a delete does: it throws where <see cref="ReadOne"/> does, except
+    /// on a part <see cref="UnusablePart"/> names, which a delete does not use and must not be kept from removing.
+    /// </summary>
+    internal static CallSessionSnapshot ReadOneForItsKeys(string json)
+    {
+        var snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
         return MissingKey(snapshot) is { } missing ? throw NoCall(missing) : snapshot!;
+    }
+
+    /// <summary>Why no call can be rebuilt from <paramref name="snapshot"/>, or <see langword="null"/> when one can.</summary>
+    private static JsonException? Unreadable(CallSessionSnapshot? snapshot)
+    {
+        if (MissingKey(snapshot) is { } missing) return NoCall(missing);
+        return UnusablePart(snapshot!) is { } part
+            ? new JsonException($"The stored record holds a value in {part} that cannot be used, so no call can be rebuilt from it.")
+            : null;
     }
 
     private static JsonException NoCall(string missing) =>
@@ -235,6 +256,48 @@ internal sealed class CallSessionSnapshot
         { ServerId: null } => "serverId",
         _ => null,
     };
+
+    /// <summary>
+    /// The first member of <paramref name="snapshot"/> that holds a value the call cannot be used with, or
+    /// <see langword="null"/>: a null participant, one without its unique id, channel or technology, a null event, a null
+    /// held channel (no end of hold would ever name it), or an accumulated hold time that the running hold would take
+    /// past what a <see cref="TimeSpan"/> holds. The reader applies no nullability of its own, and no release writes any
+    /// of them. A null metadata value is not one: a host can store it, and nothing reads it.
+    /// </summary>
+    private static string? UnusablePart(CallSessionSnapshot snapshot)
+    {
+        // Lists enumerated as lists, and a null one passed over, so the check allocates nothing.
+        if (snapshot.Participants is { } participants)
+        {
+            foreach (var participant in participants)
+            {
+                if (participant is null or { UniqueId: null } or { Channel: null } or { Technology: null })
+                    return "participants";
+            }
+        }
+
+        if (snapshot.Events is { } events)
+        {
+            foreach (var callEvent in events)
+            {
+                if (callEvent is null) return "events";
+            }
+        }
+
+        if (snapshot.HeldChannels is { } held)
+        {
+            foreach (var channel in held)
+            {
+                if (channel is null) return "heldChannels";
+            }
+        }
+
+        return snapshot.AccumulatedHoldTime > LongestAccumulatedHold ? "accumulatedHoldTime" : null;
+    }
+
+    /// <summary>The most hold time a record can carry so that the longest hold two instants make still adds to it.</summary>
+    private static readonly TimeSpan LongestAccumulatedHold =
+        TimeSpan.MaxValue - (DateTimeOffset.MaxValue - DateTimeOffset.MinValue);
 
     /// <summary>The state as stored: the left-alone state is stored as connected (plus its mark).</summary>
     private static CallSessionState Stored(CallSessionState state) =>

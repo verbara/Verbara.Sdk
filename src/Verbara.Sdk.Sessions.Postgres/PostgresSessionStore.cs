@@ -444,8 +444,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var rows = await _dataSource.QueryListAsync(_getActiveSql,
             static _ => { }, static r => (Id: r.GetString("session_id"), Json: r.GetStringOrNull("snapshot")), ct)
             .ConfigureAwait(false);
-        // Each row on its own: one that cannot be read (a later release's shape, a record with no key) is skipped and
-        // its key logged, and the rest of the list is returned.
+        // Each row on its own: one that cannot be read (a later release's shape, a record with no key or with a part
+        // no call can be rebuilt from) is skipped and its key logged, and the rest of the list is returned.
         var sessions = new List<CallSession>(rows.Count);
         foreach (var (id, json) in rows)
         {
@@ -738,7 +738,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
                 session.TryEndUntracked();
                 var snapshot = CallSessionSnapshot.FromSession(session);
                 var json = Serialize(snapshot);
-                var completedAt = snapshot.CompletedAt ?? DateTimeOffset.UtcNow;
+                // In UTC, the only offset a timestamptz parameter takes: a stored ending with another one would throw here.
+                var completedAt = (snapshot.CompletedAt ?? DateTimeOffset.UtcNow).ToUniversalTime();
                 total += await _dataSource.ExecuteAsync(_sweepEndSql,
                     p =>
                     {
