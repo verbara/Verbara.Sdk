@@ -14,7 +14,9 @@ Implements cluster-wide mutual exclusion against a single Postgres table (`clust
 
 The lock semantics match `IDistributedLock`: TryAcquire returns true if the caller now holds the lock; re-acquisition by the same owner refreshes the expiry; Release removes the row naming the supplied owner whether or not it expired, and is a no-op when the row is absent or names another owner; `TryReleaseAsync` also reports whether it removed the row.
 
-The lock sets no isolation level, so it runs at the server's default. At `READ COMMITTED`, the PostgreSQL default, a release that waits for a concurrent change of its row checks the owner again and answers. If `default_transaction_isolation` is `repeatable read`, such a release can fail instead with a serialization error (SQLSTATE `40001`) that removes nothing; release again.
+A release takes two round trips: it reads the row's version (`xmin`), then deletes that version only. So a release that reaches the server late, after its call was cancelled, timed out or lost its connection, never removes the row the same owner acquired or renewed after the call ended or was cancelled. Whether a call that threw removed the row it set out to release stays unknown. If the owner renews an unexpired lock while its release runs, the renewed row is removed and the answer is `true`; if it acquires the lock anew (the row had expired, or was removed), the new row stays and the answer is `false`.
+
+The lock sets no isolation level, so it runs at the server's default. At `READ COMMITTED`, the PostgreSQL default, a release that waits for a concurrent change of its row checks the owner and the version again and answers. If `default_transaction_isolation` is `repeatable read`, such a release can fail instead with a serialization error (SQLSTATE `40001`) that removes nothing; release again.
 
 ### Since when the owner holds the lock (`acquired_at`)
 
