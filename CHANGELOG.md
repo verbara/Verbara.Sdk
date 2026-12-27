@@ -315,7 +315,7 @@ Three dependency floors rose since 2.11.0:
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.5.15 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
+- **StackExchange.Redis 3.5.15 or later** (#754, #825) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
   release and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
@@ -324,7 +324,7 @@ that pins it with central transitive pinning fails with NU1109, until it moves t
 does not pin them sees nothing. See
 [the migration guide](docs/guides/migration-2.12.0.md#dependencies).
 
-### Security: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes two advisories
+### Security: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes two advisories (#825)
 
 StackExchange.Redis 3.0.0 to 3.5.0 is affected by two advisories its maintainers published, both fixed in 3.5.15:
 
