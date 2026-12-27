@@ -64,7 +64,7 @@
 
   <!-- Redis (spike validation) -->
   <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.15" />
   </ItemGroup>
 
   <!-- NATS (Verbara.Sdk.Push.Nats bridge) -->
@@ -79,11 +79,11 @@
 
   <!-- OpenTelemetry (Verbara.Sdk.OpenTelemetry batteries-included package) -->
   <ItemGroup>
-    <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
+    <PackageVersion Include="OpenTelemetry" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.22.0-beta.1" />
   </ItemGroup>
 
   <!-- Source generators -->
@@ -134,7 +134,7 @@
          deliberate over WireMock.Net.Minimal: "Minimal" pulls OpenApiParser/NSwag and resolves
          Newtonsoft.Json 9.0.1 and System.Text.Encodings.Web 4.7.1, both carrying advisories that
          would trip dependency-review's fail-on-severity: high. -->
-    <PackageVersion Include="WireMock.Net" Version="2.36.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.37.0" />
   </ItemGroup>
 
   <!-- Benchmark dependencies -->

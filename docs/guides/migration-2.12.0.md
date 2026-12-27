@@ -29,6 +29,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Agi` | [An AGI environment block Asterisk would not write is refused](#an-agi-environment-block-asterisk-would-not-write-is-refused) | behaviour, new exception, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
@@ -52,9 +53,11 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A stored session that cannot be read is skipped by a list read and by the maintenance](#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
+| `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
-| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.0 or later](#stackexchangeredis-350-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.15 or later](#stackexchangeredis-3515-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.22](#opentelemetry-122) | dependency floor (restore error on an older pin), upstream behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
@@ -1074,6 +1077,45 @@ After:
 await channel.ExecAsync("Set", "GREETING=hello world", cancellationToken);
 ```
 
+### An AGI environment block Asterisk would not write is refused
+
+**What changed.** Before a script runs, Asterisk sends a block of `agi_<name>: <value>` lines, each variable once and
+in a fixed order. Up to 2.11.x the reader kept the last copy of a repeated variable, and kept any other `name: value`
+line too, so a value holding a line feed could add a line shaped like `agi_network_script` and choose the script the
+server ran. From 2.12.0 the whole block is refused when:
+
+- a line is not an `agi_` variable line (`agi_`, then ASCII letters, digits or `_`, then `:`);
+- a variable comes twice; or
+- a variable Asterisk writes comes after one it writes later.
+
+The order is: `agi_network`, `agi_network_script`, `agi_request`, `agi_channel`, `agi_language`, `agi_type`,
+`agi_uniqueid`, `agi_version`, `agi_callerid`, `agi_calleridname`, `agi_callingpres`, `agi_callingani2`,
+`agi_callington`, `agi_callingtns`, `agi_dnid`, `agi_rdnis`, `agi_context`, `agi_extension`, `agi_priority`,
+`agi_enhanced`, `agi_accountcode`, `agi_threadid`, then `agi_arg_1`, `agi_arg_2` and so on. Any of them can be
+missing. An `agi_` variable that is not in this list is accepted once, anywhere.
+
+| You use | On a refused block |
+|---|---|
+| `FastAgiServer` | runs no script, does not call your `IMappingStrategy`, logs one Warning with the rule broken and the line number, and closes the connection |
+| `AgiRequest.Parse`, `FastAgiReader.ReadRequestAsync` | throws `AgiException` with the same reason |
+
+**Who is affected.**
+
+- A FastAGI peer of your own, such as a test double or a load generator, that repeats a variable, writes the variables
+  in another order or adds lines that are not `agi_` variables: its connection is closed and no script runs.
+- Code that calls `AgiRequest.Parse` or `FastAgiReader.ReadRequestAsync` with such lines: it now gets an exception.
+- Calls from Asterisk are affected only when a value in the block holds a line feed.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** Write each variable once and in the order above, and catch `AgiException` where you parse a block
+yourself. If the Warning appears for calls from Asterisk, look in the dialplan for what puts a line feed in the caller
+number, the caller name or another value of the block, and remove it before the `AGI` step.
+
+**What it does not catch.** A value holding two line feeds in a row (or with only carriage returns between them) ends
+the block at the empty line inside it, and the lines before it can be ones Asterisk writes. A line feed in the last
+value of the block can add a further `agi_arg_` line. Do not take a script's choice or its permissions from a value a
+caller controls.
+
 ### AGI scripts and an activity's late endings leave the caller's context
 
 **If you start a FastAGI server from a UI thread or another thread with a `SynchronizationContext`.** Up to 2.11.x its
@@ -1759,9 +1801,36 @@ rollback. Nothing reports a compiler error and no public symbol changes.
 
 **What to do.** Nothing. Watch for the Warning: a record skipped on every run is one no process of yours can read.
 
+## Cluster locks
+
+### `IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock
+
+**Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
+already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
+`TryAcquireAsync` and `ReleaseAsync` is not affected, and this change does not break a binary of it built against 2.11.x.
+
+`IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
+It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
+no other owner has taken; `false` when it removed nothing (the lock was never taken, was already released, or another
+owner holds it). A call that throws after the release was sent leaves the outcome unknown: the removal may have
+happened, or may still happen after the exception and remove a lock the same owner name renewed or acquired in the
+meantime. A later `false` does not prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the
+same entries without reporting.
+
+The member is abstract, so the change is source- and binary-breaking for an implementation of your own. Its source
+reports `CS0535` (`'CustomLock' does not implement interface member 'IDistributedLock.TryReleaseAsync(string, string,
+CancellationToken)'`) until it adds the member. A binary built against 2.11.x that holds it fails with
+`TypeLoadException` when the class is loaded (`Method 'TryReleaseAsync' in type 'CustomLock' … does not have an
+implementation`). So add the member, rebuild the assembly that holds the class, and deploy it together with 2.12.0.
+Implement it as an atomic compare-and-remove: remove the entry only while it still names `owner`, and return whether you
+removed it.
+
+`InMemoryDistributedLock` also changes behaviour: a release that raced another owner's takeover of an expired lock could
+delete the new owner's lock; it no longer does.
+
 ## Dependencies
 
-Three packages the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
+Four libraries the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
 restore names the package and both versions:
 
 - A project that references the library itself at an older version fails restore with NU1605 (a warning the .NET SDK
@@ -1781,15 +1850,31 @@ references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
-### StackExchange.Redis 3.5.0 or later
+### StackExchange.Redis 3.5.15 or later
 
-**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.0`. 2.11.0 declared
-`>= 3.4.35`.
+**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.15`. 2.11.0 declared
+`>= 3.4.35`. 3.5.15 addresses two advisories in the client:
+[GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6) (a
+hostile server could make the client buffer gigabytes for one reply) and
+[GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33) (the
+password could reach structured logs).
 
-**Who is affected.** An application that references or pins `StackExchange.Redis` below 3.5.0, as above.
+For the first, 3.5.15 adds a maximum reply size, and its default is 2 GiB: upgrading alone still lets a hostile server
+make the client buffer up to that much for one reply.
 
-**What to do.** Move the pin to 3.5.0 or later. It is a minor release: read its release notes if your own code uses
-the library directly.
+That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
+floor for its six `Microsoft.Extensions.*` dependencies, so all of them rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
+declares `>= 10.0.0`.
+
+**Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
+`StackExchange.Redis` below 3.5.15 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16.
+
+**What to do.** Move the `StackExchange.Redis` pin to 3.5.15 or later and those `Microsoft.Extensions.*` pins to 10.0.16
+or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
+string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0 and 3.5.15 release notes if your own
+code uses the library directly. If you give the client an
+`ILoggerFactory` and authenticate with a password, follow GHSA-jjm8-4h9p-fx33 to check the logs you already have:
+upgrading does not remove a password from them.
 
 ### NATS.Client.Core 3.4.1 or later
 
@@ -1799,6 +1884,51 @@ the library directly.
 
 **What to do.** Move the pin to 3.4.1 or later. It is a minor release: read its release notes if your own code uses
 the library directly.
+
+### OpenTelemetry 1.22
+
+**What changed.** `Verbara.Sdk.OpenTelemetry` declares its five OpenTelemetry packages at `>= 1.22.0`
+(`OpenTelemetry.Exporter.Prometheus.AspNetCore` at `>= 1.22.0-beta.1`). 2.11.0 declared 1.21.0 and 1.21.0-beta.1.
+OpenTelemetry 1.22 changes four behaviours:
+
+- The `HttpClient` the OTLP exporter creates no longer keeps cookies from the endpoint's responses.
+- With `ExportProcessorType.Simple`, the OTLP exporter sends each span from a thread of the processor. The call that
+  ends a span can return before the span is sent, and at most 2048 spans wait before further ones are dropped.
+- `Baggage.Current` flows into an awaited method as a snapshot: a change made there no longer reaches the caller. The
+  static `Baggage` helpers use an empty baggage you pass them, where they used `Baggage.Current`.
+- On .NET outside Windows, with the experimental OTLP disk retry on, creating the exporter throws
+  `UnauthorizedAccessException` when the retry directory, or one above it, is writable by its group or by other users,
+  `/tmp` included.
+- With batch export, the default, `ForceFlush()` waits for exports still in progress. It can take longer, or return
+  `false` where it reported success too early.
+
+**Who is affected.** An application that references or pins any of the five below 1.22, as above, or that pins another
+OpenTelemetry package they need, such as `OpenTelemetry.Api`, below 1.22 with central transitive pinning (NU1109). For
+the behaviours:
+
+- one whose OTLP endpoint, or the load balancer in front of it, relies on a cookie it set (session affinity);
+- one that sets `ExportProcessorType.Simple` and counts on a span being sent when it ends, for example in a
+  short-lived process or a test;
+- one that writes `Baggage.Current` in an awaited method and reads it in the caller, or passes an empty baggage to a
+  static `Baggage` helper;
+- one that turned on the disk retry (`OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=disk`).
+
+An application that calls `WithAllSources()` with `WithOtlpExporter`, `WithPrometheusExporter` or `WithConsoleExporter`
+and does none of the above needs no change: the default endpoint, protocol, headers and timeout, the
+`OTEL_EXPORTER_OTLP_*` settings and the SDK's metric names are the same.
+
+**What to do.** Move every OpenTelemetry pin together, never one alone. Then, for what applies to you:
+
+- Cookies: set a fixed one through `Headers` (`o.Headers = "Cookie=route=a"`), or give the exporter a client that keeps
+  them through `HttpClientFactory`. Over HTTP/protobuf in a host that registers `IHttpClientFactory`, the exporter takes
+  its client from there, and that client keeps cookies as before.
+- `Simple`: call `ForceFlush()` on the `TracerProvider` where you need the spans sent, and check that it returned `true`.
+- Baggage: return the changed baggage from the method and assign it to `Baggage.Current` in the caller. The AppContext
+  switch `OpenTelemetry.Baggage.AllowUnsafeLegacyFlow`, set at startup, restores the old flow for the time being.
+- Disk retry: point it at a directory only the application's user can write to, under parents that user or root owns.
+  A directory an older version created keeps its permissions, so tighten it by hand. Where the platform sets the
+  permissions of the volume (a Kubernetes `emptyDir`, an OpenShift volume) and nobody else can reach it,
+  `OTEL_DOTNET_EXPERIMENTAL_OTLP_DISK_RETRY_CHECK_PERMISSIONS=false` turns the check off.
 
 ## Database schema
 

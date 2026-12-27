@@ -12,7 +12,9 @@ Implements cluster-wide mutual exclusion against a single Postgres table (`clust
 | `ClusterPostgresServiceCollectionExtensions.AddPostgresDistributedLock(...)` | DI registration entry point. |
 | `Migrations.MigrationRunner.EnsureSchemaAsync(...)` | One-shot idempotent migration runner. |
 
-The lock semantics match `IDistributedLock`: TryAcquire returns true if the caller now holds the lock; re-acquisition by the same owner refreshes the expiry; Release is a no-op when not currently owned by the supplied owner.
+The lock semantics match `IDistributedLock`: TryAcquire returns true if the caller now holds the lock; re-acquisition by the same owner refreshes the expiry; Release removes the row naming the supplied owner whether or not it expired, and is a no-op when the row is absent or names another owner; `TryReleaseAsync` also reports whether it removed the row.
+
+The lock sets no isolation level, so it runs at the server's default. At `READ COMMITTED`, the PostgreSQL default, a release that waits for a concurrent change of its row checks the owner again and answers. If `default_transaction_isolation` is `repeatable read`, such a release can fail instead with a serialization error (SQLSTATE `40001`) that removes nothing; release again.
 
 ### Since when the owner holds the lock (`acquired_at`)
 
