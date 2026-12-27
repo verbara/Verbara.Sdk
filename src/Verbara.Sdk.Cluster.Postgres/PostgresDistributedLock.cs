@@ -47,7 +47,12 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// <see cref="ReleaseAsync"/> does the same and discards the answer.
 /// </para>
 /// <para>
-/// A call that throws leaves unknown whether the row it read was removed: the server may have committed the DELETE already, or
+/// If the row read again is the very version the DELETE named, nobody wrote it and the database refused the DELETE (a trigger
+/// or a row-security policy). The row still names the owner, so the call throws <see cref="InvalidOperationException"/>
+/// instead of answering <c>false</c>.
+/// </para>
+/// <para>
+/// Any other call that throws leaves unknown whether the row it read was removed: the server may have committed the DELETE already, or
 /// may still run it. The guarantee for later rows rests on transaction ids not being handed out twice while a DELETE is on its
 /// way; a server that lost committed transactions in a failover, or used up the 32-bit id space, could repeat one.
 /// </para>
@@ -146,9 +151,13 @@ internal sealed class PostgresDistributedLock : IDistributedLock
             current = await ReadVersionAsync(resource, owner, cancellationToken).ConfigureAwait(false);
 
             // Nobody wrote the row, yet the DELETE matched nothing: the database refuses it (a trigger or a row-security
-            // policy) and would refuse it for ever.
+            // policy) and would refuse it for ever. Not false, which says that this owner no longer holds the lock.
             if (current?.Version == tried)
-                return false;
+            {
+                throw new InvalidOperationException(
+                    $"The lock on '{resource}' was not released: the database refused to delete its row, which still names the owner. " +
+                    "Look for a trigger or a row-security policy on cluster_distributed_lock.");
+            }
         }
 
         return false;
