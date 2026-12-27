@@ -295,9 +295,9 @@ public sealed class CallerCauseSharedProofTests
     /// <summary>
     /// Calls open from several threads while the markers placed on no call keep counting up. Every marker counted as
     /// queued before a call's arrival is delivered before it, so the call's proof must hold at least that count: one that
-    /// holds fewer was read before the change and given to a call opened after it. Live delivers one report at a time, so
-    /// the reads of the proof do not overlap here; <see cref="Read_ShouldHoldOnlyReadingsOfItsOwnTime_WhenReadsOverlap"/>
-    /// makes them.
+    /// holds fewer was read before the change and given to a call opened after it. Live delivers one report at a time unless
+    /// one runs past its turn, so the reads of the proof overlap here only then;
+    /// <see cref="Read_ShouldHoldOnlyReadingsOfItsOwnTime_WhenReadsOverlap"/> makes them overlap.
     /// </summary>
     [Fact]
     public async Task Open_ShouldNeverHoldAnOlderReading_WhenCallsOpenWhileTheReadingMoves()
