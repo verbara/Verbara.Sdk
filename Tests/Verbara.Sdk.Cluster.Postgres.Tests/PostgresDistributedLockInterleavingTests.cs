@@ -72,6 +72,30 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await ReadOwner(resource)).Should().BeNull("the release deleted the renewed row");
     }
 
+    [Theory]
+    [InlineData("repeatable read")]
+    [InlineData("serializable")]
+    public async Task TryReleaseAsync_ShouldThrowAndKeepTheRow_WhenARenewalCommitsWhileItWaitsAtAStricterIsolation(string isolation)
+    {
+        var resource = NewResource();
+        await using var releaser = new Caller(_fixture, isolation: isolation);
+        await using var renewer = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: false);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+
+        var renewal = renewer.Acquire(resource, "owner-A");
+        await WaitUntilBlocked(renewer, renewal);
+        var release = releaser.Release(resource, "owner-A");
+        await WaitUntilBlocked(releaser, release);
+        await gate.CommitAsync();
+
+        (await renewal).Should().BeTrue("owner-A renews its own lock");
+        (await release.Invoking(call => call).Should().ThrowAsync<PostgresException>())
+            .Which.SqlState.Should().Be(PostgresErrorCodes.SerializationFailure);
+        (await ReadOwner(resource)).Should().Be("owner-A", "a release that failed to serialize removes nothing");
+        (await releaser.Release(resource, "owner-A")).Should().BeTrue("released again, nothing competes for the row");
+    }
+
     [Fact]
     public async Task TryReleaseAsync_ShouldReturnFalseAndKeepTheRow_WhenItsOwnerAcquiresTheExpiredLockAgainWhileItWaits()
     {
@@ -458,11 +482,13 @@ public sealed class PostgresDistributedLockInterleavingTests
         private readonly NpgsqlDataSource _dataSource;
         private readonly PostgresDistributedLock _lock;
 
-        public Caller(PostgresFixture fixture, StatementLog? log = null, LateDeleteProxy? proxy = null)
+        public Caller(PostgresFixture fixture, StatementLog? log = null, LateDeleteProxy? proxy = null, string? isolation = null)
         {
             Name = $"caller-{Guid.NewGuid():N}";
             var builder = new NpgsqlDataSourceBuilder(fixture.ConnectionString);
             builder.ConnectionStringBuilder.ApplicationName = Name;
+            if (isolation is not null)
+                builder.ConnectionStringBuilder.Options = $"-c default_transaction_isolation={isolation.Replace(" ", "\\ ", StringComparison.Ordinal)}";
             if (log is not null)
                 builder.UseLoggerFactory(log);
             if (proxy is not null)
