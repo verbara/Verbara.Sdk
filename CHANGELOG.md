@@ -942,6 +942,37 @@ counts each fault once. An alert or dashboard on the old name reads 0 until it m
 compile. The number of instruments is unchanged. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-conference-subscriber-fault-counter-is-renamed).
 
+### Changed: `Verbara.Sdk.OpenTelemetry` moves to OpenTelemetry 1.22
+
+`Verbara.Sdk.OpenTelemetry` now declares `OpenTelemetry`, `OpenTelemetry.Extensions.Hosting`,
+`OpenTelemetry.Exporter.OpenTelemetryProtocol` and `OpenTelemetry.Exporter.Console` at `>= 1.22.0` instead of
+`>= 1.21.0`, and `OpenTelemetry.Exporter.Prometheus.AspNetCore` at `>= 1.22.0-beta.1` instead of `>= 1.21.0-beta.1`, so
+the five packages move together. An application that references one of them itself below the new floor fails restore
+until it moves. Upstream changes an application can see, breaking ones first:
+
+- **OTLP cookies (upstream breaking):** the `HttpClient` the exporter creates no longer keeps a cookie the endpoint sets
+  and sends it back. This reaches `WithOtlpExporter` with its defaults. A `Cookie` set through `Headers` is still sent.
+  Over HTTP/protobuf in a host that registers `IHttpClientFactory`, the exporter uses the host's client, which keeps
+  cookies as before.
+- **OTLP `ExportProcessorType.Simple` (upstream breaking):** a span is exported by a thread of the processor, not by the
+  thread that ended it, so it may not have been sent when the call that ended it returns, and at most 2048 wait before
+  further ones are dropped. `ForceFlush()` waits for them. The default, `Batch`, is what `WithOtlpExporter` uses.
+- **`Baggage.Current` (upstream breaking):** a change made inside an awaited method no longer reaches its caller, and the
+  static `Baggage` helpers honour an empty baggage passed to them. The SDK does not use baggage.
+- **Experimental OTLP disk retry, on non-Windows (upstream breaking):** a retry directory under one that its group or
+  other users can write to, `/tmp` included, is refused. It is off unless an application turns it on.
+- **OTLP fixes:** a metrics batch above `MaxRequestSizeBytes` is sent as several requests instead of being dropped,
+  which with cumulative temporality stopped every metric until a restart; and a gRPC export over `https` recovers after
+  a connection that did not negotiate HTTP/2.
+- **Prometheus scrape:** metrics that do not fit in `MaxScrapeResponseSizeBytes` are left out, with an error event,
+  instead of failing the whole scrape with HTTP 500; counter and histogram points that end up as the same series are
+  added together, where only the first was served; and a tag named `__name__` is not written.
+
+The default endpoint (`http://localhost:4317`), protocol (gRPC), headers and timeout are unchanged, and so are the
+`OTEL_EXPORTER_OTLP_*` settings and the names the SDK's metrics are served under. New tests pin the exporter defaults,
+those settings, the cookie handling and the `Simple` export. No public API change. See
+[the migration guide](docs/guides/migration-2.12.0.md#opentelemetry-122).
+
 ### Changed: Dependabot no longer proposes Microsoft.Extensions version updates, or Npgsql and Microsoft.Bcl majors (#686, #739, #796)
 
 The daily NuGet update job ran out of time in most runs since October. Its Microsoft.Extensions group retried a version
