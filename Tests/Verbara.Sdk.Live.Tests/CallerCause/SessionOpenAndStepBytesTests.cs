@@ -20,20 +20,18 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// The exact bytes of two per-call costs of the session engine, read with the per-thread allocation counter: the
 /// dialplan step that leaves a pending call alone, and the episode state a call that opens with the caller-cause proof
 /// allocates at its open, with the proof when no earlier call opened on the same readings. Each is paid once per call,
-/// never per event. A byte more or less in what these readings compare fails here: a byte that every step pays, or one the
-/// open spends outside the episode state and the proof, does not show.
+/// never per event. A byte more or less in what these readings compare fails here, and so does a byte the read of the proof
+/// spends at every open. A byte that every step pays, or one the open spends outside the episode state, the proof and its
+/// read, does not show.
 /// </summary>
 /// <remarks>
-/// Every reading starts from a fresh manager and server built outside the measured round, so each round consumes state
-/// of its own. The calls are driven through the server's channel and bridge tables, the way a server delivers them.
+/// Every reading of a step or an open starts from a fresh manager and server built outside the measured round, so it
+/// consumes state of its own. The calls are driven through the server's channel and bridge tables, the way a server
+/// delivers them.
 /// </remarks>
 public sealed class SessionOpenAndStepBytesTests
 {
-    private const string ServerId = "srv-1";
-    private const int Calls = 100;
-
-    // A channel keeps its last 100 steps; filled first, each later step replaces one entry and the list never grows.
-    private const int FilledHistory = 101;
+    private const int Calls = Rig.Calls;
 
     // The frozen readings. A pending call's step: what entering the left-alone state costs on top of the step itself
     // (the step notice Live queues, 176 bytes; the episode state the left-alone instant is the first write of, 88; the
@@ -44,15 +42,6 @@ public sealed class SessionOpenAndStepBytesTests
     private const long PendingStepExtraBytes = 368;
     private const long ProvenEpisodeStateBytes = 120;
     private const long ProofBytes = 112;
-
-    private static readonly string[] Callers = Ids("1700000010.");
-    private static readonly string[] Agents = Ids("1700000011.");
-    private static readonly string[] CallerNames = Callers.Select(static id => "PJSIP/trunk-" + id).ToArray();
-    private static readonly string[] AgentNames = Agents.Select(static id => "PJSIP/agent-" + id).ToArray();
-    private static readonly string[] Bridges = Callers.Select(static id => "bridge-" + id).ToArray();
-
-    private static string[] Ids(string prefix) => Enumerable.Range(0, Calls)
-        .Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)).ToArray();
 
     [Fact]
     public void OnNewExten_ShouldCostExactlyTheLeftAloneEntryMore_WhenTheStepLeavesAPendingCallAlone()
@@ -187,8 +176,59 @@ public sealed class SessionOpenAndStepBytesTests
         (moved - unmoved).Should().Be(ProofBytes, "an open on the readings of the last one shares its proof");
     }
 
+    /// <summary>
+    /// The read of the proof alone, in absolute bytes: every open pays it, so one more object there is on both sides of a
+    /// difference between two opens and shows only here.
+    /// </summary>
+    [Fact]
+    public void ReadCallerCauseProof_ShouldAllocateNothingButANewProof_WhenItIsReadAtEveryOpen()
+    {
+        using var rig = new Rig();
+        rig.Build(overAmiConnection: true);
+        var reader = rig.ReaderOfTheProof();
+        CallerCauseProof? held = null;
+        var built = 0;
+
+        var unmoved = AllocationReadings.MeasureAfter(() => held = reader.Read(), () => Read(moveAReading: false));
+        var builtUnmoved = built;
+        var moved = AllocationReadings.MeasureAfter(static () => { }, () => Read(moveAReading: true));
+        var builtMoved = built;
+
+        using var scope = new AssertionScope();
+        held.Should().NotBeNull("premise: the SDK's own AMI connection gives the proof");
+        (builtUnmoved, builtMoved).Should().Be((0, Calls), "premise: only a reading that moved gives another proof");
+        unmoved.Should().Be(0, "a read that finds nothing moved hands out the proof the attachment holds");
+        moved.Should().Be(Calls * ProofBytes, "a read that finds a reading moved pays for the new proof and nothing else");
+
+        void Read(bool moveAReading)
+        {
+            built = 0;
+            for (var i = 0; i < Calls; i++)
+            {
+                if (moveAReading)
+                    reader.CountUnattributedMarker();
+                var proof = reader.Read();
+                if (!ReferenceEquals(proof, held))
+                    built++;
+                held = proof;
+            }
+        }
+    }
+
     private sealed class Rig : IDisposable
     {
+        public const int Calls = 100;
+        private const string ServerId = "srv-1";
+
+        // A channel keeps its last 100 steps; filled first, each later step replaces one entry and the list never grows.
+        private const int FilledHistory = 101;
+
+        private static readonly string[] Callers = Ids("1700000010.");
+        private static readonly string[] Agents = Ids("1700000011.");
+        private static readonly string[] CallerNames = Callers.Select(static id => "PJSIP/trunk-" + id).ToArray();
+        private static readonly string[] AgentNames = Agents.Select(static id => "PJSIP/agent-" + id).ToArray();
+        private static readonly string[] Bridges = Callers.Select(static id => "bridge-" + id).ToArray();
+
         private CallSessionManager? _manager;
         private VerbaraServer? _server;
         private AmiConnection? _ami;
@@ -272,6 +312,9 @@ public sealed class SessionOpenAndStepBytesTests
             }
         }
 
+        private static string[] Ids(string prefix) => Enumerable.Range(0, Calls)
+            .Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+
         public int Marked() => _manager!.ActiveSessions.Count(static s => s.AwaitsStepAfterEmptyLeave);
 
         public void ArriveAndAnswerAll()
@@ -326,6 +369,8 @@ public sealed class SessionOpenAndStepBytesTests
         }
 
         public void ArriveSecond() => Arrive(1);
+
+        public ProofReader ReaderOfTheProof() => new(_manager!, ServerId);
 
         public int ProvenCalls() => _manager!.ActiveSessions.Count(static s => s.CallerCauseProof is not null);
 

@@ -295,7 +295,9 @@ public sealed class CallerCauseSharedProofTests
     /// <summary>
     /// Calls open from several threads while the markers placed on no call keep counting up. Every marker counted as
     /// queued before a call's arrival is delivered before it, so the call's proof must hold at least that count: one that
-    /// holds fewer was read before the change and given to a call opened after it.
+    /// holds fewer was read before the change and given to a call opened after it. Live delivers one report at a time, so
+    /// the reads of the proof do not overlap here; <see cref="Read_ShouldHoldOnlyReadingsOfItsOwnTime_WhenReadsOverlap"/>
+    /// makes them.
     /// </summary>
     [Fact]
     public async Task Open_ShouldNeverHoldAnOlderReading_WhenCallsOpenWhileTheReadingMoves()
@@ -341,6 +343,89 @@ public sealed class CallerCauseSharedProofTests
         ProofOf(manager, Second).UnattributedMarkers.Should().Be(queued, "premise: every marker was counted");
 
         static string IdOf(int thread, int call) => string.Create(CultureInfo.InvariantCulture, $"t{thread}-{call}");
+    }
+
+    /// <summary>
+    /// The proof is read from several threads at once while two of its readings keep counting up. A reading only grows, so
+    /// the one a proof holds must lie between those taken just before and just after it was read: a lower one is a proof of
+    /// before a change given to a call opened after it, whichever thread stored it.
+    /// </summary>
+    [Fact]
+    public async Task Read_ShouldHoldOnlyReadingsOfItsOwnTime_WhenReadsOverlap()
+    {
+        const int threads = 4;
+        const int readsPerThread = 500_000;
+        await using var ami = UnopenedConnection();
+        await using var server = new VerbaraServer(ami, NullLogger<VerbaraServer>.Instance);
+        await using var manager = NewManager();
+        manager.AttachToServer(server, ServerId);
+        var reader = new ProofReader(manager, ServerId);
+        // Each count is bounded on both sides: raised before the engine's own count moves, and after it moved.
+        long faultsBegun = 0, faultsDone = 0, markersBegun = 0, markersDone = 0, wrong = 0, shared = 0;
+        var stop = false;
+        using var start = new Barrier(threads + 2);
+
+        TestThread[] movers =
+        [
+            Mover(() =>
+            {
+                Interlocked.Increment(ref faultsBegun);
+                reader.CountHandlerFault();
+                Interlocked.Increment(ref faultsDone);
+            }, spins: 40, "faults"),
+            Mover(() =>
+            {
+                Interlocked.Increment(ref markersBegun);
+                reader.CountUnattributedMarker();
+                Interlocked.Increment(ref markersDone);
+            }, spins: 90, "markers"),
+        ];
+        var readers = Enumerable.Range(0, threads).Select(t => TestThread.Create(() =>
+        {
+            start.SignalAndWait(TestContext.Current.CancellationToken);
+            CallerCauseProof? previous = null;
+            for (var i = 0; i < readsPerThread; i++)
+            {
+                var (faults, markers) = (Interlocked.Read(ref faultsDone), Interlocked.Read(ref markersDone));
+                var proof = reader.Read();
+                if (proof is null || proof.HandlerFaults < faults || proof.HandlerFaults > Interlocked.Read(ref faultsBegun)
+                    || proof.UnattributedMarkers < markers || proof.UnattributedMarkers > Interlocked.Read(ref markersBegun))
+                    Interlocked.Increment(ref wrong);
+                if (ReferenceEquals(proof, previous))
+                    Interlocked.Increment(ref shared);
+                previous = proof;
+            }
+        }, "reader-" + t.ToString(CultureInfo.InvariantCulture))).ToArray();
+
+        foreach (var thread in movers.Concat(readers))
+            thread.Start();
+        int ended;
+        try
+        {
+            ended = readers.Count(static r => r.Join(CallerCauseRig.Bound));
+        }
+        finally
+        {
+            Volatile.Write(ref stop, true);
+        }
+
+        ended += movers.Count(static m => m.Join(CallerCauseRig.Bound));
+
+        using var scope = new AssertionScope();
+        ended.Should().Be(threads + movers.Length, "premise: every thread ends");
+        shared.Should().BePositive("premise: some reads found nothing moved and shared the last proof");
+        shared.Should().BeLessThan(threads * (long)readsPerThread, "premise: the readings moved while the proof was read");
+        wrong.Should().Be(0, "a proof may hold no reading older or newer than its own read");
+
+        TestThread Mover(Action move, int spins, string name) => TestThread.Create(() =>
+        {
+            start.SignalAndWait(TestContext.Current.CancellationToken);
+            while (!Volatile.Read(ref stop))
+            {
+                move();
+                Thread.SpinWait(spins); // fence-allow: LOOP-DRIVER — spaces the moves so that some reads find none; no thread waits for it
+            }
+        }, name);
     }
 
     private static AmiConnection UnopenedConnection() => new(Options.Create(new AmiConnectionOptions()),
