@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Sessions;
 using Xunit;
@@ -70,6 +71,16 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
                 .Replace("%L%", linkedId, StringComparison.Ordinal)
                 .Replace("%S%", serverId, StringComparison.Ordinal));
 
+    /// <summary>Leaves the session's key holding an empty string, or a list instead of a string.</summary>
+    private async Task SpoilWithNoRecordAsync(string sessionId, bool anotherType)
+    {
+        var db = _fixture.Redis.GetDatabase();
+        await db.StringSetAsync($"{Prefix}session:{sessionId}", "");
+        if (!anotherType) return;
+        await db.KeyDeleteAsync($"{Prefix}session:{sessionId}");
+        await db.ListRightPushAsync($"{Prefix}session:{sessionId}", "x");
+    }
+
     [Fact]
     public async Task GetActiveAsync_ShouldReturnTheReadableRecords_WhenOneRecordCannotBeRead()
     {
@@ -132,6 +143,93 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
         _log.Keys.Should().Equal(["s-2"], "the record that cannot be used is skipped and its key logged");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetActiveAsync_ShouldReturnAndLogTheRest_WhenOneKeyHoldsNoRecord(bool anotherType)
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await store.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilWithNoRecordAsync("s-2", anotherType);
+
+        var active = await store.GetActiveAsync(CancellationToken.None);
+
+        active.Select(s => s.SessionId).Should().BeEquivalentTo(["s-1", "s-3"]);
+        _log.Keys.Should().Equal(["s-2"], "a key that exists and holds no record is not dropped silently");
+    }
+
+    [Fact]
+    public async Task GetActiveAsync_ShouldThrow_WhenTheServerRefusesAReadForAnotherReasonThanItsType()
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await old.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilWithNoRecordAsync("s-1", anotherType: true);
+        var db = _fixture.Redis.GetDatabase();
+        // A user that may read the active set and every call but s-2: one read is of the wrong type, one is refused.
+        await db.ExecuteAsync("ACL", "SETUSER", "partial", "reset", "on", ">pw", "+@all",
+            $"~{Prefix}sessions:*", $"~{Prefix}session:s-1", $"~{Prefix}session:s-3");
+        try
+        {
+            await using var redis = await ConnectionMultiplexer.ConnectAsync(
+                _fixture.ConnectionString + ",user=partial,password=pw");
+            var store = new RedisSessionStore(redis, new RedisSessionStoreOptions { KeyPrefix = Prefix });
+
+            var read = async () => await store.GetActiveAsync(CancellationToken.None);
+
+            await read.Should().ThrowAsync<RedisException>("a read the server refused is not an unreadable record");
+        }
+        finally
+        {
+            await db.ExecuteAsync("ACL", "DELUSER", "partial");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MaintainAsync_ShouldGiveTheReadableRecordsADeadline_WhenOneKeyHoldsNoRecord(bool anotherType)
+    {
+        var old = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2", "s-3" })
+            await old.SaveAsync(Connected(id, "L-" + id), CancellationToken.None);
+        await SpoilWithNoRecordAsync("s-2", anotherType);
+
+        await CreateStore(TimeSpan.FromMinutes(5)).MaintainAsync([], CancellationToken.None);
+
+        var db = _fixture.Redis.GetDatabase();
+        (await db.KeyTimeToLiveAsync($"{Prefix}session:s-1")).Should().NotBeNull();
+        (await db.KeyTimeToLiveAsync($"{Prefix}session:s-3")).Should().NotBeNull();
+        _log.Keys.Should().Equal(["s-2"], "the key that holds no record is skipped and logged");
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldGiveTheDeadlineToTheKeyItRead_WhenItsRecordNamesAnotherSession()
+    {
+        var old = CreateStore();
+        await old.SaveAsync(Connected("s-1"), CancellationToken.None);
+        await _fixture.Redis.GetDatabase().StringSetAsync($"{Prefix}session:s-1",
+            NullEvent.Replace("[null]", "[]", StringComparison.Ordinal).Replace("%ID%", "s-other", StringComparison.Ordinal));
+
+        await CreateStore(TimeSpan.FromMinutes(5)).MaintainAsync([], CancellationToken.None);
+
+        (await _fixture.Redis.GetDatabase().KeyTimeToLiveAsync($"{Prefix}session:s-1"))
+            .Should().NotBeNull("the key that was read is the one without an expiry");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldDeleteTheRecord_WhenItsValueIsEmpty()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
+        await SpoilWithNoRecordAsync("s-1", anotherType: false);
+
+        await store.DeleteAsync("s-1", CancellationToken.None);
+
+        (await _fixture.Redis.GetDatabase().KeyExistsAsync($"{Prefix}session:s-1")).Should().BeFalse();
+    }
+
     [Fact]
     public async Task DeleteAsync_ShouldDeleteTheRecord_WhenOnlyAPartADeleteDoesNotUseCannotBeUsed()
     {
@@ -150,6 +248,7 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(Unreadable)]
     [InlineData(NoServer)]
     [InlineData("null")]
+    [InlineData("")]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
     public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(string record)
@@ -167,6 +266,7 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(Unreadable)]
     [InlineData(NoServer)]
     [InlineData("null")]
+    [InlineData("")]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
     public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead(

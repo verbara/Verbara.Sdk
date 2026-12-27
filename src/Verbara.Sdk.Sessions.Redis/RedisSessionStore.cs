@@ -317,22 +317,50 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         JsonSerializer.Serialize(snapshot, SessionJsonContext.Default.CallSessionSnapshot);
 
     private static CallSessionSnapshot? Deserialize(RedisValue value) =>
-        value.IsNullOrEmpty
+        value.IsNull // an absent key; an empty value is a record that cannot be read
             ? null
             : CallSessionSnapshot.ReadOne(value.ToString());
 
     /// <summary>
-    /// One record of a list read or of the maintenance's reads: <see langword="null"/> for an empty value, and for a
-    /// record that cannot be read, which is logged with its session id. A read of one session, and each candidate of a
-    /// LinkedID lookup, deserialize with <see cref="Deserialize"/> instead and fail on such a record.
+    /// One record of a list read or of the maintenance's reads, whose reads <see cref="SettleAsync"/> has settled:
+    /// <see langword="null"/> for a key that does not exist, and for a record that cannot be read (a key that holds no
+    /// string included), which is logged with its session id. A read of one session, and each candidate of a LinkedID
+    /// lookup, deserialize with <see cref="Deserialize"/> instead and fail on such a record.
     /// </summary>
-    private CallSessionSnapshot? ReadOneOfMany(RedisValue value, string sessionId)
+    private async ValueTask<CallSessionSnapshot?> ReadOneOfManyAsync(Task<RedisValue> read, string sessionId)
     {
-        if (value.IsNullOrEmpty) return null;
+        if (read.Exception is { } wrongType)
+        {
+            LogUnreadableRecord(MaintenanceLogger, wrongType.InnerException, sessionId);
+            return null;
+        }
+
+        var value = await read.ConfigureAwait(false);
+        if (value.IsNull) return null;
         if (CallSessionSnapshot.TryReadOneOfMany(value.ToString(), out var snapshot, out var error)) return snapshot;
         LogUnreadableRecord(MaintenanceLogger, error, sessionId);
         return null;
     }
+
+    /// <summary>
+    /// Waits for the reads of several records. A key that holds something other than a string fails its own read only:
+    /// <see cref="ReadOneOfManyAsync"/> skips it. Any other failure is of the server or the connection, and is thrown.
+    /// </summary>
+    private static async ValueTask SettleAsync(Task<RedisValue>[] reads, CancellationToken ct)
+    {
+        try
+        {
+            await Task.WhenAll(reads).WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (RedisServerException) when (Array.TrueForAll(reads, static r => r.IsCompletedSuccessfully || IsWrongType(r)))
+        {
+            // Every read ended, and the ones that failed are logged where their records are read.
+        }
+    }
+
+    private static bool IsWrongType(Task read) =>
+        read.Exception?.InnerException is RedisServerException error
+        && error.Message.StartsWith("WRONGTYPE", StringComparison.Ordinal);
 
     /// <inheritdoc />
     public override async ValueTask SaveAsync(CallSession session, CancellationToken ct)
@@ -536,13 +564,13 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         }
 
         batch.Execute();
-        var values = await Task.WhenAll(getTasks).WaitAsync(ct).ConfigureAwait(false);
+        await SettleAsync(getTasks, ct).ConfigureAwait(false);
 
         // Each record on its own: one that cannot be read (a later release's shape, a record with no key or with a part
         // no call can be rebuilt from) is skipped and its key logged, and the rest of the list is returned.
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < getTasks.Length; i++)
         {
-            if (ReadOneOfMany(values[i], memberIds[i].ToString()) is { } snapshot)
+            if (await ReadOneOfManyAsync(getTasks[i], memberIds[i].ToString()).ConfigureAwait(false) is { } snapshot)
                 sessions.Add(snapshot.ToSession());
         }
 
@@ -783,17 +811,20 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         }
 
         batch.Execute();
-        var values = await Task.WhenAll(reads).WaitAsync(ct).ConfigureAwait(false);
+        await SettleAsync(reads, ct).ConfigureAwait(false);
 
         var indexTtl = IndexTtl(ttl);
         var expiries = new List<Task<bool>>();
         batch = db.CreateBatch();
         var deadlined = 0L;
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < reads.Length; i++)
         {
-            if (ReadOneOfMany(values[i], undated[i].ToString()) is not { } snapshot || IsTerminal(snapshot.State))
+            var sessionId = undated[i].ToString();
+            if (await ReadOneOfManyAsync(reads[i], sessionId).ConfigureAwait(false) is not { } snapshot
+                || IsTerminal(snapshot.State))
                 continue;
-            expiries.Add(batch.KeyExpireAsync(SessionKey(snapshot.SessionId), ttl));
+            // The key that was read, whatever session id its record names.
+            expiries.Add(batch.KeyExpireAsync(SessionKey(sessionId), ttl));
             expiries.Add(batch.KeyExpireAsync(LinkedIndexKey(snapshot.LinkedId), indexTtl));
             deadlined++;
         }
