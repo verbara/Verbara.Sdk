@@ -49,7 +49,8 @@ namespace Verbara.Sdk.Cluster.Postgres;
 /// <para>
 /// If the row read again is the very version the DELETE named, nobody wrote it and the database refused the DELETE (a trigger
 /// or a row-security policy). The row still names the owner, so the call throws <see cref="InvalidOperationException"/>
-/// instead of answering <c>false</c>.
+/// instead of answering <c>false</c>. A trigger that keeps the row but writes it again cannot be told from a renewal: every
+/// read finds a new version with the same <c>acquired_at</c>, and the call repeats until its token is cancelled.
 /// </para>
 /// <para>
 /// Any other call that throws leaves unknown whether the row it read was removed: the server may have committed the DELETE already, or

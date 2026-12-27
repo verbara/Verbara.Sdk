@@ -1590,7 +1590,8 @@ prove another owner took the lock. `ReleaseAsync` keeps its signature and remove
 `InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock.
 
 Neither method removes a lock the same owner acquired or renewed after the call ended or after its cancellation was
-requested, whichever came first, so an owner may acquire its lock again right after a release that threw. Up to 2.11.x a
+requested, whichever came first, so an owner may acquire its lock again right after a release that threw. An acquisition
+that overlaps the release counts from the moment the store applied it, not from the moment it returned. Up to 2.11.x a
 `PostgresDistributedLock` release that was still on its way to the server could remove that new lock. It now reads the
 row's version first and deletes that version only, which costs a second round trip per release.
 
@@ -1605,7 +1606,8 @@ enough: in a remote store, a request that arrives after the call ended finds the
 removes it. Read something that every acquisition and renewal changes (a row version, or a token written with each one),
 check the cancellation token, and remove the entry only while it names `owner` and still carries the value you read. Send
 that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and
-the owner only renewed its unexpired lock, repeat with the new value. When nothing matched and the entry still carries the
+the owner only renewed its unexpired lock, check the cancellation token again and repeat with the new value: a value read
+after the cancellation may belong to a lock the owner acquired since. When nothing matched and the entry still carries the
 value you sent, the store refused the removal: throw, do not return `false`.
 
 `InMemoryDistributedLock` also changes behaviour. A release that raced another owner's takeover of an expired lock could

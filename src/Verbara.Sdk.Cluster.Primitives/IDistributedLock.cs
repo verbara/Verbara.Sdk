@@ -62,9 +62,13 @@ public interface IDistributedLock
     /// removed it.
     /// </para>
     /// <para>
+    /// An acquisition or renewal that overlaps the call counts from the moment the store applied it, not from the moment it
+    /// returned; one started after the call ended or was cancelled is always safe.
+    /// </para>
+    /// <para>
     /// To an implementer: comparing the owner is not enough, because a removal that arrives late finds the same owner's new
     /// entry. Compare something that every acquisition and renewal changes, read it before the removal is sent, and check
-    /// <paramref name="cancellationToken"/> between the two.
+    /// <paramref name="cancellationToken"/> between the two, again before every retry.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">
@@ -72,7 +76,7 @@ public interface IDistributedLock
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// May be thrown when the store refuses to remove the entry although it still names <paramref name="owner"/>; the entry is
-    /// then left in place.
+    /// then left in place. A derived type, such as <see cref="ObjectDisposedException"/>, does not carry this meaning.
     /// </exception>
     ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }
