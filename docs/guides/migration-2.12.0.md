@@ -49,6 +49,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.15 or later](#stackexchangeredis-3515-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.22](#opentelemetry-122) | dependency floor (restore error on an older pin), upstream behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
 
 ## Before you start: move every package at once
@@ -1596,7 +1597,7 @@ delete the new owner's lock; it no longer does.
 
 ## Dependencies
 
-Three packages the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
+Four libraries the SDK depends on have a higher floor than in 2.11.0. Each section below has the same shape, and
 restore names the package and both versions:
 
 - A project that references the library itself at an older version fails restore with NU1605 (a warning the .NET SDK
@@ -1650,6 +1651,51 @@ upgrading does not remove a password from them.
 
 **What to do.** Move the pin to 3.4.1 or later. It is a minor release: read its release notes if your own code uses
 the library directly.
+
+### OpenTelemetry 1.22
+
+**What changed.** `Verbara.Sdk.OpenTelemetry` declares its five OpenTelemetry packages at `>= 1.22.0`
+(`OpenTelemetry.Exporter.Prometheus.AspNetCore` at `>= 1.22.0-beta.1`). 2.11.0 declared 1.21.0 and 1.21.0-beta.1.
+OpenTelemetry 1.22 changes four behaviours:
+
+- The `HttpClient` the OTLP exporter creates no longer keeps cookies from the endpoint's responses.
+- With `ExportProcessorType.Simple`, the OTLP exporter sends each span from a thread of the processor. The call that
+  ends a span can return before the span is sent, and at most 2048 spans wait before further ones are dropped.
+- `Baggage.Current` flows into an awaited method as a snapshot: a change made there no longer reaches the caller. The
+  static `Baggage` helpers use an empty baggage you pass them, where they used `Baggage.Current`.
+- On .NET outside Windows, with the experimental OTLP disk retry on, creating the exporter throws
+  `UnauthorizedAccessException` when the retry directory, or one above it, is writable by its group or by other users,
+  `/tmp` included.
+- With batch export, the default, `ForceFlush()` waits for exports still in progress. It can take longer, or return
+  `false` where it reported success too early.
+
+**Who is affected.** An application that references or pins any of the five below 1.22, as above, or that pins another
+OpenTelemetry package they need, such as `OpenTelemetry.Api`, below 1.22 with central transitive pinning (NU1109). For
+the behaviours:
+
+- one whose OTLP endpoint, or the load balancer in front of it, relies on a cookie it set (session affinity);
+- one that sets `ExportProcessorType.Simple` and counts on a span being sent when it ends, for example in a
+  short-lived process or a test;
+- one that writes `Baggage.Current` in an awaited method and reads it in the caller, or passes an empty baggage to a
+  static `Baggage` helper;
+- one that turned on the disk retry (`OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=disk`).
+
+An application that calls `WithAllSources()` with `WithOtlpExporter`, `WithPrometheusExporter` or `WithConsoleExporter`
+and does none of the above needs no change: the default endpoint, protocol, headers and timeout, the
+`OTEL_EXPORTER_OTLP_*` settings and the SDK's metric names are the same.
+
+**What to do.** Move every OpenTelemetry pin together, never one alone. Then, for what applies to you:
+
+- Cookies: set a fixed one through `Headers` (`o.Headers = "Cookie=route=a"`), or give the exporter a client that keeps
+  them through `HttpClientFactory`. Over HTTP/protobuf in a host that registers `IHttpClientFactory`, the exporter takes
+  its client from there, and that client keeps cookies as before.
+- `Simple`: call `ForceFlush()` on the `TracerProvider` where you need the spans sent, and check that it returned `true`.
+- Baggage: return the changed baggage from the method and assign it to `Baggage.Current` in the caller. The AppContext
+  switch `OpenTelemetry.Baggage.AllowUnsafeLegacyFlow`, set at startup, restores the old flow for the time being.
+- Disk retry: point it at a directory only the application's user can write to, under parents that user or root owns.
+  A directory an older version created keeps its permissions, so tighten it by hand. Where the platform sets the
+  permissions of the volume (a Kubernetes `emptyDir`, an OpenShift volume) and nobody else can reach it,
+  `OTEL_DOTNET_EXPERIMENTAL_OTLP_DISK_RETRY_CHECK_PERMISSIONS=false` turns the check off.
 
 ## Database schema
 
