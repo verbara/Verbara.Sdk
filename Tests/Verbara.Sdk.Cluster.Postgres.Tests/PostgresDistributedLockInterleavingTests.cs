@@ -183,6 +183,25 @@ public sealed class PostgresDistributedLockInterleavingTests
         (await ReadOwner(resource)).Should().Be("owner-A", "the renewed row is still there");
     }
 
+    [Fact]
+    public async Task TryReleaseAsync_ShouldThrowAndKeepTheRow_WhenItIsCancelledWhileItsDeleteWaits()
+    {
+        var resource = NewResource();
+        using var cancellation = new CancellationTokenSource();
+        await using var releaser = new Caller(_fixture);
+        await InsertRow(resource, "owner-A", expired: false);
+        await using var gate = await Gate.HoldRow(_fixture, resource);
+
+        var release = releaser.Release(resource, "owner-A", cancellation.Token);
+        await WaitUntilBlocked(releaser, release);
+        await cancellation.CancelAsync();
+
+        await release.Invoking(call => call).Should().ThrowAsync<OperationCanceledException>(
+            "the cancellation reaches the DELETE, which would otherwise wait for the row until the command timeout");
+        await gate.CommitAsync();
+        (await ReadOwner(resource)).Should().Be("owner-A", "the server dropped the DELETE before it got the row");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("owner-B")]
