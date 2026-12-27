@@ -942,7 +942,7 @@ counts each fault once. An alert or dashboard on the old name reads 0 until it m
 compile. The number of instruments is unchanged. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-conference-subscriber-fault-counter-is-renamed).
 
-### Changed: `Verbara.Sdk.OpenTelemetry` moves to OpenTelemetry 1.22
+### Changed: `Verbara.Sdk.OpenTelemetry` moves to OpenTelemetry 1.22 (#826)
 
 `Verbara.Sdk.OpenTelemetry` now declares `OpenTelemetry`, `OpenTelemetry.Extensions.Hosting`,
 `OpenTelemetry.Exporter.OpenTelemetryProtocol` and `OpenTelemetry.Exporter.Console` at `>= 1.22.0` instead of
