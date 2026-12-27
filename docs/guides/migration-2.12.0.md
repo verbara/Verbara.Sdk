@@ -1573,8 +1573,9 @@ return a session it knows has ended should read that session with `GetAsync` and
 
 **Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
 already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
-`TryAcquireAsync` and `ReleaseAsync` keeps compiling, and a binary of it built against 2.11.x keeps loading; the one call
-that behaves differently is an `InMemoryDistributedLock` release with a cancelled token, described at the end.
+`TryAcquireAsync` and `ReleaseAsync` keeps compiling, and a binary of it built against 2.11.x keeps loading. Two of its
+releases now throw: one the database refuses, and one on `InMemoryDistributedLock` with a cancelled token. Both are
+described below.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
@@ -1583,6 +1584,10 @@ owner holds it). `false` also covers a lock the same owner acquired anew while t
 removal; an implementation may keep that one. A call that throws after the release was sent leaves unknown whether the
 lock it set out to release was removed: it may have been, or may still be after the exception. A later `false` does not
 prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
+
+`false` never means that the owner still holds the lock it set out to release. When the database refuses to delete the row
+(a trigger or a row-security policy on `cluster_distributed_lock`), both methods of `PostgresDistributedLock` throw
+`InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock.
 
 Neither method removes a lock the same owner acquired or renewed after the call ended or after its cancellation was
 requested, whichever came first, so an owner may acquire its lock again right after a release that threw. Up to 2.11.x a
@@ -1599,7 +1604,9 @@ Implement it as an atomic compare-and-remove, and return whether you removed the
 enough: in a remote store, a request that arrives after the call ended finds the entry the same owner acquired since, and
 removes it. Read something that every acquisition and renewal changes (a row version, or a token written with each one),
 check the cancellation token, and remove the entry only while it names `owner` and still carries the value you read. Send
-that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and the owner only renewed its unexpired lock, repeat with the new value.
+that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and
+the owner only renewed its unexpired lock, repeat with the new value. When nothing matched and the entry still carries the
+value you sent, the store refused the removal: throw, do not return `false`.
 
 `InMemoryDistributedLock` also changes behaviour. A release that raced another owner's takeover of an expired lock could
 delete the new owner's lock; it no longer does. A release of a held lock whose token is already cancelled now throws

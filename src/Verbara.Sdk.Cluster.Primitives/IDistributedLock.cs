@@ -27,7 +27,7 @@ public interface IDistributedLock
     /// <summary>Releases the lock for <paramref name="resource"/> when owned by <paramref name="owner"/>.</summary>
     /// <remarks>
     /// Removes the same entries as <see cref="TryReleaseAsync"/> and discards the answer. A no-op when no entry for
-    /// <paramref name="resource"/> names <paramref name="owner"/>.
+    /// <paramref name="resource"/> names <paramref name="owner"/>. Throws where that method throws.
     /// </remarks>
     ValueTask ReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 
@@ -69,6 +69,10 @@ public interface IDistributedLock
     /// </remarks>
     /// <exception cref="OperationCanceledException">
     /// May be thrown when <paramref name="cancellationToken"/> is cancelled; whether the entry was removed is then unknown.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// May be thrown when the store refuses to remove the entry although it still names <paramref name="owner"/>; the entry is
+    /// then left in place.
     /// </exception>
     ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default);
 }
