@@ -64,7 +64,7 @@
 
   <!-- Redis (spike validation) -->
   <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.15" />
   </ItemGroup>
 
   <!-- NATS (Verbara.Sdk.Push.Nats bridge) -->

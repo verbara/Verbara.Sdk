@@ -315,14 +315,32 @@ Three dependency floors rose since 2.11.0:
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.5.0 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
-  release.
+- **StackExchange.Redis 3.5.15 or later** (#754) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
+  release and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
 An application that references one of these libraries itself below the new floor fails restore with NU1605, and one
 that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that
 does not pin them sees nothing. See
 [the migration guide](docs/guides/migration-2.12.0.md#dependencies).
+
+### Security: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes two advisories
+
+StackExchange.Redis 3.0.0 to 3.5.0 is affected by two advisories its maintainers published, both fixed in 3.5.15:
+
+- [GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6)
+  (high): a malicious or compromised Redis server, or anyone able to change its replies, could make the client buffer
+  gigabytes for one reply.
+- [GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33)
+  (medium): the client could write the Redis password to structured logs when it reconnects, if it was given an
+  `ILoggerFactory` whose provider serializes whole objects. `UseRedis` with a configuration string gives the client no
+  logger factory; an application that passes its own multiplexer may. Upgrading does not remove a password already
+  logged: the advisory says how to look for one.
+
+The package now declares `StackExchange.Redis >= 3.5.15` and, because that release requires it,
+`Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared 10.0.13). An application that uses this package and pins either
+lower must move the pin. Every other package keeps `Microsoft.Extensions.* >= 10.0.0`. See
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-3515-or-later).
 
 ### Documentation: the README performance rows name what they time (#799)
 
