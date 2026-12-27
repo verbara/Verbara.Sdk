@@ -224,13 +224,34 @@ internal sealed class CallSessionSnapshot
     }
 
     /// <summary>
-    /// Reads one stored record for its keys alone, as a delete does: it throws where <see cref="ReadOne"/> does, except
-    /// on a part <see cref="UnusablePart"/> names, which a delete does not use and must not be kept from removing.
+    /// The LinkedID and the server id a stored record holds, for a delete, which must remove a record no call can be
+    /// rebuilt from too: it reads those two members alone and never throws. Each is <see langword="null"/> when the
+    /// record does not say it, or stops being JSON before it does.
     /// </summary>
-    internal static CallSessionSnapshot ReadOneForItsKeys(string json)
+    internal static (string? LinkedId, string? ServerId) ReadIndexKeys(ReadOnlySpan<byte> json)
     {
-        var snapshot = JsonSerializer.Deserialize(json, SessionJsonContext.Default.CallSessionSnapshot);
-        return MissingKey(snapshot) is { } missing ? throw NoCall(missing) : snapshot!;
+        string? linkedId = null;
+        string? serverId = null;
+        var reader = new Utf8JsonReader(json);
+        try
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return default;
+            while ((linkedId is null || serverId is null) && reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var isLinkedId = reader.ValueTextEquals("linkedId"u8);
+                var isServerId = reader.ValueTextEquals("serverId"u8);
+                reader.Read();
+                if (isLinkedId && reader.TokenType == JsonTokenType.String) linkedId = reader.GetString();
+                else if (isServerId && reader.TokenType == JsonTokenType.String) serverId = reader.GetString();
+                else reader.Skip();
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // Not JSON from here on, or a text that is not valid Unicode: what was read before it stands.
+        }
+
+        return (linkedId, serverId);
     }
 
     /// <summary>Why no call can be rebuilt from <paramref name="snapshot"/>, or <see langword="null"/> when one can.</summary>
@@ -260,12 +281,18 @@ internal sealed class CallSessionSnapshot
     /// <summary>
     /// The first member of <paramref name="snapshot"/> that holds a value the call cannot be used with, or
     /// <see langword="null"/>: a null participant, one without its unique id, channel or technology, a null event, a null
-    /// held channel (no end of hold would ever name it), or an accumulated hold time that the running hold would take
-    /// past what a <see cref="TimeSpan"/> holds. The reader applies no nullability of its own, and no release writes any
-    /// of them. A null metadata value is not one: a host can store it, and nothing reads it.
+    /// held channel (no end of hold would ever name it), an accumulated hold time that the running hold, or the talk time
+    /// it is taken off, would take past what a <see cref="TimeSpan"/> holds, or a number no state has. The reader applies
+    /// no nullability of its own, and no release writes any of them. A state a later release adds is stored by its name,
+    /// which the reader does not know: the number is refused as the name is, because a call in a state this release does
+    /// not have can be neither ended nor listed as what it is. A null metadata value is not one: a host can store it, and
+    /// nothing reads it. Nor is a hold time below zero that adds up: 2.11.x stored one when the clock was set back.
     /// </summary>
     private static string? UnusablePart(CallSessionSnapshot snapshot)
     {
+        if (!Enum.IsDefined(snapshot.State)) return "state";
+        if (snapshot.StateBeforeQueueVisit is { } before && !Enum.IsDefined(before)) return "stateBeforeQueueVisit";
+
         // Lists enumerated as lists, and a null one passed over, so the check allocates nothing.
         if (snapshot.Participants is { } participants)
         {
@@ -292,10 +319,15 @@ internal sealed class CallSessionSnapshot
             }
         }
 
-        return snapshot.AccumulatedHoldTime > LongestAccumulatedHold ? "accumulatedHoldTime" : null;
+        return snapshot.AccumulatedHoldTime > LongestAccumulatedHold || snapshot.AccumulatedHoldTime < -LongestAccumulatedHold
+            ? "accumulatedHoldTime"
+            : null;
     }
 
-    /// <summary>The most hold time a record can carry so that the longest hold two instants make still adds to it.</summary>
+    /// <summary>
+    /// The most hold time a record can carry, above zero or below it, so that the longest time two instants make (a running
+    /// hold, or the talk the hold is taken off) still adds to it.
+    /// </summary>
     private static readonly TimeSpan LongestAccumulatedHold =
         TimeSpan.MaxValue - (DateTimeOffset.MaxValue - DateTimeOffset.MinValue);
 

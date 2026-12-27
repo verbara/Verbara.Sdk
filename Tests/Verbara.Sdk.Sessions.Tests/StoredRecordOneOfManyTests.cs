@@ -12,7 +12,8 @@ namespace Verbara.Sdk.Sessions.Tests;
 /// </summary>
 public sealed class StoredRecordOneOfManyTests
 {
-    private const string Keys = "\"sessionId\":\"s-1\",\"linkedId\":\"L-1\",\"serverId\":\"server-a\",\"state\":\"Connected\"";
+    private const string KeysOnly = "\"sessionId\":\"s-1\",\"linkedId\":\"L-1\",\"serverId\":\"server-a\"";
+    private const string Keys = KeysOnly + ",\"state\":\"Connected\"";
 
     [Theory]
     [InlineData("{\"sessionId\":null,\"linkedId\":\"L-1\",\"serverId\":\"server-a\",\"state\":\"Connected\"}", "sessionId")]
@@ -59,6 +60,10 @@ public sealed class StoredRecordOneOfManyTests
         { "{" + Keys + ",\"holdStartedAt\":\"2026-12-01T10:00:00+00:00\",\"heldChannels\":[\"u-1\",null]}", "heldChannels" },
         { "{" + Keys + ",\"holdStartedAt\":\"2026-12-01T10:00:00+00:00\",\"accumulatedHoldTime\":\"10675199.02:48:05.4775807\"}",
             "accumulatedHoldTime" },
+        { "{" + Keys + ",\"accumulatedHoldTime\":\"-10675199.02:48:05.4775808\"}", "accumulatedHoldTime" },
+        { "{" + KeysOnly + ",\"state\":99}", "state" },
+        { "{" + KeysOnly + ",\"state\":-1}", "state" },
+        { "{" + KeysOnly + ",\"state\":\"Queued\",\"stateBeforeQueueVisit\":99}", "stateBeforeQueueVisit" },
     };
 
     [Theory]
@@ -83,7 +88,8 @@ public sealed class StoredRecordOneOfManyTests
 
     /// <summary>
     /// What a store does with one record of several, after the reader: rebuild the call, end it, take its snapshot and
-    /// write it. None of it runs under a guard of its own, so whatever the reader lets through must not fail there.
+    /// write it; and what the host does with the call it gets, which is to read its times. None of it runs under a guard
+    /// of its own, so whatever the reader lets through must not fail there.
     /// </summary>
     [Theory]
     [MemberData(nameof(UnusableParts))]
@@ -95,6 +101,8 @@ public sealed class StoredRecordOneOfManyTests
         "the longest hold two instants make")]
     [InlineData("{" + Keys + ",\"holdStartedAt\":\"2026-12-01T10:00:00+00:00\",\"accumulatedHoldTime\":\"-10675199.02:48:05.4775808\"}",
         "the least hold time there is")]
+    [InlineData("{" + Keys + ",\"connectedAt\":\"2026-12-01T10:00:00+00:00\",\"accumulatedHoldTime\":\"-10675199.02:48:05.4775808\"}",
+        "the least hold time there is, on a call with a talk time")]
     [InlineData("{" + Keys + ",\"leftAloneAt\":\"0001-01-01T00:00:00+00:00\",\"pbxAnsweredAt\":\"9999-12-31T23:59:59.9999999+00:00\"}",
         "the first and last instants there are")]
     [InlineData("{" + Keys + ",\"queueName\":\"\\ud800\"}", "half a surrogate pair in a value")]
@@ -105,7 +113,9 @@ public sealed class StoredRecordOneOfManyTests
         {
             if (!CallSessionSnapshot.TryReadOneOfMany(json, out var snapshot, out _)) return;
             var session = snapshot!.ToSession();
+            _ = (session.Duration, session.WaitTime, session.HoldTime, session.TalkTime);
             session.TryEndUntracked();
+            _ = (session.Duration, session.WaitTime, session.HoldTime, session.TalkTime);
             JsonSerializer.Serialize(CallSessionSnapshot.FromSession(session), SessionJsonContext.Default.CallSessionSnapshot);
         };
 
@@ -138,5 +148,44 @@ public sealed class StoredRecordOneOfManyTests
         var session = snapshot!.ToSession();
         session.TryEndUntracked().Should().BeTrue();
         session.HoldTime.Should().Be(TimeSpan.MaxValue, "the longest hold still fits");
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void TryReadOneOfMany_ShouldReadExactlyTheHoldTimesTheLongestTalkCanTakeOff(long ticksPast, bool readable)
+    {
+        var accumulated = (DateTimeOffset.MaxValue - DateTimeOffset.MinValue) - TimeSpan.MaxValue - TimeSpan.FromTicks(ticksPast);
+        var json = "{" + KeysOnly + ",\"state\":\"Completed\",\"connectedAt\":\"0001-01-01T00:00:00+00:00\","
+            + "\"completedAt\":\"9999-12-31T23:59:59.9999999+00:00\",\"accumulatedHoldTime\":\"" + accumulated + "\"}";
+
+        var read = CallSessionSnapshot.TryReadOneOfMany(json, out var snapshot, out _);
+
+        read.Should().Be(readable);
+        if (!readable) return;
+        snapshot!.ToSession().TalkTime.Should().Be(TimeSpan.MaxValue, "the longest talk still fits");
+    }
+
+    [Fact]
+    public void TryReadOneOfMany_ShouldReadTheCall_WhenItsHoldTimeIsBelowZeroAndAddsUp()
+    {
+        // 2.11.x ended a hold with the clock's difference as it came, so a clock set back during a hold stored one.
+        var read = CallSessionSnapshot.TryReadOneOfMany("{" + KeysOnly + ",\"state\":\"Completed\","
+            + "\"connectedAt\":\"2026-12-01T10:00:00+00:00\",\"completedAt\":\"2026-12-01T10:01:00+00:00\","
+            + "\"accumulatedHoldTime\":\"-00:00:05\"}", out var snapshot, out _);
+
+        read.Should().BeTrue("a release wrote it, and nothing done with it fails");
+        snapshot!.ToSession().TalkTime.Should().Be(TimeSpan.FromSeconds(65));
+    }
+
+    [Theory]
+    [InlineData("4")]
+    [InlineData("\"Connected\"")]
+    public void TryReadOneOfMany_ShouldReadTheCall_WhenThisReleaseHasItsState(string state)
+    {
+        var read = CallSessionSnapshot.TryReadOneOfMany("{" + KeysOnly + ",\"state\":" + state + "}", out var snapshot, out _);
+
+        read.Should().BeTrue();
+        snapshot!.State.Should().Be(CallSessionState.Connected);
     }
 }

@@ -40,6 +40,14 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     private const string NullEvent =
         """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":"Connected","events":[null]}""";
 
+    /// <summary>A record whose hold time makes the call's talk time longer than a duration can be.</summary>
+    private const string HoldTimeTooShort =
+        """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":"Connected","connectedAt":"2026-12-01T10:00:00+00:00","accumulatedHoldTime":"-10675199.02:48:05.4775808"}""";
+
+    /// <summary>A record whose state is a number this release has no state for.</summary>
+    private const string UndefinedState =
+        """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":99}""";
+
     private readonly UnreadableKeyLogger _log = new();
 
     private RedisSessionStore CreateStore(TimeSpan? ttl = null)
@@ -112,6 +120,8 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [Theory]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task GetActiveAsync_ShouldReturnTheReadableRecords_WhenAPartOfOneRecordCannotBeUsed(string record)
     {
         var store = CreateStore();
@@ -128,6 +138,8 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [Theory]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task MaintainAsync_ShouldGiveTheReadableRecordsADeadline_WhenAPartOfOneRecordCannotBeUsed(string record)
     {
         var old = CreateStore();
@@ -218,30 +230,103 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
             .Should().NotBeNull("the key that was read is the one without an expiry");
     }
 
-    [Fact]
-    public async Task DeleteAsync_ShouldDeleteTheRecord_WhenItsValueIsEmpty()
+    private const string NoLinkedId = """{"sessionId":"%ID%","linkedId":null,"serverId":"%S%","state":"Connected"}""";
+    private const string CutShort = """{"sessionId":"%ID%","linkedId":"%L%","serverId":"%S%","state":"Conn""";
+    private const string AnotherType = "another type than a string";
+
+    /// <summary>What a lookup's index holds: the per-server entries and the one earlier versions wrote.</summary>
+    private async Task<(string[] Entries, string? Earlier)> IndexOfAsync(string linkedId)
+    {
+        var db = _fixture.Redis.GetDatabase();
+        var entries = await db.HashGetAllAsync($"{Prefix}idx:linked-by-server:{linkedId}");
+        return ([.. entries.Select(static e => $"{e.Name}={e.Value}").Order(StringComparer.Ordinal)],
+            (string?)await db.StringGetAsync($"{Prefix}idx:linked:{linkedId}"));
+    }
+
+    private Task SpoilWithAsync(string sessionId, string record) => record == AnotherType
+        ? SpoilWithNoRecordAsync(sessionId, anotherType: true)
+        : SpoilAsync(sessionId, "L-shared", record: record);
+
+    /// <summary>
+    /// A record that cannot be read is deleted like any other. The entries of the LinkedID index go with it when the
+    /// record still says its LinkedID; when it does not, its entry names a session that is gone, which no lookup counts.
+    /// </summary>
+    [Theory]
+    [InlineData(Unreadable, true)]
+    [InlineData(UndefinedState, true)]
+    [InlineData(NullParticipant, true)]
+    [InlineData(NoServer, true)]
+    [InlineData(CutShort, true)]
+    [InlineData(NoLinkedId, false)]
+    [InlineData("null", false)]
+    [InlineData("[1]", false)]
+    [InlineData("not a record", false)]
+    [InlineData("{\"linkedId\":\"\\ud800\"}", false)]
+    [InlineData("", false)]
+    [InlineData(AnotherType, false)]
+    public async Task DeleteAsync_ShouldRemoveTheSessionAndNoOtherCallsEntry_WhenItsRecordCannotBeRead(string record,
+        bool saysItsLinkedId)
     {
         var store = CreateStore();
-        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilWithNoRecordAsync("s-1", anotherType: false);
+        await store.SaveAsync(Connected("s-1", "L-shared"), CancellationToken.None);
+        await store.SaveAsync(Connected("s-b", "L-shared", "server-b"), CancellationToken.None);
+        var db = _fixture.Redis.GetDatabase();
+        await db.StringSetAsync($"{Prefix}idx:linked:L-shared", "s-1");
+        await db.SortedSetAddAsync($"{Prefix}sessions:completed", "s-1", 1);
+        await SpoilWithAsync("s-1", record);
 
         await store.DeleteAsync("s-1", CancellationToken.None);
 
-        (await _fixture.Redis.GetDatabase().KeyExistsAsync($"{Prefix}session:s-1")).Should().BeFalse();
+        (await db.KeyExistsAsync($"{Prefix}session:s-1")).Should().BeFalse("the caller asked for it to be removed");
+        (await db.SetMembersAsync($"{Prefix}sessions:active")).Select(static m => m.ToString()).Should().Equal("s-b");
+        (await db.SortedSetLengthAsync($"{Prefix}sessions:completed")).Should().Be(0);
+        var (entries, earlier) = await IndexOfAsync("L-shared");
+        entries.Should().Equal(saysItsLinkedId ? ["server-b=0|s-b"] : ["server-a=0|s-1", "server-b=0|s-b"]);
+        earlier.Should().Be(saysItsLinkedId ? null : "s-1");
+        (await store.GetByLinkedIdAsync("server-a", "L-shared", CancellationToken.None)).Should().BeNull();
+        (await store.GetByLinkedIdAsync("L-shared", CancellationToken.None))!.SessionId
+            .Should().Be("s-b", "the other server's call is the only one left under that LinkedID");
+    }
+
+    [Theory]
+    [InlineData(Unreadable)]
+    [InlineData(NoServer)]
+    public async Task DeleteAsync_ShouldKeepTheServersEntry_WhenItNamesANewerCallThanTheUnreadableOne(string record)
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Connected("s-1", "L-shared"), CancellationToken.None);
+        await store.SaveAsync(Connected("s-2", "L-shared"), CancellationToken.None);
+        await _fixture.Redis.GetDatabase().StringSetAsync($"{Prefix}idx:linked:L-shared", "s-2");
+        await SpoilWithAsync("s-1", record);
+
+        await store.DeleteAsync("s-1", CancellationToken.None);
+
+        var (entries, earlier) = await IndexOfAsync("L-shared");
+        entries.Should().Equal("server-a=0|s-2");
+        earlier.Should().Be("s-2");
     }
 
     [Fact]
-    public async Task DeleteAsync_ShouldDeleteTheRecord_WhenOnlyAPartADeleteDoesNotUseCannotBeUsed()
+    public async Task DeleteAsync_ShouldThrowAndRemoveNothing_WhenTheServerRefusesTheReadForAnotherReasonThanItsType()
     {
-        var store = CreateStore();
-        await store.SaveAsync(Connected("s-1"), CancellationToken.None);
-        await SpoilAsync("s-1", record: NullParticipant);
-
-        await store.DeleteAsync("s-1", CancellationToken.None);
-
+        await CreateStore().SaveAsync(Connected("s-1"), CancellationToken.None);
         var db = _fixture.Redis.GetDatabase();
-        (await db.KeyExistsAsync($"{Prefix}session:s-1")).Should().BeFalse("a delete needs the record's keys alone");
-        (await db.KeyExistsAsync($"{Prefix}idx:linked-by-server:L-1")).Should().BeFalse("its LinkedID entry goes with it");
+        await db.ExecuteAsync("ACL", "SETUSER", "noget", "reset", "on", ">pw", "+@all", "-get", "~*");
+        try
+        {
+            await using var redis = await ConnectionMultiplexer.ConnectAsync(
+                _fixture.ConnectionString + ",user=noget,password=pw");
+            var store = new RedisSessionStore(redis, new RedisSessionStoreOptions { KeyPrefix = Prefix });
+
+            var delete = async () => await store.DeleteAsync("s-1", CancellationToken.None);
+
+            await delete.Should().ThrowAsync<RedisException>("a refused read says nothing about the record");
+            (await db.KeyExistsAsync($"{Prefix}session:s-1")).Should().BeTrue();
+        }
+        finally
+        {
+            await db.ExecuteAsync("ACL", "DELUSER", "noget");
+        }
     }
 
     [Theory]
@@ -251,6 +336,8 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData("")]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task GetAsync_ShouldThrow_WhenTheRecordAskedForCannotBeRead(string record)
     {
         var store = CreateStore();
@@ -269,6 +356,8 @@ public sealed class RedisSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData("")]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task GetByLinkedIdAsync_ShouldNotAnswerWithTheReadableSession_WhenTheOtherServersRecordCannotBeRead(
         string record)
     {

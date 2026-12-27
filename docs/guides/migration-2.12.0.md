@@ -1785,17 +1785,23 @@ return a session it knows has ended should read that session with `GetAsync` and
 **What changed.** The Redis and Postgres stores read each record of a list on its own. `GetActiveAsync`, the Redis
 maintenance and the Postgres sweep skip a record they cannot read (one that is not valid JSON for this release, such
 as one written by a later release, one with no session id, LinkedID or server id, or one that holds a null
-participant, event or held channel, a participant without its unique id, channel or technology, or a hold time too
-long to add to; in Redis also a session key that is empty or holds another type), log a Warning with its session id,
-and go on with the rest; up to 2.11.x one such record could fail the whole read. A record that leaves out, or holds as null, its participants, events or metadata is read with none of
-them instead of failing. The Postgres sweep reads the expired rows in session-id order, page after page, past every
-row it read, ended or skipped; a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`,
-either `GetByLinkedIdAsync`) still throws on a record it cannot read, and now also on one with no session id, LinkedID
-or server id, one with any of the unusable parts above, or one that holds a JSON `null` or an empty value, which up
-to 2.11.x it returned as a call with that part missing or null, or as no call (or, in a lookup, skipped as another
+participant, event or held channel, a participant without its unique id, channel or technology, a hold time too far
+from zero to add to or take off, or a number that is no call state of this release; in Redis also a session key that
+is empty or holds another type), log a Warning with its session id, and go on with the rest; up to 2.11.x one such
+record could fail the whole read, and a state number no release has was read as a call that nothing could end. A
+record that leaves out, or holds as null, its participants, events or metadata is read with none of them instead of
+failing. The Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended
+or skipped; a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either
+`GetByLinkedIdAsync`) still throws on a record it cannot read, and now also on one with no session id, LinkedID or
+server id, one with any of the unusable parts above, or one that holds a JSON `null` or an empty value, which up to
+2.11.x it returned as a call with that part missing or null, or as no call (or, in a lookup, skipped as another
 server's call).
-A key that does not exist is still no call. The Redis store's `DeleteAsync` needs only the record's keys, so it still
-deletes a record with an unusable part.
+A key that does not exist is still no call.
+
+`DeleteAsync` of the Redis store removes a session whose record cannot be read, a key of another type included; up to
+2.11.x it threw on one and the session stayed. The session's entries in the LinkedID index go with it when the record
+still says its LinkedID. When it does not, they stay, and no lookup answers with them. An entry that names another
+session is never removed. The Postgres store's `DeleteAsync` goes by the row's key and never read the record.
 
 The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
 written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.
@@ -1803,7 +1809,9 @@ written only when it holds something. A 2.11.x process reads a 2.12.0 record, an
 **Who is affected.** A host that reads the active list or runs the store's maintenance across a rolling upgrade or a
 rollback. Nothing reports a compiler error and no public symbol changes.
 
-**What to do.** Nothing. Watch for the Warning: a record skipped on every run is one no process of yours can read.
+**What to do.** Nothing. Watch for the Warning: a record skipped on every run is one no process of yours can read, and
+`DeleteAsync` with the session id it logs removes it. During a rolling upgrade, check first that no process of a later
+release wrote it.
 
 ## Cluster locks
 

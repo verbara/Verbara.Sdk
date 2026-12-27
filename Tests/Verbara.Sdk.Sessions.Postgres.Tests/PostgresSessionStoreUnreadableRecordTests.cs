@@ -40,6 +40,14 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     private const string HoldTimeTooLong =
         """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"OnHold","holdStartedAt":"2026-12-01T10:00:00+00:00","accumulatedHoldTime":"10675199.02:48:05.4775807"}""";
 
+    /// <summary>A record whose hold time makes the call's talk time longer than a duration can be.</summary>
+    private const string HoldTimeTooShort =
+        """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":"Connected","connectedAt":"2026-12-01T10:00:00+00:00","accumulatedHoldTime":"-10675199.02:48:05.4775808"}""";
+
+    /// <summary>A record whose state is a number this release has no state for.</summary>
+    private const string UndefinedState =
+        """{"sessionId":"x","linkedId":"x","serverId":"server-a","state":99}""";
+
     private readonly PostgresFixture _fixture;
     private readonly UnreadableKeyLogger _log = new();
 
@@ -158,6 +166,8 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
     [InlineData(HoldTimeTooLong)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task GetActiveAsync_ShouldReturnTheReadableRows_WhenAPartOfOneRowCannotBeUsed(string record)
     {
         var store = CreateStore();
@@ -175,6 +185,8 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
     [InlineData(HoldTimeTooLong)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task MaintainAsync_ShouldEndTheReadableExpiredRows_WhenAPartOfTheFirstRowInKeyOrderCannotBeUsed(string record)
     {
         var old = CreateStore();
@@ -220,6 +232,8 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
     [InlineData(HoldTimeTooLong)]
+    [InlineData(HoldTimeTooShort)]
+    [InlineData(UndefinedState)]
     public async Task GetAsync_ShouldThrow_WhenTheRowAskedForCannotBeRead(string record)
     {
         var store = CreateStore();
@@ -229,6 +243,24 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         var read = async () => await store.GetAsync("s-1", CancellationToken.None);
 
         await read.Should().ThrowAsync<JsonException>("a read of one record still fails: the caller asked for that record");
+    }
+
+    [Theory]
+    [InlineData(Unreadable)]
+    [InlineData(NoServer)]
+    [InlineData("null")]
+    [InlineData(UndefinedState)]
+    public async Task DeleteAsync_ShouldRemoveTheRow_WhenItsRecordCannotBeRead(string record)
+    {
+        var store = CreateStore();
+        foreach (var id in new[] { "s-1", "s-2" })
+            await store.SaveAsync(Connected(id), CancellationToken.None);
+        await SpoilAsync("session_id = 's-1'", record);
+
+        await store.DeleteAsync("s-1", CancellationToken.None);
+
+        (await ScalarAsync<string>($"SELECT string_agg(session_id, ',') FROM {Table}")).Should().Be("s-2",
+            "a delete goes by the row's key and reads no record");
     }
 
     [Fact]

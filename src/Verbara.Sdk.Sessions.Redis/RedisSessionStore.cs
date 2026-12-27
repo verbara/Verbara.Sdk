@@ -578,14 +578,28 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Removes a session whose record cannot be read too, a key that holds something other than a string included. Its
+    /// entries in the LinkedID index are found through the LinkedID its record holds, and only those that name this session
+    /// are removed; when the record does not say its LinkedID they stay, and no lookup counts them, since the session they
+    /// name is gone.
+    /// </remarks>
     public override async ValueTask DeleteAsync(string sessionId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var db = GetDatabase();
 
-        // Read session first to get linkedId
-        var value = await db.StringGetAsync(SessionKey(sessionId)).ConfigureAwait(false);
-        var snapshot = value.IsNullOrEmpty ? null : CallSessionSnapshot.ReadOneForItsKeys(value.ToString());
+        // Read the record first, for the two keys its index entries are found by.
+        var read = db.StringGetAsync(SessionKey(sessionId));
+        await SettleAsync([read], ct).ConfigureAwait(false);
+        var (linkedId, serverId) = IsWrongType(read)
+            ? default
+            : CallSessionSnapshot.ReadIndexKeys((byte[]?)await read.ConfigureAwait(false));
+        // Only this server's entry; a record that does not say its server has the one that names this session, whichever
+        // server's it is.
+        var servers = serverId is not null ? [serverId]
+            : linkedId is not null ? await ServersNamingAsync(db, linkedId, sessionId, ct).ConfigureAwait(false)
+            : [];
 
         ct.ThrowIfCancellationRequested();
 
@@ -599,15 +613,25 @@ public sealed partial class RedisSessionStore : SessionStoreBase
 
         batch.Execute();
 
-        if (snapshot is not null)
+        if (linkedId is not null)
         {
-            // Only this server's entry, and only while it still names this session; scripts never go in a batch.
-            tasks.Add(DeleteIndexEntryAsync(db, LinkedIndexKey(snapshot.LinkedId), snapshot.ServerId, sessionId));
+            // Each entry only while it still names this session; scripts never go in a batch.
+            foreach (var server in servers)
+                tasks.Add(DeleteIndexEntryAsync(db, LinkedIndexKey(linkedId), server, sessionId));
             tasks.Add(db.ScriptEvaluateAsync(
-                LegacyLinkedIndexScript, [LegacyLinkedIndexKey(snapshot.LinkedId)], ["delete", sessionId]));
+                LegacyLinkedIndexScript, [LegacyLinkedIndexKey(linkedId)], ["delete", sessionId]));
         }
 
         await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The servers whose entry in the LinkedID index of <paramref name="linkedId"/> names the given session.</summary>
+    private async ValueTask<string[]> ServersNamingAsync(IDatabase db, string linkedId, string sessionId, CancellationToken ct)
+    {
+        var entries = await db.HashGetAllAsync(LinkedIndexKey(linkedId)).WaitAsync(ct).ConfigureAwait(false);
+        return [.. entries
+            .Where(e => string.Equals(IndexedSessionId(e.Value), sessionId, StringComparison.Ordinal))
+            .Select(static e => e.Name.ToString())];
     }
 
     /// <inheritdoc />
