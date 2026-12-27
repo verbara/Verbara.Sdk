@@ -1647,10 +1647,15 @@ OpenTelemetry 1.22 changes four behaviours:
   ends a span can return before the span is sent, and at most 2048 spans wait before further ones are dropped.
 - `Baggage.Current` flows into an awaited method as a snapshot: a change made there no longer reaches the caller. The
   static `Baggage` helpers use an empty baggage you pass them, where they used `Baggage.Current`.
-- On .NET outside Windows, the experimental OTLP disk retry refuses a directory when it, or one above it, is writable by
-  its group or by other users, `/tmp` included.
+- On .NET outside Windows, with the experimental OTLP disk retry on, creating the exporter throws
+  `UnauthorizedAccessException` when the retry directory, or one above it, is writable by its group or by other users,
+  `/tmp` included.
+- With batch export, the default, `ForceFlush()` waits for exports still in progress. It can take longer, or return
+  `false` where it reported success too early.
 
-**Who is affected.** An application that references or pins any of the five below 1.22, as above. For the behaviours:
+**Who is affected.** An application that references or pins any of the five below 1.22, as above, or that pins another
+OpenTelemetry package they need, such as `OpenTelemetry.Api`, below 1.22 with central transitive pinning (NU1109). For
+the behaviours:
 
 - one whose OTLP endpoint, or the load balancer in front of it, relies on a cookie it set (session affinity);
 - one that sets `ExportProcessorType.Simple` and counts on a span being sent when it ends, for example in a
@@ -1672,6 +1677,9 @@ and does none of the above needs no change: the default endpoint, protocol, head
 - Baggage: return the changed baggage from the method and assign it to `Baggage.Current` in the caller. The AppContext
   switch `OpenTelemetry.Baggage.AllowUnsafeLegacyFlow`, set at startup, restores the old flow for the time being.
 - Disk retry: point it at a directory only the application's user can write to, under parents that user or root owns.
+  A directory an older version created keeps its permissions, so tighten it by hand. Where the platform sets the
+  permissions of the volume (a Kubernetes `emptyDir`, an OpenShift volume) and nobody else can reach it,
+  `OTEL_DOTNET_EXPERIMENTAL_OTLP_DISK_RETRY_CHECK_PERMISSIONS=false` turns the check off.
 
 ## Database schema
 
