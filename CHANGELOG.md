@@ -8,16 +8,15 @@ All notable changes to this project will be documented in this file.
 
 `IDistributedLock` (`Verbara.Sdk.Cluster.Primitives`) gains `TryReleaseAsync(resource, owner, cancellationToken)`,
 returning `ValueTask<bool>`: `true` when that call removed the entry naming `owner`, expired or not; `false` when it removed
-nothing (never taken, already released, or held by another owner). Up to 2.11.x `ReleaseAsync` returned nothing, so a
-caller could not tell a release that freed its lock from a retry that found it already taken over; the Postgres lock
-already had the deleted-row count and dropped it. A call that throws after the release was sent leaves the outcome
-unknown: the removal may have happened, or may still happen after the exception. `ReleaseAsync` is unchanged for
-callers, and both shipped locks now implement it through `TryReleaseAsync`. The member is abstract, so this is source-
+nothing (never taken, already released, held by another owner, or acquired anew by the same owner while the call ran). Up to
+2.11.x `ReleaseAsync` returned nothing, so a caller could not tell a release that freed its lock from a retry that found
+it already taken over; the Postgres lock already had the deleted-row count and dropped it. A call that throws after the release was sent leaves unknown whether
+the lock it set out to release was removed: it may have been, or may still be after the exception. `ReleaseAsync` keeps its
+signature, and both shipped locks now implement it through `TryReleaseAsync`; the cases where it now throws are in the
+entry on late releases below (#827). The member is abstract, so this is source-
 and binary-breaking for an `IDistributedLock` of your own: its source stops compiling (`CS0535`) until it adds the
 member, and a binary built against 2.11.x fails with `TypeLoadException` when the class is loaded. Add the member,
-rebuild, and deploy it together with 2.12.0. On Postgres, a release that waits for a concurrent takeover, renewal or
-release of the same row checks the owner again before it deletes (measured on PostgreSQL 13, 18 and 19 at the default
-READ COMMITTED isolation). See
+rebuild, and deploy it together with 2.12.0. See
 [the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
 ### Fixed: an in-memory lock release no longer deletes the lock another owner just took (#823)
@@ -25,7 +24,32 @@ READ COMMITTED isolation). See
 `InMemoryDistributedLock.ReleaseAsync` read the entry, checked the owner, then removed the entry by name. When another
 owner took over the expired lock between those two steps, the old owner's release deleted the new owner's lock (4 152 to
 5 040 of 20 000 raced runs before the fix, 0 after). The release is now a compare-and-remove, retried while the entry still
-names the owner, so a renewal by the same owner at the same moment does not make it miss either.
+names the owner, so a renewal by the same owner at the same moment does not make it miss either, unless the release is
+cancelled.
+
+### Fixed — BREAKING: a lock release that arrives late no longer deletes the lock its owner acquired again (#827)
+
+A `PostgresDistributedLock` release that was cancelled, timed out or lost its connection could still be on its way to the
+server. Up to 2.11.x its `DELETE` compared only the owner, so when the same owner had acquired the lock again meanwhile,
+the late `DELETE` removed the new lock and another owner could take it (20 of 20 forced runs against 2.11.0). A release now
+reads the row's version (`xmin`) first and deletes that version only. Neither `ReleaseAsync` nor `TryReleaseAsync` removes a
+lock the same owner acquired or renewed after the call ended or after its cancellation was requested, whichever came first.
+The version check was measured on PostgreSQL 13, 17, 18 and 19 at the default READ COMMITTED isolation. No schema change.
+
+What a caller can notice:
+
+- A release on Postgres takes two round trips instead of one, and two more for each renewal by the owner that lands
+  between them.
+- `PostgresDistributedLock` throws `InvalidOperationException`, and the row stays, when the database refuses the `DELETE` (a
+  trigger or a row-security policy), or when 100 `DELETE`s in a row removed nothing while the owner still held the lock (a
+  trigger that writes the row again, or callers renewing it within milliseconds of each other). Up to 2.11.x `ReleaseAsync`
+  returned as if it had released the lock.
+- `InMemoryDistributedLock` now honours the cancellation token: releasing a held lock with a token already cancelled throws
+  `OperationCanceledException` and keeps the lock. It used to ignore the token and release. If a `finally` block releases
+  with a token that may be cancelled, pass `CancellationToken.None`.
+
+An `IDistributedLock` of your own over a remote store needs the same check, because comparing the owner is not enough. See
+[the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
 ### Changed — BREAKING: AGI `GetVariableAsync` returns `null` for a variable with no value, and the whole value otherwise (#744)
 
@@ -308,20 +332,21 @@ async caller awaits from a single-threaded context, as every notification Live r
 API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-live-loads-notifications-can-arrive-off-the-callers-context).
 
-### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825)
+### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825, #828)
 
 Three dependency floors rose since 2.11.0:
 
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.5.15 or later** (#754, #825) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
-  release and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
+- **StackExchange.Redis 3.6.0 or later** (#754, #825, #828) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35.
+  Two minor releases and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to
+  10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
 An application that references one of these libraries itself below the new floor fails restore with NU1605, and one
 that pins it with central transitive pinning fails with NU1109, until it moves to the new floor. An application that
-does not pin them sees nothing. See
+neither pins them nor uses them in its own code sees nothing. See
 [the migration guide](docs/guides/migration-2.12.0.md#dependencies).
 
 ### Security: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that addresses two advisories (#825)
@@ -339,14 +364,23 @@ StackExchange.Redis 3.0.0 to 3.5.0 is affected by two advisories its maintainers
   logger factory; an application that passes its own multiplexer may. Upgrading does not remove a password already
   logged: the advisory says how to look for one.
 
-3.5.15 still has a bug that StackExchange.Redis 3.6.0 lists as fixed: since 3.0.7, a connection can stop sending for
-good. 2.11.0's floor, 3.4.35, has it too.
-
-The package now declares `StackExchange.Redis >= 3.5.15` and `Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared
-10.0.13). That release requires 10.0.16 of the logging and dependency-injection abstractions; the package keeps one floor
-for all six of its `Microsoft.Extensions.*` dependencies. An application that uses this package and pins either
+The package now declares `StackExchange.Redis >= 3.6.0`, which includes both fixes (the next entry says why 3.6.0), and
+`Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared 10.0.13). 3.6.0 requires 10.0.16 of the logging and
+dependency-injection abstractions; the package keeps one floor for all six of its `Microsoft.Extensions.*` dependencies.
+An application that uses this package and pins either
 lower must move the pin. Every other package keeps `Microsoft.Extensions.* >= 10.0.0`. See
-[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-3515-or-later).
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-360-or-later).
+
+### Changed: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes a connection that stops sending (#828)
+
+StackExchange.Redis 3.6.0 lists as fixed a bug that affects 3.0.7 and later: a connection can stop sending for good, and
+every command on it then times out until the connection is replaced. 2.11.0's floor, 3.4.35, is in that range. The bug is
+in the client; no failure of the session store from it was reproduced. The store's own code is unchanged.
+
+3.6.0 also changes two things an application that uses the client directly may see: a `RedisValue` made from a string
+such as `"1,000"` or `" 5 "` no longer equals the number, and a new analyzer warning, `SER309`, marks code that turns the
+client's configuration into text that can hold the password, which fails a build that treats warnings as errors. See
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-360-or-later).
 
 ### Documentation: the README performance rows name what they time (#799)
 

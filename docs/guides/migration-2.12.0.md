@@ -55,7 +55,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
-| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.5.15 or later](#stackexchangeredis-3515-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin), upstream behaviour |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.22](#opentelemetry-122) | dependency floor (restore error on an older pin), upstream behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
@@ -1820,26 +1820,51 @@ release wrote it.
 
 **Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
 already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
-`TryAcquireAsync` and `ReleaseAsync` is not affected, and this change does not break a binary of it built against 2.11.x.
+`TryAcquireAsync` and `ReleaseAsync` keeps compiling, and a binary of it built against 2.11.x keeps loading. Two of its
+releases now throw: one the database does not let through, and one on `InMemoryDistributedLock` with a cancelled token.
+Both are described below.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
 no other owner has taken; `false` when it removed nothing (the lock was never taken, was already released, or another
-owner holds it). A call that throws after the release was sent leaves the outcome unknown: the removal may have
-happened, or may still happen after the exception and remove a lock the same owner name renewed or acquired in the
-meantime. A later `false` does not prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the
-same entries without reporting.
+owner holds it). `false` also covers a lock the same owner acquired anew while the call ran, after its expiry or after a
+removal; an implementation may keep that one. A call that throws after the release was sent leaves unknown whether the
+lock it set out to release was removed: it may have been, or may still be after the exception. A later `false` does not
+prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
+
+`false` never means that the owner still holds the lock it set out to release. When the database refuses to delete the row
+(a trigger or a row-security policy on `cluster_distributed_lock`), both methods of `PostgresDistributedLock` throw
+`InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock. They
+throw the same exception after 100 `DELETE`s in a row that removed nothing while the row still names the owner with the
+same `acquired_at`. The likely cause is a trigger that writes the row again instead of letting it go; callers that renew
+the same lock within milliseconds of each other while it is released can cause it too.
+
+Neither method removes a lock the same owner acquired or renewed after the call ended or after its cancellation was
+requested, whichever came first, so an owner may acquire its lock again right after a release that threw. An acquisition
+that overlaps the release counts from the moment the store applied it, not from the moment it returned. Up to 2.11.x a
+`PostgresDistributedLock` release that was still on its way to the server could remove that new lock. It now reads the
+row's version first and deletes that version only, which costs a second round trip per release.
 
 The member is abstract, so the change is source- and binary-breaking for an implementation of your own. Its source
 reports `CS0535` (`'CustomLock' does not implement interface member 'IDistributedLock.TryReleaseAsync(string, string,
 CancellationToken)'`) until it adds the member. A binary built against 2.11.x that holds it fails with
 `TypeLoadException` when the class is loaded (`Method 'TryReleaseAsync' in type 'CustomLock' … does not have an
 implementation`). So add the member, rebuild the assembly that holds the class, and deploy it together with 2.12.0.
-Implement it as an atomic compare-and-remove: remove the entry only while it still names `owner`, and return whether you
-removed it.
 
-`InMemoryDistributedLock` also changes behaviour: a release that raced another owner's takeover of an expired lock could
-delete the new owner's lock; it no longer does.
+Implement it as an atomic compare-and-remove, and return whether you removed the entry. Comparing `owner` alone is not
+enough: in a remote store, a request that arrives after the call ended finds the entry the same owner acquired since, and
+removes it. Read something that every acquisition and renewal changes (a row version, or a token written with each one),
+check the cancellation token, and remove the entry only while it names `owner` and still carries the value you read. Send
+that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and
+the owner only renewed its unexpired lock, check the cancellation token again and repeat with the new value: a value read
+after the cancellation may belong to a lock the owner acquired since. Limit those repeats, and throw at the limit. When
+nothing matched and the entry still carries the value you sent, the store refused the removal: throw, do not return
+`false`.
+
+`InMemoryDistributedLock` also changes behaviour. A release that raced another owner's takeover of an expired lock could
+delete the new owner's lock; it no longer does. A release of a held lock whose token is already cancelled now throws
+`OperationCanceledException` and keeps the lock, as `PostgresDistributedLock` does; it used to ignore the token and
+release. If a `finally` block releases with a token that may be cancelled, pass `CancellationToken.None`.
 
 ## Dependencies
 
@@ -1863,10 +1888,11 @@ references nor pins Npgsql below 10.0.4 sees nothing.
 
 **What to do.** Move the pin to 10.0.4 or later. It is a patch release of the same library with no public API change.
 
-### StackExchange.Redis 3.5.15 or later
+### StackExchange.Redis 3.6.0 or later
 
-**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.5.15`. 2.11.0 declared
-`>= 3.4.35`. 3.5.15 addresses two advisories in the client:
+**What changed.** `Verbara.Sdk.Sessions.Redis` declares `StackExchange.Redis >= 3.6.0`. 2.11.0 declared
+`>= 3.4.35`. 3.6.0 fixes a bug of 3.0.7 and later in which a connection stops sending for good and every command on it
+times out until the connection is replaced. 3.5.15, which it includes, addresses two advisories in the client:
 [GHSA-xwcw-j975-4rq6](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-xwcw-j975-4rq6) (a
 hostile server could make the client buffer gigabytes for one reply) and
 [GHSA-jjm8-4h9p-fx33](https://github.com/seredis/StackExchange.Redis/security/advisories/GHSA-jjm8-4h9p-fx33) (the
@@ -1875,17 +1901,27 @@ password could reach structured logs).
 For the first, 3.5.15 adds a maximum reply size, and its default is 2 GiB: upgrading alone still lets a hostile server
 make the client buffer up to that much for one reply.
 
-That release requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
+3.6.0 requires `Microsoft.Extensions.Logging.Abstractions >= 10.0.16`. `Verbara.Sdk.Sessions.Redis` keeps one
 floor for its six `Microsoft.Extensions.*` dependencies, so all of them rise from `>= 10.0.13` to `>= 10.0.16`. Every other package still
 declares `>= 10.0.0`.
 
 **Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
-`StackExchange.Redis` below 3.5.15 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16.
+`StackExchange.Redis` below 3.6.0 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16. Also an application
+whose own code uses the client directly; the two changes most likely to reach it are:
 
-**What to do.** Move the `StackExchange.Redis` pin to 3.5.15 or later and those `Microsoft.Extensions.*` pins to 10.0.16
+- `RedisValue` equality, hashing and ordering treat numeric text the same way however the value is stored. A value made
+  from a .NET string such as `"1,000"`, `"(5)"` or `" 5 "` is now compared as text, as one made from bytes already was,
+  and no longer equals 1000, -5 or 5. Plain numeric text such as `"5."`, `"+5"` or `"1e2"` still equals 5, 5 and 100.
+  Explicit conversions such as `(long)value` are unchanged.
+- A new analyzer warning, `SER309`, marks `ConfigurationOptions.ToString()` and logged or printed uses of
+  `IConnectionMultiplexer.Configuration`, whose text can hold the password. It fails a build that treats warnings as
+  errors, even if the project does not reference StackExchange.Redis itself. Use `ToString(includePassword: false)`. It
+  does not see a configuration string your code keeps in its own `string`.
+
+**What to do.** Move the `StackExchange.Redis` pin to 3.6.0 or later and those `Microsoft.Extensions.*` pins to 10.0.16
 or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
-string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0 and 3.5.15 release notes if your own
-code uses the library directly. If you give the client an
+string you pass to `UseRedis`, above the largest reply you expect. Read the 3.5.0, 3.5.15 and 3.6.0 release notes if your
+own code uses the library directly. If you give the client an
 `ILoggerFactory` and authenticate with a password, follow GHSA-jjm8-4h9p-fx33 to check the logs you already have:
 upgrading does not remove a password from them.
 

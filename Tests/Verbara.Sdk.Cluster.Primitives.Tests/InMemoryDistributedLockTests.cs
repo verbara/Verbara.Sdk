@@ -169,6 +169,75 @@ public sealed class InMemoryDistributedLockTests
         missed.Should().Be(0, "A's entry names A for the whole race, so A's release must remove it and return true");
     }
 
+    [Fact]
+    public async Task TryReleaseAsync_ShouldThrowAndKeepTheLock_WhenItsCancellationWasAlreadyRequested()
+    {
+        var locks = new InMemoryDistributedLock();
+        var ct = TestContext.Current.CancellationToken;
+        (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+        await locks.Invoking(async l => await l.TryReleaseAsync("r", "A", new CancellationToken(canceled: true)))
+            .Should().ThrowAsync<OperationCanceledException>();
+
+        (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct)).Should().BeFalse("A still holds the lock");
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ShouldKeepTheLockItsOwnerAcquiredAgain_WhenItWasCancelledBeforeThatAcquisition()
+    {
+        var lost = await CountAcquisitionsLostToACancelledRelease();
+
+        lost.Should().Be(0, "a release removes nothing its owner acquired after cancelling it");
+    }
+
+    // A holds the lock. A's release races A's own cancellation of it followed by a re-acquisition. The clock stands
+    // still, so the new entry has the same owner and the same expiry as the old one: only its identity tells them apart.
+    private static async Task<int> CountAcquisitionsLostToACancelledRelease()
+    {
+        const int iterations = 20_000;
+        var time = new FakeTimeProvider();
+        var ct = TestContext.Current.CancellationToken;
+        var lost = 0;
+
+        for (var i = 0; i < iterations; i++)
+        {
+            var locks = new InMemoryDistributedLock(time);
+            (await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct)).Should().BeTrue();
+
+            using var cancellation = new CancellationTokenSource();
+            using var start = new Barrier(2);
+            var releasing = Task.Run(
+                async () =>
+                {
+                    start.SignalAndWait(ct);
+                    try
+                    {
+                        await locks.TryReleaseAsync("r", "A", cancellation.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // The cancellation came first.
+                    }
+                },
+                ct);
+            var acquiring = Task.Run(
+                async () =>
+                {
+                    start.SignalAndWait(ct);
+                    await cancellation.CancelAsync();
+                    return await locks.TryAcquireAsync("r", "A", TimeSpan.FromSeconds(30), ct);
+                },
+                ct);
+            await releasing;
+            (await acquiring).Should().BeTrue("A may always acquire its own lock");
+
+            if (await locks.TryAcquireAsync("r", "B", TimeSpan.FromSeconds(30), ct))
+                lost++;
+        }
+
+        return lost;
+    }
+
     // A holds the lock. A's release races A's own re-acquisition with the clock advanced, so the renewal
     // writes a different expiry. A renewal never removes the entry, so some entry naming A exists until the
     // release removes it: every release must return true, whichever order the two land in.
