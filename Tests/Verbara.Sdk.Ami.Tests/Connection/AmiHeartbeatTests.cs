@@ -34,11 +34,12 @@ public sealed class AmiHeartbeatTests
         Hostname = "localhost",
         Username = "admin",
         Password = "secret",
+        ConnectionTimeout = PipedSocketFactory.ConnectLimit,
         EnableHeartbeat = true,
         HeartbeatInterval = TimeSpan.FromMilliseconds(50),
         HeartbeatTimeout = TimeSpan.FromMilliseconds(250),
         // Longer than the heartbeat timeout, so the heartbeat's own timeout is what ends the Ping wait.
-        DefaultResponseTimeout = TimeSpan.FromSeconds(5),
+        DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
         AutoReconnect = autoReconnect,
         ReconnectInitialDelay = TimeSpan.FromMilliseconds(10),
         ReconnectMaxDelay = TimeSpan.FromMilliseconds(10),

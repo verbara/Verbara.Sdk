@@ -128,6 +128,7 @@ public sealed class AmiConnectionEventActionDurationTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = false,
             DefaultResponseTimeout = responseTimeout,

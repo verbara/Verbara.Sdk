@@ -22,7 +22,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
 
     public AmiConnectionTests()
     {
-        _sut = CreateConnection(TimeSpan.FromSeconds(5));
+        _sut = CreateConnection(PipedSocketFactory.ConnectLimit);
     }
 
     private AmiConnection CreateConnection(TimeSpan responseTimeout)
@@ -46,6 +46,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
             Port = 5038,
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             AutoReconnect = false,
             DefaultResponseTimeout = responseTimeout
         });
@@ -221,13 +222,15 @@ public sealed class AmiConnectionTests : IAsyncLifetime
         var act = async () => await _sut.ConnectAsync(cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        await server;
+        await server.WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task ConnectAsync_ShouldThrowOperationCanceledException_WhenCancelledDuringVersionFallback()
     {
-        await using var sut = CreateConnection(TimeSpan.FromMilliseconds(200));
+        // The wait for the unanswered CoreSettings. It also limits each answer of the login before it, so it is the SDK's own
+        // default: with a few hundred milliseconds a starved process loses the login and never reaches the fallback.
+        await using var sut = CreateConnection(TimeSpan.FromSeconds(2));
         using var cts = new CancellationTokenSource();
         var server = Task.Run(async () =>
         {
@@ -243,7 +246,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
         var act = async () => await sut.ConnectAsync(cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        await server;
+        await server.WaitAsync(CleanupBound, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -378,7 +381,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task SendEventGeneratingActionAsync_ShouldComplete_WhenServerReturnsError()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         var writer = _serverToClient.Writer;
         var reader = _clientToServer.Reader;
 
@@ -411,7 +414,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task SendEventGeneratingActionAsync_ShouldYieldEvents_ThenComplete()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         var writer = _serverToClient.Writer;
         var reader = _clientToServer.Reader;
 
@@ -446,7 +449,7 @@ public sealed class AmiConnectionTests : IAsyncLifetime
     [Fact]
     public async Task SendEventGeneratingActionAsync_ShouldComplete_WhenServerReturnsErrorWithMessage()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         var writer = _serverToClient.Writer;
         var reader = _clientToServer.Reader;
 

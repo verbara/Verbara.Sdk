@@ -70,14 +70,15 @@ public sealed class AmiEventTimeoutTests : IAsyncLifetime
     [Fact]
     public async Task SendEventGeneratingAction_ShouldTimeout_WhenNoCompleteEventReceived()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         var options = new AmiConnectionOptions
         {
             Hostname = "localhost", Username = "admin", Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             DefaultEventTimeout = TimeSpan.FromSeconds(2),
             AutoReconnect = false,
             EnableHeartbeat = false,
-            DefaultResponseTimeout = TimeSpan.FromSeconds(5)
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit
         };
 
         await using var connection = CreateConnection(options);

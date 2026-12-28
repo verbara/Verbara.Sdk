@@ -181,6 +181,8 @@ public sealed class AmiConnectionDetachedEndingTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
         }), factory, NullLogger<AmiConnection>.Instance);

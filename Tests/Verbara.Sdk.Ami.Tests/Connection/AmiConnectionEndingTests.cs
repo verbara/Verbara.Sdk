@@ -448,6 +448,8 @@ public sealed class AmiConnectionEndingTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             // Only the test ends the connection.
             EnableHeartbeat = false,
             AutoReconnect = autoReconnect,

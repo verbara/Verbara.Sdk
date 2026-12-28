@@ -42,6 +42,8 @@ public sealed class VerbaraServerPoolEndingTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             // Only the test's event reaches the dispatch, and only the removal ends the connection.
             EnableHeartbeat = false,
             AutoReconnect = true,

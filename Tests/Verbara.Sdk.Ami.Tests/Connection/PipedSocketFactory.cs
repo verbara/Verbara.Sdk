@@ -16,6 +16,15 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// </summary>
 internal sealed class PipedSocketFactory : ISocketConnectionFactory
 {
+    /// <summary>
+    /// The <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c> of a connection whose timing is not what the test
+    /// measures: a limit, never a wait. The SDK's defaults are wall-clock: 5 s for the dial and the whole login, and 2 s for
+    /// each answer of that login. On a machine that is swapping, the test process can make almost no progress for longer than
+    /// that, and the login over an in-process pipe is then cancelled although nothing is wrong with it. A test of either
+    /// timeout sets its own value. A token that bounds a whole test, its login included, uses this limit too.
+    /// </summary>
+    public static readonly TimeSpan ConnectLimit = TimeSpan.FromMinutes(1);
+
     private readonly Channel<PipedSocket> _created = Channel.CreateUnbounded<PipedSocket>();
     private readonly Lock _gate = new();
     private readonly List<PipedSocket> _all = [];
