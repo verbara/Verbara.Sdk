@@ -308,15 +308,15 @@ async caller awaits from a single-threaded context, as every notification Live r
 API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-live-loads-notifications-can-arrive-off-the-callers-context).
 
-### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825)
+### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825, #PRNUM)
 
 Three dependency floors rose since 2.11.0:
 
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.5.15 or later** (#754, #825) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35. A minor
-  release and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
+- **StackExchange.Redis 3.6.0 or later** (#754, #825, #PRNUM) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35.
+  Two minor releases and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to 10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
 
 An application that references one of these libraries itself below the new floor fails restore with NU1605, and one
@@ -339,14 +339,22 @@ StackExchange.Redis 3.0.0 to 3.5.0 is affected by two advisories its maintainers
   logger factory; an application that passes its own multiplexer may. Upgrading does not remove a password already
   logged: the advisory says how to look for one.
 
-3.5.15 still has a bug that StackExchange.Redis 3.6.0 lists as fixed: since 3.0.7, a connection can stop sending for
-good. 2.11.0's floor, 3.4.35, has it too.
-
-The package now declares `StackExchange.Redis >= 3.5.15` and `Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared
-10.0.13). That release requires 10.0.16 of the logging and dependency-injection abstractions; the package keeps one floor
+The package now declares `StackExchange.Redis >= 3.6.0`, which includes both (the next entry says why), and `Microsoft.Extensions.* >= 10.0.16` (2.11.0 declared
+10.0.13). 3.6.0 requires 10.0.16 of the logging and dependency-injection abstractions; the package keeps one floor
 for all six of its `Microsoft.Extensions.*` dependencies. An application that uses this package and pins either
 lower must move the pin. Every other package keeps `Microsoft.Extensions.* >= 10.0.0`. See
-[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-3515-or-later).
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-360-or-later).
+
+### Changed: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes a connection that stops sending (#PRNUM)
+
+StackExchange.Redis 3.6.0 lists as fixed a bug that affects 3.0.7 and later: a connection can stop sending for good, and
+every command on it then times out until the connection is replaced. 2.11.0's floor, 3.4.35, is in that range. The bug is
+in the client; no failure of the session store from it was reproduced. The store's own code is unchanged.
+
+3.6.0 also changes two things an application that uses the client directly may see: a `RedisValue` that holds text such
+as `"1,000"` or `" 5 "` no longer equals the number, and a new analyzer warning, `SER309`, marks code that prints a
+configuration string, which fails a build that treats warnings as errors. See
+[the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-360-or-later).
 
 ### Documentation: the README performance rows name what they time (#799)
 

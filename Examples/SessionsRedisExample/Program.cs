@@ -34,7 +34,8 @@ services.AddVerbaraSessionsBuilder()
 using var provider = services.BuildServiceProvider();
 var store = provider.GetRequiredService<ISessionStore>();
 Console.WriteLine($"Resolved ISessionStore: {store.GetType().Name}");
-Console.WriteLine($"Connected to Redis at {redisConn}");
+// The configuration string can hold the password, so it is never printed.
+Console.WriteLine("Connected to Redis");
 Console.WriteLine();
 
 // 2. Save three sample sessions. SetMetadata is the public surface for test/demo use;
