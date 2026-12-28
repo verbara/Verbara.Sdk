@@ -1,0 +1,197 @@
+using System.Globalization;
+using FluentAssertions;
+using FluentAssertions.Execution;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Verbara.Sdk.Enums;
+using Verbara.Sdk.Live.Channels;
+using Verbara.Sdk.Live.Server;
+using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
+
+namespace Verbara.Sdk.Live.Tests.CallerCause;
+
+/// <summary>
+/// The ask for a channel's next dialplan step, against a report of that channel on another thread. Live's own contract
+/// first (each arm ends refused, noticed once or withdrawn, whatever the order), then the session engine's use of it:
+/// the call that armed its caller hears the notice even when it is raised before the bridge leave's handler returns.
+/// </summary>
+/// <remarks>
+/// Two threads meet at each channel in turn; which one is first is left to them, and what the tests check holds for both
+/// orders, so a pass never depends on the interleaving. A defect shows as a count that does not add up.
+/// </remarks>
+public sealed class StepNoticeRaceTests
+{
+    private const int Rounds = 20_000;
+    private const int Calls = 3_000;
+    private const string ServerId = "srv-1";
+
+    [Fact]
+    public void Arm_ShouldBeRefusedOrNoticedOnce_WhenTheHangupBeginsOnAnotherThread()
+    {
+        var (table, ids, steps, hangups) = Table();
+        var armed = new bool[Rounds];
+
+        InPairs(Rounds, i => armed[i] = table.ArmDialplanStepNotice(ids[i]), i => table.OnHangupBegun(ids[i]));
+
+        using var scope = new AssertionScope();
+        Enumerable.Range(0, Rounds).Count(i => hangups[i] != (armed[i] ? 1 : 0)).Should().Be(0,
+            "an arm that succeeded is told of the hang-up once, and one that was refused is not");
+        ids.Count(id => table.ArmDialplanStepNotice(id)).Should().Be(0, "the hang-up stays begun whatever it raced with");
+        steps.Sum().Should().Be(0);
+    }
+
+    [Fact]
+    public void Disarm_ShouldLeaveNoArmBehindAndKeepTheHangup_WhenTheHangupBeginsOnAnotherThread()
+    {
+        var (table, ids, steps, hangups) = Table();
+        foreach (var id in ids)
+            table.ArmDialplanStepNotice(id).Should().BeTrue("premise");
+
+        InPairs(Rounds, i => table.DisarmDialplanStepNotice(ids[i]), i => table.OnHangupBegun(ids[i]));
+        foreach (var id in ids)
+            table.OnNewExten(id, "ctx", "100", 2);
+
+        using var scope = new AssertionScope();
+        hangups.Max().Should().BeLessThanOrEqualTo(1, "an arm is noticed at most once");
+        steps.Sum().Should().Be(0, "a withdrawn or spent arm notices no later step");
+        ids.Count(id => !table.HasHangupBegun(id)).Should().Be(0, "a withdrawal never undoes the hang-up's fact");
+    }
+
+    [Fact]
+    public void Disarm_ShouldLeaveNoArmBehind_WhenAStepArrivesOnAnotherThread()
+    {
+        var (table, ids, steps, hangups) = Table();
+        foreach (var id in ids)
+            table.ArmDialplanStepNotice(id).Should().BeTrue("premise");
+
+        InPairs(Rounds, i => table.DisarmDialplanStepNotice(ids[i]), i => table.OnNewExten(ids[i], "ctx", "100", 2));
+        var raced = steps.ToArray();
+        foreach (var id in ids)
+        {
+            table.OnNewExten(id, "ctx", "100", 3);
+            table.OnHangupBegun(id);
+        }
+
+        using var scope = new AssertionScope();
+        raced.Max().Should().BeLessThanOrEqualTo(1, "an arm is noticed at most once");
+        steps.Should().Equal(raced, "a withdrawn or spent arm notices no later step");
+        hangups.Sum().Should().Be(0, "nor a later hang-up");
+    }
+
+    [Fact]
+    public void Arm_ShouldBeNoticedOnceByAStep_WhenAStepArrivesOnAnotherThread()
+    {
+        var (table, ids, steps, hangups) = Table();
+        var armed = new bool[Rounds];
+
+        InPairs(Rounds, i => armed[i] = table.ArmDialplanStepNotice(ids[i]), i => table.OnNewExten(ids[i], "ctx", "100", 2));
+        foreach (var id in ids)
+            table.OnNewExten(id, "ctx", "100", 3);
+
+        using var scope = new AssertionScope();
+        armed.Should().OnlyContain(a => a, "no hang-up began");
+        steps.Should().OnlyContain(n => n == 1, "the raced step or the one after it spends the arm, never both");
+        hangups.Sum().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task BridgeLeave_ShouldLeaveNoCallWaiting_WhenTheCallersHangupBeginsOnAnotherThread()
+    {
+        await using var server = new VerbaraServer(Substitute.For<IAmiConnection>(), NullLogger<VerbaraServer>.Instance);
+        await using var sessions = Connected(server, out var callers);
+
+        InPairs(Calls, i => server.Bridges.OnChannelLeft(BridgeOf(i), callers[i]), i => server.Channels.OnHangupBegun(callers[i]));
+
+        sessions.ActiveSessions.Count(s => s.AwaitsStepAfterEmptyLeave).Should().Be(0,
+            "each call was refused its wait or told that the hang-up began");
+    }
+
+    [Fact]
+    public async Task BridgeLeave_ShouldEndWithTheCallLeftAlone_WhenTheCallersStepArrivesOnAnotherThread()
+    {
+        await using var server = new VerbaraServer(Substitute.For<IAmiConnection>(), NullLogger<VerbaraServer>.Instance);
+        await using var sessions = Connected(server, out var callers);
+
+        InPairs(Calls, i => server.Bridges.OnChannelLeft(BridgeOf(i), callers[i]),
+            i => server.Channels.OnNewExten(callers[i], "from-trunk", "600", 2));
+        // A step that came before the leave left nothing; the next one follows it for every call.
+        foreach (var caller in callers)
+            server.Channels.OnNewExten(caller, "from-trunk", "600", 3);
+
+        sessions.ActiveSessions.Count(s => s.State != CallSessionState.LeftAlone).Should().Be(0,
+            "the raced step or the one after it leaves each call alone: a notice raised while the leave is handled is not lost");
+    }
+
+    /// <summary>Runs the two actions of each round on two threads that start the round together.</summary>
+    private static void InPairs(int rounds, Action<int> first, Action<int> second)
+    {
+        using var barrier = new Barrier(2);
+        Exception? fault = null;
+        void Run(Action<int> action)
+        {
+            try
+            {
+                for (var i = 0; i < rounds; i++)
+                {
+                    barrier.SignalAndWait();
+                    action(i);
+                }
+            }
+            catch (Exception ex)
+            {
+                Interlocked.CompareExchange(ref fault, ex, null);
+                barrier.RemoveParticipant();
+            }
+        }
+
+        var other = new Thread(() => Run(second)) { IsBackground = true };
+        other.Start();
+        Run(first);
+        other.Join();
+        fault.Should().BeNull();
+    }
+
+    private static (ChannelManager Table, string[] Ids, int[] Steps, int[] Hangups) Table()
+    {
+        var table = new ChannelManager(NullLogger.Instance);
+        var ids = Enumerable.Range(0, Rounds).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var steps = new int[Rounds];
+        var hangups = new int[Rounds];
+        foreach (var id in ids)
+            table.OnNewChannel(id, "PJSIP/" + id, ChannelState.Up);
+        table.DialplanStepNoticed += c => Interlocked.Increment(ref steps[int.Parse(c.UniqueId, CultureInfo.InvariantCulture)]);
+        table.HangupBegunNoticed += c => Interlocked.Increment(ref hangups[int.Parse(c.UniqueId, CultureInfo.InvariantCulture)]);
+        return (table, ids, steps, hangups);
+    }
+
+    private static string BridgeOf(int call) => "bridge-" + call.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A manager on <paramref name="server"/> with connected calls, each caller alone in its bridge.</summary>
+    private static CallSessionManager Connected(VerbaraServer server, out string[] callers)
+    {
+        var sessions = new CallSessionManager(Options.Create(new SessionOptions()), NullLogger<CallSessionManager>.Instance,
+            new Verbara.Sdk.Sessions.Internal.InMemorySessionStore());
+        sessions.AttachToServer(server, ServerId);
+        callers = new string[Calls];
+        for (var i = 0; i < Calls; i++)
+        {
+            var caller = callers[i] = "1700000000." + i.ToString(CultureInfo.InvariantCulture);
+            var agent = "1700000001." + i.ToString(CultureInfo.InvariantCulture);
+            server.Channels.OnNewChannel(caller, "PJSIP/trunk-" + caller, ChannelState.Ring, context: "from-trunk", linkedId: caller);
+            server.Channels.OnNewChannel(agent, "PJSIP/agent-" + agent, ChannelState.Down, context: "agents", linkedId: caller);
+            server.Channels.OnDialBegin(caller, agent, "PJSIP/agent-" + agent, "agent");
+            server.Channels.OnDialEnd(caller, "ANSWER");
+            server.Bridges.OnBridgeCreated(BridgeOf(i), "basic", "simple_bridge", null, null);
+            server.Bridges.OnChannelEntered(BridgeOf(i), agent);
+            server.Bridges.OnChannelEntered(BridgeOf(i), caller);
+            server.Bridges.OnChannelLeft(BridgeOf(i), agent);
+        }
+
+        // The table's own ask, for the first step of the server: spent here, so each step below answers its caller's arm only.
+        server.Channels.OnNewExten("1700000001.0", "agents", "s", 1);
+        sessions.ActiveSessions.Should().HaveCount(Calls).And.OnlyContain(s => s.State == CallSessionState.Connected, "premise");
+        return sessions;
+    }
+}

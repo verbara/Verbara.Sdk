@@ -54,13 +54,20 @@ public sealed partial class CallSessionManager
             if (!IsHeld(session) || HasEnded(session) || session.EndingDelivered)
                 return;
 
-            var marked = session.State is CallSessionState.Connected or CallSessionState.OnHold
+            if (session.State is CallSessionState.Connected or CallSessionState.OnHold
                 && session.IsCaller(uniqueId)
-                && bridge.NumChannels == 0
-                && attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
-            if (!marked)
+                && bridge.NumChannels == 0)
+            {
+                // Marked before it is armed: the notice handlers read the mark before they wait for this lock, and a
+                // notice can be raised on another thread the moment the arm is set.
+                session.AwaitsStepAfterEmptyLeave = true;
+                if (!attachment.Server.Channels.ArmDialplanStepNotice(uniqueId))
+                    session.AwaitsStepAfterEmptyLeave = false;
+            }
+            else
+            {
                 ClearStepMark(session, attachment);
-            session.AwaitsStepAfterEmptyLeave = marked;
+            }
         }
     }
 

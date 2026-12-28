@@ -731,20 +731,12 @@ public sealed class ChannelManager
     /// <summary>
     /// Asks for the next dialplan step of the channel <paramref name="uniqueId"/> on <see cref="DialplanStepNoticed"/>,
     /// and for the start of its hang-up on <see cref="HangupBegunNoticed"/>, whichever comes first. Returns whether the
-    /// channel was armed: a channel the table does not hold, or one whose hang-up has already begun, is not.
+    /// channel was armed: a channel the table does not hold, or one whose hang-up has already begun, is not. An arm that
+    /// races the report of the hang-up is refused or spent by it, never left behind. Takes no lock: Verbara.Sdk.Sessions
+    /// calls it under a call's lock, which <see cref="VisitHeld(Action{AsteriskChannel})"/> orders after a channel's.
     /// </summary>
-    internal bool ArmDialplanStepNotice(string uniqueId)
-    {
-        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
-            return false;
-        lock (channel.SyncRoot)
-        {
-            if (channel.HangupBegun)
-                return false;
-            channel.NextStepNoticed = true;
-            return true;
-        }
-    }
+    internal bool ArmDialplanStepNotice(string uniqueId) =>
+        _channelsByUniqueId.TryGetValue(uniqueId, out var channel) && channel.TryArmStepNotice();
 
     /// <summary>
     /// Fires when the hang-up of a channel armed by <see cref="ArmDialplanStepNotice(string)"/> begins before its next
@@ -768,12 +760,12 @@ public sealed class ChannelManager
         if (HangupBegunNoticed is null || uniqueId is null || !_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
             return;
 
+        // The channel's lock orders the notice in the outbox after the steps reported before it; the fact and the arm are
+        // one atomic word, which an arm or a withdrawal on another thread moves without that lock.
         lock (channel.SyncRoot)
         {
-            channel.HangupBegun = true;
-            if (!channel.NextStepNoticed)
+            if (!channel.BeginHangup())
                 return;
-            channel.NextStepNoticed = false;
             _events.Post(static (m, c, _) =>
             {
                 var manager = (ChannelManager)m;
@@ -787,34 +779,28 @@ public sealed class ChannelManager
     /// <summary>
     /// Withdraws the ask of <see cref="ArmDialplanStepNotice(string)"/> for the channel <paramref name="uniqueId"/>, so
     /// its next dialplan step queues no notice. Called by Verbara.Sdk.Sessions when the call that armed the channel no
-    /// longer waits for that step. A channel the table does not hold, or one not armed, is left as it is.
+    /// longer waits for that step. A channel the table does not hold, or one not armed, is left as it is. Takes no lock,
+    /// as <see cref="ArmDialplanStepNotice(string)"/>.
     /// </summary>
     internal void DisarmDialplanStepNotice(string uniqueId)
     {
-        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
-            return;
-        lock (channel.SyncRoot)
-            channel.NextStepNoticed = false;
+        if (_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            channel.TakeStepNotice();
     }
 
     /// <summary>
     /// Whether the hang-up of the channel <paramref name="uniqueId"/> has begun, as <see cref="OnHangupBegun"/> recorded
     /// it: <see langword="false"/> for a channel the table does not hold, and for every channel while no one listens on
-    /// <see cref="HangupBegunNoticed"/>. Read by Verbara.Sdk.Sessions; allocates nothing.
+    /// <see cref="HangupBegunNoticed"/>. Read by Verbara.Sdk.Sessions; allocates nothing and takes no lock, as
+    /// <see cref="ArmDialplanStepNotice(string)"/>.
     /// </summary>
-    internal bool HasHangupBegun(string uniqueId)
-    {
-        if (!_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
-            return false;
-        lock (channel.SyncRoot)
-            return channel.HangupBegun;
-    }
+    internal bool HasHangupBegun(string uniqueId) =>
+        _channelsByUniqueId.TryGetValue(uniqueId, out var channel) && channel.HangupBegun;
 
-    // Under the channel's lock: spends the channel's arm and the table's, and says whether either was set.
+    // Spends the channel's arm and the table's, and says whether either was set.
     private bool TakeDialplanStepNotice(AsteriskChannel channel)
     {
-        var noticed = channel.NextStepNoticed;
-        channel.NextStepNoticed = false;
+        var noticed = channel.TakeStepNotice();
         if (Volatile.Read(ref _nextStepNoticed) != 0 && Interlocked.Exchange(ref _nextStepNoticed, 0) != 0)
             noticed = true;
         return noticed;
@@ -1427,18 +1413,52 @@ public sealed class AsteriskChannel : LiveObjectBase
 {
     internal readonly Lock SyncRoot = new();
 
-    /// <summary>Whether the channel's next dialplan step is noticed (<c>ChannelManager.DialplanStepNoticed</c>); under <see cref="SyncRoot"/>.</summary>
-    internal bool NextStepNoticed;
+    // Whether the channel's next dialplan step is noticed, and whether its hang-up has begun: one atomic word, so an arm
+    // and the start of the hang-up that race on two threads are ordered by it, with no lock. The arm is set and withdrawn
+    // under a call's lock, where no channel's lock may be taken. The hang-up bit is set once and never cleared, and never
+    // stands with the arm.
+    private const byte StepNoticeArmed = 1;
+    private const byte StepNoticeHangupBegun = 2;
+    private byte _stepNotice;
+
+    /// <summary>Whether the channel's hang-up has begun (<see cref="BeginHangup"/>); never false again once true.</summary>
+    internal bool HangupBegun => (Volatile.Read(ref _stepNotice) & StepNoticeHangupBegun) != 0;
 
     /// <summary>
-    /// Whether the channel's hang-up has begun (<c>ChannelManager.OnHangupBegun</c>): set once and never cleared, under
-    /// <see cref="SyncRoot"/>.
+    /// Arms the notice of the channel's next dialplan step (<c>ChannelManager.DialplanStepNoticed</c>);
+    /// <see langword="false"/>, arming nothing, once its hang-up has begun.
     /// </summary>
-    internal bool HangupBegun;
+    internal bool TryArmStepNotice()
+    {
+        var seen = Volatile.Read(ref _stepNotice);
+        while ((seen & StepNoticeHangupBegun) == 0)
+        {
+            var before = Interlocked.CompareExchange(ref _stepNotice, StepNoticeArmed, seen);
+            if (before == seen)
+                return true;
+            seen = before;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Takes the arm off, whoever asks (the step it notices, or a withdrawal), and says whether there was one to take: of
+    /// two that race, one. The hang-up's fact stays. A channel not armed costs one read.
+    /// </summary>
+    internal bool TakeStepNotice() =>
+        Volatile.Read(ref _stepNotice) == StepNoticeArmed
+        && Interlocked.CompareExchange(ref _stepNotice, 0, StepNoticeArmed) == StepNoticeArmed;
+
+    /// <summary>
+    /// Records that the channel's hang-up has begun, for the rest of its life, and takes the arm off; says whether there
+    /// was one to take.
+    /// </summary>
+    internal bool BeginHangup() => Interlocked.Exchange(ref _stepNotice, StepNoticeHangupBegun) == StepNoticeArmed;
 
     /// <summary>
     /// 1 while the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); written
-    /// with Interlocked. A byte, so it shares the 8-byte slot of the two flags above with the other small fields and the
+    /// with Interlocked. A byte, so it shares the 8-byte slot of the word above with the other small fields and the
     /// channel stays at its size (pinned by a test).
     /// </summary>
     internal byte NextNoCallerDialNoticed;
