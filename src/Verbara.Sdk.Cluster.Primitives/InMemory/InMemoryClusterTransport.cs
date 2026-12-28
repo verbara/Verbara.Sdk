@@ -93,7 +93,7 @@ public sealed class InMemoryClusterTransport : IClusterTransport
 /// </summary>
 public sealed class InMemoryDistributedLock : IDistributedLock
 {
-    private readonly ConcurrentDictionary<string, (string Owner, DateTimeOffset Expiry)> _locks = new();
+    private readonly ConcurrentDictionary<string, Entry> _locks = new();
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Initializes a new instance using <see cref="TimeProvider.System"/>.</summary>
@@ -113,11 +113,11 @@ public sealed class InMemoryDistributedLock : IDistributedLock
 
         var result = _locks.AddOrUpdate(
             resource,
-            _ => (owner, newExpiry),
+            _ => new Entry(owner, newExpiry),
             (_, existing) =>
             {
                 if (existing.Owner == owner || existing.Expiry <= now)
-                    return (owner, newExpiry);
+                    return new Entry(owner, newExpiry);
                 return existing;
             });
 
@@ -131,17 +131,26 @@ public sealed class InMemoryDistributedLock : IDistributedLock
     /// <inheritdoc />
     public ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)
     {
-        // Compare-and-remove: TryRemove(KeyValuePair) removes only while the stored value still equals the
-        // snapshot, so a takeover written between the read and the removal is never removed. The value holds
-        // the expiry too, so a renewal by the same owner also fails the comparison; the entry still names the
-        // owner, so read it again. Each failed attempt means a concurrent write landed; the loop stops once the
-        // entry is removed, gone, or names another owner.
+        // Compare-and-remove: TryRemove(KeyValuePair) removes only while the stored entry is still the one read, so a
+        // takeover written between the read and the removal is never removed. A renewal by the same owner also writes a
+        // new entry; it still names the owner, so read it again. Each failed attempt means a concurrent write landed; the
+        // loop stops once the entry is removed, gone, or names another owner. The token is checked after every read and
+        // before every removal, so nothing the owner acquires after cancelling this call is removed.
         while (_locks.TryGetValue(resource, out var entry) && entry.Owner == owner)
         {
-            if (_locks.TryRemove(new KeyValuePair<string, (string Owner, DateTimeOffset Expiry)>(resource, entry)))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_locks.TryRemove(new KeyValuePair<string, Entry>(resource, entry)))
                 return ValueTask.FromResult(true);
         }
 
         return ValueTask.FromResult(false);
+    }
+
+    // Compared by reference: two acquisitions with the same owner and the same expiry are still two entries.
+    private sealed class Entry(string owner, DateTimeOffset expiry)
+    {
+        public string Owner { get; } = owner;
+
+        public DateTimeOffset Expiry { get; } = expiry;
     }
 }
