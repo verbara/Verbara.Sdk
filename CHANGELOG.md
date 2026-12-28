@@ -1115,14 +1115,15 @@ custom `IAmiConnection`, an originated call, a call after any attended transfer 
 caller, a call whose conversation goes on without its caller, a call joined from a snapshot or by an attach walk, and
 a call open across a reconnect, a dropped event, a detach or re-attach, a server instance replacement, a failed
 session handler or connection observer, or an `Events`/`Filter` action on that AMI session. A call waiting in a queue
-still ends on the waiting caller's cause. The final state still follows the state table: a call still reported
+or left alone still ends on the waiting caller's cause. The final state still follows the state table: a call still reported
 transferring ends `Failed`, as before.
 
 ### Changed — BREAKING: a call with two overlapping holds stays on hold until its last held channel is resumed (#818)
 
 `Verbara.Sdk.Sessions`: `HoldTime` is the union of the hold intervals of the call's channels. A second hold while
 one runs joins it, an unhold of a channel that is not held ends nothing, and `CallResumedEvent` is raised once, at the
-end of hold of the last held channel (2.11 resumed the call, and stopped the clock, at the first unhold). Measured on
+end of hold of the last held channel (2.11 resumed the call, and stopped the clock, at the first unhold). A held
+channel that hangs up while the call goes on ends its own hold, with no `CallResumedEvent`. Measured on
 Asterisk 22.12.0, 23.6.0 and 24.0.0 with the SDK as the AMI observer, in both orders of the two ends of hold.
 
 ### Added: `QueueSession.CallsLeftByKey` (#818)
@@ -1131,7 +1132,86 @@ Asterisk 22.12.0, 23.6.0 and 24.0.0 with the SDK as the AMI observer, in both or
 answered nor abandoned. A visit is counted once, at the leave, when no abandon was reported, the leave's dialplan
 location (context, extension or priority) differs from the join's, and no event may have been lost since the visit
 opened (no reconnect and no event dropped by the connection's full event buffer). `CallsOffered` equals answered +
-abandoned + left by key + waiting only for a settled set of visits within one metrics window.
+abandoned + left by key + waiting only for a settled set of visits within one metrics window, and not for a visit first
+seen in a queue snapshot.
+
+### Changed — BREAKING: a call only the PBX answered is not connected (#829)
+
+`Verbara.Sdk.Sessions`: a call answered only by the dialplan (an IVR, an announcement, an `Answer()` after a `Dial()`
+nobody answered) no longer counts as connected. The answer is kept in the new `CallSession.PbxAnsweredAt`, in UTC, and
+moves no state. An IVR call that hangs up normally still ends `Completed`, now with no `ConnectedAt`, `WaitTime` or
+`TalkTime`; a call whose dial nobody answered and whose dialplan then answered stays `Dialing` and ends `Failed`, with no
+`CallConnectedEvent` (2.11.x connected it and ended it `Completed`). The rule applies only when the engine saw the call
+whole up to that answer; any other call is handled as in 2.11.x. Read `PbxAnsweredAt` for "the PBX picked up" and
+`ConnectedAt` for "a person answered". See
+[the migration guide](docs/guides/migration-2.12.0.md#a-call-only-the-pbx-answered-is-not-connected).
+
+### Added — BREAKING: `CallSessionState.LeftAlone` and `CallLeftAloneEvent` (#829)
+
+`Verbara.Sdk.Sessions`: a connected call whose caller goes on in the dialplan with nobody else is now `LeftAlone` (value
+11; no other value moves) and raises one `CallLeftAloneEvent`. A call enters it when the caller leaves a bridge empty and
+its dialplan carries on, or when a later queue visit ends unanswered while the caller is still up. Dialplan steps that
+belong to the caller's own hang-up (the `h` extension, a hang-up handler) do not count, and a caller who hangs up while
+waiting in that queue is not left alone. Up to 2.11.x such a call stayed `Connected`, or `Queued`, until something else
+moved it. It leaves the state when a dial answers, when it enters a bridge where someone is, at a queue join or at its
+ending: `Completed` on the caller's cause 16, `Failed` on any other. Code that switches over the state needs the new
+value or a `default`. A store keeps the call as `Connected` plus a mark, so a 2.11.x process still reads it. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-call-whose-other-party-leaves-is-left-alone).
+
+### Added: `ICallSessionManager.GetDialplanStepReception` says whether dialplan steps arrive (#829)
+
+The left-alone state after a bridge empties needs the `Newexten` events, which Asterisk sends only to an AMI user with
+the `dialplan` read class and a filter that lets them through. `GetDialplanStepReception(serverId)` returns a
+`DialplanStepReceptionInfo` whose `Reception` is `NotYetObserved`, `Receiving` or `NotReceiving`, judged from what
+arrives and without sending anything to the PBX, or `null` for a server the engine was never attached to. The first
+`NotReceiving` of a server is logged once at `Warning` (EventId 22, `DialplanStepsMissing`), and a later step once at
+`Information` (EventId 23, `DialplanStepsArrive`). The interface member has a default body that returns `null`, so an
+implementation of your own keeps compiling. See
+[the migration guide](docs/guides/migration-2.12.0.md#the-entry-after-a-bridge-empties-needs-the-dialplan-class).
+
+### Changed — BREAKING: a successful attended transfer into a bridge returns the call to connected (#829)
+
+`Verbara.Sdk.Sessions`, `Verbara.Sdk.Live`: when Asterisk reports a successful attended transfer into a bridge that
+already holds two or more of the call's channels, the call returns to `Connected` at that report, with one
+`CallTransferredEvent` and then one `CallConnectedEvent`. Up to 2.11.x it stayed `Transferring` and ended `Failed`,
+normally with cause 16; it now ends as a connected call does. Every other transfer keeps the 2.11.x behaviour.
+`BridgeTransferInfo` gains `DestinationBridgeId`, and the `BridgeManager.OnAttendedTransfer` overload that takes the
+three channel ids takes the destination bridge too. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-successful-attended-transfer-into-a-bridge-returns-the-call-to-connected).
+
+### Changed — BREAKING: a held channel's hold ends at its hang-up while the call goes on (#829)
+
+`Verbara.Sdk.Sessions`: Asterisk sends no `Unhold` for a held channel that hangs up, so up to 2.11.x `HoldTime` kept
+growing through the conversation that followed, most often after a transfer by a party that had put the call on hold. It
+now stops at that channel's `Hangup`, and `TalkTime` grows by the difference; while another channel is still held, the
+hold goes on. The hang-up moves no state and raises no `CallResumedEvent`. A hold starts and ends on the SDK's own clock
+when it handles the report, as before, so a pause of the process or its host while one is pending shows in `HoldTime`.
+See
+[the migration guide](docs/guides/migration-2.12.0.md#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on).
+
+### Changed: a stored session that cannot be read no longer stops a list read or the maintenance (#829)
+
+`Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres`: `GetActiveAsync`, the Redis maintenance and the Postgres
+sweep skip a record they cannot read, log its session id at `Warning` (EventId 2) and go on; up to 2.11.x one such record
+could fail the whole read. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still throws on it, and now
+also refuses records 2.11.x returned incomplete, such as one with a null participant. The Redis `DeleteAsync` now removes
+a session whose record cannot be read. These checks add 805 to 897 bytes per record read against 2.11.0 (4.6 to 6.2 %)
+and at most 2.3 % more time. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance).
+
+### Fixed: a call's saves reach Postgres in the order they were made (#829)
+
+The session manager starts a call's next save without waiting for the previous one, and on two pooled connections they
+could commit out of order and leave the older record, so a restored call came back in an earlier state. The saves of one
+call now run one after another; saves of different calls still run at once. `SaveBatchAsync` is not ordered against a
+`SaveAsync` of the same session.
+
+### Fixed: a restored call keeps what it knew of its queue visit, its holds and its answers (#829)
+
+`Verbara.Sdk.Sessions`: the stored record gains optional members for the queue visit, the held channels, the PBX's answer
+and the left-alone state, each written only when it holds something, and a queue leave, an abandon report and an answer
+in the call's initial state now save the call. A 2.11.x process reads a 2.12.0 record, and the other way round. A save to
+Postgres allocates about 312 bytes (4 %) more than in 2.11.0, the ordering of the previous entry included.
 
 ### Changed: the release provenance gate sets aside performance runs (#680)
 

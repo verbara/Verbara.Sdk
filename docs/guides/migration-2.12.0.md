@@ -1624,6 +1624,9 @@ The hang-up moves no state and raises no notification: a call on hold stays `OnH
 and a later hold of another of its channels counts again without a second `CallHeldEvent`. `TalkTime` grows by what
 `HoldTime` no longer counts.
 
+A hold starts and ends on the SDK's own clock when it handles Asterisk's report, as in 2.11.x. If the process or its
+host is paused while a report waits, `HoldTime` is off by that pause.
+
 **Who is affected.** Code that reads `HoldTime` or `TalkTime` of a call one of whose held channels hangs up before
 the call ends, most often a call transferred by a party that had put it on hold.
 
