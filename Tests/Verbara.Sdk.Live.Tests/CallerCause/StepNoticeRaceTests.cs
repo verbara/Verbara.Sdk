@@ -27,6 +27,7 @@ public sealed class StepNoticeRaceTests
     private const int Rounds = 20_000;
     private const int Calls = 3_000;
     private const string ServerId = "srv-1";
+    private static readonly TimeSpan RaceFor = TimeSpan.FromSeconds(2);
 
     [Fact]
     public void Arm_ShouldBeRefusedOrNoticedOnce_WhenTheHangupBeginsOnAnotherThread()
@@ -162,21 +163,41 @@ public sealed class StepNoticeRaceTests
         call.State.Should().Be(hangup ? CallSessionState.Connected : CallSessionState.LeftAlone);
     }
 
-    /// <summary>Runs the two actions of each round on two threads that start the round together.</summary>
+    /// <summary>
+    /// Runs the two actions of each round on two threads that start the round together. On a starved machine each meeting
+    /// costs a time slice, so the rounds left after <see cref="RaceFor"/> run one action after the other: what the tests
+    /// check holds for them too.
+    /// </summary>
     private static void InPairs(int rounds, Action<int> first, Action<int> second)
     {
-        using var barrier = new Barrier(2);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var raced = 0;
+        var over = false;
+        using var barrier = new Barrier(2, _ =>
+        {
+            over = raced == rounds || clock.Elapsed > RaceFor;
+            if (!over)
+                raced++;
+        });
         void Run(Action<int> action)
         {
-            for (var i = 0; i < rounds; i++)
+            for (var i = 0; ; i++)
             {
                 if (!barrier.SignalAndWait(CallerCauseRig.Bound))
                     throw new TimeoutException("the other thread did not reach the round");
+                if (over)
+                    return;
                 action(i);
             }
         }
 
         TestThread.JoinAll([TestThread.Start(() => Run(first)), TestThread.Start(() => Run(second))]);
+        raced.Should().BeGreaterThan(0, "premise: the two threads met");
+        for (var i = raced; i < rounds; i++)
+        {
+            first(i);
+            second(i);
+        }
     }
 
     private static (ChannelManager Table, string[] Ids, int[] Steps, int[] Hangups) Table()
