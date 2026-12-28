@@ -8,16 +8,15 @@ All notable changes to this project will be documented in this file.
 
 `IDistributedLock` (`Verbara.Sdk.Cluster.Primitives`) gains `TryReleaseAsync(resource, owner, cancellationToken)`,
 returning `ValueTask<bool>`: `true` when that call removed the entry naming `owner`, expired or not; `false` when it removed
-nothing (never taken, already released, or held by another owner). Up to 2.11.x `ReleaseAsync` returned nothing, so a
-caller could not tell a release that freed its lock from a retry that found it already taken over; the Postgres lock
-already had the deleted-row count and dropped it. A call that throws after the release was sent leaves the outcome
-unknown: the removal may have happened, or may still happen after the exception. `ReleaseAsync` is unchanged for
-callers, and both shipped locks now implement it through `TryReleaseAsync`. The member is abstract, so this is source-
+nothing (never taken, already released, held by another owner, or acquired anew by the same owner while the call ran). Up to
+2.11.x `ReleaseAsync` returned nothing, so a caller could not tell a release that freed its lock from a retry that found
+it already taken over; the Postgres lock already had the deleted-row count and dropped it. A call that throws after the release was sent leaves unknown whether
+the lock it set out to release was removed: it may have been, or may still be after the exception. `ReleaseAsync` keeps its
+signature, and both shipped locks now implement it through `TryReleaseAsync`; the cases where it now throws are in the
+entry on late releases below (#827). The member is abstract, so this is source-
 and binary-breaking for an `IDistributedLock` of your own: its source stops compiling (`CS0535`) until it adds the
 member, and a binary built against 2.11.x fails with `TypeLoadException` when the class is loaded. Add the member,
-rebuild, and deploy it together with 2.12.0. On Postgres, a release that waits for a concurrent takeover, renewal or
-release of the same row checks the owner again before it deletes (measured on PostgreSQL 13, 18 and 19 at the default
-READ COMMITTED isolation). See
+rebuild, and deploy it together with 2.12.0. See
 [the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
 ### Fixed: an in-memory lock release no longer deletes the lock another owner just took (#823)
@@ -25,7 +24,32 @@ READ COMMITTED isolation). See
 `InMemoryDistributedLock.ReleaseAsync` read the entry, checked the owner, then removed the entry by name. When another
 owner took over the expired lock between those two steps, the old owner's release deleted the new owner's lock (4 152 to
 5 040 of 20 000 raced runs before the fix, 0 after). The release is now a compare-and-remove, retried while the entry still
-names the owner, so a renewal by the same owner at the same moment does not make it miss either.
+names the owner, so a renewal by the same owner at the same moment does not make it miss either, unless the release is
+cancelled.
+
+### Fixed — BREAKING: a lock release that arrives late no longer deletes the lock its owner acquired again (#827)
+
+A `PostgresDistributedLock` release that was cancelled, timed out or lost its connection could still be on its way to the
+server. Up to 2.11.x its `DELETE` compared only the owner, so when the same owner had acquired the lock again meanwhile,
+the late `DELETE` removed the new lock and another owner could take it (20 of 20 forced runs against 2.11.0). A release now
+reads the row's version (`xmin`) first and deletes that version only. Neither `ReleaseAsync` nor `TryReleaseAsync` removes a
+lock the same owner acquired or renewed after the call ended or after its cancellation was requested, whichever came first.
+The version check was measured on PostgreSQL 13, 17, 18 and 19 at the default READ COMMITTED isolation. No schema change.
+
+What a caller can notice:
+
+- A release on Postgres takes two round trips instead of one, and two more for each renewal by the owner that lands
+  between them.
+- `PostgresDistributedLock` throws `InvalidOperationException`, and the row stays, when the database refuses the `DELETE` (a
+  trigger or a row-security policy), or when 100 `DELETE`s in a row removed nothing while the owner still held the lock (a
+  trigger that writes the row again, or callers renewing it within milliseconds of each other). Up to 2.11.x `ReleaseAsync`
+  returned as if it had released the lock.
+- `InMemoryDistributedLock` now honours the cancellation token: releasing a held lock with a token already cancelled throws
+  `OperationCanceledException` and keeps the lock. It used to ignore the token and release. If a `finally` block releases
+  with a token that may be cancelled, pass `CancellationToken.None`.
+
+An `IDistributedLock` of your own over a remote store needs the same check, because comparing the owner is not enough. See
+[the migration guide](docs/guides/migration-2.12.0.md#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock).
 
 ### Changed — BREAKING: AGI `GetVariableAsync` returns `null` for a variable with no value, and the whole value otherwise (#744)
 

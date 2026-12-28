@@ -1574,26 +1574,51 @@ return a session it knows has ended should read that session with `GetAsync` and
 
 **Who this reaches:** a class of your own that implements `IDistributedLock` (a test fake included), in source or in an
 already-built binary, and code that needs to know whether a release removed its lock. Code that only calls
-`TryAcquireAsync` and `ReleaseAsync` is not affected, and this change does not break a binary of it built against 2.11.x.
+`TryAcquireAsync` and `ReleaseAsync` keeps compiling, and a binary of it built against 2.11.x keeps loading. Two of its
+releases now throw: one the database does not let through, and one on `InMemoryDistributedLock` with a cancelled token.
+Both are described below.
 
 `IDistributedLock` gains `ValueTask<bool> TryReleaseAsync(string resource, string owner, CancellationToken cancellationToken = default)`.
 It returns `true` when that call removed the lock entry naming `owner`, including one whose expiry has passed and that
 no other owner has taken; `false` when it removed nothing (the lock was never taken, was already released, or another
-owner holds it). A call that throws after the release was sent leaves the outcome unknown: the removal may have
-happened, or may still happen after the exception and remove a lock the same owner name renewed or acquired in the
-meantime. A later `false` does not prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the
-same entries without reporting.
+owner holds it). `false` also covers a lock the same owner acquired anew while the call ran, after its expiry or after a
+removal; an implementation may keep that one. A call that throws after the release was sent leaves unknown whether the
+lock it set out to release was removed: it may have been, or may still be after the exception. A later `false` does not
+prove another owner took the lock. `ReleaseAsync` keeps its signature and removes the same entries without reporting.
+
+`false` never means that the owner still holds the lock it set out to release. When the database refuses to delete the row
+(a trigger or a row-security policy on `cluster_distributed_lock`), both methods of `PostgresDistributedLock` throw
+`InvalidOperationException` and the row stays; up to 2.11.x `ReleaseAsync` returned as if it had released the lock. They
+throw the same exception after 100 `DELETE`s in a row that removed nothing while the row still names the owner with the
+same `acquired_at`. The likely cause is a trigger that writes the row again instead of letting it go; callers that renew
+the same lock within milliseconds of each other while it is released can cause it too.
+
+Neither method removes a lock the same owner acquired or renewed after the call ended or after its cancellation was
+requested, whichever came first, so an owner may acquire its lock again right after a release that threw. An acquisition
+that overlaps the release counts from the moment the store applied it, not from the moment it returned. Up to 2.11.x a
+`PostgresDistributedLock` release that was still on its way to the server could remove that new lock. It now reads the
+row's version first and deletes that version only, which costs a second round trip per release.
 
 The member is abstract, so the change is source- and binary-breaking for an implementation of your own. Its source
 reports `CS0535` (`'CustomLock' does not implement interface member 'IDistributedLock.TryReleaseAsync(string, string,
 CancellationToken)'`) until it adds the member. A binary built against 2.11.x that holds it fails with
 `TypeLoadException` when the class is loaded (`Method 'TryReleaseAsync' in type 'CustomLock' … does not have an
 implementation`). So add the member, rebuild the assembly that holds the class, and deploy it together with 2.12.0.
-Implement it as an atomic compare-and-remove: remove the entry only while it still names `owner`, and return whether you
-removed it.
 
-`InMemoryDistributedLock` also changes behaviour: a release that raced another owner's takeover of an expired lock could
-delete the new owner's lock; it no longer does.
+Implement it as an atomic compare-and-remove, and return whether you removed the entry. Comparing `owner` alone is not
+enough: in a remote store, a request that arrives after the call ended finds the entry the same owner acquired since, and
+removes it. Read something that every acquisition and renewal changes (a row version, or a token written with each one),
+check the cancellation token, and remove the entry only while it names `owner` and still carries the value you read. Send
+that value with the removal; a script or subquery that reads it on the server reads the new one. When nothing matched and
+the owner only renewed its unexpired lock, check the cancellation token again and repeat with the new value: a value read
+after the cancellation may belong to a lock the owner acquired since. Limit those repeats, and throw at the limit. When
+nothing matched and the entry still carries the value you sent, the store refused the removal: throw, do not return
+`false`.
+
+`InMemoryDistributedLock` also changes behaviour. A release that raced another owner's takeover of an expired lock could
+delete the new owner's lock; it no longer does. A release of a held lock whose token is already cancelled now throws
+`OperationCanceledException` and keeps the lock, as `PostgresDistributedLock` does; it used to ignore the token and
+release. If a `finally` block releases with a token that may be cancelled, pass `CancellationToken.None`.
 
 ## Dependencies
 
