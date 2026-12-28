@@ -1140,10 +1140,10 @@ seen in a queue snapshot.
 `Verbara.Sdk.Sessions`: a call answered only by the dialplan (an IVR, an announcement, an `Answer()` after a `Dial()`
 nobody answered) no longer counts as connected. The answer is kept in the new `CallSession.PbxAnsweredAt`, in UTC, and
 moves no state. An IVR call that hangs up normally still ends `Completed`, now with no `ConnectedAt`, `WaitTime` or
-`TalkTime`; a call whose dial nobody answered and whose dialplan then answered stays `Dialing` and ends `Failed`, with no
-`CallConnectedEvent` (2.11.x connected it and ended it `Completed`). The rule applies only when the engine saw the call
-whole up to that answer; any other call is handled as in 2.11.x. Read `PbxAnsweredAt` for "the PBX picked up" and
-`ConnectedAt` for "a person answered". See
+`TalkTime`; a call whose dial nobody answered and whose dialplan then answered stays `Dialing` (`Ringing` if the dialed
+party rang) and ends `Failed`, with no `CallConnectedEvent` (2.11.x connected it and ended it `Completed`). The rule
+applies only when the engine saw the call whole up to that answer; any other call is handled as in 2.11.x. Read
+`PbxAnsweredAt` for "the PBX picked up" and `ConnectedAt` for "a person answered". See
 [the migration guide](docs/guides/migration-2.12.0.md#a-call-only-the-pbx-answered-is-not-connected).
 
 ### Added — BREAKING: `CallSessionState.LeftAlone` and `CallLeftAloneEvent` (#829)
@@ -1171,8 +1171,8 @@ implementation of your own keeps compiling. See
 
 ### Changed — BREAKING: a successful attended transfer into a bridge returns the call to connected (#829)
 
-`Verbara.Sdk.Sessions`, `Verbara.Sdk.Live`: when Asterisk reports a successful attended transfer into a bridge that
-already holds two or more of the call's channels, the call returns to `Connected` at that report, with one
+`Verbara.Sdk.Sessions`, `Verbara.Sdk.Live`: when Asterisk reports a successful attended transfer of a connected call into
+a bridge that already holds two or more of its channels, the call returns to `Connected` at that report, with one
 `CallTransferredEvent` and then one `CallConnectedEvent`. Up to 2.11.x it stayed `Transferring` and ended `Failed`,
 normally with cause 16; it now ends as a connected call does. Every other transfer keeps the 2.11.x behaviour.
 `BridgeTransferInfo` gains `DestinationBridgeId`, and the `BridgeManager.OnAttendedTransfer` overload that takes the

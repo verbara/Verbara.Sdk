@@ -1663,7 +1663,7 @@ by `Answer()`) no longer counts as connected. Its caller's answer is recorded on
 | The call | 2.11.x | 2.12.0 |
 |---|---|---|
 | An IVR call that hangs up normally, never dialing anyone | `Completed`, `ConnectedAt` = the answer, a `WaitTime` and a `TalkTime` | `Completed`, `PbxAnsweredAt` = the answer, no `ConnectedAt`, `WaitTime` or `TalkTime` |
-| A `Dial()` nobody answered, then the dialplan's `Answer()`, then a normal hang-up | `Connected` at the answer, one `CallConnectedEvent`, `Completed` | stays `Dialing`, no `CallConnectedEvent`, `Failed` |
+| A `Dial()` nobody answered, then the dialplan's `Answer()`, then a normal hang-up | `Connected` at the answer, one `CallConnectedEvent`, `Completed` | stays `Dialing` (`Ringing` if the dialed party rang), no `CallConnectedEvent`, `Failed` |
 
 The answer is read as the PBX's only when every dial the caller's channel placed ended unanswered, no queue visit of
 the call is open, the call was never connected, and the engine saw the call whole up to that answer. Otherwise (an event
