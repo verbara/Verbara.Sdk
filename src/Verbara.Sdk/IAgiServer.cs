@@ -55,8 +55,9 @@ public interface IAgiScript
 /// <c>200 result=1 (a</c> and then <c>b)</c>). The rest of that value is still on the connection, ahead of every later
 /// reply. <c>AgiChannel.SendCommandAsync</c>, which reads one line per reply, then throws <c>AgiException</c> instead of
 /// returning the cut value, and throws it again, with nothing sent, for every later command on that channel. End the
-/// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/> and
-/// <see cref="DatabaseGetAsync"/> read such a value whole instead: see <see cref="GetVariableAsync"/>.
+/// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/>,
+/// <see cref="DatabaseGetAsync"/> and <see cref="ReceiveTextAsync"/> read such a value whole instead: see
+/// <see cref="GetVariableAsync"/>.
 /// </para>
 /// </remarks>
 public interface IAgiChannel
@@ -290,6 +291,20 @@ public interface IAgiChannel
     /// Up to 2.11.x this method returned <c>ValueTask&lt;string&gt;</c>, the text after <c>result=</c>, so a timeout read
     /// like typed digits and an error read as <c>"-1"</c>.
     /// </para>
+    /// <para>
+    /// Asterisk sends the digits back unescaped, so a line feed among them splits the reply. <c>AgiChannel</c> fences the
+    /// read, as <see cref="GetVariableAsync"/> describes: it sends <c>GET DATA</c> and, once its reply line has been read,
+    /// <c>GET FULL VARIABLE "N"</c>, and reads up to the echo. A <c>HANGUP</c> notice between the two is recorded; any other
+    /// text there means the reply was split, and <c>AgiException</c> is thrown with the channel in step. A reply that is
+    /// not a <c>200</c> is answered without the fence. Up to 2.11.x a read sent one command, and the rest of a split reply
+    /// was read as the next command's reply.
+    /// </para>
+    /// <para>
+    /// Cancelling <paramref name="cancellationToken"/> once the command has been handed to the connection, or the
+    /// connection closing or failing before the echo arrives, leaves the channel out of step, as for
+    /// <see cref="GetVariableAsync"/>: every later command throws <c>AgiException</c> with nothing sent. That includes a
+    /// cancel while the caller is still typing; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> contains a line break (CR or LF), which would split the command into
@@ -298,6 +313,51 @@ public interface IAgiChannel
     /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Send RECEIVE TEXT: wait for a text on the channel and return it whole, or <see langword="null"/> when none came.
+    /// </summary>
+    /// <param name="timeout">
+    /// How long Asterisk is told to wait, sent in whole milliseconds, the command's unit, rounded up: 1.5 ms sends
+    /// <c>2</c>. <see cref="TimeSpan.Zero"/> sends <c>0</c>, with which Asterisk does not wait: it replies that no text came
+    /// at once. The value sent is all that is promised: Asterisk ends the wait, and no minimum elapsed wait is promised.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the read. A cancel that lands once the command has been handed to the connection leaves the channel out of
+    /// step, as <see cref="GetVariableAsync"/> describes; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// </param>
+    /// <returns>
+    /// The text, its line feeds and carriage returns kept: everything between <c>200 result=1 (</c> and the last <c>)</c>
+    /// of the reply. An empty string for an empty text. <see langword="null"/> when Asterisk replied
+    /// <c>200 result=-1</c>, which it sends both when the timeout ran out and when the channel hung up; after a hang-up
+    /// <see cref="HangupNoticeReceived"/> is <see langword="true"/>.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Asterisk sends the text back unescaped, so a line feed in it splits the reply. <c>AgiChannel</c> fences the read, as
+    /// <see cref="GetVariableAsync"/> describes: it sends <c>RECEIVE TEXT</c>, then <c>GET FULL VARIABLE "N"</c>, and reads
+    /// up to the echo, with the same handling of a <c>HANGUP</c> notice, a cut reply, a cancellation and a closed
+    /// connection. A reply that is not a <c>200</c> is answered without the fence and throws <c>AgiException</c>
+    /// (<c>AgiHangupException</c> for a <c>511</c>), and so does a <c>200</c> of another form. The exceptions name the
+    /// command and the reason, not the text.
+    /// </para>
+    /// <para>
+    /// Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 over PJSIP, a SIP <c>MESSAGE</c> that reached the channel during the
+    /// wait was not returned: the reply was <c>200 result=-1</c>.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentOutOfRangeException">
+    /// <paramref name="timeout"/> is negative, or longer than <see cref="int.MaxValue"/> milliseconds. Nothing is sent.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<string?> ReceiveTextAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "ReceiveTextAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
 
     /// <summary>
     /// Send DATABASE GET and return the value stored under <paramref name="family"/> and <paramref name="key"/> in

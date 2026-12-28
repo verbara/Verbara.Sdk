@@ -850,3 +850,109 @@ before the far end hung up).
 | `fence-hangup-exit-asterisk-22.12.0.raw` | 533 | `2d02d1cae4c34f45408e8fe5502d0349270afbd7ab5a43b07810e9a7a30c1109` | `2d02d1cae4c34f45408e8fe5502d0349270afbd7ab5a43b07810e9a7a30c1109` |
 | `fence-hangup-exit-asterisk-23.6.0.raw` | 532 | `e3f0ec0f9d3ca567c505048221af97b004f0b2732dab3e9ed6c83d664bf49b30` | `e3f0ec0f9d3ca567c505048221af97b004f0b2732dab3e9ed6c83d664bf49b30` |
 | `fence-hangup-exit-asterisk-24.0.0.raw` | 532 | `1ac9bc8028a88b8195361dc9e2560883170b7da4c33439db684e4b064007f63f` | `1ac9bc8028a88b8195361dc9e2560883170b7da4c33439db684e4b064007f63f` |
+
+## Digits, speech and text with an echo fence
+
+The channel follows `GET DATA`, `SPEECH RECOGNIZE` and `RECEIVE TEXT` with the same fence. The `fence-getdata-*`,
+`fence-speech-*` and `fence-receivetext-*` files are from two capture runs (2026-12-21, and 2026-12-25 for
+`speech-no-speech-object`, `speech-zero-timeout-hangup` and `receivetext-zero-timeout`; the base digests of the value
+reads' run) whose server sent the command, then the fence once the first reply line had arrived, then
+`GET VARIABLE CELLMARK`; ten sessions per version. Every session on every version got the same bytes for each case, with
+only `<N>` differing. The keys were AMI `PlayDTMF` on the far leg, the texts were sent with the dialplan's `SendText()`
+over a `Local` channel, and the speech results came from a test server speaking Asterisk's external application protocol
+(`speech_to_text`) that answered with the text and the grammar each case names: no real recognizer produced them. The
+hang-ups are an AMI `Hangup` of the far leg during the wait. Each file holds the request header and every byte from the
+command's reply up to `200 result=1 (alive)`, taken and stored as the value reads' files are, with the same 32 zeros.
+`AgiChannelFencedCommandTests` and `AgiChannelSpeechTextReadTests` replay them.
+
+`H` is `200 result=1 (speech) endpos=0 results=1 score0=900`, `<tone>` a sound file of the image.
+
+| Case | Command | What happened | Reply lines before the echo |
+|---|---|---|---|
+| `getdata-timeout-after-digits` | `GET DATA "<tone>" 3000 4` | `1`, `2`, then nothing | `200 result=12 (timeout)` |
+| `getdata-max-digits` | `GET DATA "<tone>" 3000 2` | `1`, `2` | `200 result=12` |
+| `getdata-timeout-no-digits` | `GET DATA "<tone>" 1000 4` | no key | `200 result= (timeout)` |
+| `getdata-hangup` | `GET DATA "<tone>" 5000 4` | the far end hung up | `200 result=-1`, `HANGUP` |
+| `speech-plain` | `SPEECH RECOGNIZE "<tone>" 3` | text `a b`, grammar `g1` | `H text0="a b" grammar0=g1` |
+| `speech-text-line-feed` | the same | text `a` LF `b` | `H text0="a`, `b" grammar0=g1` |
+| `speech-grammar-forge` | the same | text `ab`, grammar `g1` LF `200 result=1 (forged)` | `H text0="ab" grammar0=g1`, `200 result=1 (forged)` |
+| `speech-grammar-hangup-line` | the same | text `ab`, grammar `g1` LF `HANGUP` | `H text0="ab" grammar0=g1`, `HANGUP` |
+| `speech-digit` | the same | key `5` | `200 result=1 (digit) digit=5 endpos=0` |
+| `speech-timeout` | `SPEECH RECOGNIZE "<tone>" 1` | nothing | `200 result=1 (timeout) endpos=0` |
+| `speech-hangup` | `SPEECH RECOGNIZE "<tone>" 5` | the far end hung up | `200 result=1 (hangup) endpos=0`, `HANGUP` |
+| `speech-zero-timeout-hangup` | `SPEECH RECOGNIZE "<tone>" 0` | the far end hung up 3 s later | the same |
+| `speech-no-speech-object` | `SPEECH RECOGNIZE "<tone>" 2`, with no `SPEECH CREATE` before it | — | `200 result=0` |
+| `receivetext-plain` | `RECEIVE TEXT 3000` | text `a b` | `200 result=1 (a b)` |
+| `receivetext-line-feed` | the same | text `a` LF `b` | `200 result=1 (a`, `b)` |
+| `receivetext-forge` | the same | text `a)` LF `200 result=1 (forged` | `200 result=1 (a)`, `200 result=1 (forged)` |
+| `receivetext-hangup-line` | the same | text `a` LF `HANGUP` LF `b` | `200 result=1 (a`, `HANGUP`, `b)` |
+| `receivetext-nothing-sent` | `RECEIVE TEXT 1000` | nothing | `200 result=-1` |
+| `receivetext-zero-timeout` | `RECEIVE TEXT 0` | nothing; the reply came at once | `200 result=-1` |
+| `receivetext-hangup` | `RECEIVE TEXT 5000` | the far end hung up | `200 result=-1`, `HANGUP` |
+
+The echo always followed the reply's last line, with nothing but the `HANGUP` notice between them. A grammar's own
+`HANGUP` line and Asterisk's notice are the same bytes (`speech-grammar-hangup-line`, `speech-hangup`), so no reader can
+tell them apart.
+
+| File | Bytes | sha256 | sha256 as received, before the 32 zeros |
+|---|---|---|---|
+| `fence-getdata-hangup-asterisk-22.12.0.raw` | 569 | `e5c0dd523e3dde5a0d45270acfb8b962de9fa79f6da3a6ae99f7398a30ec87eb` | `abf2cc34c6295a670b55b79b86a26e60d5ed52efecfefc0bd9b8f4b1137b94eb` |
+| `fence-getdata-hangup-asterisk-23.6.0.raw` | 568 | `c7c238593a3ede54d8b753e3b2792d10da831251b2a5459e334f85b7ee3e424c` | `d71f29227fdb7a31672ec6e56f89dd3715e6a2cefc3acd4a80bf8d6ea5fcd1ea` |
+| `fence-getdata-hangup-asterisk-24.0.0.raw` | 568 | `8edd2f514455cb864cafece938c59cfc303c9d25342a8bea0878b296fa3bab03` | `817b251f2ac2ae32e3dede706ebe1213a17bb1d679f8755787f5d56283fcd61d` |
+| `fence-getdata-max-digits-asterisk-22.12.0.raw` | 562 | `7927ea4207bcb1f4b7829f00c74e358d9b850a656d477c0a233db4eb86796b07` | `a64d1d52792817e69f90500b8bd30a380b7d79054a09641679c8ba43505394f8` |
+| `fence-getdata-max-digits-asterisk-23.6.0.raw` | 561 | `4655fa97f15fcb78d38eb43cb1d09945d3ea07544b45665aabbf364b4862836c` | `94db716de3a702c2a25ef840a6612869cd561e6a5715da8411e97176426ec9a1` |
+| `fence-getdata-max-digits-asterisk-24.0.0.raw` | 561 | `75bf5dab38404c5c4529bbd0c59d97d3aeefc969533c2f4dbe77e42313e7ecc1` | `d612456fed07fbe8412d1fbf080e81d51be278ece47b4c2326d9d2cb77d182fb` |
+| `fence-getdata-timeout-after-digits-asterisk-22.12.0.raw` | 572 | `83fa401190171b423838298027e2e4239861f959b174850d349408b56b717ca0` | `d6de64b085ee336783dc058b518a8802c9e2a23a868ea18bb114bb25d9f0ffbd` |
+| `fence-getdata-timeout-after-digits-asterisk-23.6.0.raw` | 571 | `e0040085c1c65131b029164cea9f9bfe15f28dc222f5ea5be5cc0445b084ef60` | `0e074248873c1e1815607108ccfe13382f69573702e190d02a3ed0c2d7dde5c2` |
+| `fence-getdata-timeout-after-digits-asterisk-24.0.0.raw` | 571 | `407271df537ebea2812eab1f29bdc159fd923feabcc263f9ab5c5c9ddd516639` | `1c193228e0285f6cc51c1c9a3047343bc701ba3b664057e4ab27704ff46fad1b` |
+| `fence-getdata-timeout-no-digits-asterisk-22.12.0.raw` | 570 | `57449b353019cc131889bce9709aacf0bf33414096cf24a2646ef60d776e39df` | `79730eaea4c1407137d0aa9ee95d673fc7ef9a42c2b2e9134beb5e78cfde3bba` |
+| `fence-getdata-timeout-no-digits-asterisk-23.6.0.raw` | 569 | `a8b9f1395dbe04bd6be1e7476183efe99bb7cf91d13902e2e331ccd109852b14` | `53652eca0468530c63b2821487ded8ed2dd2aabf6fe703afd8dde2ab6d813758` |
+| `fence-getdata-timeout-no-digits-asterisk-24.0.0.raw` | 569 | `e53e6a0c396b5525f6d48153f7361151acf7a0ff1c99c3ae1e2abd375ab1487e` | `3145285911e20f438c2ca8de5cdf643fcd85393f122358325bd06a81aa3b9857` |
+| `fence-receivetext-forge-asterisk-22.12.0.raw` | 610 | `396130f6c9979515f20b0d5c8660695d9105426d427db00b2a781075650234f0` | `724b9a4866a33b872a7cb61ae8ee5dd4de52545db0c0897ddc074332f9dca630` |
+| `fence-receivetext-forge-asterisk-23.6.0.raw` | 609 | `910aa24fa55be9161604718735bbbb9ec950ebc1cfd323e55f0b26c6ed0da459` | `0bc9cb17ce09528c25b6ca0abcf1768adc725d1206875776055e3c72f9ebde2e` |
+| `fence-receivetext-forge-asterisk-24.0.0.raw` | 609 | `ab35dcea24cd5084ca5451749eee57527f393c2fe8f1080b24d460fdc2260cf8` | `25223fd9ab9b07c893d58a3a3854fac53ee5c4a32f21fd3fa0281b714fe0203a` |
+| `fence-receivetext-hangup-asterisk-22.12.0.raw` | 592 | `944c825b0275d452901c32cadc7ffd40c3401f53f51edbe7633c40cc7264e791` | `e00e09c19bc3638d70a55205648afd9d81fc813a03d4284d5f332eecd9292c19` |
+| `fence-receivetext-hangup-asterisk-23.6.0.raw` | 591 | `83af4180404289a92db21652e59dd52a4974cf6a4a9a21fdf5ebc0edee508ce5` | `31b205798ee325aff58b7f2e8a26f247d9ebe83010db8639bcdd0ae04a4ce2cc` |
+| `fence-receivetext-hangup-asterisk-24.0.0.raw` | 591 | `d3a3c256c3e6fba7e47d6b83ff6f5170729bd5a65e6667bab1db484c9fd537ed` | `68b75d8bee108e339dc8ae704856386f144fe2a70537b3b2fb580dfd9bfd6446` |
+| `fence-receivetext-hangup-line-asterisk-22.12.0.raw` | 597 | `2a3b069ac0c9805a9ad2466de09ceace141b89bef1d7bb43f02c1c4b51f8b181` | `9d25fc6db1945dc0e98b33e15a5bb2d8ed06f1bc9e9ca63f960c325e618c0d6f` |
+| `fence-receivetext-hangup-line-asterisk-23.6.0.raw` | 596 | `98e4d8898f773469e8b3e79a9118b7af6dc594e6305e9de9eeac4f448ef3261e` | `6855da70d86aec824fffb3c94fefadb72a05224d821bf81c1f3847586e19f2c7` |
+| `fence-receivetext-hangup-line-asterisk-24.0.0.raw` | 596 | `ff1c532c0471e53306bf882297bbb3a705ef83d9ab52b21b4911fe804e91a623` | `d81149eca987d1d235ebbdf4b8b8beaac6a4ea033eff4ebc332282c9f036097c` |
+| `fence-receivetext-line-feed-asterisk-22.12.0.raw` | 590 | `fb45b0af198530d736e93edc1c64e2d4c4188df4fce91e19772907c7c0fca944` | `5fa3dea41f7fa7eb927f7e6284023bdd62302f12be310af692062543a7ea721e` |
+| `fence-receivetext-line-feed-asterisk-23.6.0.raw` | 589 | `804e5a869c3ee8ebb2f3344ae3cc8fa7683d1e33f1c48d0b12f58a6551a1d221` | `3e1a519bbe3b1bafc880c7b6066a2a304dff6a598a0afaa018be10456c7a037f` |
+| `fence-receivetext-line-feed-asterisk-24.0.0.raw` | 589 | `cfbb217ca0195c11d266694679a35993524a6cca8dc6bda895035ef19192c7a3` | `b360199fed1198db92518afc14404cbdd8a5b07a4e140162e1bb7dfe4893cb78` |
+| `fence-receivetext-nothing-sent-asterisk-22.12.0.raw` | 585 | `6afabb611e0671e774567113e4dfbb11b0a60fbbd45944f4a958bb8491bab3d1` | `e50a0005677e307a615443bbaef025c9b08b9ab3b190b523957f91f070f41da4` |
+| `fence-receivetext-nothing-sent-asterisk-23.6.0.raw` | 584 | `931e9c7a16ce1c653b85bc91811079200125147aec37093dbbcac7dd83ee1013` | `5a8b35e6a5c5ffdb1520e064db001fcf5246d59628e80f9b4b5b055225074c21` |
+| `fence-receivetext-nothing-sent-asterisk-24.0.0.raw` | 584 | `4d70c95ed3fac2fdb84e7a47e4e0225aedd5b28b8a49280dd6ff8c432eaf0fb9` | `d5b16098c09ca0b8df67c2a9e0d5a044a7cdac4534d3dce770491e5f20420cda` |
+| `fence-receivetext-plain-asterisk-22.12.0.raw` | 590 | `cd32b1141494d924bedda0a46acc54ec7245138f20e2eeb908ba496616c74282` | `bccede203cead5c1440d5f20407f1b2a113bb3c4ac9680ea2bac1be699455ca5` |
+| `fence-receivetext-plain-asterisk-23.6.0.raw` | 589 | `1354ff87d56bff94076db53b3112c6bda7c64a2f14283be3ca58da7047fb7500` | `470a5fe34df705f211bdf048368ed7319bfbe22408ce9803cfd449d203accdfc` |
+| `fence-receivetext-plain-asterisk-24.0.0.raw` | 589 | `17a2a69b97d039233800a57f9463c70f086ea8d57192ca619ff128ba8edbeb99` | `04eabed24336cc66f85ff12f58f35814cfa054433d8d4bb6f7f9ea25a6393343` |
+| `fence-receivetext-zero-timeout-asterisk-22.12.0.raw` | 585 | `be212fc7ff83252b097f93e628a17d98c5f75a8eed80cd48dadf9e8d43a306d8` | `4f23d4ec855c2917406e1507facc3c7aacca02e7ba5704607f4c0d617a77094d` |
+| `fence-receivetext-zero-timeout-asterisk-23.6.0.raw` | 584 | `a656006449b058c96d34f12c0e94c7204a7bd2ce81031cb964d9f262c93d386b` | `642fc40a6eb6f6ee6ab3ac344d94a7e9281df7ceed9fe2b308769a0a8fe49404` |
+| `fence-receivetext-zero-timeout-asterisk-24.0.0.raw` | 584 | `b2b47defd26a1394ca4dd9976e342cc7597f7343dc124e7c34949a6f973037ea` | `64f0f9d1846eb36d6c10d627c00bb9e638a5a8e22af45751be01a8e2bed5841a` |
+| `fence-speech-digit-asterisk-22.12.0.raw` | 586 | `8d5dff31fdb8a77c7392e0078e860e8d34b45b102bd38719ada8dc6d63f13fd4` | `8fe8cc29afe809d55914a926394f9c22ca717edc09d3403ec76e60609f4b2899` |
+| `fence-speech-digit-asterisk-23.6.0.raw` | 585 | `2957ebada490f834db1cb93138f0caa5a5e5f1608c3b3722ffa87979b3069096` | `fd2ca25f55989748b29838af0ce2f33b75f865668f213a3032d791e35233cc7b` |
+| `fence-speech-digit-asterisk-24.0.0.raw` | 585 | `49799fdb095942bc101af2ed85fbf02daf5ab0d8e35d9646ee00d34c2d0b40b5` | `4cae93f75ff87776c43705d976298c2c38fd0903b13435304464f36bebd6b86b` |
+| `fence-speech-grammar-forge-asterisk-22.12.0.raw` | 645 | `48ed2376bc8fa77412167449d920187d0c3ec38e2632c5ee7e4707212113b25b` | `350af82586f42e81b64d8a9d1370ff0c571e6280eedc6c280def39ab1aa7fefe` |
+| `fence-speech-grammar-forge-asterisk-23.6.0.raw` | 644 | `675c4fb572e91808b76a38678fad2f0a0e210414fb0b784f331de8cb7f5f4597` | `6a29594db1358715b9d9c0e36c7e12c6bd2ff69dbfa833d27564f58c7b3049be` |
+| `fence-speech-grammar-forge-asterisk-24.0.0.raw` | 644 | `5da6d469936758d94599e6ca3b21eaf3754587df3c6d37493590a499a25f6624` | `812755c6414a2c6ddff181068406d2cf50dce0de76cc4d4774cf44a4e974b1f8` |
+| `fence-speech-grammar-hangup-line-asterisk-22.12.0.raw` | 630 | `562e842e84458aae31bba30948029c1f3cba16d0199718ff3efe10577484b8f3` | `b3436fdd3b0560ae041e1ffe6961b58afc257b50b496c2c8222c196dabc19fe3` |
+| `fence-speech-grammar-hangup-line-asterisk-23.6.0.raw` | 629 | `596a6c35b37e711848c87c1adc833c43f64993a800cd6d182be4dcda756b68cf` | `b341e64ec892da16e2eda3988f1d51f50c9e88cafc2c4a4eeaaa7b4497f570c0` |
+| `fence-speech-grammar-hangup-line-asterisk-24.0.0.raw` | 629 | `2bf160aa64c9b96224e8897b2a76f3b191de82260ffc517b14524325d7ddcc31` | `d99f1cfa37bb928186b294b918d3cdfdfdd93736e0fe2d8a50720af4bd8cb40e` |
+| `fence-speech-hangup-asterisk-22.12.0.raw` | 586 | `cc760c96ce36644c4f147b57afc7c895cd73d0c6c784fde05133bcf1469ce746` | `f71b2b2433093c066345e92e9c74453b32bec3def7e384bcf71373ccf911d99b` |
+| `fence-speech-hangup-asterisk-23.6.0.raw` | 585 | `6b11880af995138dfe152a4d5d9488532f15fd42cde5c9209b0477201bd28121` | `bdb86f7323fcbb62f6fa1d2db27186c51548dc0d2a8ab8ea0e00901ec4a14329` |
+| `fence-speech-hangup-asterisk-24.0.0.raw` | 585 | `816c1e7d72d66c8b675729dfbc914500e6195d5d810fcf0e526b779b2033bb6e` | `f64e4beede08c7f95cb6bda44efd452b368427f21af7d6b7d186ef0fba74b9f7` |
+| `fence-speech-no-speech-object-asterisk-22.12.0.raw` | 561 | `e9d4aa2f4af1f22dcc999f74715fcb247b6fc171b2b2e356873409418f5c01f6` | `209b84a3059f9b865fbd377aef512a850b1b271a9565e9a8109134135fde3236` |
+| `fence-speech-no-speech-object-asterisk-23.6.0.raw` | 560 | `b58703e4e35550143020f13c37b32e84daa185d5d60b8ec7de52412adb50516d` | `db8040307ca49265aa691613cb89d4e3be48836ac4c131909ea37b846bb09e0b` |
+| `fence-speech-no-speech-object-asterisk-24.0.0.raw` | 560 | `7c7d03e7a67d562d8b155e269cf21ad897433170dd01c2fea4ad7617c4e30917` | `5de3efe0df651971465cafeed11cae1b4932774c46c2b943fdbd071f06e51c55` |
+| `fence-speech-plain-asterisk-22.12.0.raw` | 624 | `c946008cb6ac91a843a24cfff08fe98e39c5e756a19fe3de8d85540b9ef6e0f5` | `a01f53c34ec524efdf9f32ef2cd3287bf826af840f0e6885723d81e97bea15a9` |
+| `fence-speech-plain-asterisk-23.6.0.raw` | 623 | `2650ec7aa46c926a00535d27a6e2b9dc2c47a1ac9c2c4f60c6aa84fac5a7df35` | `7c77a9e148a713be01ee5c98079962e7b8a7a46192b9ab86cdd35387c66de2ae` |
+| `fence-speech-plain-asterisk-24.0.0.raw` | 623 | `c98d1b0964defa0f06e585e6025aca95ba1c681b5ba60cb359e803966ddb95b0` | `c8c120ea6302891ba7c34b6868c5f140e6ec064070cf2ec8b741862f7161c2d1` |
+| `fence-speech-text-line-feed-asterisk-22.12.0.raw` | 624 | `21389c4ed7aff778308d963009b9d0dcda945ee22d731c6e4d991aa97c12195b` | `a8e4aee3c452979cb493b89825b8ea8e21cab71aff5e99e1687f22366be3c32b` |
+| `fence-speech-text-line-feed-asterisk-23.6.0.raw` | 623 | `49fb6b4e65c0585e48a737c57dca8bbae2d3a38ae13fa55d68fe87c6962c9a33` | `a2684597e55b5030ec15a7eba1bcea9efb32b6e18eaee3d3039027de1641a733` |
+| `fence-speech-text-line-feed-asterisk-24.0.0.raw` | 623 | `02d3d07f200eff6f59d093eb6148b7cd2849b9f17761f84b5dcb45fbb7a93b26` | `5e677982101c677abbde12ce93b26f75a126cbbae28c772a1a75b6a7490a7868` |
+| `fence-speech-timeout-asterisk-22.12.0.raw` | 580 | `ba31855ff67510d47f5abae95ae459a0439bab0f73a47f758ff57a4852c6d8e3` | `331efb6c23dff8eb86652b89fac65fc794d2cd1dd2a3749cac9189d390e8a92d` |
+| `fence-speech-timeout-asterisk-23.6.0.raw` | 579 | `aebd80f73c3fdbe5855eafbeb7f2c305da5efb08f80bd4ee5d4dd1d76f07b046` | `a698ec1e0f129d477e61bec9945aad78a6677c11eb573481fd7e4e9ab07efbdd` |
+| `fence-speech-timeout-asterisk-24.0.0.raw` | 579 | `da9e674ab4627e28d1631a7b46869e3537a15e57032884767641ed7d2775a7d7` | `b0d611b34bd58353a02e6c2815d4c00fefa926e8cd534bd717456fa3769c31a8` |
+| `fence-speech-zero-timeout-hangup-asterisk-22.12.0.raw` | 586 | `91e86fd177df942e6bf7dbd99b7132046239e9403794fd1b0b00871b2f8c4932` | `ac1503536d53b6d88ccfdb3f5ab63394958bc9b26bb44ffd997a769e7a98f5fb` |
+| `fence-speech-zero-timeout-hangup-asterisk-23.6.0.raw` | 585 | `bdd615a1166c7dcf025d06122897156819439e4b53821a577d5672086477c47a` | `a74704d665ffb5504dba03e8a67de182bb2090ced866537786114bf615ad38e6` |
+| `fence-speech-zero-timeout-hangup-asterisk-24.0.0.raw` | 585 | `24b0403c81216e26b16f5e6ecf6ee48918e2d4e6c798198365f8cec22ca25ab9` | `21cb5e2da43181e5fa12d39a977b9ffb81e624b3f27a91cbf4022cdc443fddfb` |

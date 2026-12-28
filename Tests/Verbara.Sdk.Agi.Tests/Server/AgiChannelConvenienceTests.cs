@@ -164,38 +164,38 @@ public class AgiChannelConvenienceTests
     [Fact]
     public async Task GetDataAsync_ShouldSendFileOnly_WhenNoTimeoutOrMaxDigits()
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=12345");
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=12345\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        var result = await channel.GetDataAsync("enter-pin", cancellationToken: TestContext.Current.CancellationToken);
+        var result = await replay.Channel.GetDataAsync("enter-pin", cancellationToken: TestContext.Current.CancellationToken);
 
-        var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA \"enter-pin\"");
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(await replay.SentCommandsAsync())
+            .Should().Equal("GET DATA \"enter-pin\"", "GET FULL VARIABLE \"<N>\"");
         result.Should().Be(new AgiDigitsResult("12345", false));
     }
 
     [Fact]
     public async Task GetDataAsync_ShouldIncludeTimeout_WhenProvided()
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=999");
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=999\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        await channel.GetDataAsync("enter-pin", timeout: 5000, cancellationToken: TestContext.Current.CancellationToken);
+        await replay.Channel.GetDataAsync("enter-pin", timeout: 5000, cancellationToken: TestContext.Current.CancellationToken);
 
-        var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA \"enter-pin\" 5000");
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(await replay.SentCommandsAsync())
+            .Should().Equal("GET DATA \"enter-pin\" 5000", "GET FULL VARIABLE \"<N>\"");
     }
 
     [Fact]
     public async Task GetDataAsync_ShouldIncludeTimeoutAndMaxDigits_WhenBothProvided()
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await WriteReply(replyWriter, "200 result=42");
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result=42\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        await channel.GetDataAsync("enter-pin", timeout: 3000, maxDigits: 4, cancellationToken: TestContext.Current.CancellationToken);
+        await replay.Channel.GetDataAsync("enter-pin", timeout: 3000, maxDigits: 4, cancellationToken: TestContext.Current.CancellationToken);
 
-        var sent = await ReadSentCommand(cmdPipe);
-        sent.Should().Be("GET DATA \"enter-pin\" 3000 4");
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(await replay.SentCommandsAsync())
+            .Should().Equal("GET DATA \"enter-pin\" 3000 4", "GET FULL VARIABLE \"<N>\"");
     }
 
     // ── ExecAsync ───────────────────────────────────────────────────

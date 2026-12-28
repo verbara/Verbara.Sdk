@@ -3,6 +3,7 @@ Verbara.Sdk.IAgiChannel.GetFullVariableAsync(string! expression, string? channel
 *REMOVED*Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AgiDigitsResult!>
 Verbara.Sdk.IAgiChannel.DatabaseGetAsync(string! family, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.IAgiChannel.ReceiveTextAsync(System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 Verbara.Sdk.AgiDigitsResult
 Verbara.Sdk.AgiDigitsResult.<Clone>$() -> Verbara.Sdk.AgiDigitsResult!
 Verbara.Sdk.AgiDigitsResult.AgiDigitsResult(string! Digits, bool TimedOut) -> void

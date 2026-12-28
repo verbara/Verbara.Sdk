@@ -756,7 +756,7 @@ public sealed class AgiChannelFencedReadTests
     }
 
     /// <summary>A peer the test drives line by line: it reads the channel's commands and writes its replies.</summary>
-    private sealed class LivePeer
+    internal sealed class LivePeer
     {
         private readonly Pipe _commands = new();
         private readonly Pipe _replies;

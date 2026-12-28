@@ -60,12 +60,13 @@ public sealed class AgiChannelQuotingTests
     public async Task GetDataAsync_ShouldSendTheFileQuotedAndEscaped_WhenTheFileHoldsASpaceOrAQuote(
         string file, int timeout, int maxDigits, string expected)
     {
-        var (channel, cmdPipe, replyWriter) = CreateChannel();
-        await replyWriter.WriteAsync(Encoding.UTF8.GetBytes("200 result= (timeout)\n"), TestContext.Current.CancellationToken);
+        var replay = await Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.OverRepliesAsync(
+            $"200 result= (timeout)\n{Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.Fence}\n", TestContext.Current.CancellationToken);
 
-        await channel.GetDataAsync(file, timeout, maxDigits, TestContext.Current.CancellationToken);
+        await replay.Channel.GetDataAsync(file, timeout, maxDigits, TestContext.Current.CancellationToken);
 
-        (await ReadSentBytes(cmdPipe)).Should().Equal(Encoding.UTF8.GetBytes(expected + "\n"));
+        Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(await replay.SentCommandsAsync())
+            .Should().Equal(expected, "GET FULL VARIABLE \"<N>\"");
     }
 
     [Theory]

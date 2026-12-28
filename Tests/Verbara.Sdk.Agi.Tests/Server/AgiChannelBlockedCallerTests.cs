@@ -29,7 +29,7 @@ public sealed class AgiChannelBlockedCallerTests
     private const string ByText = "SendCommandAsync(String)";
     private const string ByObject = "SendCommandAsync(AgiCommandBase)";
 
-    /// <summary>A value read's fence, after its command, as the rows below compare the commands received.</summary>
+    /// <summary>A fenced read's fence, after its command, as the rows below compare the commands received.</summary>
     private const string ThenFence = "|GET FULL VARIABLE \"<N>\"";
 
     /// <summary>Every awaitable method of <see cref="AgiChannel"/>, by name and first parameter where overloaded.</summary>
@@ -41,7 +41,8 @@ public sealed class AgiChannelBlockedCallerTests
         ["GetFullVariableAsync"] = (c => c.GetFullVariableAsync("${v}").AsTask(), "GET FULL VARIABLE \"${v}\"" + ThenFence),
         ["SetVariableAsync"] = (c => c.SetVariableAsync("v", "1").AsTask(), "SET VARIABLE \"v\" \"1\""),
         ["StreamFileAsync"] = (c => c.StreamFileAsync("f").AsTask(), "STREAM FILE \"f\" \"\""),
-        ["GetDataAsync"] = (c => c.GetDataAsync("f").AsTask(), "GET DATA \"f\""),
+        ["GetDataAsync"] = (c => c.GetDataAsync("f").AsTask(), "GET DATA \"f\"" + ThenFence),
+        ["ReceiveTextAsync"] = (c => c.ReceiveTextAsync(TimeSpan.FromSeconds(1)).AsTask(), "RECEIVE TEXT 1000" + ThenFence),
         ["DatabaseGetAsync"] = (c => c.DatabaseGetAsync("f", "k").AsTask(), "DATABASE GET \"f\" \"k\"" + ThenFence),
         ["ExecAsync"] = (c => c.ExecAsync("NoOp", "x").AsTask(), "EXEC \"NoOp\" \"x\""),
         [ByText] = (c => c.SendCommandAsync("NOOP").AsTask(), "NOOP"),
@@ -63,7 +64,7 @@ public sealed class AgiChannelBlockedCallerTests
 
         ShouldHaveCompleted(blocking);
         string.Join('|', Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(peer.Received))
-            .Should().Be(Commands[command].Sent, "the command went out once, a value read's fence after it");
+            .Should().Be(Commands[command].Sent, "the command went out once, a fenced read's fence after it");
     }
 
     /// <summary>The census behind the rows above: a command added to the channel needs a row.</summary>
@@ -210,6 +211,7 @@ public sealed class AgiChannelBlockedCallerTests
         : command.StartsWith("GET VARIABLE", StringComparison.Ordinal) || command.StartsWith("GET FULL VARIABLE", StringComparison.Ordinal)
             || command.StartsWith("DATABASE GET", StringComparison.Ordinal)
             ? "200 result=1 (value)"
+        : command.StartsWith("RECEIVE TEXT", StringComparison.Ordinal) ? "200 result=-1"
             : "200 result=1";
 
     private static async Task WriteAsync(Pipe wire, string text) =>

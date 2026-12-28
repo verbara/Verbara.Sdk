@@ -15,6 +15,12 @@ public sealed class AgiChannelReplyFieldsTests
 {
     private const string Tone = "/var/lib/asterisk/sounds/celltone";
 
+    /// <summary>The fence a read sends after its command, as <see cref="AgiExecCapture.MaskFences"/> writes it.</summary>
+    private const string FenceSent = "GET FULL VARIABLE \"<N>\"";
+
+    /// <summary>The reply to a <c>GET VARIABLE</c> sent next, and the echo of its fence.</summary>
+    private const string Alive = $"200 result=1 (alive)\n{AgiExecCapture.Fence}\n";
+
     public static TheoryData<string> Versions() => [.. AgiExecCapture.Versions];
 
     // ── GET DATA ────────────────────────────────────────────────────
@@ -49,7 +55,7 @@ public sealed class AgiChannelReplyFieldsTests
         var result = await replay.Channel.GetDataAsync(Tone, timeout, maxDigits, ct);
 
         result.Should().Be(new AgiDigitsResult(digits, timedOut));
-        (await replay.SentCommandsAsync()).Should().Equal([$"GET DATA \"{Tone}\" {timeout} {maxDigits}"]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal($"GET DATA \"{Tone}\" {timeout} {maxDigits}", FenceSent);
     }
 
     [Theory]
@@ -62,19 +68,19 @@ public sealed class AgiChannelReplyFieldsTests
         var result = await replay.Channel.GetDataAsync(Tone, timeout: 0, maxDigits: 2, ct);
 
         result.Should().Be(new AgiDigitsResult("12", false), "the keys 1 2 3 were sent and Asterisk stopped at the maximum of 2");
-        (await replay.SentCommandsAsync()).Should().Equal(
-            [$"GET DATA \"{Tone}\" 0 2"], "the maximum is honoured with timeout 0, so it is not dropped");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            [$"GET DATA \"{Tone}\" 0 2", FenceSent], "the maximum is honoured with timeout 0, so it is not dropped");
     }
 
     [Fact]
     public async Task GetDataAsync_ShouldSendTheFileAlone_WhenNeitherTimeoutNorMaximumIsGiven()
     {
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result= (timeout)\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync($"200 result= (timeout)\n{AgiExecCapture.Fence}\n", ct);
 
         await replay.Channel.GetDataAsync("f", cancellationToken: ct);
 
-        (await replay.SentCommandsAsync()).Should().Equal(["GET DATA \"f\""]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("GET DATA \"f\"", FenceSent);
     }
 
     [Theory]
@@ -89,25 +95,26 @@ public sealed class AgiChannelReplyFieldsTests
         (await act.Should().ThrowExactlyAsync<AgiException>("Asterisk replies 200 result=-1, which carries no digits"))
             .Which.Message.Should().Contain("200 result=-1").And.Contain("/var/lib/asterisk/sounds/nosuch")
             .And.Contain("could not play the file, or the channel hung up", "the message names what -1 means, not only that no digits came");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("GET DATA \"/var/lib/asterisk/sounds/nosuch\" 300 1", FenceSent);
     }
 
-    [Theory]
+    [Theory(Timeout = 30_000)]
     [MemberData(nameof(Versions))]
     public async Task GetDataAsync_ShouldThrowAndLeaveTheChannelInStep_WhenTheChannelHangsUpDuringTheRead(string version)
     {
         var ct = TestContext.Current.CancellationToken;
-        // 200 result=-1, then HANGUP, then the reply to GET VARIABLE CELLMARK, in one write: the reply and the notice
-        // came in the same socket read in 6 of 30 sessions.
+        // 200 result=-1 and HANGUP in one write, as in 6 of 30 sessions, then the echo of the read's fence, then the reply
+        // to GET VARIABLE CELLMARK and the echo of its own fence.
         var replay = await AgiExecCapture.OpenReplyAsync("getdata-hangup", version, ct);
 
         var act = async () => await replay.Channel.GetDataAsync(Tone, 5000, 4, ct);
 
         (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("200 result=-1");
+        replay.Channel.HangupNoticeReceived.Should().BeTrue("the notice came before the echo, which the digits read read");
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the notice is not read as the next reply");
-        replay.Channel.HangupNoticeReceived.Should().BeTrue();
     }
 
-    [Theory]
+    [Theory(Timeout = 30_000)]
     [InlineData("200 result=0 endpos=800")]
     [InlineData("200 result=12 (dtmf)")]
     [InlineData("200 result=12 (timeout) endpos=0")]
@@ -117,20 +124,22 @@ public sealed class AgiChannelReplyFieldsTests
     [InlineData("510 Invalid or unknown command")]
     public async Task GetDataAsync_ShouldThrowAgiExceptionWithTheLine_WhenTheReplyHasAnotherShape(string line)
     {
-        // Written for the test, not captured: shapes GET DATA was not measured sending.
+        // Written for the test, not captured: shapes GET DATA was not measured sending. A 200 is followed by the echo.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync(line + "\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            line.StartsWith("200 ", StringComparison.Ordinal) ? $"{line}\n{AgiExecCapture.Fence}\n{Alive}" : $"{line}\n{Alive}", ct);
 
         var act = async () => await replay.Channel.GetDataAsync("f", cancellationToken: ct);
 
         (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain(line);
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the reply was read whole: the channel is in step");
     }
 
     [Fact]
     public async Task GetDataAsync_ShouldReadTheDigitZero_WhenTheReplyIsResultZero()
     {
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result=0\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync($"200 result=0\n{AgiExecCapture.Fence}\n", ct);
 
         (await replay.Channel.GetDataAsync("f", cancellationToken: ct)).Should().Be(new AgiDigitsResult("0", false));
     }
@@ -143,7 +152,7 @@ public sealed class AgiChannelReplyFieldsTests
     {
         // Written for the test, not captured: the keys measured were 1 to 4 and #; * and A-D are DTMF keys too.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync(line + "\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync($"{line}\n{AgiExecCapture.Fence}\n", ct);
 
         (await replay.Channel.GetDataAsync("f", cancellationToken: ct)).Digits.Should().Be(digits);
     }
