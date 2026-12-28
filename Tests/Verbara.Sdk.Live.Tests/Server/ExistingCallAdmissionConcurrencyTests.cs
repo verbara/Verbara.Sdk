@@ -256,7 +256,7 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         rig.Attach(); rig.Add("X"); rig.Add("Y", "K");
         var call = rig.Manager.GetByChannelId("server", "X")!;
         var channel = rig.Run.Server.Channels.GetByUniqueId("Y")!;
-        using var held = new NotificationGate();
+        using var held = new NotificationGate(NotificationGate.LongHold);
         var returned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task? admission = null;
         using var subscription = rig.Manager.Events.Subscribe(new AdmissionObserver(e =>
@@ -268,13 +268,13 @@ public sealed class ExistingCallAdmissionConcurrencyTests
         var workers = new List<Task>();
         await NotificationGate.RunAsync([held], workers, async () =>
         {
-            var holder = Task.Run(() => { lock (channel.SyncRoot) held.Hold(); });
-            workers.Add(holder);
+            workers.Add(Task.Run(() => { lock (channel.SyncRoot) held.Hold(); }));
             await held.Entered.Task.WaitAsync(Run.Bound);
             workers.Add(Task.Run(() => rig.Hangup("X")));
-            // Measured against the hold itself, not against a clock: a call that walks on the subscriber's thread returns
-            // only after the hold on this channel lock has run out.
-            var returnedWhileLocked = await Task.WhenAny(returned.Task, holder) == returned.Task && !held.RanOut;
+            // Three seconds of running time, not of wall clock: a call that walks on the subscriber's thread is still waiting
+            // for this channel lock, and a stop of the whole process is not taken for that.
+            var returnedWhileLocked = await BoundedWait.WhenAnyAsync(returned.Task,
+                token => NotificationGate.RunningForAsync(TimeSpan.FromSeconds(3), token)) == returned.Task;
             returnedWhileLocked.Should().BeTrue("the public call must offload the walk before it can take a channel lock");
             held.Release();
             await Task.WhenAll(workers).WaitAsync(Run.Bound);

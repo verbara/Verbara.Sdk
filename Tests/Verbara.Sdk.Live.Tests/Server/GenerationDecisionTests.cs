@@ -101,7 +101,7 @@ public sealed class GenerationDecisionTests
         rig.Add("X");
         var call = manager.GetByLinkedId("server", "L")!;
         call.State = CallSessionState.Connected;
-        using var gate = new NotificationGate();
+        using var gate = new NotificationGate(NotificationGate.LongHold);
         using var subscription = manager.Events.Subscribe(new Observer(e =>
         {
             if (e is CallHeldEvent) gate.Hold();
@@ -113,15 +113,15 @@ public sealed class GenerationDecisionTests
         var pendingAfterRelease = false;
         await NotificationGate.RunAsync([gate], workers, async () =>
         {
-            var holder = Task.Run(() => rig.Run.Server.Channels.OnHold("X", null));
-            workers.Add(holder);
+            workers.Add(Task.Run(() => rig.Run.Server.Channels.OnHold("X", null)));
             await gate.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
             manager.DetachFromServer("server");
             var attach = Task.Run(() => manager.AttachToServer(replacement.Run.Server, "server"));
             workers.Add(attach);
-            // Measured against the hold itself, not against a clock: an attach with no bound on its wait returns only after
-            // the subscriber's hold has run out, and a slow machine cannot make a bounded one look like that.
-            returnedWhileHeld = await Task.WhenAny(attach, holder) == attach && !gate.RanOut;
+            // Three seconds of running time, not of wall clock: a missing or longer bound on the attach's wait is seen, and a
+            // stop of the whole process is not taken for one.
+            returnedWhileHeld = await BoundedWait.WhenAnyAsync(attach,
+                token => NotificationGate.RunningForAsync(TimeSpan.FromSeconds(3), token)) == attach;
             errorsWhileHeld = log.Entries.Count(e => e.Level == LogLevel.Error
                 && e.Message.Contains("server", StringComparison.Ordinal)
                 && e.Message.Contains(call.SessionId, StringComparison.Ordinal));

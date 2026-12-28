@@ -110,6 +110,7 @@ public sealed class AmiEventTimeoutTests : IAsyncLifetime
         };
 
         await act.Should().ThrowAsync<OperationCanceledException>();
+        cts.IsCancellationRequested.Should().BeFalse("DefaultEventTimeout ends the wait, not the token that bounds the test");
         events.Should().HaveCount(1, "one event was sent before timeout");
     }
 

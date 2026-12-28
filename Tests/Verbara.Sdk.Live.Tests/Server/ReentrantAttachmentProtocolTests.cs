@@ -17,7 +17,7 @@ public sealed class ReentrantAttachmentProtocolTests(ITestOutputHelper output)
         rig.Add("X");
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         call.State = CallSessionState.Connected;
-        using var gate = new NotificationGate();
+        using var gate = new NotificationGate(NotificationGate.LongHold);
         using var subscriber = rig.Manager.Events.Subscribe(new Observer(e =>
         {
             if (e is CallHeldEvent held && held.SessionId == call.SessionId) gate.Hold();
@@ -25,14 +25,14 @@ public sealed class ReentrantAttachmentProtocolTests(ITestOutputHelper output)
         var workers = new List<Task>();
         await NotificationGate.RunAsync([gate], workers, async () =>
         {
-            var holder = Task.Run(() => rig.Run.Server.Channels.OnHold("X", null));
-            workers.Add(holder);
+            workers.Add(Task.Run(() => rig.Run.Server.Channels.OnHold("X", null)));
             await gate.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
             var detach = Task.Run(() => rig.Manager.DetachFromServer("server", DetachedCalls.Keep));
             workers.Add(detach);
-            // Measured against the hold itself, not against a clock: an eager Keep returns only after the subscriber's
-            // hold on the call lock has run out.
-            var returnedBeforeRelease = await Task.WhenAny(detach, holder) == detach && detach.IsCompletedSuccessfully && !gate.RanOut;
+            // Two seconds of running time, not of wall clock: an eager Keep is still waiting for the call lock the subscriber
+            // holds, and a stop of the whole process is not taken for that.
+            var returnedBeforeRelease = await BoundedWait.WhenAnyAsync(detach,
+                token => NotificationGate.RunningForAsync(TimeSpan.FromSeconds(2), token)) == detach && detach.IsCompletedSuccessfully;
             output.WriteLine("Keep returned before releasing subscriber: " + returnedBeforeRelease);
             returnedBeforeRelease.Should().BeTrue("Keep must not walk the held call locks");
             // RunAsync's finally releases the subscriber and joins BOTH producers even when this observation is red.

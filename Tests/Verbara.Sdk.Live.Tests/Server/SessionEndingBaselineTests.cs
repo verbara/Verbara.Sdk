@@ -85,21 +85,36 @@ internal sealed class EndingBaselineRig : IAsyncDisposable
     }
 }
 
-internal sealed class NotificationGate : IDisposable
+/// <param name="holdLimit">How long the hold may last; <see cref="EndingBaselineRig.Bound"/> when <see langword="null"/>.</param>
+internal sealed class NotificationGate(TimeSpan? holdLimit = null) : IDisposable
 {
+    /// <summary>A hold limit for a test that times a call with <see cref="RunningForAsync"/>: a stopped process does not reach it.</summary>
+    public static readonly TimeSpan LongHold = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(50);
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ThreadHold _release = new();
     public void Hold()
     {
         ThreadHold.Signal(Entered);
-        if (!_release.Hold(EndingBaselineRig.Bound)) throw new TimeoutException("notification gate was not released");
+        if (!_release.Hold(holdLimit ?? EndingBaselineRig.Bound)) throw new TimeoutException("notification gate was not released");
     }
     /// <summary>Lets the notification go on; fails when the hold had already run out (see <see cref="ThreadHold.Release"/>).</summary>
     public void Release() => _release.Release();
     /// <summary>Lets the notification go on without judging the hold: for cleanup.</summary>
     public void Free() => _release.Free();
-    /// <summary>Whether the hold ran out on its bound, so the notification went on before the test released it.</summary>
-    public bool RanOut => _release.TimedOut;
+    /// <summary>
+    /// Completes once this process has been running for <paramref name="time"/>, counted in short waits one after the
+    /// other. While the process makes no progress at most one of them runs out, so a stop of several seconds, which ends
+    /// any single wait of that length, does not end this one before the call it is compared with.
+    /// </summary>
+    public static async Task RunningForAsync(TimeSpan time, CancellationToken cancellationToken)
+    {
+        for (var ran = TimeSpan.Zero; ran < time; ran += Slice)
+        {
+            // fence-allow: GUARD-TIMEOUT -- one slice of the time a call may take while the test holds a lock.
+            await Task.Delay(Slice, cancellationToken);
+        }
+    }
     public void Dispose() => _release.Free();
     public static async Task RunAsync(NotificationGate[] gates, List<Task> workers, Func<Task> body)
     {
