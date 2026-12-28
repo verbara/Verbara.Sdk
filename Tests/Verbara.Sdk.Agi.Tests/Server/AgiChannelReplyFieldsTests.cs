@@ -419,6 +419,7 @@ public sealed class AgiChannelReplyFieldsTests
 
         reply.ResultAsInt.Should().Be(-1);
         reply.Extra.Should().BeNull();
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("RECEIVE TEXT 3000", FenceSent);
     }
 
     [Theory]
@@ -433,7 +434,7 @@ public sealed class AgiChannelReplyFieldsTests
 
         reply.ResultAsInt.Should().Be(-1);
         reply.Extra.Should().BeNull();
-        (await replay.SentCommandsAsync()).Should().Equal(["RECEIVE TEXT 1000"]);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("RECEIVE TEXT 1000", FenceSent);
     }
 
     private sealed class ChannelWithoutDatabaseRead : IAgiChannel

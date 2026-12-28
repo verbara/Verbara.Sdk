@@ -8,10 +8,12 @@ using LivePeer = Verbara.Sdk.Agi.Tests.Server.AgiChannelFencedReadTests.LivePeer
 namespace Verbara.Sdk.Agi.Tests.Server;
 
 /// <summary>
-/// <c>GET DATA</c> through <see cref="AgiChannel.GetDataAsync"/>: it sends the command and then the fence, and reads every
-/// line up to its echo, so a reply split by a line feed leaves nothing for the next command. Replayed from the replies a
-/// real Asterisk sent to it followed by the fence (Recordings/agi-exec-reply/README.md, "Digits, speech and text with an
-/// echo fence"), and from replies written for the cases Asterisk was not measured sending.
+/// <c>GET DATA</c> through <see cref="AgiChannel.GetDataAsync"/>, and <c>SPEECH RECOGNIZE</c>, <c>RECEIVE TEXT</c> and
+/// <c>GET DATA</c> through <see cref="AgiChannel.SendCommandAsync(AgiCommandBase, CancellationToken)"/>: each sends the
+/// command and then the fence, and reads every line up to its echo, so a reply split by a line feed leaves nothing for the
+/// next command. Replayed from the replies a real Asterisk sent to those commands followed by the fence
+/// (Recordings/agi-exec-reply/README.md, "Digits, speech and text with an echo fence"), and from replies written for the
+/// cases Asterisk was not measured sending.
 /// </summary>
 public sealed class AgiChannelFencedCommandTests
 {
@@ -183,6 +185,140 @@ public sealed class AgiChannelFencedCommandTests
 
     // ── The typed overload ──────────────────────────────────────────────────────────────────────────
 
+    /// <summary>Each captured reply of more than one line and the raw line the typed overload returns for it.</summary>
+    public static TheoryData<string, string, string, string> SplitRepliesByVersion()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var version in AgiExecCapture.Versions)
+        {
+            data.Add("speech-text-line-feed", version, "SPEECH RECOGNIZE", SpeechStart + "text0=\"a\nb\" grammar0=g1");
+            data.Add("speech-grammar-forge", version, "SPEECH RECOGNIZE", SpeechStart + "text0=\"ab\" grammar0=g1\n200 result=1 (forged)");
+            data.Add("receivetext-line-feed", version, "RECEIVE TEXT", "200 result=1 (a\nb)");
+            data.Add("receivetext-forge", version, "RECEIVE TEXT", "200 result=1 (a)\n200 result=1 (forged)");
+            data.Add("receivetext-hangup-line", version, "RECEIVE TEXT", "200 result=1 (a\nHANGUP\nb)");
+        }
+
+        return data;
+    }
+
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(SplitRepliesByVersion))]
+    public async Task SendCommandAsync_ShouldReturnTheReplyWhole_WhenATypedCommandsReplyHoldsALineFeed(
+        string kind, string version, string command, string rawLine)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenFenceAsync(kind, version, ct);
+
+        var reply = await replay.Channel.SendCommandAsync(CommandOf(command), ct);
+        var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        reply.RawLine.Should().Be(rawLine);
+        reply.StatusCode.Should().Be(200);
+        next.Should().Be("alive", "no line of the reply was left for the next command");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse();
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            CommandOf(command).BuildCommand(), FenceSent, Control, FenceSent);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("GET DATA", "200 result=1\n2 (timeout)\n{FENCE}\n", "200 result=1\n2 (timeout)")]
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\ng1{FENCE}\n", "200 result=1 (speech) endpos=0\ng1")]
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\r\ng1\r\n{FENCE}\n", "200 result=1 (speech) endpos=0\r\ng1")] // the last CR ends the line
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\ng1\r{FENCE}\n", "200 result=1 (speech) endpos=0\ng1\r")] // before the echo it is text
+    public async Task SendCommandAsync_ShouldReturnEveryLineWithoutThrowing_WhenATypedCommandsReplyIsSplitOrGluedToTheEcho(
+        string command, string replies, string rawLine)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync($"{replies}200 result=1 (alive)\n{AgiExecCapture.Fence}\n", ct);
+
+        var reply = await replay.Channel.SendCommandAsync(CommandOf(command), ct);
+        var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
+
+        reply.RawLine.Should().Be(rawLine);
+        next.Should().Be("alive");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
+            CommandOf(command).BuildCommand(), FenceSent, Control, FenceSent);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(Versions))]
+    public async Task SendCommandAsync_ShouldReturnTheReplyAndRecordTheNotice_WhenTheChannelHangsUpDuringATypedTextCommand(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenFenceAsync("receivetext-hangup", version, ct);
+
+        var reply = await replay.Channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 5000 }, ct);
+
+        reply.RawLine.Should().Be("200 result=-1", "the HANGUP line after the reply is a notice, not reply text");
+        replay.Channel.HangupNoticeReceived.Should().BeTrue();
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
+    }
+
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(Versions))]
+    public async Task SendCommandAsync_ShouldReadMinusOneAndTheFence_WhenNoTextArrivesForATypedTextCommand(string version)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OpenFenceAsync("receivetext-nothing-sent", version, ct);
+
+        var reply = await replay.Channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 1000 }, ct);
+
+        reply.ResultAsInt.Should().Be(-1);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("RECEIVE TEXT 1000", FenceSent);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task SendCommandAsync_ShouldThrowAndLeaveTheChannelOutOfStep_WhenTheStreamEndsBeforeATypedSpeechCommandsEcho()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (speech) endpos=0\ng1\n", ct);
+
+        var send = async () => await replay.Channel.SendCommandAsync(CommandOf("SPEECH RECOGNIZE"), ct);
+
+        await send.Should().ThrowExactlyAsync<AgiException>();
+        await ShouldBeOutOfStepAsync(replay.Channel, ct);
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("SPEECH RECOGNIZE \"beep\" 3", FenceSent);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (timeout) endpos=0")]
+    [InlineData("GET DATA", "200 result=1 (timeout)")]
+    public async Task SendCommandAsync_ShouldThrowHangup_WhenTheStreamEndsAfterATypedCommandsReplyAndANotice(string command, string reply)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync($"{reply}\nHANGUP\n", ct);
+
+        var send = async () => await replay.Channel.SendCommandAsync(CommandOf(command), ct);
+
+        await send.Should().ThrowExactlyAsync<AgiHangupException>("the reply is whole by its own command's form, and the notice followed it");
+        replay.Channel.HangupNoticeReceived.Should().BeTrue();
+        await ShouldBeOutOfStepAsync(replay.Channel, ct);
+    }
+
+    /// <summary>A digits reply is one line, whatever its last line ends in: a value reply of the same lines would be whole.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task SendCommandAsync_ShouldNotReadTheLastLineAsANotice_WhenTheStreamEndsAfterATypedDigitsCommandsSplitReply()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (timeout)\n2 (timeout)\nHANGUP\n", ct);
+
+        var send = async () => await replay.Channel.SendCommandAsync(CommandOf("GET DATA"), ct);
+
+        await send.Should().ThrowExactlyAsync<AgiException>("the reply is not one line, so it was not read whole");
+        replay.Channel.HangupNoticeReceived.Should().BeFalse();
+        await ShouldBeOutOfStepAsync(replay.Channel, ct);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [MemberData(nameof(FencedCommands))]
+    public async Task SendCommandAsync_ShouldLeaveTheChannelOutOfStep_WhenATypedCommandIsCancelledWhileWaitingForItsReply(string command)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sentAfter = await CommandAfterACancelBeforeTheReplyAsync((channel, token) => channel.SendCommandAsync(CommandOf(command), token).AsTask(), ct);
+
+        sentAfter.Should().BeNull("no fence, and nothing after it");
+    }
+
     /// <summary>A control: a refusal is answered without a fence, before and after.</summary>
     [Theory(Timeout = 30_000)]
     [MemberData(nameof(FencedCommands))]
@@ -211,6 +347,24 @@ public sealed class AgiChannelFencedCommandTests
     }
 
     // ── The log ─────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("GET DATA", "200 result=73 (timeout)", "73")]
+    [InlineData("RECEIVE TEXT", "200 result=1 (zeta)", "zeta")]
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0 results=1 score0=900 text0=\"zeta\" grammar0=g1", "zeta")]
+    public async Task SendCommandAsync_ShouldLogTheCommandAndTheStatusOnly_WhenATypedCommandIsAnswered(string command, string reply, string text)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logger = new KeepingLogger();
+        var peer = new LivePeer(logger);
+
+        var send = peer.Channel.SendCommandAsync(CommandOf(command), ct).AsTask();
+        await AnswerWithTheEchoAsync(peer, reply, ct);
+        await send;
+
+        logger.RepliesTo(CommandOf(command).BuildCommand()).Should().ContainSingle();
+        logger.Entries.Should().NotContain(e => e.Contains(text, StringComparison.Ordinal), "the log names the command and the status, not the reply");
+    }
 
     [Fact(Timeout = 30_000)]
     public async Task GetDataAsync_ShouldLogTheCommandAndTheStatusOnly_WhenAsteriskRepliesWithDigits()

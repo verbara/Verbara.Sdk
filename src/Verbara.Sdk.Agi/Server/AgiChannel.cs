@@ -50,7 +50,34 @@ public sealed class AgiChannel : IAgiChannel
         _logger = logger;
     }
 
-    /// <summary>Send an AGI command and wait for the reply.</summary>
+    /// <summary>
+    /// Send an AGI command and wait for the reply. A <see cref="SpeechRecognizeCommand"/>, a
+    /// <see cref="ReceiveTextCommand"/> and a <see cref="GetDataCommand"/> are sent with a fence; every other command is
+    /// read as by <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One command runs at a time, and a call cancelled before its command is written sends nothing, as
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/> describes.
+    /// </para>
+    /// <para>
+    /// Asterisk sends the text of <c>SPEECH RECOGNIZE</c>, <c>RECEIVE TEXT</c> and <c>GET DATA</c> back unescaped, so a line
+    /// feed in it splits the reply. For those three classes the channel sends the command and then the fence
+    /// <see cref="GetVariableAsync"/> describes, and reads every line up to its echo: two commands where 2.11.x sent one.
+    /// The reply returned is all that came before the echo: <see cref="AgiReply.RawLine"/> holds every line, joined by line
+    /// feeds, without the <c>HANGUP</c> notices at the end, which are recorded in <see cref="HangupNoticeReceived"/>.
+    /// Nothing checks its shape, and a reply of more than one line does not throw. <see cref="SpeechRecognizeAsync"/>,
+    /// <see cref="ReceiveTextAsync"/> and <see cref="GetDataAsync"/> do check it: prefer them. A reply that is not a
+    /// <c>200</c> is answered without the fence and returned (<c>511</c> throws). Cancelling once the command has been
+    /// handed to the connection, or a connection that closes or fails before the echo, leaves the channel out of step, as
+    /// for <see cref="GetVariableAsync"/>: every later call throws <see cref="AgiException"/> with nothing sent.
+    /// </para>
+    /// <para>
+    /// Every other command is read with no fence, a <see cref="GetVariableCommand"/>, a
+    /// <see cref="GetFullVariableCommand"/> and a <see cref="DatabaseGetCommand"/> included: a value holding a line feed is
+    /// read as <see cref="SendCommandAsync(string, CancellationToken)"/> describes, and so is a cancellation.
+    /// </para>
+    /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// The command text built by <paramref name="command"/> contains a line break (CR or LF), for
     /// example from one of its property values, which would split one command into several on the
@@ -58,15 +85,24 @@ public sealed class AgiChannel : IAgiChannel
     /// Also thrown, with nothing sent and no reply awaited, when the command holds a NUL character or its line
     /// (UTF-8, with the line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
-    /// <inheritdoc cref="SendCommandAsync(string, CancellationToken)" path="/remarks"/>
     /// <exception cref="AgiException">
-    /// The reply carries a value in parentheses that does not end on its line, or an earlier reply did, as for
-    /// <see cref="SendCommandAsync(string, CancellationToken)"/>.
+    /// The reply to a command sent without the fence carries a value in parentheses that does not end on its line, as for
+    /// <see cref="SendCommandAsync(string, CancellationToken)"/>; the connection closed before the reply, or the fence's
+    /// echo, arrived; or, with nothing sent, the channel is out of step.
+    /// </exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>; or, for a command sent with the fence, the connection closed or failed
+    /// after the reply and a <c>HANGUP</c> notice, before the echo, which leaves the channel out of step.
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(AgiCommandBase command, CancellationToken cancellationToken = default)
     {
         ThrowIfOutOfStep();
         var cmd = command.BuildCommand();
+        if (FencedReadOf(command) is { } read)
+        {
+            var sent = await SendFencedAsync(cmd, read, cancellationToken).ConfigureAwait(false);
+            return JoinReply(in sent);
+        }
 
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -90,7 +126,19 @@ public sealed class AgiChannel : IAgiChannel
         }
     }
 
-    /// <summary>Send a raw command string and wait for the reply.</summary>
+    /// <summary>
+    /// The fenced read of a command class <see cref="SendCommandAsync(AgiCommandBase, CancellationToken)"/> sends with the
+    /// fence, or <see langword="null"/> for every other class.
+    /// </summary>
+    private static FencedRead? FencedReadOf(AgiCommandBase command) => command switch
+    {
+        SpeechRecognizeCommand => SpeechRead,
+        ReceiveTextCommand => TextRead,
+        GetDataCommand => DigitsRead,
+        _ => null,
+    };
+
+    /// <summary>Send a raw command string and wait for the reply, read with no fence.</summary>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="command"/> contains a line break (CR or LF), which would split one command into
     /// several on the wire. Nothing is sent, no reply is awaited, and the channel stays usable.
@@ -112,12 +160,19 @@ public sealed class AgiChannel : IAgiChannel
     /// is out of step; close the connection rather than send another command.
     /// </para>
     /// <para>
-    /// The reply is read as one line (a <c>520</c> usage block as one block), with no fence: a value that holds a line
-    /// feed, sent back by a <c>GET VARIABLE</c>, <c>GET FULL VARIABLE</c> or <c>DATABASE GET</c> sent through this method,
-    /// throws when its first line does not close the value (below), and, when the text before the line feed holds a
-    /// <c>)</c>, is returned cut, with its next line read as the next command's reply, which a value someone else can set
-    /// can use to forge that reply. Read values with <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/> or
-    /// <see cref="DatabaseGetAsync"/>, which fence the read and return the value whole.
+    /// The reply is read as one line (a <c>520</c> usage block as one block), with no fence, whatever the command: a reply
+    /// that holds a line feed is read as more than one reply. A value sent back by a <c>GET VARIABLE</c>,
+    /// <c>GET FULL VARIABLE</c> or <c>DATABASE GET</c>, or a text sent back by <c>RECEIVE TEXT</c>, throws when its first
+    /// line does not close it (below), and, when the text before the line feed holds a <c>)</c>, is returned cut. The reply
+    /// to <c>SPEECH RECOGNIZE</c> or <c>GET DATA</c> is returned cut with no error. After a cut reply is returned, its next
+    /// line is read as the next command's reply, so whoever writes that text can forge the reply.
+    /// </para>
+    /// <para>
+    /// This overload is the escape hatch, for a command the SDK has no method or class for. Read values with <see cref="GetVariableAsync"/>,
+    /// <see cref="GetFullVariableAsync"/> or <see cref="DatabaseGetAsync"/>, and speech, texts and digits with
+    /// <see cref="SpeechRecognizeAsync"/>, <see cref="ReceiveTextAsync"/> or <see cref="GetDataAsync"/>: they fence the read,
+    /// so no line of the reply is left for the next command. <see cref="SendCommandAsync(AgiCommandBase, CancellationToken)"/>
+    /// fences speech, texts and digits too, not values.
     /// </para>
     /// </remarks>
     /// <exception cref="AgiException">
@@ -356,6 +411,7 @@ public sealed class AgiChannel : IAgiChannel
     private static readonly FencedRead ValueRead = new("a value read", ValueCompleteBeforeNotices, quotesReply: true);
     private static readonly FencedRead DigitsRead = new("a digits read", OneLineBeforeNotices, quotesReply: false);
     private static readonly FencedRead TextRead = new("a text read", ValueCompleteBeforeNotices, quotesReply: false);
+    private static readonly FencedRead SpeechRead = new("a speech read", SpeechCompleteBeforeNotices, quotesReply: false);
 
     /// <summary>
     /// What a fenced send read: the first reply line, parsed as for every command, and, when the fence was sent and its
@@ -571,15 +627,48 @@ public sealed class AgiChannel : IAgiChannel
     /// </summary>
     private void EndOneLineReply(string command, in FencedLines sent)
     {
-        var lines = sent.Lines;
-        var glued = sent.GluedText is not null;
-        var notices = TrailingNotices(in lines);
-        if (notices > 0 && !glued)
-            _reader.RecordHangupNotice();
-
-        if (glued || lines.Count - notices > 1)
+        var notices = RecordNoticesBeforeEcho(in sent);
+        if (sent.GluedText is not null || sent.Lines.Count - notices > 1)
             throw new AgiException(
                 $"{command}: the reply was split: more text came between its first line and the fence's echo. The reply is not returned; the channel is in step.");
+    }
+
+    /// <summary>
+    /// Records the <c>HANGUP</c> notices at the end of the lines before the echo and returns how many there are. None when
+    /// other text came right before the echo, on its line: what came earlier is then not at the end.
+    /// </summary>
+    private int RecordNoticesBeforeEcho(in FencedLines sent)
+    {
+        var lines = sent.Lines;
+        var notices = sent.GluedText is null ? TrailingNotices(in lines) : 0;
+        if (notices > 0)
+            _reader.RecordHangupNotice();
+        return notices;
+    }
+
+    /// <summary>
+    /// Every line a fenced send read before the echo as one reply, joined by line feeds, the text that came before the echo
+    /// on its line last, without the <c>HANGUP</c> notices at the end, which are recorded. A refusal is returned as it is.
+    /// </summary>
+    private AgiReply JoinReply(in FencedLines sent)
+    {
+        if (!sent.Echoed)
+            return sent.Reply;
+
+        var lines = sent.Lines;
+        lines.RemoveLast(RecordNoticesBeforeEcho(in sent));
+        if (lines.Count == 1 && sent.GluedText is null)
+            return sent.Reply;
+
+        var joined = new System.Text.StringBuilder(lines[0].Line);
+        for (var i = 1; i < lines.Count; i++)
+            joined.Append('\n').Append(lines[i].Line);
+        if (sent.GluedText is { } glued)
+            joined.Append('\n').Append(glued);
+
+        // A CR that ends the last line is part of the line ending; before an echo on the same line it is text.
+        var text = joined.ToString();
+        return AgiReply.Parse(sent.GluedText is null ? DropOneCr(text) : text);
     }
 
     /// <summary>
@@ -660,6 +749,15 @@ public sealed class AgiChannel : IAgiChannel
     /// <summary>Whether the lines of a one-line reply, less the trailing <c>HANGUP</c> notices, are that one line.</summary>
     private static bool OneLineBeforeNotices(in ReplyLines lines, AgiReply reply) =>
         lines.Count - TrailingNotices(in lines) == 1;
+
+    /// <summary>
+    /// Whether the lines of a <c>SPEECH RECOGNIZE</c> reply, less the trailing <c>HANGUP</c> notices, are a whole one: the
+    /// first line is in one of the command's forms, and only <c>(speech)</c>, which nothing closes, goes on over later
+    /// lines.
+    /// </summary>
+    private static bool SpeechCompleteBeforeNotices(in ReplyLines lines, AgiReply reply) =>
+        TryReadSpeechForm(reply.RawLine, out var outcome, out _)
+        && (outcome == AgiSpeechOutcome.Speech || OneLineBeforeNotices(in lines, reply));
 
     /// <summary>
     /// When the echo will not be read (a closed connection, a cancel), records the <c>HANGUP</c> notices already read
@@ -957,6 +1055,76 @@ public sealed class AgiChannel : IAgiChannel
 
     /// <summary>Asterisk's reply to <c>RECEIVE TEXT</c> when no text came: the timeout ran out, or the channel hung up.</summary>
     private const string NoTextReply = "200 result=-1";
+
+    /// <inheritdoc />
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the reply
+    /// and a <c>HANGUP</c> notice, before the fence's echo, which leaves the channel out of step.
+    /// </exception>
+    /// <exception cref="AgiException">
+    /// The reply is not a <c>200</c> success, is a <c>200</c> in none of the command's forms, or was split or cut, with the
+    /// channel in step; or the connection closed before the reply or the echo arrived, which leaves the channel out of
+    /// step. The message names the command and the reason and does not quote the reply. Also thrown, with nothing sent, by
+    /// every call once the channel is out of step.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled, with the channel in step or out of step as for
+    /// <see cref="GetVariableAsync"/>.
+    /// </exception>
+    public async ValueTask<AgiSpeechResult> SpeechRecognizeAsync(string prompt, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+
+        var command = string.Create(CultureInfo.InvariantCulture, $"SPEECH RECOGNIZE {AgiArgument.Quote(prompt)} {WholeUnits(timeout, TimeSpan.TicksPerSecond)}");
+        var sent = await SendFencedAsync(command, SpeechRead, cancellationToken).ConfigureAwait(false);
+        var reply = sent.Reply;
+        if (!reply.IsSuccess)
+            throw new AgiException(string.Create(CultureInfo.InvariantCulture, $"{command} failed: Asterisk replied with status {reply.StatusCode}"));
+
+        if (!TryReadSpeechForm(reply.RawLine, out var outcome, out var fieldsStart))
+        {
+            RecordNoticesBeforeEcho(in sent);
+            throw new AgiException($"{command}: the reply is in none of the forms of a speech reply");
+        }
+
+        if (outcome != AgiSpeechOutcome.Speech)
+            EndOneLineReply(command, in sent);
+        else if (sent.GluedText is not null)
+            throw new AgiException($"{command}: the reply was cut: the fence's echo arrived inside a line. The reply is not returned; the channel is in step.");
+
+        return new AgiSpeechResult { Outcome = outcome, Fields = JoinReply(in sent).RawLine[fieldsStart..] };
+    }
+
+    /// <summary>
+    /// The form of the first line of a <c>SPEECH RECOGNIZE</c> reply, and where the text after it and its one separating
+    /// space starts (<paramref name="fieldsStart"/>); <see langword="false"/> when the line is in none of the forms.
+    /// </summary>
+    private static bool TryReadSpeechForm(string line, out AgiSpeechOutcome outcome, out int fieldsStart)
+    {
+        foreach (var (start, formOutcome) in SpeechForms)
+        {
+            if (!line.StartsWith(start, StringComparison.Ordinal) || (line.Length > start.Length && line[start.Length] != ' '))
+                continue;
+
+            outcome = formOutcome;
+            fieldsStart = Math.Min(start.Length + 1, line.Length);
+            return true;
+        }
+
+        outcome = default;
+        fieldsStart = 0;
+        return false;
+    }
+
+    /// <summary>How each reply to <c>SPEECH RECOGNIZE</c> starts (res_agi).</summary>
+    private static readonly (string Start, AgiSpeechOutcome Outcome)[] SpeechForms =
+    [
+        ("200 result=1 (speech)", AgiSpeechOutcome.Speech),
+        ("200 result=1 (digit)", AgiSpeechOutcome.Digit),
+        ("200 result=1 (timeout)", AgiSpeechOutcome.Timeout),
+        ("200 result=1 (hangup)", AgiSpeechOutcome.Hangup),
+        ("200 result=0", AgiSpeechOutcome.NotAttempted),
+    ];
 
     /// <summary>
     /// <paramref name="timeout"/> in the unit a command reads, rounded up to the whole unit; throws when it is negative or

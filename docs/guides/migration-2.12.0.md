@@ -735,7 +735,7 @@ line feed that ends the reply's last line is dropped as part of the line ending;
 including one before a line feed inside the value (`a`, CR LF, `b` comes back as `a`, CR LF, `b`). Asterisk ends its
 lines with a line feed alone. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 
-Raw `SendCommandAsync` is not fenced. A `200` reply whose value in parentheses does not end on its line throws
+Raw `SendCommandAsync` does not fence a value command. A `200` reply whose value in parentheses does not end on its line throws
 `AgiException`, and the channel is then out of step: every later call throws `AgiException` with nothing sent. A
 value whose first line ends in `)` still looks like a whole reply there.
 
@@ -743,14 +743,14 @@ value whose first line ends in `)` still looks like a whole reply there.
 
 - Scripts that read values through the three methods: nothing to change; a value with line feeds arrives whole.
 - Scripts that send `GET VARIABLE`, `GET FULL VARIABLE` or `DATABASE GET` through `SendCommandAsync`: move them to
-  the typed methods.
+  `GetVariableAsync`, `GetFullVariableAsync` or `DatabaseGetAsync`.
 - Tests that answer the SDK with a scripted or recorded FastAGI peer: each value read sends one more command, and
   the peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received.
 - Code that cancels a value read: a cancel after the command was handed to the connection, or a connection that
   closes during the read, leaves the channel out of step, as a cut reply does. In 2.11.x the next command was sent.
 - No signature changes, so nothing reports at compile time.
 
-**What to do.** Read values with the typed methods. In a scripted peer, echo each fence. A script that cancels a value
+**What to do.** Read values with those three methods. In a scripted peer, echo each fence. A script that cancels a value
 read should end the session. Where `SendCommandAsync` must be used for a value command, catch `AgiException` and end
 the script.
 

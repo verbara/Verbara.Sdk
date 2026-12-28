@@ -4,12 +4,20 @@ namespace Verbara.Sdk.Agi.Commands;
 
 /// <summary>AGI command: GET DATA file [timeout [maxdigits]]</summary>
 /// <remarks>
+/// <para>
 /// A positive <see cref="MaxDigits"/> set without <see cref="Timeout"/> sends <c>0</c> as the timeout, so the maximum
 /// reaches Asterisk (up to 2.11.x it was dropped). A <see cref="MaxDigits"/> of zero or less without
 /// <see cref="Timeout"/> is not sent, as in 2.11.x, because Asterisk reads no key for a maximum of <c>0</c>. The reply
 /// is <c>200 result=&lt;digits&gt;</c>, followed by <c> (timeout)</c> when the timeout ran out, or
-/// <c>200 result=-1</c> when the file cannot be played or the channel hangs up; <c>AgiChannel.GetDataAsync</c> reads
-/// it.
+/// <c>200 result=-1</c> when the file cannot be played or the channel hangs up.
+/// </para>
+/// <para>
+/// Prefer <c>AgiChannel.GetDataAsync</c>, which returns the digits and whether the timeout ran out, and checks the reply.
+/// Asterisk sends the digits back unescaped, so a line feed among them splits the reply. Sent through
+/// <c>AgiChannel.SendCommandAsync</c> as this class, the command is followed by a fence, and every line of the reply comes
+/// back in <c>AgiReply.RawLine</c>, joined by line feeds. The same command sent as text has no fence: only its first line
+/// comes back, and the rest is read as the next command's reply.
+/// </para>
 /// </remarks>
 public sealed class GetDataCommand : AgiCommandBase
 {

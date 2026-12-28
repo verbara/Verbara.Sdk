@@ -13,8 +13,14 @@ namespace Verbara.Sdk.Agi.Commands;
 /// <para>
 /// The timeout is always sent, because Asterisk refuses <c>RECEIVE TEXT</c> without it (a <c>520</c> usage block):
 /// with <see cref="Timeout"/> not set the command is <c>RECEIVE TEXT 0</c>. With <c>0</c> Asterisk does not wait: it
-/// replies <c>200 result=-1</c> at once (read from Asterisk's source for 22.12.0, 23.6.0 and 24.0.0, not measured).
+/// replies <c>200 result=-1</c> at once (measured on Asterisk 22.12.0, 23.6.0 and 24.0.0).
 /// Set <see cref="Timeout"/> to wait for a text. Up to 2.11.x, <see cref="Timeout"/> not set sent the bare command.
+/// </para>
+/// <para>
+/// Prefer <c>AgiChannel.ReceiveTextAsync</c>, which returns the text and checks the reply. Asterisk sends the text back
+/// unescaped, so a line feed in it splits the reply. Sent through <c>AgiChannel.SendCommandAsync</c> as this class, the
+/// command is followed by a fence, and every line of the reply comes back in <c>AgiReply.RawLine</c>, joined by line feeds.
+/// The same command sent as text has no fence, and its reply is read as one line.
 /// </para>
 /// </remarks>
 public sealed class ReceiveTextCommand : AgiCommandBase

@@ -43,6 +43,7 @@ public sealed class AgiChannelBlockedCallerTests
         ["StreamFileAsync"] = (c => c.StreamFileAsync("f").AsTask(), "STREAM FILE \"f\" \"\""),
         ["GetDataAsync"] = (c => c.GetDataAsync("f").AsTask(), "GET DATA \"f\"" + ThenFence),
         ["ReceiveTextAsync"] = (c => c.ReceiveTextAsync(TimeSpan.FromSeconds(1)).AsTask(), "RECEIVE TEXT 1000" + ThenFence),
+        ["SpeechRecognizeAsync"] = (c => c.SpeechRecognizeAsync("p", TimeSpan.FromSeconds(3)).AsTask(), "SPEECH RECOGNIZE \"p\" 3" + ThenFence),
         ["DatabaseGetAsync"] = (c => c.DatabaseGetAsync("f", "k").AsTask(), "DATABASE GET \"f\" \"k\"" + ThenFence),
         ["ExecAsync"] = (c => c.ExecAsync("NoOp", "x").AsTask(), "EXEC \"NoOp\" \"x\""),
         [ByText] = (c => c.SendCommandAsync("NOOP").AsTask(), "NOOP"),
@@ -65,6 +66,21 @@ public sealed class AgiChannelBlockedCallerTests
         ShouldHaveCompleted(blocking);
         string.Join('|', Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(peer.Received))
             .Should().Be(Commands[command].Sent, "the command went out once, a fenced read's fence after it");
+    }
+
+    /// <summary>The typed overload's other path: a command class it sends with the fence.</summary>
+    [Fact]
+    public async Task SendCommandAsync_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnACommandItFences()
+    {
+        await using var peer = new LateAgiPeer(Reply);
+        using var context = new ValvedSingleThreadContext();
+
+        var blocking = await BlockingCall.OnAsync(
+            context, () => peer.Channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 1000 }).AsTask(), Bound);
+
+        ShouldHaveCompleted(blocking);
+        string.Join('|', Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(peer.Received))
+            .Should().Be("RECEIVE TEXT 1000" + ThenFence, "the command went out once, its fence after it");
     }
 
     /// <summary>The census behind the rows above: a command added to the channel needs a row.</summary>
@@ -212,6 +228,7 @@ public sealed class AgiChannelBlockedCallerTests
             || command.StartsWith("DATABASE GET", StringComparison.Ordinal)
             ? "200 result=1 (value)"
         : command.StartsWith("RECEIVE TEXT", StringComparison.Ordinal) ? "200 result=-1"
+        : command.StartsWith("SPEECH RECOGNIZE", StringComparison.Ordinal) ? "200 result=1 (timeout) endpos=0"
             : "200 result=1";
 
     private static async Task WriteAsync(Pipe wire, string text) =>

@@ -56,8 +56,9 @@ public interface IAgiScript
 /// reply. <c>AgiChannel.SendCommandAsync</c>, which reads one line per reply, then throws <c>AgiException</c> instead of
 /// returning the cut value, and throws it again, with nothing sent, for every later command on that channel. End the
 /// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/>,
-/// <see cref="DatabaseGetAsync"/> and <see cref="ReceiveTextAsync"/> read such a value whole instead: see
-/// <see cref="GetVariableAsync"/>.
+/// <see cref="DatabaseGetAsync"/>, <see cref="ReceiveTextAsync"/> and <see cref="SpeechRecognizeAsync"/> read such a reply
+/// whole instead: see <see cref="GetVariableAsync"/>. So does <c>AgiChannel.SendCommandAsync</c> given a
+/// <c>SpeechRecognizeCommand</c>, a <c>ReceiveTextCommand</c> or a <c>GetDataCommand</c>.
 /// </para>
 /// </remarks>
 public interface IAgiChannel
@@ -147,8 +148,8 @@ public interface IAgiChannel
     /// value comes back as CR LF).
     /// </description></item>
     /// <item><description>
-    /// <c>AgiChannel.SendCommandAsync</c> sends no fence: a <c>GET VARIABLE</c> sent through it reads one line, with the
-    /// limits described there.
+    /// <c>AgiChannel.SendCommandAsync</c> sends no fence for a value command: a <c>GET VARIABLE</c> sent through it, as
+    /// text or as a command object, reads one line, with the limits described there.
     /// </description></item>
     /// </list>
     /// </remarks>
@@ -358,6 +359,79 @@ public interface IAgiChannel
     ValueTask<string?> ReceiveTextAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             "ReceiveTextAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
+
+    /// <summary>
+    /// Send SPEECH RECOGNIZE: play <paramref name="prompt"/>, listen for speech or a key, and return how the read ended
+    /// with the text of Asterisk's reply, whole.
+    /// </summary>
+    /// <param name="prompt">
+    /// The sound file to play, sent in double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as
+    /// <c>\"</c>. Pass the name itself, without quotes or escapes of your own.
+    /// </param>
+    /// <param name="timeout">
+    /// <para>
+    /// How long Asterisk is told to wait, sent in whole seconds, the command's unit, rounded up: 2.5 s sends <c>3</c>.
+    /// <see cref="TimeSpan.Zero"/> sends <c>0</c>, with which Asterisk waits with no time limit. The value sent is all that
+    /// is promised: Asterisk ends the wait, and no minimum elapsed wait is promised.
+    /// </para>
+    /// <para>
+    /// The time-out reply can come up to about a second before or after the whole-second value sent, counted from the
+    /// prompt's end. That is on top of the rounding: the value sent, not the <see cref="TimeSpan"/> given, is what the
+    /// second is counted from. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, a sent value of <c>4</c> ended between
+    /// about 3.7 and 4.7 seconds after the prompt's nominal end. The early side follows from Asterisk counting whole
+    /// seconds of the clock; the late side was measured, not explained.
+    /// </para>
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the read. A cancel that lands once the command has been handed to the connection leaves the channel out of
+    /// step, as <see cref="GetVariableAsync"/> describes; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// </param>
+    /// <returns>
+    /// The outcome (<see cref="AgiSpeechResult.Outcome"/>) and the text that follows it in the reply
+    /// (<see cref="AgiSpeechResult.Fields"/>), line feeds kept and not split into fields. With no <c>SPEECH CREATE</c>
+    /// before the read the outcome is <see cref="AgiSpeechOutcome.NotAttempted"/>, not an exception.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Asterisk sends the engine's text and grammar back unescaped, so a line feed in them splits the reply.
+    /// <c>AgiChannel</c> fences the read, as <see cref="GetVariableAsync"/> describes: it sends <c>SPEECH RECOGNIZE</c>,
+    /// then <c>GET FULL VARIABLE "N"</c>, and reads up to the echo. For <see cref="AgiSpeechOutcome.Speech"/> every line
+    /// before the echo is part of <see cref="AgiSpeechResult.Fields"/>; the other outcomes are one line, and any other line
+    /// after it throws <c>AgiException</c>, with the channel in step, as an echo that arrives inside a line does.
+    /// A cancellation and a closed connection are handled as in <see cref="GetVariableAsync"/>.
+    /// </para>
+    /// <para>
+    /// A line that is exactly <c>HANGUP</c>, right before the echo, is read as Asterisk's notice that the channel hung up: it
+    /// is recorded in <see cref="HangupNoticeReceived"/> and is not in <see cref="AgiSpeechResult.Fields"/>. That is so also
+    /// when the engine wrote it, as the last line of a grammar: on the connection the two are the same bytes.
+    /// </para>
+    /// <para>
+    /// A reply that is not a <c>200</c> is answered without the fence and throws <c>AgiException</c>
+    /// (<c>AgiHangupException</c> for a <c>511</c>), and so does a <c>200</c> in none of the command's forms. The exceptions
+    /// name the command and the reason, not the reply.
+    /// </para>
+    /// <para>
+    /// The command's offset argument is not sent. <c>SpeechRecognizeCommand.Offset</c>, through
+    /// <c>AgiChannel.SendCommandAsync</c>, sends it, with the same fence.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="prompt"/> is <see langword="null"/>. Nothing is sent.</exception>
+    /// <exception cref="System.ArgumentException">
+    /// <paramref name="prompt"/> contains a line break (CR or LF) or a NUL character, or the command line (UTF-8, with the
+    /// line feed, measured after quoting and escaping) is longer than 8191 bytes. Nothing is sent.
+    /// </exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">
+    /// <paramref name="timeout"/> is negative, or longer than <see cref="int.MaxValue"/> seconds. Nothing is sent.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<AgiSpeechResult> SpeechRecognizeAsync(string prompt, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "SpeechRecognizeAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
 
     /// <summary>
     /// Send DATABASE GET and return the value stored under <paramref name="family"/> and <paramref name="key"/> in

@@ -34,7 +34,10 @@ public sealed class AgiReply
 
     /// <summary>
     /// The full raw reply line. For a usage error (status <c>520</c>) that Asterisk sends as a block of lines, from a
-    /// line starting <c>520-</c> to one starting <c>520 </c>, it holds every line of the block joined by a line feed.
+    /// line starting <c>520-</c> to one starting <c>520 </c>, it holds every line of the block joined by a line feed. For
+    /// the reply to a <c>SpeechRecognizeCommand</c>, a <c>ReceiveTextCommand</c> or a <c>GetDataCommand</c> sent through
+    /// <c>AgiChannel.SendCommandAsync</c>, whose text can hold line feeds, it holds every line of the reply joined the same
+    /// way.
     /// </summary>
     public string RawLine { get; init; } = string.Empty;
 
@@ -165,7 +168,7 @@ public sealed class AgiReply
 
     /// <summary>
     /// The length in bytes of <see cref="RawLine"/> as Asterisk sent it, or <c>-1</c> when not known (a reply parsed
-    /// from text, or a usage-error block). A line that ends inside a UTF-8 character decodes that part to U+FFFD, so its
+    /// from text, a usage-error block, or a reply of several lines). A line that ends inside a UTF-8 character decodes that part to U+FFFD, so its
     /// length cannot be read back from the text.
     /// </summary>
     internal int RawLineByteCount { get; init; } = -1;
