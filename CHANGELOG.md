@@ -308,14 +308,14 @@ async caller awaits from a single-threaded context, as every notification Live r
 API documented a thread for these. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-live-loads-notifications-can-arrive-off-the-callers-context).
 
-### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825, #PRNUM)
+### Changed: five packages need newer Npgsql, StackExchange.Redis and NATS client versions (#690, #691, #754, #825, #828)
 
 Three dependency floors rose since 2.11.0:
 
 - **Npgsql 10.0.4 or later** (#691) for `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres` and
   `Verbara.Sdk.Sessions.Postgres`; 2.11.0 declared 10.0.3. A patch release of the same library with no public API
   change.
-- **StackExchange.Redis 3.6.0 or later** (#754, #825, #PRNUM) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35.
+- **StackExchange.Redis 3.6.0 or later** (#754, #825, #828) for `Verbara.Sdk.Sessions.Redis`; 2.11.0 declared 3.4.35.
   Two minor releases and a patch release, which also raise that package's `Microsoft.Extensions.*` floor from 10.0.13 to
   10.0.16.
 - **NATS.Client.Core 3.4.1 or later** (#690) for `Verbara.Sdk.Push.Nats`; 2.11.0 declared 3.3.2. A minor release.
@@ -347,7 +347,7 @@ An application that uses this package and pins either
 lower must move the pin. Every other package keeps `Microsoft.Extensions.* >= 10.0.0`. See
 [the migration guide](docs/guides/migration-2.12.0.md#stackexchangeredis-360-or-later).
 
-### Changed: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes a connection that stops sending (#PRNUM)
+### Changed: `Verbara.Sdk.Sessions.Redis` requires the StackExchange.Redis release that fixes a connection that stops sending (#828)
 
 StackExchange.Redis 3.6.0 lists as fixed a bug that affects 3.0.7 and later: a connection can stop sending for good, and
 every command on it then times out until the connection is replaced. 2.11.0's floor, 3.4.35, is in that range. The bug is
