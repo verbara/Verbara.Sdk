@@ -48,7 +48,8 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private readonly string _recoverOwnedSql;
     private readonly string _heartbeatSql;
     private readonly string _releaseOwnedSql;
-    private readonly string _sweepSelectSql;
+    private readonly string _sweepFirstPageSql;
+    private readonly string _sweepNextPageSql;
     private readonly string _sweepEndSql;
     private readonly string _deleteDeadOwnersSql;
     private readonly string _deleteRetainedSql;
@@ -257,17 +258,23 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
             """,
             _qualifiedTable);
 
-        _sweepSelectSql = string.Format(
+        // The first page takes every key from the lowest, the empty string, so a row a host saved under an empty id is
+        // read too; each later page starts past the last key read. The same statement and parameters but for that bound.
+        _sweepFirstPageSql = SweepPageSql(">=");
+        _sweepNextPageSql = SweepPageSql(">");
+
+        string SweepPageSql(string bound) => string.Format(
             CultureInfo.InvariantCulture,
             """
             SELECT s.session_id, s.snapshot, s.updated_at FROM {0} s
-            WHERE s.completed_at IS NULL AND s.updated_at < now() - @ttl AND s.session_id > @after
+            WHERE s.completed_at IS NULL AND s.updated_at < now() - @ttl AND s.session_id {2} @after
               AND NOT EXISTS (SELECT 1 FROM {1} o WHERE o.owner_id = s.owner_id AND o.alive_at >= now() - @ttl)
             ORDER BY s.session_id
             LIMIT @limit
             """,
             _qualifiedTable,
-            ownersTable);
+            ownersTable,
+            bound);
 
         // The owner is checked again when the row is ended: a beat that landed after the read keeps the row active.
         _sweepEndSql = string.Format(
@@ -710,16 +717,16 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
     private async ValueTask<long> SweepAsync(TimeSpan ttl, CancellationToken ct)
     {
         var total = 0L;
-        var after = string.Empty;
+        string? after = null;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
             var cursor = after;
-            var rows = await _dataSource.QueryListAsync(_sweepSelectSql,
+            var rows = await _dataSource.QueryListAsync(cursor is null ? _sweepFirstPageSql : _sweepNextPageSql,
                 p =>
                 {
                     p.Add(new NpgsqlParameter("ttl", NpgsqlDbType.Interval) { Value = ttl });
-                    p.Add(new NpgsqlParameter("after", NpgsqlDbType.Text) { Value = cursor });
+                    p.Add(new NpgsqlParameter("after", NpgsqlDbType.Text) { Value = cursor ?? string.Empty });
                     p.Add(new NpgsqlParameter("limit", NpgsqlDbType.Integer) { Value = SweepPageSize });
                 },
                 ExpiredRow.Map, ct).ConfigureAwait(false);

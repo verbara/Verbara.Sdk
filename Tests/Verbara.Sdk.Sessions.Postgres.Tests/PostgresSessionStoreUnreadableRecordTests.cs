@@ -162,6 +162,43 @@ public sealed class PostgresSessionStoreUnreadableRecordTests : IAsyncLifetime
         _log.Keys.Should().Equal(["s-2"], "its key is logged");
     }
 
+    [Fact]
+    public async Task MaintainAsync_ShouldEndTheExpiredRow_WhenItsSessionIdIsTheEmptyString()
+    {
+        // The SDK gives every call an id; a host that saves its own CallSession chooses it, and the column takes "".
+        var old = CreateStore();
+        foreach (var id in new[] { string.Empty, "s-1" })
+            await old.SaveAsync(Connected(id), CancellationToken.None);
+        await AgeAsync("true");
+
+        var store = CreateStore(Ttl, arm: true);
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await ActiveCountAsync("session_id = 's-1'")).Should().Be(0, "premise: the sweep ran");
+        (await ActiveCountAsync("session_id = ''")).Should().Be(0, "the first key in order is part of the first page");
+        _log.Keys.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MaintainAsync_ShouldEndEveryExpiredRowOnce_WhenTheEmptyIdOpensTheFirstOfTwoPages()
+    {
+        // 501 rows, one more than a page: the empty id, unreadable, first; the second page starts past the first's last key.
+        var old = CreateStore();
+        await old.SaveAsync(Connected(string.Empty), CancellationToken.None);
+        await old.SaveBatchAsync([.. Enumerable.Range(0, 500).Select(i => Connected($"s-{i:D3}"))], CancellationToken.None);
+        await SpoilAsync("session_id = ''");
+        await AgeAsync("true");
+
+        var pages = 0;
+        var store = CreateStore(Ttl, arm: true);
+        store.SweepEndHook = () => { pages++; return ValueTask.CompletedTask; };
+        await store.MaintainAsync([], CancellationToken.None);
+
+        (await ActiveCountAsync("session_id <> ''")).Should().Be(0, "every readable expired row is ended");
+        pages.Should().Be(2);
+        _log.Keys.Should().Equal([string.Empty], "the unreadable first row is read once, and its key is logged");
+    }
+
     [Theory]
     [InlineData(NullParticipant)]
     [InlineData(NullEvent)]
