@@ -9,6 +9,7 @@ using Verbara.Sdk.Live.Channels;
 using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
+using Verbara.Sdk.Tests.Shared.Threading;
 
 namespace Verbara.Sdk.Live.Tests.CallerCause;
 
@@ -136,19 +137,19 @@ public sealed class StepNoticeRaceTests
         await SyntheticCall.ConnectAsync(rig, "c-1", "a-1");
         await SyntheticCall.LeaveBridgeAsync(rig, "c-1", "a-1");
         var call = rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, "c-1")!;
-        Thread? report = null;
+        TestThread? report = null;
         rig.Manager.StepHook = (step, _, _) =>
         {
             if (step is not HandlerStep.EmptyLeaveArmed)
                 return;
-            report = new Thread(() =>
+            report = TestThread.Start(() =>
             {
                 if (hangup)
                     rig.Server.Channels.OnHangupBegun("c-1");
                 else
                     rig.Server.Channels.OnNewExten("c-1", "from-trunk", "600", 2);
-            }) { IsBackground = true };
-            report.Start();
+            });
+            // fence-allow: LOOP-DRIVER — waits for the report's handler to return or to block on the call's lock, the two states told apart below
             SpinWait.SpinUntil(() => !report.IsAlive || report.ThreadState.HasFlag(ThreadState.WaitSleepJoin), CallerCauseRig.Bound);
         };
 
@@ -165,29 +166,17 @@ public sealed class StepNoticeRaceTests
     private static void InPairs(int rounds, Action<int> first, Action<int> second)
     {
         using var barrier = new Barrier(2);
-        Exception? fault = null;
         void Run(Action<int> action)
         {
-            try
+            for (var i = 0; i < rounds; i++)
             {
-                for (var i = 0; i < rounds; i++)
-                {
-                    barrier.SignalAndWait();
-                    action(i);
-                }
-            }
-            catch (Exception ex)
-            {
-                Interlocked.CompareExchange(ref fault, ex, null);
-                barrier.RemoveParticipant();
+                if (!barrier.SignalAndWait(CallerCauseRig.Bound))
+                    throw new TimeoutException("the other thread did not reach the round");
+                action(i);
             }
         }
 
-        var other = new Thread(() => Run(second)) { IsBackground = true };
-        other.Start();
-        Run(first);
-        other.Join();
-        fault.Should().BeNull();
+        TestThread.JoinAll([TestThread.Start(() => Run(first)), TestThread.Start(() => Run(second))]);
     }
 
     private static (ChannelManager Table, string[] Ids, int[] Steps, int[] Hangups) Table()

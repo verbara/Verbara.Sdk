@@ -181,6 +181,7 @@ public sealed class LeftAloneLockOrderTests
                 walking = Start(walk);
             }
 
+            // fence-allow: LOOP-DRIVER — waits for the walk to take the channel's lock, which it announces nowhere else; the premise is asserted
             held = SpinWait.SpinUntil(() => IsHeldByAnother(channel), Bound);
             taken.Set();
         }
