@@ -1729,10 +1729,10 @@ drops every `Newexten` on purpose; a host that uses it as written never sees the
 
 The engine tells you which applies, per server, from what arrives, without sending anything to the PBX:
 `ICallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReceptionInfo` whose `Reception` is
-`NotYetObserved` after each login, `Receiving` once a dialplan step arrives on that AMI session, and `NotReceiving`
-when a caller that arrived ringing on that session entered a bridge with no step before it. `PreviousSessionReception`
-keeps the last value an earlier session verified. The first `NotReceiving` of a server is logged once at `Warning`
-(EventId 22, `DialplanStepsMissing`): `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
+`NotYetObserved` after each login and when another server is attached under the id, `Receiving` once a dialplan step
+arrives on that AMI session, and `NotReceiving` when a caller that arrived ringing on that session entered a bridge with
+no step before it. `PreviousSessionReception` keeps the last value an earlier session verified. The first
+`NotReceiving` of a server is logged once at `Warning` (EventId 22, `DialplanStepsMissing`): `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
 `Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. An `Events` or
 `Filter` action on the session does not hide a restriction. A server that carries only originated calls stays
 `NotYetObserved`, since the judgement needs a caller the engine saw arrive, and so does a server whose connection is

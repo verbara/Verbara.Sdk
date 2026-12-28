@@ -14,12 +14,15 @@ namespace Verbara.Sdk.Sessions;
 public enum DialplanStepReception
 {
     /// <summary>
-    /// No evidence either way on the current AMI session: set at every login, a reconnect's included. A server that
-    /// carries only originated calls, or none, stays here.
+    /// No evidence either way on the current AMI session: set at every login, a reconnect's included, and when another
+    /// server is attached under the same id. A server that carries only originated calls, or none, stays here.
     /// </summary>
     NotYetObserved,
 
-    /// <summary>At least one dialplan step has arrived on the current AMI session. Final for that session.</summary>
+    /// <summary>
+    /// At least one dialplan step has arrived on the current AMI session. Final for that session, also when its server is
+    /// detached, with or without another one attached meanwhile, and attached again.
+    /// </summary>
     Receiving,
 
     /// <summary>
@@ -46,9 +49,10 @@ public sealed record DialplanStepReceptionInfo
     public required DateTimeOffset ChangedAt { get; init; }
 
     /// <summary>
-    /// The last value an earlier AMI session of the server verified (<see cref="DialplanStepReception.Receiving"/> or
-    /// <see cref="DialplanStepReception.NotReceiving"/>), so a reconnect does not blank what was known;
-    /// <see langword="null"/> when no earlier session verified one.
+    /// The last value an earlier AMI session verified (<see cref="DialplanStepReception.Receiving"/> or
+    /// <see cref="DialplanStepReception.NotReceiving"/>), of this server or of one attached before it under the same id, so
+    /// neither a reconnect nor a replacement blanks what was known; <see langword="null"/> when no earlier session
+    /// verified one.
     /// </summary>
     public DialplanStepReception? PreviousSessionReception { get; init; }
 }

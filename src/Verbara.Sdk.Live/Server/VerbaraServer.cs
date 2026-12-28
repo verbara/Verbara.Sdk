@@ -417,6 +417,29 @@ public sealed class VerbaraServer : IVerbaraServer
         return new SessionLossMark(ami.Incarnation, mark.Session, mark.DroppedBefore);
     }
 
+    // The latest AMI session of the connection on which the session engine was handed a dialplan step; sessions count up.
+    private long _dialplanStepSession = -1;
+
+    /// <summary>
+    /// Records that a dialplan step of AMI session <paramref name="amiSession"/> reached the session engine. Kept here, not
+    /// with the engine's reading, which is per server id: a server that is replaced and attached again on the same session
+    /// finds it. Only moves forward; two engines attached to the server may write it at once.
+    /// </summary>
+    internal void RecordDialplanStep(long amiSession)
+    {
+        var seen = Volatile.Read(ref _dialplanStepSession);
+        while (seen < amiSession)
+        {
+            var before = Interlocked.CompareExchange(ref _dialplanStepSession, amiSession, seen);
+            if (before == seen)
+                return;
+            seen = before;
+        }
+    }
+
+    /// <summary>Whether <see cref="RecordDialplanStep"/> recorded a step of AMI session <paramref name="amiSession"/>.</summary>
+    internal bool HasDeliveredDialplanStep(long amiSession) => Volatile.Read(ref _dialplanStepSession) == amiSession;
+
     /// <summary>
     /// The instance's <c>SystemName</c> as the login of the AMI session <paramref name="mark"/> names read it, for the
     /// session engine: <see langword="null"/> when that read gave none, when the mark is not this connection instance's,

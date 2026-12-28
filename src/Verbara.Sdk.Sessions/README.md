@@ -68,10 +68,10 @@ call whose caller was replaced end on that caller's cause.
 
 Whether dialplan steps arrive is read per server, from what arrives:
 `ICallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReceptionInfo` (`null` for a server it
-was never attached to) whose `Reception` is `NotYetObserved` after each login, `Receiving` once a step arrives, and
-`NotReceiving` when a caller that arrived ringing entered a bridge with no step before it, logged once per server at
-`Warning` (EventId 22, `DialplanStepsMissing`); its `PreviousSessionReception` keeps the last value an earlier AMI session
-verified.
+was never attached to) whose `Reception` is `NotYetObserved` after each login and when another server is attached under
+the id, `Receiving` once a step arrives, and `NotReceiving` when a caller that arrived ringing entered a bridge with no
+step before it, logged once per server at `Warning` (EventId 22, `DialplanStepsMissing`); its
+`PreviousSessionReception` keeps the last value an earlier AMI session verified.
 
 ## Domain Events
 

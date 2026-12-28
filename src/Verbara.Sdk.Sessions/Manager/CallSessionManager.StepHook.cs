@@ -167,6 +167,18 @@ internal enum HandlerStep
     /// the call's lock; the id is the caller's channel id.
     /// </summary>
     EmptyLeaveArmed,
+
+    /// <summary>
+    /// A host's read of the dialplan-step reading (<see cref="CallSessionManager.GetDialplanStepReception"/>) is about to
+    /// take the reading's gate; the id is empty.
+    /// </summary>
+    ReceptionReadStarted,
+
+    /// <summary>
+    /// A dialplan step's AMI session was read as evidence that its server delivers them, before the reading's gate is
+    /// taken; the id is empty.
+    /// </summary>
+    DialplanStepSessionRead,
 }
 
 public sealed partial class CallSessionManager

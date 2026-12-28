@@ -303,6 +303,7 @@ public sealed class CallSession
     private sealed class ArrivedEpisodeState : EpisodeState
     {
         internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivedOn;
+        internal long AttachmentStamp;
     }
 
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
@@ -335,13 +336,26 @@ public sealed class CallSession
     };
 
     /// <summary>
-    /// Records <paramref name="session"/> as the AMI session the creating channel arrived ringing on, for a call opened
-    /// without the caller-cause proof. Called once, at the open, before anything else writes the episode state.
+    /// The stamp of the attachment that saw the arrival <see cref="ArrivalMark"/> names; 0, which no attachment has, when
+    /// there is none. A step of the caller while its server was detached is one the engine never saw, so only the
+    /// attachment that saw the arrival can say that none came. Read under <see cref="SyncRoot"/>.
     /// </summary>
-    internal void RecordArrivalWithoutProof(Verbara.Sdk.Live.Server.SessionLossMark session)
+    internal long ArrivalAttachmentStamp => _episode switch
+    {
+        ProvenEpisodeState proven => proven.Proof?.AttachmentStamp ?? 0,
+        ArrivedEpisodeState { ArrivedOn: not null } arrived => arrived.AttachmentStamp,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Records <paramref name="session"/> as the AMI session the creating channel arrived ringing on, seen by the attachment
+    /// <paramref name="attachmentStamp"/> names, for a call opened without the caller-cause proof. Called once, at the open,
+    /// before anything else writes the episode state.
+    /// </summary>
+    internal void RecordArrivalWithoutProof(Verbara.Sdk.Live.Server.SessionLossMark session, long attachmentStamp)
     {
         if (_episode is null)
-            _episode = new ArrivedEpisodeState { ArrivedOn = session };
+            _episode = new ArrivedEpisodeState { ArrivedOn = session, AttachmentStamp = attachmentStamp };
     }
 
     internal bool Unverified
