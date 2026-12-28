@@ -99,6 +99,46 @@ public sealed class StepNoticeRaceTests
     }
 
     [Fact]
+    public void Arm_ShouldNeverBeRefused_WhenStepsOfTheSameChannelKeepTakingItOffOnAnotherThread()
+    {
+        // One channel, armed over and over while its steps spend the arm: the arm meets a changed word and tries again.
+        var (table, ids, steps, hangups) = Table();
+        var stop = false;
+        var taken = 0;
+        var stepping = TestThread.Start(() =>
+        {
+            while (!Volatile.Read(ref stop))
+            {
+                table.OnNewExten(ids[0], "ctx", "100", 2);
+                Interlocked.Increment(ref taken);
+            }
+        });
+        // fence-allow: LOOP-DRIVER — both threads run before the arms are counted
+        SpinWait.SpinUntil(() => Volatile.Read(ref taken) > 0, CallerCauseRig.Bound).Should().BeTrue("premise: the steps run");
+
+        var refused = 0;
+        var armed = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // fence-allow: LOOP-DRIVER — bounds how long the arms race the steps; what is checked holds however many ran
+        while (clock.Elapsed < RaceFor)
+        {
+            if (table.ArmDialplanStepNotice(ids[0]))
+                armed++;
+            else
+                refused++;
+        }
+
+        Volatile.Write(ref stop, true);
+        TestThread.JoinAll([stepping]);
+
+        using var scope = new AssertionScope();
+        refused.Should().Be(0, "no hang-up began");
+        armed.Should().BeGreaterThan(0);
+        steps[0].Should().BeInRange(1, armed, "each notice spends one arm");
+        hangups.Sum().Should().Be(0);
+    }
+
+    [Fact]
     public async Task BridgeLeave_ShouldLeaveNoCallWaiting_WhenTheCallersHangupBeginsOnAnotherThread()
     {
         await using var server = new VerbaraServer(Substitute.For<IAmiConnection>(), NullLogger<VerbaraServer>.Instance);
