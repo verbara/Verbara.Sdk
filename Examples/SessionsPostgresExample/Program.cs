@@ -57,7 +57,8 @@ services.AddVerbaraSessionsBuilder()
 using var provider = services.BuildServiceProvider();
 var store = provider.GetRequiredService<ISessionStore>();
 Console.WriteLine($"Resolved ISessionStore: {store.GetType().Name}");
-Console.WriteLine($"Connected to Postgres at {connString.Split(';')[0]}");
+// The connection string can hold the password, in any position, so no part of it is printed.
+Console.WriteLine("Connected to Postgres");
 Console.WriteLine();
 
 // 3. Flush for a clean demo.
