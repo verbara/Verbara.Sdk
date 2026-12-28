@@ -1799,9 +1799,10 @@ server's call).
 A key that does not exist is still no call.
 
 `DeleteAsync` of the Redis store removes a session whose record cannot be read, a key of another type included; up to
-2.11.x it threw on one and the session stayed. The session's entries in the LinkedID index go with it when the record
-still says its LinkedID. When it does not, they stay, and no lookup answers with them. An entry that names another
-session is never removed. The Postgres store's `DeleteAsync` goes by the row's key and never read the record.
+2.11.x it threw on a record it could not parse and on a key of another type, and the session stayed. The session's
+entries in the LinkedID index go with it when the record still says its LinkedID. When it does not, they stay, and no
+lookup answers with them. An entry that names another session is never removed. The Postgres store's `DeleteAsync` goes
+by the row's key and never read the record.
 
 The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
 written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.
