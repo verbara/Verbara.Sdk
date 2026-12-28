@@ -23,21 +23,21 @@ public sealed class ReentrantAttachmentProtocolTests(ITestOutputHelper output)
             if (e is CallHeldEvent held && held.SessionId == call.SessionId) gate.Hold();
         }));
         var workers = new List<Task>();
-        var returnedBeforeRelease = false;
         await NotificationGate.RunAsync([gate], workers, async () =>
         {
-            workers.Add(Task.Run(() => rig.Run.Server.Channels.OnHold("X", null)));
+            var holder = Task.Run(() => rig.Run.Server.Channels.OnHold("X", null));
+            workers.Add(holder);
             await gate.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
             var detach = Task.Run(() => rig.Manager.DetachFromServer("server", DetachedCalls.Keep));
             workers.Add(detach);
-            // fence-allow: GUARD-TIMEOUT — detects eager Keep waiting while the subscriber deliberately holds the call lock.
-            var error = await Record.ExceptionAsync(() => detach.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
-            returnedBeforeRelease = error is null;
+            // Measured against the hold itself, not against a clock: an eager Keep returns only after the subscriber's
+            // hold on the call lock has run out.
+            var returnedBeforeRelease = await Task.WhenAny(detach, holder) == detach && detach.IsCompletedSuccessfully && !gate.RanOut;
             output.WriteLine("Keep returned before releasing subscriber: " + returnedBeforeRelease);
+            returnedBeforeRelease.Should().BeTrue("Keep must not walk the held call locks");
             // RunAsync's finally releases the subscriber and joins BOTH producers even when this observation is red.
         });
 
-        returnedBeforeRelease.Should().BeTrue("Keep must not walk the held call locks");
         call.Unverified.Should().BeFalse("Keep must leave the observation record alone");
         call.State.Should().Be(CallSessionState.OnHold);
         rig.Manager.GetById(call.SessionId).Should().BeSameAs(call);

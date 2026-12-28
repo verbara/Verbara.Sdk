@@ -464,6 +464,7 @@ public sealed class BlockedCallerTests
         // A limit, never a wait: the hang is shown by the bound, and no attempt here runs until it.
         ConnectionTimeout = TimeSpan.FromMinutes(1),
         DefaultResponseTimeout = TimeSpan.FromMinutes(1),
+        DefaultEventTimeout = TimeSpan.FromMinutes(1),
     };
 
     private const string Returned = "returned";

@@ -98,6 +98,8 @@ internal sealed class NotificationGate : IDisposable
     public void Release() => _release.Release();
     /// <summary>Lets the notification go on without judging the hold: for cleanup.</summary>
     public void Free() => _release.Free();
+    /// <summary>Whether the hold ran out on its bound, so the notification went on before the test released it.</summary>
+    public bool RanOut => _release.TimedOut;
     public void Dispose() => _release.Free();
     public static async Task RunAsync(NotificationGate[] gates, List<Task> workers, Func<Task> body)
     {
