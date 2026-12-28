@@ -27,8 +27,9 @@ public sealed class AmiHeartbeatTests
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// The heartbeat timeout of a session whose peer has stopped answering. It never covers a Ping a test waits for the
-    /// peer to read: <see cref="StopAnsweringPingsAsync"/> sets it after that Ping.
+    /// The heartbeat timeout of a session whose peer never answers, or has stopped answering. It never covers a Ping a test
+    /// waits for the peer to read: where a test does wait for one, <see cref="StopAnsweringPingsAsync"/> sets it after that
+    /// Ping.
     /// </summary>
     private static readonly TimeSpan UnansweredPingTimeout = TimeSpan.FromMilliseconds(250);
 
@@ -43,8 +44,8 @@ public sealed class AmiHeartbeatTests
         ConnectionTimeout = PipedSocketFactory.ConnectLimit,
         EnableHeartbeat = true,
         HeartbeatInterval = TimeSpan.FromMilliseconds(50),
-        // A limit, never a wait, until StopAnsweringPingsAsync shortens it: a peer that is slow to read a Ping must not
-        // look like one that never answers.
+        // A limit, never a wait, until a test shortens it: a peer that is slow to read a Ping must not look like one that
+        // never answers.
         HeartbeatTimeout = PipedSocketFactory.ConnectLimit,
         // Longer than UnansweredPingTimeout, so the heartbeat's own timeout is what ends the wait for a Ping's answer.
         DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
@@ -211,10 +212,12 @@ public sealed class AmiHeartbeatTests
         var factory = new PipedSocketFactory();
         var logger = new SignalingLogger<AmiConnection>();
         var options = HeartbeatOptions(autoReconnect: false);
+        // The very first Ping goes unanswered. The test waits for no peer to read it, so the timeout can be short from the start.
+        options.HeartbeatTimeout = UnansweredPingTimeout;
         var connection = Create(factory, options, logger);
         var timedOut = logger.Logged("[AMI] Heartbeat timed out");
 
-        _ = RunPeerThatStopsAnsweringPings(factory, options, peerCts.Token);
+        _ = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
         await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(timedOut)).Should().BeTrue("the heartbeat times out on the unanswered Ping");
 
@@ -273,10 +276,12 @@ public sealed class AmiHeartbeatTests
         var factory = new PipedSocketFactory();
         var logger = new SignalingLogger<AmiConnection>();
         var options = HeartbeatOptions(autoReconnect: false);
+        // The very first Ping goes unanswered. The test waits for no peer to read it, so the timeout can be short from the start.
+        options.HeartbeatTimeout = UnansweredPingTimeout;
         var connection = Create(factory, options, logger);
         var ended = logger.Logged("[AMI] Disconnected");
 
-        _ = RunPeerThatStopsAnsweringPings(factory, options, peerCts.Token);
+        _ = RunPeerThatNeverAnswersAPing(factory, peerCts.Token);
         await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
         (await CompletesWithinBoundAsync(ended)).Should().BeTrue("the heartbeat timeout ends the connection");
         // The second session must stay up until the asserts below have read it. With the 250 ms timeout, a peer
@@ -323,6 +328,14 @@ public sealed class AmiHeartbeatTests
             await peer.RespondAsync("Success", PipedSocket.ActionIdOf(ping));
         return ping;
     }
+
+    /// <summary>A peer that completes the login and answers no Ping, the first one included.</summary>
+    private static Task RunPeerThatNeverAnswersAPing(PipedSocketFactory factory, CancellationToken ct) =>
+        Task.Run(async () =>
+        {
+            var peer = await factory.NextAsync(ct);
+            await peer.CompleteLoginAsync(ct);
+        }, ct);
 
     /// <summary>A peer that completes the login, answers the heartbeat's first Ping and no later one.</summary>
     private static Task<string?> RunPeerThatStopsAnsweringPings(PipedSocketFactory factory, AmiConnectionOptions options, CancellationToken ct) =>
