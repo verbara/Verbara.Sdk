@@ -399,6 +399,7 @@ public sealed class AmiConnectionEventWithResponseHeaderTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = false,
             DefaultResponseTimeout = TimeSpan.FromMinutes(1),

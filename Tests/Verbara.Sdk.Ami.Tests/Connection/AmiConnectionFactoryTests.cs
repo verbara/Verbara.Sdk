@@ -218,6 +218,8 @@ public sealed class AmiConnectionFactoryTests
         Hostname = "localhost",
         Username = "admin",
         Password = "secret",
+        ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+        DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
         EnableHeartbeat = false,
     };
 

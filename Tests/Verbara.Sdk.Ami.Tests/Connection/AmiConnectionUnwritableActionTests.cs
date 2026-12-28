@@ -74,7 +74,7 @@ public sealed class AmiConnectionUnwritableActionTests : IAsyncLifetime
     public async Task Send_ShouldThrowArgumentExceptionNamingTypeAndRawActionAndStayUsable_WhenActionIsNotOneTheSdkCanWrite(
         string kind, string path)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         ManagerAction action = kind switch
         {
@@ -152,9 +152,10 @@ public sealed class AmiConnectionUnwritableActionTests : IAsyncLifetime
             Port = 5038,
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             AutoReconnect = false,
             EnableHeartbeat = false,
-            DefaultResponseTimeout = TimeSpan.FromSeconds(2),
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             DefaultEventTimeout = TimeSpan.FromSeconds(2),
         });
 

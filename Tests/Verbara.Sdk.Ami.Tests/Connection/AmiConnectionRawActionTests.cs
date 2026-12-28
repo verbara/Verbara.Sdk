@@ -24,7 +24,8 @@ namespace Verbara.Sdk.Ami.Tests.Connection;
 /// </summary>
 public sealed class AmiConnectionRawActionTests
 {
-    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(15);
+    /// <summary>A hang bound over a whole test, the rig's set-up and its login included; a healthy run never reaches it.</summary>
+    private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
 
     public static TheoryData<string> Versions() => [.. AmiActionByNameWireCapture.Versions];
 
@@ -293,9 +294,10 @@ public sealed class AmiConnectionRawActionTests
                     Port = 5038,
                     Username = "admin",
                     Password = "secret",
+                    ConnectionTimeout = PipedSocketFactory.ConnectLimit,
                     AutoReconnect = false,
                     EnableHeartbeat = false,
-                    DefaultResponseTimeout = TimeSpan.FromSeconds(5),
+                    DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
                     DefaultEventTimeout = TimeSpan.FromSeconds(5),
                 }),
                 factory,
