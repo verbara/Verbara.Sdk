@@ -276,7 +276,8 @@ public sealed class AgiChannel : IAgiChannel
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
-        var read = await SendFencedAsync($"GET VARIABLE {AgiArgument.Quote(name)}", cancellationToken).ConfigureAwait(false);
+        var command = $"GET VARIABLE {AgiArgument.Quote(name)}";
+        var read = ReadValue(command, await SendFencedAsync(command, ValueCompleteBeforeNotices, cancellationToken).ConfigureAwait(false));
         if (!read.Reply.IsSuccess)
             throw new AgiException($"GET VARIABLE {name} failed: {read.Reply.RawLine}");
 
@@ -326,22 +327,46 @@ public sealed class AgiChannel : IAgiChannel
     private readonly record struct FencedReply(AgiReply Reply, string? Value, int ValueBytes);
 
     /// <summary>
-    /// Sends <paramref name="command"/>, a value read, then, once the first line of its reply has been read and under
-    /// the same turn, <c>GET FULL VARIABLE "N"</c> with <c>N</c> 32 hexadecimal characters drawn for this call, and reads
-    /// every line up to Asterisk's echo of it, <c>200 result=1 (N)</c>. Everything between the value's first line and
-    /// the echo is the value, line feeds included, except <c>HANGUP</c> notices after its last line. A first reply that
-    /// is not a <c>200</c> is answered without the fence.
+    /// Whether the lines read, less the trailing <c>HANGUP</c> notices, are a whole reply to the command sent. Asked only
+    /// when the echo will not be read (a cancel, a closed or a failed connection).
     /// </summary>
-    private async ValueTask<FencedReply> SendFencedAsync(string command, CancellationToken cancellationToken)
+    private delegate bool ReplyIsComplete(in ReplyLines lines, AgiReply reply);
+
+    /// <summary>
+    /// What a fenced send read: the first reply line, parsed as for every command, and, when the fence was sent and its
+    /// echo read (<see cref="Echoed"/>), every line before the echo as received, the first included and any
+    /// <c>HANGUP</c> notice after it.
+    /// </summary>
+    private readonly struct FencedLines(AgiReply reply, ReplyLines lines, bool echoed, string? gluedText)
+    {
+        public AgiReply Reply { get; } = reply;
+
+        public ReplyLines Lines { get; } = lines;
+
+        public bool Echoed { get; } = echoed;
+
+        /// <summary>The text that came before the echo on the echo's own line, or <see langword="null"/> when none did.</summary>
+        public string? GluedText { get; } = gluedText;
+    }
+
+    /// <summary>
+    /// Sends <paramref name="command"/>, then, once the first line of its reply has been read and under the same turn,
+    /// <c>GET FULL VARIABLE "N"</c> with <c>N</c> 32 hexadecimal characters drawn for this call, and reads every line up
+    /// to Asterisk's echo of it, <c>200 result=1 (N)</c>. A first reply that is not a <c>200</c> is answered without the
+    /// fence. The lines are returned as read: what they mean is the caller's to say, and
+    /// <paramref name="isComplete"/> says it when the echo will not come.
+    /// </summary>
+    private async ValueTask<FencedLines> SendFencedAsync(
+        string command, ReplyIsComplete isComplete, CancellationToken cancellationToken)
     {
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         var handedOver = false;
         var settled = false;
         var cause = UnreadReplyCause;
-        // The value's lines read so far, once its first line opened a value read: a cancel or a closed connection
-        // before the echo still records the HANGUP notices already read after the value's last line.
+        // The reply's lines read so far, once its first line was a 200: a cancel or a closed connection before the echo
+        // still records the HANGUP notices already read after the reply's last line.
         var lines = default(ReplyLines);
-        AgiReply? valueReply = null;
+        AgiReply? firstReply = null;
         // Whether a HANGUP notice came before the reply's first line.
         var noticed = false;
         try
@@ -387,7 +412,7 @@ public sealed class AgiChannel : IAgiChannel
 
                     settled = true;
                     LogReply(command, block);
-                    return new FencedReply(block, null, -1);
+                    return new FencedLines(block, default, echoed: false, gluedText: null);
                 }
 
                 first = line;
@@ -403,87 +428,58 @@ public sealed class AgiChannel : IAgiChannel
                 // No value follows a refusal, so no fence is sent.
                 settled = true;
                 ThrowIfHangup(reply);
-                return new FencedReply(reply, null, -1);
+                return new FencedLines(reply, default, echoed: false, gluedText: null);
             }
 
             // The first line, and a list only once a second one arrives: a one-line reply, the common case, needs none.
             lines = new ReplyLines(first, firstBytes);
-            valueReply = reply;
+            firstReply = reply;
 
             var fence = NewFence();
             _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-            bool glued;
             while (true)
             {
                 var (line, bytes) = await ReadRawLineAsync(cancellationToken).ConfigureAwait(false);
                 if (line is null)
                 {
                     cause = ClosedCause;
-                    var held = RecordHeldNotices(in lines, reply);
-                    if (CompleteBeforeNotices(in lines, reply) && (noticed || held))
+                    var held = RecordHeldNotices(in lines, reply, isComplete);
+                    if (isComplete(in lines, reply) && (noticed || held))
                         throw new AgiHangupException($"{command}: the channel hung up and the connection closed after the reply");
 
                     throw new AgiException("Connection closed while waiting for reply");
                 }
 
-                if (IsEcho(DropOneCr(line), fence, out glued))
-                    break;
+                var text = DropOneCr(line);
+                if (IsEcho(text, fence, out var gluedLength))
+                {
+                    // The echo was read: whatever the caller throws from here on leaves the channel in step.
+                    settled = true;
+                    return new FencedLines(reply, lines, echoed: true, gluedLength == 0 ? null : text[..gluedLength]);
+                }
 
                 lines.Add(line, bytes);
             }
-
-            // The echo was read: whatever is thrown from here on leaves the channel in step.
-            settled = true;
-            var notices = TrailingNotices(in lines);
-            // HANGUP lines count as notices only after a complete value, as on a close or a cancel: before a cut
-            // value's last line they are value text.
-            if (noticed || (notices > 0 && !IsCutValue(firstText, glued, in lines, reply)))
-                _reader.RecordHangupNotice();
-            lines.RemoveLast(notices);
-
-            if (!firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal))
-            {
-                if (lines.Count > 1)
-                {
-                    // Only notices may follow a valueless reply: each HANGUP among the lines is one, wherever it falls.
-                    var stray = FirstLineNotANotice(in lines, out var strayNoticed);
-                    if (strayNoticed)
-                        _reader.RecordHangupNotice();
-                    throw new AgiException(
-                        $"{command}: a line that is neither a reply nor a HANGUP notice came between the reply ({reply.RawLine}) and the fence's echo: {stray}");
-                }
-
-                if (glued)
-                    throw new AgiException($"{command}: the reply was cut: the fence's echo arrived inside a line");
-
-                return new FencedReply(reply, null, -1);
-            }
-
-            if (glued || !CompleteBeforeNotices(in lines, reply))
-                throw new AgiException(
-                    $"{command}: the reply was cut: its value's last line does not end in ')'. The value is not returned; the channel is in step.");
-
-            return Assemble(reply, in lines);
         }
         catch (OperationCanceledException) when (handedOver && !settled)
         {
             cause = CancelledCause;
-            if (valueReply is not null)
-                RecordHeldNotices(in lines, valueReply);
+            if (firstReply is not null)
+                RecordHeldNotices(in lines, firstReply, isComplete);
             throw;
         }
         catch (IOException ex) when (handedOver && !settled)
         {
             cause = ClosedCause;
-            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+            if (HangupOnFailedConnection(command, in lines, firstReply, isComplete, noticed, ex) is { } hangup)
                 throw hangup;
             throw;
         }
         catch (SocketException ex) when (handedOver && !settled)
         {
             cause = ClosedCause;
-            if (HangupOnFailedConnection(command, in lines, valueReply, noticed, ex) is { } hangup)
+            if (HangupOnFailedConnection(command, in lines, firstReply, isComplete, noticed, ex) is { } hangup)
                 throw hangup;
             throw;
         }
@@ -496,19 +492,66 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <summary>
-    /// When the connection fails (a reset, an I/O error) before the fence's echo: records the <c>HANGUP</c> notices
-    /// already read after a complete value, and returns the <see cref="AgiHangupException"/> a clean end of the stream
-    /// would have thrown there, carrying <paramref name="failure"/>, when the value's last line was read and a notice
-    /// came before the reply or after its value; otherwise <see langword="null"/>, and the failure is rethrown as is.
+    /// Reads the value of a value read from the lines a fenced send returned: everything between the value's first line
+    /// and the echo, line feeds included, except <c>HANGUP</c> notices after its last line. No value for a refusal or for a
+    /// reply that opened no value form; throws when the reply was cut or a line that is not a notice followed a valueless
+    /// reply. The channel is in step in every case.
     /// </summary>
-    private AgiHangupException? HangupOnFailedConnection(string command, in ReplyLines lines, AgiReply? valueReply,
-        bool noticed, Exception failure)
+    private FencedReply ReadValue(string command, in FencedLines sent)
     {
-        if (valueReply is null)
+        var reply = sent.Reply;
+        if (!sent.Echoed)
+            return new FencedReply(reply, null, -1);
+
+        var lines = sent.Lines;
+        var glued = sent.GluedText is not null;
+        var hasValueForm = reply.RawLine.StartsWith(ValueReplyStart, StringComparison.Ordinal);
+        var notices = TrailingNotices(in lines);
+        // HANGUP lines count as notices only after a complete value, as on a close or a cancel: before a cut
+        // value's last line they are value text.
+        if (notices > 0 && !(hasValueForm && (glued || !ValueCompleteBeforeNotices(in lines, reply))))
+            _reader.RecordHangupNotice();
+        lines.RemoveLast(notices);
+
+        if (!hasValueForm)
+        {
+            if (lines.Count > 1)
+            {
+                // Only notices may follow a valueless reply: each HANGUP among the lines is one, wherever it falls.
+                var stray = FirstLineNotANotice(in lines, out var strayNoticed);
+                if (strayNoticed)
+                    _reader.RecordHangupNotice();
+                throw new AgiException(
+                    $"{command}: a line that is neither a reply nor a HANGUP notice came between the reply ({reply.RawLine}) and the fence's echo: {stray}");
+            }
+
+            if (glued)
+                throw new AgiException($"{command}: the reply was cut: the fence's echo arrived inside a line");
+
+            return new FencedReply(reply, null, -1);
+        }
+
+        if (glued || !ValueCompleteBeforeNotices(in lines, reply))
+            throw new AgiException(
+                $"{command}: the reply was cut: its value's last line does not end in ')'. The value is not returned; the channel is in step.");
+
+        return Assemble(reply, in lines);
+    }
+
+    /// <summary>
+    /// When the connection fails (a reset, an I/O error) before the fence's echo: records the <c>HANGUP</c> notices
+    /// already read after a complete reply, and returns the <see cref="AgiHangupException"/> a clean end of the stream
+    /// would have thrown there, carrying <paramref name="failure"/>, when the reply's last line was read and a notice
+    /// came before the reply or after it; otherwise <see langword="null"/>, and the failure is rethrown as is.
+    /// </summary>
+    private AgiHangupException? HangupOnFailedConnection(string command, in ReplyLines lines, AgiReply? firstReply,
+        ReplyIsComplete isComplete, bool noticed, Exception failure)
+    {
+        if (firstReply is null)
             return null;
 
-        var held = RecordHeldNotices(in lines, valueReply);
-        return CompleteBeforeNotices(in lines, valueReply) && (noticed || held)
+        var held = RecordHeldNotices(in lines, firstReply, isComplete);
+        return isComplete(in lines, firstReply) && (noticed || held)
             ? new AgiHangupException($"{command}: the channel hung up and the connection failed after the reply", failure)
             : null;
     }
@@ -538,13 +581,13 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <summary>
-    /// Whether <paramref name="text"/> ends with the echo <c>200 result=1 (N)</c> of <paramref name="fence"/>, and
-    /// whether text came before it on the line (<paramref name="glued"/>), without building the echo's text.
+    /// Whether <paramref name="text"/> ends with the echo <c>200 result=1 (N)</c> of <paramref name="fence"/>, and how
+    /// many characters came before it on the line (<paramref name="gluedLength"/>), without building the echo's text.
     /// </summary>
-    private static bool IsEcho(string text, string fence, out bool glued)
+    private static bool IsEcho(string text, string fence, out int gluedLength)
     {
         var span = text.AsSpan();
-        glued = false;
+        gluedLength = 0;
         if (!span.EndsWith(')') || !span[..^1].EndsWith(fence, StringComparison.Ordinal))
             return false;
 
@@ -552,15 +595,15 @@ public sealed class AgiChannel : IAgiChannel
         if (!before.EndsWith(ValueReplyStart, StringComparison.Ordinal))
             return false;
 
-        glued = before.Length != ValueReplyStart.Length;
+        gluedLength = before.Length - ValueReplyStart.Length;
         return true;
     }
 
     /// <summary>
-    /// Whether the lines read, less the trailing <c>HANGUP</c> notices, end the reply: a value's last line ends in
-    /// <c>)</c>; a reply with no value form is one line.
+    /// Whether the lines of a value read's reply, less the trailing <c>HANGUP</c> notices, end it: a value's last line
+    /// ends in <c>)</c>; a reply with no value form is one line.
     /// </summary>
-    private static bool CompleteBeforeNotices(in ReplyLines lines, AgiReply reply)
+    private static bool ValueCompleteBeforeNotices(in ReplyLines lines, AgiReply reply)
     {
         var end = lines.Count - TrailingNotices(in lines);
         if (!reply.RawLine.StartsWith(ValueReplyStart, StringComparison.Ordinal))
@@ -571,20 +614,12 @@ public sealed class AgiChannel : IAgiChannel
     }
 
     /// <summary>
-    /// Whether a reply that opened a value form was cut: the echo arrived inside a line, or the lines before the
-    /// trailing <c>HANGUP</c> lines do not end the value. A reply with no value form is never a cut value.
-    /// </summary>
-    private static bool IsCutValue(string firstText, bool glued, in ReplyLines lines, AgiReply reply) =>
-        firstText.StartsWith(ValueReplyStart, StringComparison.Ordinal)
-        && (glued || !CompleteBeforeNotices(in lines, reply));
-
-    /// <summary>
     /// When the echo will not be read (a closed connection, a cancel), records the <c>HANGUP</c> notices already read
     /// after a complete reply's last line, as the echo would have; returns whether there were any.
     /// </summary>
-    private bool RecordHeldNotices(in ReplyLines lines, AgiReply reply)
+    private bool RecordHeldNotices(in ReplyLines lines, AgiReply reply, ReplyIsComplete isComplete)
     {
-        if (TrailingNotices(in lines) == 0 || !CompleteBeforeNotices(in lines, reply))
+        if (TrailingNotices(in lines) == 0 || !isComplete(in lines, reply))
             return false;
 
         _reader.RecordHangupNotice();
@@ -727,7 +762,7 @@ public sealed class AgiChannel : IAgiChannel
         var command = channel is null
             ? $"GET FULL VARIABLE {AgiArgument.Quote(expression)}"
             : $"GET FULL VARIABLE {AgiArgument.Quote(expression)} {AgiArgument.Quote(channel)}";
-        var read = await SendFencedAsync(command, cancellationToken).ConfigureAwait(false);
+        var read = ReadValue(command, await SendFencedAsync(command, ValueCompleteBeforeNotices, cancellationToken).ConfigureAwait(false));
         var reply = read.Reply;
         if (!reply.IsSuccess)
             throw new AgiException($"GET FULL VARIABLE {expression} failed: {reply.RawLine}");
@@ -856,8 +891,8 @@ public sealed class AgiChannel : IAgiChannel
         ArgumentNullException.ThrowIfNull(family);
         ArgumentNullException.ThrowIfNull(key);
 
-        var read = await SendFencedAsync(
-            $"DATABASE GET {AgiArgument.Quote(family)} {AgiArgument.Quote(key)}", cancellationToken).ConfigureAwait(false);
+        var command = $"DATABASE GET {AgiArgument.Quote(family)} {AgiArgument.Quote(key)}";
+        var read = ReadValue(command, await SendFencedAsync(command, ValueCompleteBeforeNotices, cancellationToken).ConfigureAwait(false));
         var reply = read.Reply;
         if (!reply.IsSuccess)
             throw new AgiException($"DATABASE GET {family} {key} failed: {reply.RawLine}");
