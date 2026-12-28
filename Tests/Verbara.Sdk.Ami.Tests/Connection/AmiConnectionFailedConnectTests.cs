@@ -200,6 +200,8 @@ public sealed class AmiConnectionFailedConnectTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             // The first attempt waits 20 ms; the second one waits out a minute, which no wait here reaches.
@@ -235,6 +237,7 @@ public sealed class AmiConnectionFailedConnectTests
             AutoReconnect = true,
             // A limit, never a wait: no attempt here runs until it.
             ConnectionTimeout = TimeSpan.FromMinutes(1),
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
         }), sockets, NullLogger<AmiConnection>.Instance);
 
     /// <summary>The caller's connect, and the state it reads inside its own <c>catch</c>.</summary>

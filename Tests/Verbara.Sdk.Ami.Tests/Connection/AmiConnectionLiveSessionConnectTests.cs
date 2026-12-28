@@ -140,6 +140,7 @@ public sealed class AmiConnectionLiveSessionConnectTests
             AutoReconnect = true,
             // Limits, never waits: no attempt and no backoff here runs until them, except a first backoff a test asks for.
             ConnectionTimeout = TimeSpan.FromMinutes(1),
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             ReconnectInitialDelay = firstBackoff ?? TimeSpan.FromMinutes(1),
             ReconnectMultiplier = 3000,
             ReconnectMaxDelay = TimeSpan.FromMinutes(1),

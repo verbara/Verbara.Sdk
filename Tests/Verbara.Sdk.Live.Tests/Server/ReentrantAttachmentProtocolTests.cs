@@ -17,27 +17,27 @@ public sealed class ReentrantAttachmentProtocolTests(ITestOutputHelper output)
         rig.Add("X");
         var call = rig.Manager.GetByLinkedId("server", "L")!;
         call.State = CallSessionState.Connected;
-        using var gate = new NotificationGate();
+        using var gate = new NotificationGate(NotificationGate.LongHold);
         using var subscriber = rig.Manager.Events.Subscribe(new Observer(e =>
         {
             if (e is CallHeldEvent held && held.SessionId == call.SessionId) gate.Hold();
         }));
         var workers = new List<Task>();
-        var returnedBeforeRelease = false;
         await NotificationGate.RunAsync([gate], workers, async () =>
         {
             workers.Add(Task.Run(() => rig.Run.Server.Channels.OnHold("X", null)));
             await gate.Entered.Task.WaitAsync(EndingBaselineRig.Bound);
             var detach = Task.Run(() => rig.Manager.DetachFromServer("server", DetachedCalls.Keep));
             workers.Add(detach);
-            // fence-allow: GUARD-TIMEOUT — detects eager Keep waiting while the subscriber deliberately holds the call lock.
-            var error = await Record.ExceptionAsync(() => detach.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
-            returnedBeforeRelease = error is null;
+            // Two seconds of running time, not of wall clock: an eager Keep is still waiting for the call lock the subscriber
+            // holds, and a stop of the whole process is not taken for that.
+            var returnedBeforeRelease = await BoundedWait.WhenAnyAsync(detach,
+                token => NotificationGate.RunningForAsync(TimeSpan.FromSeconds(2), token)) == detach && detach.IsCompletedSuccessfully;
             output.WriteLine("Keep returned before releasing subscriber: " + returnedBeforeRelease);
+            returnedBeforeRelease.Should().BeTrue("Keep must not walk the held call locks");
             // RunAsync's finally releases the subscriber and joins BOTH producers even when this observation is red.
         });
 
-        returnedBeforeRelease.Should().BeTrue("Keep must not walk the held call locks");
         call.Unverified.Should().BeFalse("Keep must leave the observation record alone");
         call.State.Should().Be(CallSessionState.OnHold);
         rig.Manager.GetById(call.SessionId).Should().BeSameAs(call);

@@ -32,6 +32,8 @@ public sealed class AmiConnectionStateAndWriterTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             ReconnectInitialDelay = TimeSpan.FromMilliseconds(1),

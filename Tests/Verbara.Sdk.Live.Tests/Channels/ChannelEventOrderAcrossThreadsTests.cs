@@ -22,7 +22,8 @@ public sealed class ChannelEventOrderAcrossThreadsTests
     [Fact]
     public void ChannelManager_ShouldRaiseEachChannelsEventsInOrder_WhenOtherThreadsChangeNewlyVisibleChannels()
     {
-        var manager = new ChannelManager(NullLogger.Instance);
+        // Past its turn wait a notification is raised alongside the earlier ones, by design; no stopped thread may reach it here.
+        var manager = new ChannelManager(NullLogger.Instance, RunBound);
         var observed = new ConcurrentDictionary<string, ConcurrentQueue<string>>(StringComparer.Ordinal);
         var callbackCount = 0;
         var liveAdmissions = 0;

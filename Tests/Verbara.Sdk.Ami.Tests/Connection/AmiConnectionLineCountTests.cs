@@ -21,7 +21,7 @@ public sealed partial class AmiConnectionLineBreakTests
     [MemberData(nameof(OverBoundActions))]
     public async Task SendActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHasMoreThan128Lines(string kind)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
 
         var act = async () => await _sut.SendActionAsync(CreateOverBoundAction(kind), cts.Token);
@@ -34,7 +34,7 @@ public sealed partial class AmiConnectionLineBreakTests
     [MemberData(nameof(OverBoundActions))]
     public async Task SendActionAsyncOfTResponse_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHasMoreThan128Lines(string kind)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
 
         var act = async () => await _sut.SendActionAsync<ManagerResponse>(CreateOverBoundAction(kind), cts.Token);
@@ -47,7 +47,7 @@ public sealed partial class AmiConnectionLineBreakTests
     [MemberData(nameof(OverBoundActions))]
     public async Task SendEventGeneratingActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHasMoreThan128Lines(string kind)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
 
         var act = async () =>
@@ -63,7 +63,7 @@ public sealed partial class AmiConnectionLineBreakTests
     [Fact]
     public async Task SendActionAsync_ShouldSendTheActionWhole_WhenAnOriginateHasExactly128Lines()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var server = Task.Run(async () =>
         {

@@ -714,6 +714,7 @@ public sealed class VerbaraServerBootWindowTests
                 AutoReconnect = true,
                 // A limit, never a wait: the first connect the test holds must not give up while it holds it.
                 ConnectionTimeout = TimeSpan.FromMinutes(1),
+                DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             }),
             sockets,
             new SignalingLogger<AmiConnection>());
@@ -764,6 +765,8 @@ public sealed class VerbaraServerBootWindowTests
                 Hostname = "localhost",
                 Username = "admin",
                 Password = "secret",
+                ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+                DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
                 EnableHeartbeat = false,
                 AutoReconnect = true,
             }),

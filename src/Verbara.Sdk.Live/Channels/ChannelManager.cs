@@ -195,9 +195,15 @@ public sealed class ChannelManager
     public event Action<AsteriskChannel>? ChannelStateChanged;
 
     public ChannelManager(ILogger logger)
+        : this(logger, LiveEventOutbox.DefaultTurnWait)
+    {
+    }
+
+    /// <summary>A manager whose notifications wait up to <paramref name="turnWait"/> for the earlier ones, for tests that check the order itself.</summary>
+    internal ChannelManager(ILogger logger, TimeSpan turnWait)
     {
         _logger = logger;
-        _events = new LiveEventOutbox(ex => ChannelManagerLog.NotificationFailed(_logger, ex), LiveEventOutbox.DefaultTurnWait);
+        _events = new LiveEventOutbox(ex => ChannelManagerLog.NotificationFailed(_logger, ex), turnWait);
     }
 
     public IEnumerable<AsteriskChannel> ActiveChannels => _channelsByUniqueId.Values;

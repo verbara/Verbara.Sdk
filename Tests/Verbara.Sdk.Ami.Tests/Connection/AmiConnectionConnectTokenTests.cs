@@ -165,7 +165,7 @@ public sealed class AmiConnectionConnectTokenTests
             AutoReconnect = autoReconnect,
             ConnectionTimeout = TimeSpan.FromMinutes(1),
             DefaultEventTimeout = TimeSpan.FromMinutes(1),
-            DefaultResponseTimeout = responseTimeout ?? new AmiConnectionOptions().DefaultResponseTimeout,
+            DefaultResponseTimeout = responseTimeout ?? PipedSocketFactory.ConnectLimit,
         }), sockets, NullLogger<AmiConnection>.Instance);
 
     private static Task PlayLoginThenPingsAsync(PipedSocketFactory sockets, CancellationToken cancellationToken) =>

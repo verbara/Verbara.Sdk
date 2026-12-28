@@ -35,8 +35,7 @@ public sealed class AmiConnectionEventActionDurationTests
     {
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var factory = new PipedSocketFactory();
-        await using var connection = Create(factory,
-            eventTimeout: TimeSpan.FromMilliseconds(250), responseTimeout: TimeSpan.FromMinutes(1));
+        await using var connection = Create(factory, NewOptions(eventTimeout: TimeSpan.FromMilliseconds(250)));
         var peer = await ConnectAsync(connection, factory, peerCts);
 
         var originate = ReadToEndAsync(connection.SendEventGeneratingActionAsync(
@@ -76,9 +75,11 @@ public sealed class AmiConnectionEventActionDurationTests
         var factory = new PipedSocketFactory();
 
         // No event timeout at all: only the bound the overload sets can end this wait.
-        await using var connection = Create(factory,
-            eventTimeout: TimeSpan.Zero, responseTimeout: TimeSpan.FromMilliseconds(300));
+        var options = NewOptions(eventTimeout: TimeSpan.Zero);
+        await using var connection = Create(factory, options);
         var peer = await ConnectAsync(connection, factory, peerCts);
+        // Set once connected: it also limits each answer of the login, which this test does not measure.
+        options.DefaultResponseTimeout = TimeSpan.FromMilliseconds(300);
 
         var originate = ReadToEndAsync(connection.SendEventGeneratingActionAsync(
             NewOriginate(), outcome: null, TimeSpan.FromMilliseconds(200), CancellationToken.None));
@@ -122,17 +123,21 @@ public sealed class AmiConnectionEventActionDurationTests
             new("CallerIDNum", "<unknown>"), new("CallerIDName", "<unknown>"),
         ]);
 
-    private static AmiConnection Create(PipedSocketFactory factory, TimeSpan eventTimeout, TimeSpan responseTimeout) =>
-        new(Options.Create(new AmiConnectionOptions
-        {
-            Hostname = "localhost",
-            Username = "admin",
-            Password = "secret",
-            EnableHeartbeat = false,
-            AutoReconnect = false,
-            DefaultResponseTimeout = responseTimeout,
-            DefaultEventTimeout = eventTimeout,
-        }), factory, NullLogger<AmiConnection>.Instance);
+    private static AmiConnectionOptions NewOptions(TimeSpan eventTimeout) => new()
+    {
+        Hostname = "localhost",
+        Username = "admin",
+        Password = "secret",
+        ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+        DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
+        EnableHeartbeat = false,
+        AutoReconnect = false,
+        DefaultEventTimeout = eventTimeout,
+    };
+
+    /// <summary>The connection reads <paramref name="options"/> at each use, so a test may change them after the login.</summary>
+    private static AmiConnection Create(PipedSocketFactory factory, AmiConnectionOptions options) =>
+        new(Options.Create(options), factory, NullLogger<AmiConnection>.Instance);
 
     /// <summary>Connects, with the next socket's peer completing the login; returns that socket.</summary>
     private static async Task<PipedSocket> ConnectAsync(AmiConnection connection, PipedSocketFactory factory,

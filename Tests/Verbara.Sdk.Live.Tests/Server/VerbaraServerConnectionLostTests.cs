@@ -424,6 +424,8 @@ public sealed partial class VerbaraServerConnectionLostTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = heartbeat,
             HeartbeatInterval = TimeSpan.FromMilliseconds(50),
             HeartbeatTimeout = TimeSpan.FromMilliseconds(250),
