@@ -240,6 +240,24 @@ public sealed class DialplanStepReceptionTests
             "the first step after the return is the session's evidence again");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Reception_ShouldBeOfTheLastServerAttached_WhenNobodyReadItWhileItWasAttached(bool wrapped)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await using var other = await CallerCauseRig.StartAsync(attach: false, wrapped: wrapped);
+        await VerifyAsync(rig, DialplanStepReception.Receiving);
+
+        rig.Detach();
+        rig.Manager.AttachToServer(other.Server, CallerCauseRig.ServerId);
+        rig.Detach();
+
+        using var scope = new AssertionScope();
+        Reading(rig).Reception.Should().Be(DialplanStepReception.NotYetObserved, "the value moved with the attach, not with a read");
+        Reading(rig).PreviousSessionReception.Should().Be(DialplanStepReception.Receiving);
+    }
+
     [Fact]
     public async Task Reception_ShouldStand_WhenTheSameServerIsDetachedAndAttachedAgain()
     {

@@ -124,6 +124,43 @@ public sealed class StepNoticeRaceTests
             "the raced step or the one after it leaves each call alone: a notice raised while the leave is handled is not lost");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BridgeLeave_ShouldNotLoseTheNotice_WhenItIsRaisedTheMomentTheArmIsSet(bool hangup)
+    {
+        // The report is delivered on its own thread while the leave is between the arm and its end: its handler either
+        // returned, having read no mark, or waits for the call's lock.
+        await using var rig = await CallerCauseRig.StartAsync();
+        await SyntheticCall.ArriveAsync(rig, "c-1");
+        await SyntheticCall.ConnectAsync(rig, "c-1", "a-1");
+        await SyntheticCall.LeaveBridgeAsync(rig, "c-1", "a-1");
+        var call = rig.Manager.GetByLinkedId(CallerCauseRig.ServerId, "c-1")!;
+        Thread? report = null;
+        rig.Manager.StepHook = (step, _, _) =>
+        {
+            if (step is not HandlerStep.EmptyLeaveArmed)
+                return;
+            report = new Thread(() =>
+            {
+                if (hangup)
+                    rig.Server.Channels.OnHangupBegun("c-1");
+                else
+                    rig.Server.Channels.OnNewExten("c-1", "from-trunk", "600", 2);
+            }) { IsBackground = true };
+            report.Start();
+            SpinWait.SpinUntil(() => !report.IsAlive || report.ThreadState.HasFlag(ThreadState.WaitSleepJoin), CallerCauseRig.Bound);
+        };
+
+        rig.Server.Bridges.OnChannelLeft(SyntheticCall.Bridge("c-1"), "c-1");
+
+        report.Should().NotBeNull("premise: the leave asked for the notice");
+        report!.Join(CallerCauseRig.Bound).Should().BeTrue("premise: the report's handler ends");
+        using var scope = new AssertionScope();
+        call.AwaitsStepAfterEmptyLeave.Should().BeFalse("the call was told of the report that spent its arm");
+        call.State.Should().Be(hangup ? CallSessionState.Connected : CallSessionState.LeftAlone);
+    }
+
     /// <summary>Runs the two actions of each round on two threads that start the round together.</summary>
     private static void InPairs(int rounds, Action<int> first, Action<int> second)
     {

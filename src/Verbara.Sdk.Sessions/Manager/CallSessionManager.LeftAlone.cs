@@ -61,7 +61,9 @@ public sealed partial class CallSessionManager
                 // Marked before it is armed: the notice handlers read the mark before they wait for this lock, and a
                 // notice can be raised on another thread the moment the arm is set.
                 session.AwaitsStepAfterEmptyLeave = true;
-                if (!attachment.Server.Channels.ArmDialplanStepNotice(uniqueId))
+                var armed = attachment.Server.Channels.ArmDialplanStepNotice(uniqueId);
+                Step(HandlerStep.EmptyLeaveArmed, session.ServerId, uniqueId);
+                if (!armed)
                     session.AwaitsStepAfterEmptyLeave = false;
             }
             else

@@ -161,6 +161,12 @@ internal enum HandlerStep
     /// the arriving channel id.
     /// </summary>
     ArrivalClaimLost,
+
+    /// <summary>
+    /// The caller left its bridge empty and its channel's next-step notice was just asked for, granted or refused, under
+    /// the call's lock; the id is the caller's channel id.
+    /// </summary>
+    EmptyLeaveArmed,
 }
 
 public sealed partial class CallSessionManager
