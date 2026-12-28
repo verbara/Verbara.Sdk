@@ -270,6 +270,10 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
 
             // Names the image in the transcript, so a reader of the test output knows which Asterisk answered.
             await ami.AskAsync("CoreSettings", ami.NextId());
+
+            // A response nothing asked for must fail here: AskAsync skips it, and no later read would report it.
+            ami.Seen.Where(message => message.IsResponse).Should().HaveCount(
+                2, "the login and CoreSettings are each answered once, in step");
             return ami;
         }
         catch
