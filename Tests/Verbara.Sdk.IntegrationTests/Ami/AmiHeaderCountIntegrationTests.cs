@@ -1,11 +1,11 @@
 using System.Globalization;
-using System.Net.Sockets;
 using System.Text;
 using Verbara.Sdk;
 using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Events;
 using Verbara.Sdk.IntegrationTests.Infrastructure;
+using Verbara.Sdk.TestInfrastructure.Ami;
 using FluentAssertions;
 
 namespace Verbara.Sdk.IntegrationTests.Ami;
@@ -109,16 +109,17 @@ public sealed class AmiHeaderCountIntegrationTests : IAsyncLifetime
     public async Task Asterisk_ShouldRead128LinesAndRefuse129_WhenTheUserEventIsWrittenByHand()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var raw = await RawAmiSession.LoginAsync(
-            _fixture.Asterisk.Host, _fixture.Asterisk.AmiPort, AsteriskFixture.AmiUsername, AsteriskFixture.AmiPassword, ct);
+        await using var raw = await RawAmiSession.OpenAsync(_fixture.Asterisk.Host, _fixture.Asterisk.AmiPort, ct).WaitAsync(Bound, ct);
+        (await raw.ReadBannerAsync().WaitAsync(Bound, ct)).Should().StartWith("Asterisk Call Manager/");
+        await raw.LoginAsync(AsteriskFixture.AmiUsername, AsteriskFixture.AmiPassword, events: false).WaitAsync(Bound, ct);
 
-        var read = await raw.SendAsync(RawUserEvent("raw-128", NewMarker("raw128"), MaxLines), "raw-128", ct);
-        var refused = await raw.SendAsync(RawUserEvent("raw-129", NewMarker("raw129"), MaxLines + 1), "raw-129", ct);
-        var ping = await raw.SendAsync("Action: Ping\r\nActionID: raw-ping\r\n\r\n", "raw-ping", ct);
+        var read = await raw.SendAsync(RawUserEvent("raw-128", NewMarker("raw128"), MaxLines), "raw-128").WaitAsync(Bound, ct);
+        var refused = await raw.SendAsync(RawUserEvent("raw-129", NewMarker("raw129"), MaxLines + 1), "raw-129").WaitAsync(Bound, ct);
+        var ping = await raw.SendAsync("Action: Ping\r\nActionID: raw-ping\r\n\r\n", "raw-ping").WaitAsync(Bound, ct);
 
-        read.Should().Contain("Response: Success");
-        refused.Should().Contain("Response: Error").And.Contain("Message: Too many lines in message or allocation failure");
-        ping.Should().Contain("Response: Success").And.Contain("Ping: Pong");
+        read.Text.Should().Contain("Response: Success");
+        refused.Text.Should().Contain("Response: Error").And.Contain("Message: Too many lines in message or allocation failure");
+        ping.Text.Should().Contain("Response: Success").And.Contain("Ping: Pong");
     }
 
     private static string RawUserEvent(string actionId, string marker, int lines)
@@ -142,81 +143,5 @@ public sealed class AmiHeaderCountIntegrationTests : IAsyncLifetime
         public void OnError(Exception error) => raised.TrySetException(error);
 
         public void OnCompleted() { }
-    }
-
-    /// <summary>
-    /// A plain TCP AMI session whose bytes are written by hand: a login with events off, then one message at a time,
-    /// reading messages until the one carrying the expected ActionID. Private to this class.
-    /// </summary>
-    private sealed class RawAmiSession : IAsyncDisposable
-    {
-        private readonly TcpClient _client;
-        private readonly NetworkStream _stream;
-        private readonly StreamReader _reader;
-
-        private RawAmiSession(TcpClient client)
-        {
-            _client = client;
-            _stream = client.GetStream();
-            _reader = new StreamReader(_stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false);
-        }
-
-        public static async Task<RawAmiSession> LoginAsync(string host, int port, string username, string secret, CancellationToken ct)
-        {
-            var client = new TcpClient();
-            try
-            {
-                await client.ConnectAsync(host, port, ct).AsTask().WaitAsync(Bound, ct);
-                var session = new RawAmiSession(client);
-                var banner = await session._reader.ReadLineAsync(ct).AsTask().WaitAsync(Bound, ct);
-                banner.Should().StartWith("Asterisk Call Manager/");
-
-                var login = await session.SendAsync(
-                    "Action: Login\r\nActionID: raw-login\r\nUsername: " + username + "\r\nSecret: " + secret + "\r\nEvents: off\r\n\r\n",
-                    "raw-login", ct);
-                login.Should().Contain("Response: Success");
-                return session;
-            }
-            catch
-            {
-                client.Dispose();
-                throw;
-            }
-        }
-
-        /// <summary>Writes <paramref name="message"/> in one write and returns the message answering <paramref name="actionId"/>.</summary>
-        public async Task<string> SendAsync(string message, string actionId, CancellationToken ct)
-        {
-            await _stream.WriteAsync(Encoding.ASCII.GetBytes(message), ct);
-            await _stream.FlushAsync(ct);
-            return await ReadAnswerAsync(actionId, ct).WaitAsync(Bound, ct);
-        }
-
-        private async Task<string> ReadAnswerAsync(string actionId, CancellationToken ct)
-        {
-            var current = new StringBuilder();
-            while (true)
-            {
-                var line = await _reader.ReadLineAsync(ct)
-                    ?? throw new IOException("Asterisk closed the raw AMI session before answering " + actionId + ".");
-                if (line.Length > 0)
-                {
-                    current.Append(line).Append('\n');
-                    continue;
-                }
-
-                var text = current.ToString();
-                current.Clear();
-                if (text.Contains("ActionID: " + actionId + "\n", StringComparison.Ordinal))
-                    return text;
-            }
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            _reader.Dispose();
-            _client.Dispose();
-            return ValueTask.CompletedTask;
-        }
     }
 }
