@@ -176,10 +176,12 @@ public sealed partial class CallSessionManager
         if (!_serverIndexes.TryGetValue(serverId, out var index) || index.Reception is not { } state)
             return null;
 
-        var mark = _serverSubs.TryGetValue(serverId, out var attachment) ? attachment.Server.ReadSessionLossMark() : null;
+        // With no server attached the last reading stands: no session has replaced the one it is for.
+        var attached = _serverSubs.TryGetValue(serverId, out var attachment);
+        var mark = attachment?.Server.ReadSessionLossMark();
         lock (state.Gate)
         {
-            if (mark is { } current && RollLocked(state, current))
+            if (attached && RollLocked(state, mark) && mark is not null)
                 attachment!.Server.Channels.ArmDialplanStepNotice();
             return new DialplanStepReceptionInfo
             {
@@ -201,20 +203,39 @@ public sealed partial class CallSessionManager
     }
 
     /// <summary>
-    /// Moves the reading to the AMI session <paramref name="mark"/> names when it is not the one the reading is for: that
-    /// session's value becomes not yet observed, and a value the earlier one verified is kept as the previous one.
-    /// Returns whether the reading moved; a caller that moved it asks Live for the next step
-    /// (<c>ChannelManager.ArmDialplanStepNotice()</c>), the new session's evidence. Called under the state's gate.
+    /// Moves the reading of a server id to the server attached under it, as the attachment is installed: another
+    /// connection's value is the previous one from here, also when the new one names no AMI session. The attach itself
+    /// asked Live for the next step. Called under the attach lock.
     /// </summary>
-    private bool RollLocked(DialplanStepState state, SessionLossMark mark)
+    private void RollDialplanStepReadingAtAttach(ServerIndex index, VerbaraServer server)
     {
-        if (state.Keyed && state.Connection == mark.ConnectionId && state.Session == mark.Session)
+        if (index.Reception is not { } state)
+            return;
+        var mark = server.ReadSessionLossMark();
+        lock (state.Gate)
+            RollLocked(state, mark);
+    }
+
+    /// <summary>
+    /// Moves the reading to the AMI session <paramref name="mark"/> names when it is not the one the reading is for: that
+    /// session's value becomes not yet observed, and a value the earlier one verified is kept as the previous one. A
+    /// connection that names no AMI session (<see langword="null"/>) is one session of its own, which never verifies a
+    /// value. Returns whether the reading moved; a caller that moved it to a named session asks Live for the next step
+    /// (<c>ChannelManager.ArmDialplanStepNotice()</c>), that session's evidence. Called under the state's gate.
+    /// </summary>
+    private bool RollLocked(DialplanStepState state, SessionLossMark? mark)
+    {
+        var connection = mark?.ConnectionId ?? Guid.Empty;
+        var amiSession = mark?.Session ?? 0;
+        if (state.Keyed && state.Connection == connection && state.Session == amiSession)
             return false;
 
         var first = !state.Keyed;
         state.Keyed = true;
-        state.Connection = mark.ConnectionId;
-        state.Session = mark.Session;
+        state.Connection = connection;
+        state.Session = amiSession;
+        // The step handler's fast path is for the session the reading is on: one the reading comes back to starts over.
+        Volatile.Write(ref state.ReceivingSession, -1);
         if (state.Value != DialplanStepReception.NotYetObserved)
             state.Previous = state.Value;
         if (!first || state.Value != DialplanStepReception.NotYetObserved)

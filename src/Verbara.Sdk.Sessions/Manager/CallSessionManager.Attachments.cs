@@ -154,6 +154,7 @@ public sealed partial class CallSessionManager
                     // so an attach by a later manager over the same connection never repeats an earlier manager's stamp.
                     subscriptions.InitializeGeneration(++index.Generation, NextAttachStamp());
                     subscriptions.Attach(this, serverId);
+                    RollDialplanStepReadingAtAttach(index, subscriptions.Server);
                     _serverSubs[serverId] = subscriptions;
                     subscriptions.MarkInstalled();
                     Step(HandlerStep.AttachmentPublicationStarted, serverId, string.Empty);

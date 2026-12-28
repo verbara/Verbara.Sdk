@@ -1,8 +1,10 @@
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Verbara.Sdk.Ami.Actions;
 using Verbara.Sdk.Ami.Tests.Connection;
+using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
 using Verbara.Sdk.Sessions.Manager;
@@ -142,6 +144,113 @@ public sealed class DialplanStepReceptionTests
             "the engine implements the interface member, not only its own method");
         Reading(rig).Reception.Should().Be(DialplanStepReception.Receiving, "premise: the captured call ran dialplan steps");
         injected.GetDialplanStepReception("never-attached").Should().BeNull();
+    }
+
+    /// <summary>
+    /// A call on <paramref name="rig"/>'s server that leaves its reading verified: with a dialplan step, receiving; with
+    /// an arrived caller bridged and none, not receiving.
+    /// </summary>
+    private static async Task VerifyAsync(CallerCauseRig rig, DialplanStepReception verified, string caller = "v-1")
+    {
+        await ArriveAsync(rig, caller);
+        if (verified is DialplanStepReception.Receiving)
+            await StepAsync(rig, caller);
+        await ConnectAsync(rig, caller, "agent-of-" + caller);
+        Reading(rig).Reception.Should().Be(verified, "premise: the first connection's reading is verified");
+    }
+
+    private static Task StepAsync(CallerCauseRig rig, string uid) =>
+        rig.SendAsync("Newexten", ("Channel", Chan(uid)), ("Context", "from-pstn"), ("Extension", "600"),
+            ("Exten", "600"), ("Priority", "2"), ("Application", "Dial"), ("AppData", "x"), ("Uniqueid", uid),
+            ("Linkedid", uid));
+
+    [Theory]
+    [InlineData(DialplanStepReception.Receiving)]
+    [InlineData(DialplanStepReception.NotReceiving)]
+    public async Task Reception_ShouldBeNotYetObservedAndKeepTheEarlierValue_WhenAConnectionThatNamesNoSessionReplacesTheServer(
+        DialplanStepReception verified)
+    {
+        // Written: a host that swaps, under one server id, the SDK's own connection for a wrapper of one.
+        var log = new SignalingLogger<CallSessionManager>();
+        await using var rig = await CallerCauseRig.StartAsync(managerLog: log);
+        await VerifyAsync(rig, verified);
+        var before = Reading(rig);
+        var lines = log.Entries.Count(e => e.Line.Contains("dialplan steps arrive", StringComparison.OrdinalIgnoreCase));
+
+        rig.Detach();
+        var detached = Reading(rig);
+        await using var replacement = new VerbaraServer(new PlainAmiConnectionWrapper(rig.Run.Connection),
+            NullLogger<VerbaraServer>.Instance);
+        await replacement.StartAsync(TestContext.Current.CancellationToken);
+        rig.Manager.AttachToServer(replacement, CallerCauseRig.ServerId);
+        var after = Reading(rig);
+        // The wrapped connection still gives no evidence, in either direction.
+        await StepAsync(rig, "v-1");
+        await ArriveAsync(rig, "v-2");
+        await ConnectAsync(rig, "v-2", "agent-of-v-2");
+
+        using var scope = new AssertionScope();
+        detached.Should().Be(before, "with no server attached the last reading stands");
+        after.Reception.Should().Be(DialplanStepReception.NotYetObserved, "the replacement's session has shown nothing");
+        after.PreviousSessionReception.Should().Be(verified, "what the earlier connection verified is kept as the previous value");
+        after.ChangedAt.Should().BeOnOrAfter(before.ChangedAt);
+        Reading(rig).Should().Be(after, "a connection that names no AMI session never verifies one");
+        log.Entries.Count(e => e.Line.Contains("dialplan steps arrive", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(lines, "a replacement logs nothing");
+    }
+
+    [Theory]
+    [InlineData(DialplanStepReception.Receiving)]
+    [InlineData(DialplanStepReception.NotReceiving)]
+    public async Task Reception_ShouldBeNotYetObservedAndKeepTheEarlierValue_WhenAnotherSdkConnectionReplacesTheServer(
+        DialplanStepReception verified)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await using var other = await CallerCauseRig.StartAsync(attach: false);
+        await VerifyAsync(rig, verified);
+
+        rig.Detach();
+        rig.Manager.AttachToServer(other.Server, CallerCauseRig.ServerId);
+
+        using var scope = new AssertionScope();
+        Reading(rig).Reception.Should().Be(DialplanStepReception.NotYetObserved);
+        Reading(rig).PreviousSessionReception.Should().Be(verified);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Reception_ShouldBeReceivingAgain_WhenTheFirstServerReturnsAfterAReplacementAndTakesAStep(bool wrapped)
+    {
+        // Written: a host swaps the server back, its AMI session never having ended.
+        await using var rig = await CallerCauseRig.StartAsync();
+        await using var other = await CallerCauseRig.StartAsync(attach: false, wrapped: wrapped);
+        await VerifyAsync(rig, DialplanStepReception.Receiving);
+
+        rig.Detach();
+        rig.Manager.AttachToServer(other.Server, CallerCauseRig.ServerId);
+        var replaced = Reading(rig);
+        rig.Detach();
+        rig.Attach();
+        await StepAsync(rig, "v-1");
+
+        using var scope = new AssertionScope();
+        replaced.Reception.Should().Be(DialplanStepReception.NotYetObserved);
+        Reading(rig).Reception.Should().Be(DialplanStepReception.Receiving,
+            "the first step after the return is the session's evidence again");
+    }
+
+    [Fact]
+    public async Task Reception_ShouldStand_WhenTheSameServerIsDetachedAndAttachedAgain()
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await VerifyAsync(rig, DialplanStepReception.Receiving);
+        var before = Reading(rig);
+
+        rig.Detach();
+        rig.Attach();
+
+        Reading(rig).Should().Be(before, "it is the same AMI session, which the reading is for");
     }
 
     [Fact]
