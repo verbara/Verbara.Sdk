@@ -59,7 +59,8 @@ public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime
             if (!change.IsFinal)
                 return;
 
-            Volatile.Write(ref errorsWhenFinal, GiveUpLines(logger).Count);
+            // Only the first final change counts: a second one, after the line, must not hide that the first came before it.
+            Interlocked.CompareExchange(ref errorsWhenFinal, GiveUpLines(logger).Count, -1);
             final.TrySetResult();
         };
         // The final change is delivered on the notification queue while the loop goes on to write this line, so either can
