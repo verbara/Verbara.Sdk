@@ -25,6 +25,9 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     /// </summary>
     public static readonly TimeSpan ConnectLimit = TimeSpan.FromMinutes(1);
 
+    /// <summary>One of the short waits <see cref="NextWithinAsync"/> divides its window into.</summary>
+    private static readonly TimeSpan WindowSlice = TimeSpan.FromMilliseconds(50);
+
     private readonly Channel<PipedSocket> _created = Channel.CreateUnbounded<PipedSocket>();
     private readonly Lock _gate = new();
     private readonly List<PipedSocket> _all = [];
@@ -123,6 +126,11 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
     /// draining <see cref="NextAsync"/> at the same time still receives every socket. A socket created
     /// before the call is not returned, however long it has waited in that queue.
     /// </para>
+    /// <para>
+    /// The window is time this process has been running, counted in short waits one after the other. While the process makes
+    /// no progress at most one of them runs out, so a stop longer than the whole window does not end it before the
+    /// connection has had its share of running time to dial.
+    /// </para>
     /// </remarks>
     public async Task<PipedSocket?> NextWithinAsync(TimeSpan window)
     {
@@ -132,15 +140,19 @@ internal sealed class PipedSocketFactory : ISocketConnectionFactory
             next = _nextCreated.Task;
         }
 
-        using var windowCts = new CancellationTokenSource(window);
-        try
+        for (var ran = TimeSpan.Zero; ran < window; ran += WindowSlice)
         {
-            return await next.WaitAsync(windowCts.Token);
+            try
+            {
+                return await next.WaitAsync(WindowSlice);
+            }
+            catch (TimeoutException)
+            {
+                // Nothing in this slice of the window.
+            }
         }
-        catch (OperationCanceledException) when (windowCts.IsCancellationRequested)
-        {
-            return null;
-        }
+
+        return null;
     }
 
     private static TaskCompletionSource<PipedSocket> NewCreatedSignal() =>

@@ -62,11 +62,15 @@ public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime
             Volatile.Write(ref errorsWhenFinal, GiveUpLines(logger).Count);
             final.TrySetResult();
         };
+        // The final change is delivered on the notification queue while the loop goes on to write this line, so either can
+        // come first: wait for both before reading the log.
+        var disconnected = logger.Logged("[AMI] Disconnected");
         await connection.ConnectAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
 
         sockets.Created[0].CloseFromPeer();
         var gaveUp = await CompletesWithinBoundAsync(final.Task);
         var drained = await CompletesWithinBoundAsync(connection.PendingNotifications);
+        var loggedDisconnected = await CompletesWithinBoundAsync(disconnected);
 
         var entries = logger.Entries;
         var lines = GiveUpLines(logger);
@@ -76,6 +80,7 @@ public sealed class AmiReconnectGiveUpLogTests : IAsyncLifetime
         {
             gaveUp.Should().BeTrue("the reconnect loop gives up once every attempt it makes is rejected");
             drained.Should().BeTrue("every queued change is delivered");
+            loggedDisconnected.Should().BeTrue("the ending writes [AMI] Disconnected");
             connection.State.Should().Be(AmiConnectionState.Disconnected);
             lines.Should().ContainSingle("the give-up writes exactly one Error line");
             lines.Should().OnlyContain(e => e.Exception is AmiAuthenticationException,
