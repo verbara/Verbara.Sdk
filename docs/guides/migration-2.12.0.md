@@ -47,7 +47,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
-| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin) |
+| `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin), upstream behaviour |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.OpenTelemetry` | [OpenTelemetry 1.22](#opentelemetry-122) | dependency floor (restore error on an older pin), upstream behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Postgres` | [Postgres migration 002](#postgres-migration-002) | new opt-in options, schema migration |
@@ -1636,13 +1636,16 @@ declares `>= 10.0.0`.
 
 **Who is affected.** An application that uses `Verbara.Sdk.Sessions.Redis` and references or pins, as above, either
 `StackExchange.Redis` below 3.6.0 or one of its `Microsoft.Extensions.*` dependencies below 10.0.16. Also an application
-whose own code uses the client directly, in two ways that 3.6.0 changes:
+whose own code uses the client directly; the two changes most likely to reach it are:
 
-- `RedisValue` equality, hashing and ordering treat numeric text the same way however the value is stored. `"5."`, `"+5"`
-  and `"1e2"` equal 5, 5 and 100; text such as `"1,000"`, `"(5)"` or `" 5 "` is compared as text and no longer equals
-  1000 or 5. Explicit conversions such as `(long)value` are unchanged.
-- A new analyzer warning, `SER309`, marks code that logs, formats or prints the configuration text, which can hold the
-  password. It fails a build that treats warnings as errors.
+- `RedisValue` equality, hashing and ordering treat numeric text the same way however the value is stored. A value made
+  from a .NET string such as `"1,000"`, `"(5)"` or `" 5 "` is now compared as text, as one made from bytes already was,
+  and no longer equals 1000, -5 or 5. Plain numeric text such as `"5."`, `"+5"` or `"1e2"` still equals 5, 5 and 100.
+  Explicit conversions such as `(long)value` are unchanged.
+- A new analyzer warning, `SER309`, marks `ConfigurationOptions.ToString()` and logged or printed uses of
+  `IConnectionMultiplexer.Configuration`, whose text can hold the password. It fails a build that treats warnings as
+  errors, even if the project does not reference StackExchange.Redis itself. Use `ToString(includePassword: false)`. It
+  does not see a configuration string your code keeps in its own `string`.
 
 **What to do.** Move the `StackExchange.Redis` pin to 3.6.0 or later and those `Microsoft.Extensions.*` pins to 10.0.16
 or later. If you do not fully trust the Redis server or the network to it, add `maxReplySize=<bytes>` to the configuration
