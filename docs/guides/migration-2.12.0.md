@@ -889,7 +889,7 @@ the next command read the rest as its own reply. In 2.12.0 these reads send the 
 | `ReceiveTextAsync(timeout)` | did not exist | returns the text whole, `""` for an empty text and `null` when no text came |
 | `SpeechRecognizeAsync(prompt, timeout)` | did not exist | returns an `AgiSpeechResult`: `Outcome` says how the read ended, `Fields` is the rest of the reply, whole |
 | `SendCommandAsync` with a `GetDataCommand`, `ReceiveTextCommand` or `SpeechRecognizeCommand` | one command; the first line only | two commands; every line of the reply is in `AgiReply.RawLine`, joined by line feeds |
-| `SendCommandAsync` with the same command as a string | one command; the first line only | the same as in 2.11.x: not fenced |
+| `SendCommandAsync` with the same command as a string | one command; the first line only | not fenced: one command and the first line only, as in 2.11.x, except that a `RECEIVE TEXT` reply whose first line has no `)` after its `(` (a text with a line feed) throws `AgiException` and stops the channel |
 
 Both new methods take a `TimeSpan` and send it in the unit of their command, rounded up: whole seconds for
 `SPEECH RECOGNIZE`, milliseconds for `RECEIVE TEXT`. `TimeSpan.Zero` waits with no time limit in the first and returns at
@@ -904,19 +904,22 @@ once in the second. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
   step, also while the command still waits for the caller. Every later call then throws `AgiException` with nothing sent.
   In 2.11.x the next command was sent, and it could read the reply of the cancelled one. A connection that closes during
   the read has the same effect.
-- Code that sends one of the three command classes and reads `RawLine`: it can now hold line feeds.
+- Code that sends one of the three command classes: `RawLine` can now hold line feeds, and so can `Extra` (the text of
+  `RECEIVE TEXT`) and `Result` (the digits of `GET DATA`).
 - An `IAgiChannel` of your own compiles unchanged: `ReceiveTextAsync` and `SpeechRecognizeAsync` are default interface
   members that throw `NotSupportedException` until you implement them.
 - No signature changes, so nothing reports at compile time.
 
 **What to do.** In a scripted peer, echo each fence. Let the command's own timeout end a read instead of cancelling it, and
 end the session when you do cancel. Replace a `RECEIVE TEXT` or `SPEECH RECOGNIZE` sent through `SendCommandAsync` with the
-new method; keep `SpeechRecognizeCommand` where you need its `Offset`. Before (2.11.x):
+new method; keep `SpeechRecognizeCommand` where you need its `Offset`. `ReceiveTextAsync` does not receive every kind of
+text: measured on the same three versions over PJSIP, a SIP `MESSAGE` that reached the channel during the wait was not
+returned, and Asterisk replied `200 result=-1`, which the method returns as `null`. Before (2.11.x):
 
 <!-- skip-doc-snippet -->
 ```csharp
 var reply = await channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 5000 }, cancellationToken);
-var text = reply.Extra; // the text up to its first line feed
+var text = reply.Extra; // the text up to its first `)` or line feed
 ```
 
 After:
