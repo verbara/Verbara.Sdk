@@ -7,6 +7,7 @@ using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Responses;
 using Verbara.Sdk.Ami.Transport;
 using Verbara.Sdk.IntegrationTests.Infrastructure;
+using Verbara.Sdk.TestInfrastructure.Ami;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -41,6 +42,8 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     /// <summary>The longest header line, in UTF-8 bytes without the CRLF, that Asterisk reads whole.</summary>
     private const int LongestReadLine = 1022;
 
+    private static readonly TimeSpan RawDeadline = TimeSpan.FromSeconds(30);
+
     private const string Measured =
         "Asterisk 22.12.0, 23.6.0 and 24.0.0 were measured to read a 1022-byte header line whole and refuse a 1023-byte one";
 
@@ -54,7 +57,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [Fact]
     public async Task Ping_ShouldEchoTheWholeActionId_WhenTheActionIdLineIs1022BytesWrittenByHand()
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var id = "hl-" + Pad(LongestReadLine - "ActionID: ".Length - 3);
         Bytes("ActionID: " + id).Should().Be(LongestReadLine);
 
@@ -69,7 +72,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [Fact]
     public async Task Ping_ShouldBeRefusedWithTwoErrorsWithoutActionId_WhenTheActionIdLineIs1023BytesWrittenByHand()
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var id = "hl-" + Pad(LongestReadLine + 1 - "ActionID: ".Length - 3);
         Bytes("ActionID: " + id).Should().Be(LongestReadLine + 1);
 
@@ -84,7 +87,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [Fact]
     public async Task Action_ShouldBeReadWholeAsAnUnknownCommand_WhenTheActionLineIs1022BytesWrittenByHand()
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var name = "Hl" + Pad(LongestReadLine - "Action: ".Length - 2);
         Bytes("Action: " + name).Should().Be(LongestReadLine);
         var id = ami.NextId();
@@ -101,7 +104,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [Fact]
     public async Task Action_ShouldBeRefusedAsMissing_WhenTheActionLineIs1023BytesWrittenByHand()
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var name = "Hl" + Pad(LongestReadLine + 1 - "Action: ".Length - 2);
         Bytes("Action: " + name).Should().Be(LongestReadLine + 1);
         var id = ami.NextId();
@@ -118,10 +121,10 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [InlineData(true)]
     public async Task SetVar_ShouldStoreTheWholeValue_WhenTheValueLineIs1022BytesWrittenByHand(bool twoByteCharacters)
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var variable = NewVariable("RAW22");
-        await ami.SetVarExpectSuccessAsync(variable, "x");
-        (await ami.GetVarAsync(variable)).Should().Be("x", "the short round trip is the control");
+        await SetVarAsync(ami, variable, "x");
+        (await GetVarAsync(ami, variable)).Should().Be("x", "the short round trip is the control");
 
         var value = ValueForLine(LongestReadLine, twoByteCharacters);
         var id = ami.NextId();
@@ -129,7 +132,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
         var responses = await ami.ReadUntilFenceAsync();
 
         responses.Select(r => (r.Get("Response"), r.Get("ActionID"))).Should().Equal([("Success", id)], Measured);
-        var stored = await ami.GetVarAsync(variable);
+        var stored = await GetVarAsync(ami, variable);
         stored.Should().Be(value, Measured);
         Bytes(stored!).Should().Be(Bytes(value));
     }
@@ -139,10 +142,10 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     [InlineData(true)]
     public async Task SetVar_ShouldBeRefusedAndKeepTheEarlierValue_WhenTheValueLineIs1023BytesWrittenByHand(bool twoByteCharacters)
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var variable = NewVariable("RAW23");
-        await ami.SetVarExpectSuccessAsync(variable, "x");
-        (await ami.GetVarAsync(variable)).Should().Be("x", "the short round trip is the control");
+        await SetVarAsync(ami, variable, "x");
+        (await GetVarAsync(ami, variable)).Should().Be("x", "the short round trip is the control");
 
         var value = ValueForLine(LongestReadLine + 1, twoByteCharacters);
         var id = ami.NextId();
@@ -151,16 +154,16 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
 
         responses.Select(r => (r.Get("Response"), r.Get("ActionID"), r.Get("Message"))).Should().Equal(
             [("Error", id, LineTooLong), ("Error", null, MissingAction)], Measured);
-        (await ami.GetVarAsync(variable)).Should().Be("x", "Asterisk ran nothing of the refused action");
+        (await GetVarAsync(ami, variable)).Should().Be("x", "Asterisk ran nothing of the refused action");
     }
 
     [Fact]
     public async Task SetVar_ShouldCutTheValueAtTheNulAndStillRun_WhenTheValueHoldsANulWrittenByHand()
     {
-        await using var ami = await RawAmi.ConnectAsync(fixture, output);
+        await using var ami = await OpenRawAsync();
         var variable = NewVariable("RAWNUL");
-        await ami.SetVarExpectSuccessAsync(variable, "x");
-        (await ami.GetVarAsync(variable)).Should().Be("x", "the short round trip is the control");
+        await SetVarAsync(ami, variable, "x");
+        (await GetVarAsync(ami, variable)).Should().Be("x", "the short round trip is the control");
 
         var id = ami.NextId();
         await ami.WriteAsync(SetVarText(id, variable, "a\0b"));
@@ -168,7 +171,7 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
 
         responses.Select(r => (r.Get("Response"), r.Get("ActionID"))).Should().Equal(
             [("Success", id)], "Asterisk reads a header value as a C string and still runs the action");
-        (await ami.GetVarAsync(variable)).Should().Be("a", "Asterisk cuts a header value at a NUL");
+        (await GetVarAsync(ami, variable)).Should().Be("a", "Asterisk cuts a header value at a NUL");
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -252,6 +255,57 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
     // Helpers
     // ---------------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// A logged-in session over a raw socket, its events off, its transcript in the test's output, and every wait bounded
+    /// by one overall deadline, so a hung Asterisk fails the test instead of hanging the lane.
+    /// </summary>
+    private async Task<RawAmiSession> OpenRawAsync()
+    {
+        var ami = await RawAmiSession.OpenAsync(fixture.Asterisk.Host, fixture.Asterisk.AmiPort,
+            TestContext.Current.CancellationToken, log: Log, deadline: RawDeadline);
+        try
+        {
+            (await ami.ReadBannerAsync()).Should().StartWith("Asterisk Call Manager/");
+            await ami.LoginAsync(AsteriskFixture.AmiUsername, AsteriskFixture.AmiPassword, events: false);
+
+            // Names the image in the transcript, so a reader of the test output knows which Asterisk answered.
+            await ami.AskAsync("CoreSettings", ami.NextId());
+
+            // A response nothing asked for must fail here: AskAsync skips it, and no later read would report it.
+            ami.Seen.Where(message => message.IsResponse).Should().HaveCount(
+                2, "the login and CoreSettings are each answered once, in step");
+            return ami;
+        }
+        catch
+        {
+            await ami.DisposeAsync();
+            throw;
+        }
+    }
+
+    private void Log(string text) =>
+        output.WriteLine(DateTime.UtcNow.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + text);
+
+    private static async Task SetVarAsync(RawAmiSession ami, string variable, string value)
+    {
+        var id = ami.NextId();
+        await ami.WriteAsync(SetVarText(id, variable, value));
+        var responses = await ami.ReadUntilFenceAsync();
+        responses.Select(r => (r.Get("Response"), r.Get("ActionID"))).Should().Equal(
+            [("Success", id)], "the control write of a short value");
+    }
+
+    private static async Task<string?> GetVarAsync(RawAmiSession ami, string variable)
+    {
+        var id = ami.NextId();
+        await ami.WriteAsync($"Action: GetVar\r\nActionID: {id}\r\nVariable: {variable}\r\n\r\n");
+        var responses = await ami.ReadUntilFenceAsync();
+        responses.Should().ContainSingle(r => r.Get("ActionID") == id);
+        responses.Should().HaveCount(1, "a GetVar is answered once, in step");
+        responses[0].Get("Response").Should().Be("Success");
+        return responses[0].Get("Value");
+    }
+
     private static int Bytes(string s) => Encoding.UTF8.GetByteCount(s);
 
     /// <summary>How many times the UTF-8 bytes of <paramref name="text"/> occur, without overlap, in <paramref name="bytes"/>.</summary>
@@ -318,182 +372,6 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
         var r = await connection.SendActionAsync(new GetVarAction { Variable = variable }, ct);
         r.Response.Should().Be("Success");
         return r.Should().BeOfType<GetVarResponse>().Subject.Value;
-    }
-
-    /// <summary>One AMI response or event block, its fields in wire order.</summary>
-    private sealed class Block(List<KeyValuePair<string, string>> fields)
-    {
-        public string? Get(string key) =>
-            fields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
-
-        public bool IsResponse => fields.Count > 0 && string.Equals(fields[0].Key, "Response", StringComparison.OrdinalIgnoreCase);
-
-        public override string ToString() => string.Join(" | ", fields.Select(f => f.Key + ": " + Clip(f.Value)));
-    }
-
-    /// <summary>
-    /// A hand-written AMI session: bytes written as given in UTF-8 (a NUL stays one 0x00 byte), responses read on the
-    /// test's own task until a fence <c>Pong</c>. Every read is bounded by one overall deadline linked to the test's
-    /// token, so a hung Asterisk fails the test instead of hanging the lane. Events are off.
-    /// </summary>
-    private sealed class RawAmi : IAsyncDisposable
-    {
-        private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
-
-        private readonly TcpClient _tcp;
-        private readonly NetworkStream _stream;
-        private readonly ITestOutputHelper _output;
-        private readonly CancellationTokenSource _cts;
-        private readonly byte[] _buffer = new byte[65536];
-        private readonly List<byte> _pending = [];
-        private int _next;
-
-        private RawAmi(TcpClient tcp, ITestOutputHelper output)
-        {
-            _tcp = tcp;
-            _stream = tcp.GetStream();
-            _output = output;
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            _cts.CancelAfter(Deadline);
-        }
-
-        public static async Task<RawAmi> ConnectAsync(IntegrationFixture fixture, ITestOutputHelper output)
-        {
-            var tcp = new TcpClient { NoDelay = true };
-            RawAmi? ami = null;
-            try
-            {
-                await tcp.ConnectAsync(fixture.Asterisk.Host, fixture.Asterisk.AmiPort, TestContext.Current.CancellationToken);
-                ami = new RawAmi(tcp, output);
-                var banner = await ami.ReadLineAsync();
-                ami.Log("<< " + banner);
-                banner.Should().StartWith("Asterisk Call Manager/");
-
-                var id = ami.NextId();
-                await ami.WriteAsync(
-                    $"Action: Login\r\nActionID: {id}\r\nUsername: {AsteriskFixture.AmiUsername}\r\nSecret: {AsteriskFixture.AmiPassword}\r\nEvents: off\r\n\r\n",
-                    log: false);
-                var login = await ami.ReadResponseAsync();
-                login.Get("Response").Should().Be("Success", "the raw login must succeed");
-
-                // Names the image in the transcript, so a reader of the test output knows which Asterisk answered.
-                var settingsId = ami.NextId();
-                await ami.WriteAsync($"Action: CoreSettings\r\nActionID: {settingsId}\r\n\r\n", log: false);
-                var settings = await ami.ReadResponseAsync();
-                settings.Get("ActionID").Should().Be(settingsId);
-                return ami;
-            }
-            catch
-            {
-                if (ami is not null) await ami.DisposeAsync();
-                else tcp.Dispose();
-                throw;
-            }
-        }
-
-        public string NextId() => "hl" + (++_next).ToString(CultureInfo.InvariantCulture);
-
-        public async Task WriteAsync(string text, bool log = true)
-        {
-            var bytes = Encoding.UTF8.GetBytes(text);
-            if (log) Log(">> " + Clip(text));
-            await _stream.WriteAsync(bytes, _cts.Token);
-            await _stream.FlushAsync(_cts.Token);
-        }
-
-        /// <summary>Writes a <c>Ping</c> with a fresh ActionID and returns every response that arrived before its
-        /// <c>Pong</c>, in order; the <c>Pong</c> itself is checked and not returned.</summary>
-        public async Task<List<Block>> ReadUntilFenceAsync()
-        {
-            var fence = "fence-" + NextId();
-            await WriteAsync($"Action: Ping\r\nActionID: {fence}\r\n\r\n");
-            var before = new List<Block>();
-            while (true)
-            {
-                var block = await ReadResponseAsync();
-                if (block.Get("ActionID") == fence)
-                {
-                    block.Get("Ping").Should().Be("Pong", "the fence Ping is answered in step");
-                    return before;
-                }
-
-                before.Add(block);
-            }
-        }
-
-        public async Task SetVarExpectSuccessAsync(string variable, string value)
-        {
-            var id = NextId();
-            await WriteAsync(SetVarText(id, variable, value));
-            var responses = await ReadUntilFenceAsync();
-            responses.Select(r => (r.Get("Response"), r.Get("ActionID"))).Should().Equal(
-                [("Success", id)], "the control write of a short value");
-        }
-
-        public async Task<string?> GetVarAsync(string variable)
-        {
-            var id = NextId();
-            await WriteAsync($"Action: GetVar\r\nActionID: {id}\r\nVariable: {variable}\r\n\r\n");
-            var responses = await ReadUntilFenceAsync();
-            responses.Should().ContainSingle(r => r.Get("ActionID") == id);
-            responses.Should().HaveCount(1, "a GetVar is answered once, in step");
-            responses[0].Get("Response").Should().Be("Success");
-            return responses[0].Get("Value");
-        }
-
-        private async Task<Block> ReadResponseAsync()
-        {
-            while (true)
-            {
-                var fields = new List<KeyValuePair<string, string>>();
-                while (true)
-                {
-                    var line = await ReadLineAsync();
-                    if (line.Length == 0)
-                    {
-                        if (fields.Count > 0) break;
-                        continue;
-                    }
-
-                    var colon = line.IndexOf(':', StringComparison.Ordinal);
-                    fields.Add(colon < 0
-                        ? new("(raw)", line)
-                        : new(line[..colon], line[(colon + 1)..].TrimStart(' ')));
-                }
-
-                var block = new Block(fields);
-                Log("<< " + block);
-                if (block.IsResponse) return block;
-            }
-        }
-
-        private async Task<string> ReadLineAsync()
-        {
-            while (true)
-            {
-                for (var i = 0; i + 1 < _pending.Count; i++)
-                {
-                    if (_pending[i] != (byte)'\r' || _pending[i + 1] != (byte)'\n') continue;
-                    var line = Encoding.UTF8.GetString([.. _pending.GetRange(0, i)]);
-                    _pending.RemoveRange(0, i + 2);
-                    return line;
-                }
-
-                var n = await _stream.ReadAsync(_buffer, _cts.Token);
-                if (n == 0) throw new IOException("Asterisk closed the raw AMI session.");
-                _pending.AddRange(_buffer.AsSpan(0, n));
-            }
-        }
-
-        private void Log(string text) =>
-            _output.WriteLine(DateTime.UtcNow.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + text);
-
-        public ValueTask DisposeAsync()
-        {
-            _tcp.Dispose();
-            _cts.Dispose();
-            return ValueTask.CompletedTask;
-        }
     }
 
     /// <summary>
@@ -574,14 +452,5 @@ public sealed class AmiHeaderLineIntegrationTests(IntegrationFixture fixture, IT
                 }
             }
         }
-    }
-
-    private static string Clip(string s)
-    {
-        var e = s.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\0", "\\0", StringComparison.Ordinal);
-        return e.Length <= 160
-            ? e
-            : e[..100] + "…[" + e.Length.ToString(CultureInfo.InvariantCulture) + " chars]…" + e[^40..];
     }
 }
