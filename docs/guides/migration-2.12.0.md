@@ -1515,7 +1515,7 @@ accept loop, so the server took no connection again while it still read as runni
   Before, each connection was left open, with nobody serving it and nothing logged.
 - **A null logger throws `ArgumentNullException` when the server is constructed.** Before, the first line failed instead.
 
-`OutOfMemoryException` is still not caught.
+None of these guards catches `OutOfMemoryException`.
 
 **Who is affected.** Hosts whose log provider or metric listener can throw, for example on a full disk; hosts that set an
 AGI `ConnectionTimeout` longer than a timer accepts (4294967294 ms, about 49.7 days); and code that builds one of these
