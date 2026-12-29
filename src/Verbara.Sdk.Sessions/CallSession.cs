@@ -119,9 +119,9 @@ public sealed class CallSession
     /// </para>
     /// <para>
     /// A call answered while still in its initial state that no dial or queue reached (an IVR, an announcement, an
-    /// originate whose far end answers) ends <see cref="CallSessionState.Completed"/> on normal clearing and on a cause of
-    /// 0, which Asterisk sends on many ordinary endings, and <see cref="CallSessionState.Failed"/> on any other cause. The
-    /// cause stays as Asterisk sent it: a completed call that carries <see cref="Enums.HangupCause.NotDefined"/> is one
+    /// originate whose far end answers) ends on the cause of its last departing channel:
+    /// <see cref="CallSessionState.Completed"/> on normal clearing and on a cause of 0, which Asterisk sends on some
+    /// ordinary endings, and <see cref="CallSessionState.Failed"/> on any other cause. The cause stays as Asterisk sent it: a completed call that carries <see cref="Enums.HangupCause.NotDefined"/> is one
     /// whose hang-up reported no cause; an application that failed can leave its channel that way too.
     /// </para>
     /// <para>

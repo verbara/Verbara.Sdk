@@ -321,6 +321,33 @@ public sealed class PbxAnswerProofTests
         ShouldEndWithTheBackFill(call, "the previous release's ending");
     }
 
+    [Theory]
+    [InlineData(16, HangupCause.NormalClearing)]
+    [InlineData(0, HangupCause.NotDefined)]
+    public async Task Ending_ShouldKeepThePbxAnswerAndBackFillIt_WhenTheConnectionReconnectsAfterThePbxsAnswer(int sent,
+        HangupCause expected)
+    {
+        var second = new BootingAsterisk { BootedAtLogin = true, StatusChannels = [Listed(Caller, 6)] };
+        await using var rig = await CallerCauseRig.StartAsync(second: second);
+        await ArriveAsync(rig, Caller);
+        await AnswerAsync(rig);
+        var answered = Live(rig).PbxAnsweredAt;
+
+        rig.Peer.CloseSession();
+        rig.Run.ReleaseSecondPeer();
+        await rig.Run.Reconnected.WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        rig.Peer = second;
+        await HangupAsync(rig, Caller, sent);
+
+        var call = rig.Ended(Caller);
+        using var scope = new AssertionScope();
+        answered.Should().NotBeNull("premise: the call was seen whole up to its caller's answer");
+        call.PbxAnsweredAt.Should().Be(answered, "the answer was read before the connection went down");
+        call.HangupCause.Should().Be(expected, "the cause is the one Asterisk sent");
+        ShouldEndWithTheBackFill(call, "a dial that connected the call may have been lost while the connection was down");
+    }
+
     [Fact]
     public async Task Answer_ShouldConnectTheCall_WhenAReloadAdmitsARingingOriginateAndItsFarEndAnswers()
     {

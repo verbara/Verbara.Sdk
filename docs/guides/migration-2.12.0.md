@@ -1804,10 +1804,10 @@ caller moved to another channel) is handled as before and records no `PbxAnswere
 
 ### An answered call whose hang-up reports no cause ends completed
 
-**What changed.** Asterisk reports hang-up cause 0, "not defined", on many ordinary endings: an application that returns,
-an AMI `Hangup` action that names no `Cause`. A call that was answered while still in its initial state (an IVR, an
-announcement, a voice bot, an originate whose far end answers) and that no dial or queue reached now ends `Completed` on
-cause 0, as it already did on cause 16. Up to 2.11.x:
+**What changed.** Asterisk reports hang-up cause 0, "not defined", on some ordinary endings: the application of an
+originate that returns, an AMI `Hangup` action that names no `Cause` on a channel that is in no bridge. A call that was
+answered while still in its initial state (an IVR, an announcement, a voice bot, an originate whose far end answers) and
+that no dial or queue reached now ends `Completed` on cause 0, as it already did on cause 16. Up to 2.11.x:
 
 | The call hangs up with cause 0 | 2.11.x | 2.12.0 |
 |---|---|---|
@@ -1818,11 +1818,15 @@ cause 0, as it already did on cause 16. Up to 2.11.x:
 The third column of the second row holds when the SDK followed the call from its start to its end. If it lost an event,
 reconnected or restored the call from a store, `ConnectedAt` is the answer, with a `TalkTime`, as on cause 16.
 
-`HangupCause` is still `NotDefined`: the SDK does not turn it into `NormalClearing`. Any other cause still ends the call
-`Failed`, and so does cause 0 on a call that was dialed, queued or left alone.
+The cause that decides is the one of the call's last channel. `HangupCause` is still `NotDefined`: the SDK does not turn
+it into `NormalClearing`. Any other cause of that channel still ends the call `Failed`, and so does cause 0 on a call that
+was dialed, queued, left alone or connected, which includes a call the SDK first saw already answered, for example after a
+restart of your host.
 
 **Who is affected.** Dashboards and alerts on `sessions.completed` and `sessions.failed`, and code that reads `Failed` as
-"the IVR, the bot or the broadcast did not work". The failed count drops and the completed count rises by the same number.
+"the IVR, the bot or the broadcast did not work". The failed count drops and the completed count rises by the same number. An
+originate whose far end answered also adds a `sessions.talk_time` sample, and counts wherever you read `ConnectedAt` as
+"answered".
 
 **What to do.** If you need the old split, or want to look for faults, read the calls that ended `Completed` with
 `HangupCause == HangupCause.NotDefined`: an application that fails can leave its channel with cause 0 as well, and the
