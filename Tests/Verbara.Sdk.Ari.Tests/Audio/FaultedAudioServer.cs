@@ -152,6 +152,9 @@ internal sealed class AudioFarEnd(Socket? audioSocket, RawWebSocketPeer? webSock
             audioSocket!.Shutdown(SocketShutdown.Both);
     }
 
+    /// <summary>Sends an AudioSocket error frame, and leaves the connection open.</summary>
+    public async Task SendErrorAsync() => await audioSocket!.SendAsync(AudioSocketFrames.Error(), SocketFlags.None);
+
     /// <summary>Resets the connection under the stream.</summary>
     public void Reset()
     {

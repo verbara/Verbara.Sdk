@@ -7,8 +7,8 @@ using Verbara.Sdk.Tests.Shared.Timing;
 namespace Verbara.Sdk.VoiceAi.AudioSocket.Tests;
 
 /// <summary>
-/// A host metric listener that throws when the server's gauge is published, or on the unserved count, costs that
-/// measurement and nothing else.
+/// A host metric listener that throws when the server's gauge is published or withdrawn, or on the unserved count, costs
+/// that measurement and nothing else. Out of memory is not such a failure: it gets out.
 /// </summary>
 [Collection(AudioSocketConnectionMetricsGroup.Name)]
 public sealed class AudioSocketServerThrowingMeterListenerTests
@@ -17,14 +17,14 @@ public sealed class AudioSocketServerThrowingMeterListenerTests
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
 
     private const string MeterName = "Verbara.Sdk.VoiceAi.AudioSocket";
+    private const string ActiveSessions = "audiosocket.sessions.active";
 
     [Fact]
     public async Task StartAsync_ShouldServe_WhenAMeterListenerThrowsOnTheGauge()
     {
         // Arrange
-        using var listener = ThrowingMeterListener.OnPublication(MeterName, "audiosocket.sessions.active");
-        await using var server = new AudioSocketServer(
-            new AudioSocketOptions { ListenAddress = "127.0.0.1", Port = 0 }, NullLogger<AudioSocketServer>.Instance);
+        using var listener = ThrowingMeterListener.OnPublication(MeterName, ActiveSessions);
+        await using var server = CreateServer();
         var sessions = SessionStartedProbe.SubscribeTo(server);
 
         // Act
@@ -65,4 +65,79 @@ public sealed class AudioSocketServerThrowingMeterListenerTests
         read.Bytes.Should().Equal(UnservedSessionRig.HangupFrame);
         read.ClosedByServer.Should().BeTrue("the connection is closed after the frame");
     }
+
+    [Fact]
+    public async Task DisposeAsync_ShouldFinish_WhenAMeterListenerThrowsOnTheGaugesWithdrawal()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnCompletion(MeterName, ActiveSessions);
+        var server = CreateServer();
+        await server.StartAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var disposal = await Record.ExceptionAsync(
+            () => server.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+
+        // Assert — a stop is a no-op only once the disposal has released the server
+        disposal.Should().BeNull("the server is down, and only the gauge's withdrawal failed");
+        listener.Hits.Should().Be(1);
+        server.StopAsync(TestContext.Current.CancellationToken).Should().BeSameAs(Task.CompletedTask, "the disposal finished");
+    }
+
+    // ------------------------------------------------------------ out of memory is not a listener's failure
+
+    [Fact]
+    public async Task StartAsync_ShouldNotCatchOutOfMemory_WhenAMeterListenerThrowsItOnTheGauge()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnPublication(MeterName, ActiveSessions, ThrowingMeterListener.OutOfMemory);
+        await using var server = CreateServer();
+
+        // Act
+        var start = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken));
+
+        // Assert
+        start.Should().BeOfType<OutOfMemoryException>();
+        listener.Hits.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ShouldNotCatchOutOfMemory_WhenAMeterListenerThrowsItOnTheGaugesWithdrawal()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnCompletion(MeterName, ActiveSessions, ThrowingMeterListener.OutOfMemory);
+        var server = CreateServer();
+        await server.StartAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var disposal = await Record.ExceptionAsync(
+            () => server.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+
+        // Assert
+        disposal.Should().BeOfType<OutOfMemoryException>();
+        listener.Hits.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task OnUnserved_ShouldNotCatchOutOfMemory_WhenAMeterListenerThrowsItOnTheCount()
+    {
+        // Arrange
+        var timeout = TimeSpan.FromSeconds(10);
+        using var listener = ThrowingMeterListener.OnMeasurement(
+            MeterName, "audiosocket.sessions.unserved", failure: ThrowingMeterListener.OutOfMemory);
+        await using var rig = await UnservedSessionRig.StartAsync(timeout);
+        rig.Server.OnSessionStarted += static _ => ValueTask.CompletedTask;
+        await using var peer = await rig.ConnectAsync();
+        await rig.DecidedAsync(peer);
+
+        // Act — the timer's callback runs inside Advance
+        var escaped = Record.Exception(() => rig.Clock.Advance(timeout));
+
+        // Assert
+        escaped.Should().BeOfType<OutOfMemoryException>();
+        listener.Hits.Should().Be(1);
+    }
+
+    private static AudioSocketServer CreateServer() =>
+        new(new AudioSocketOptions { ListenAddress = "127.0.0.1", Port = 0 }, NullLogger<AudioSocketServer>.Instance);
 }

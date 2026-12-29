@@ -86,6 +86,9 @@ internal sealed class AudioSocketSession : IAudioStream
     /// </summary>
     internal Task<bool> Identified => _identified.Task;
 
+    /// <summary>The read pump's task; null until <see cref="Start"/>. Read by tests (via InternalsVisibleTo).</summary>
+    internal Task? ReadPump => _readPumpTask;
+
     /// <param name="stream">The connection's stream, read until it ends.</param>
     /// <param name="format">The audio format the connection carries.</param>
     /// <param name="logger">
