@@ -41,6 +41,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.VoiceAi.AudioSocket`, `Verbara.Sdk.Ari` | [An AudioSocket session nobody serves is hung up](#an-audiosocket-session-nobody-serves-is-hung-up) | new options, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [The Voice AI AudioSocket server's stop returns after every session's hangup](#the-voice-ai-audiosocket-servers-stop-returns-after-every-sessions-hangup) | behaviour, timing (no compiler error) |
 | `Verbara.Sdk.VoiceAi.AudioSocket` | [A Voice AI AudioSocket session whose serving fails before it starts reading is released](#a-voice-ai-audiosocket-session-whose-serving-fails-before-it-starts-reading-is-released) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi`, `Verbara.Sdk.Ari`, `Verbara.Sdk.VoiceAi.AudioSocket` | [A host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server](#a-host-logger-or-metric-listener-that-throws-no-longer-stops-an-agi-ari-or-audiosocket-server) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
@@ -1490,6 +1491,38 @@ that throws when a kept session's span stops no longer hangs up the call.
 compiler error.
 
 **What to do.** Nothing. The failure is still logged at Error; fix the listener that throws.
+
+## Servers and a failing host
+
+### A host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server
+
+**What changed.** `Microsoft.Extensions.Logging` rethrows what a log provider throws to the code that wrote the line, and
+a `MeterListener` callback runs inside the code that counts. Up to 2.11.x either failure could stop the server's own work
+in `FastAgiServer`, the ARI `AudioSocketServer`, `WebSocketAudioServer` and `AriOutboundListener`, and the Voice AI
+`AudioSocketServer`. The worst case was silent: a log sink that failed while a failed accept was being reported ended the
+accept loop, so the server took no connection again while it still read as running. In 2.12.0:
+
+- **A log line that fails costs that line.** Accepting, starting, serving, stopping and disposing go on as if it had been
+  written. `StartAsync`, `StopAsync` and `DisposeAsync` of these servers no longer rethrow what the logger throws: a start
+  whose port is bound returns normally and serves. The lost line is not reported anywhere.
+- **A metric listener that throws costs that measurement** on the counts of refused connections, unserved streams, closed
+  streams, transport failures, AudioSocket error frames, and failures of the observers of the ARI servers and streams,
+  and when the Voice AI server's `audiosocket.sessions.active` gauge is published or withdrawn. On a count of one
+  connection's own traffic it can still end that connection, never the server.
+- **An AGI connection is always closed.** A metric listener that throws on `agi.connections.accepted` ends that
+  connection: closed, reported once at Error, with no script run.
+- **An AGI `ConnectionTimeout` no timer accepts** (`TimeSpan.MaxValue`, say) now closes each connection with an error.
+  Before, each connection was left open, with nobody serving it and nothing logged.
+- **A null logger throws `ArgumentNullException` when the server is constructed.** Before, the first line failed instead.
+
+`OutOfMemoryException` is still not caught.
+
+**Who is affected.** Hosts whose log provider or metric listener can throw, for example on a full disk; hosts that set an
+AGI `ConnectionTimeout` longer than a timer accepts (4294967294 ms, about 49.7 days); and code that builds one of these
+servers with a null logger. Nothing reports a compiler error.
+
+**What to do.** Watch your log provider's own health: do not count on an exception from one of these servers to learn that
+it fails. For an AGI connection without a time limit set `ConnectionTimeout` to `TimeSpan.Zero`, not to a very large value.
 
 ## Span tags
 
