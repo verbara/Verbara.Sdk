@@ -103,12 +103,15 @@ public sealed class AudioSocketServerFailingHostLoggerTests
         var disposal = await Record.ExceptionAsync(
             () => server.DisposeAsync().AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
 
+        // The stop cancels the accept loop and does not wait for it.
+        var accepting = !await BoundedWait.EndsWithinAsync(server.AcceptLoop!, SignalTimeout);
+
         // Assert
         using (new AssertionScope())
         {
             disposal.Should().BeNull("only the line about the stop failed");
             log.ThrewOn("ServerStopped").Should().BeTrue();
-            server.AcceptLoop!.IsCompletedSuccessfully.Should().BeTrue("the server accepts no more");
+            accepting.Should().BeFalse("the server accepts no more");
         }
     }
 
