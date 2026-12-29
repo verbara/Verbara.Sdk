@@ -349,6 +349,8 @@ public sealed class AmiConnectionHandlerFaultTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = autoReconnect,
         }), factory, logger ?? new StateLogger());

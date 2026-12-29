@@ -255,9 +255,15 @@ public sealed class QueueManager
     internal event Action<QueueSnapshotCompletion>? QueueSnapshotCompleted;
 
     public QueueManager(ILogger logger)
+        : this(logger, LiveEventOutbox.DefaultTurnWait)
+    {
+    }
+
+    /// <summary>A manager whose notifications wait up to <paramref name="turnWait"/> for the earlier ones, for tests that check the order itself.</summary>
+    internal QueueManager(ILogger logger, TimeSpan turnWait)
     {
         _logger = logger;
-        _events = new LiveEventOutbox(ex => QueueManagerLog.NotificationFailed(logger, ex), LiveEventOutbox.DefaultTurnWait);
+        _events = new LiveEventOutbox(ex => QueueManagerLog.NotificationFailed(logger, ex), turnWait);
         _queuesByMemberSpan = _queuesByMember.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 

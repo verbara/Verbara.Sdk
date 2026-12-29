@@ -111,6 +111,7 @@ public sealed class AmiConnectionSendRacingEndingTests
             Port = ((IPEndPoint)listener.LocalEndpoint).Port,
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = false,
             // The sends written before the block wait for a response the peer never sends; only the ending may end them.
@@ -242,6 +243,7 @@ public sealed class AmiConnectionSendRacingEndingTests
             Port = 5038,
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = false,
             DefaultResponseTimeout = Bound * 3,
@@ -373,6 +375,8 @@ public sealed class AmiConnectionSendRacingEndingTests
                 Port = port,
                 Username = "admin",
                 Password = "secret",
+                ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+                DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
                 EnableHeartbeat = false,
                 AutoReconnect = false,
             }), sockets, NullLogger<AmiConnection>.Instance);

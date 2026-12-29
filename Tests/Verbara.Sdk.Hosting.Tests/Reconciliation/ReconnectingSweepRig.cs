@@ -48,6 +48,8 @@ internal sealed class ReconnectingSweepRig : IAsyncDisposable
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = autoReconnect,
             ReconnectInitialDelay = TimeSpan.FromMilliseconds(1),

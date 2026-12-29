@@ -101,7 +101,7 @@ public sealed class GenerationDecisionTests
         rig.Add("X");
         var call = manager.GetByLinkedId("server", "L")!;
         call.State = CallSessionState.Connected;
-        using var gate = new NotificationGate();
+        using var gate = new NotificationGate(NotificationGate.LongHold);
         using var subscription = manager.Events.Subscribe(new Observer(e =>
         {
             if (e is CallHeldEvent) gate.Hold();
@@ -118,8 +118,10 @@ public sealed class GenerationDecisionTests
             manager.DetachFromServer("server");
             var attach = Task.Run(() => manager.AttachToServer(replacement.Run.Server, "server"));
             workers.Add(attach);
-            // fence-allow: GUARD-TIMEOUT — detects the missing one-second acquisition bound while the subscriber holds the lock.
-            returnedWhileHeld = await BoundedWait.WhenAnyAsync(attach, token => Task.Delay(TimeSpan.FromSeconds(3), token)) == attach;
+            // Three seconds of running time, not of wall clock: a missing or longer bound on the attach's wait is seen, and a
+            // stop of the whole process is not taken for one.
+            returnedWhileHeld = await BoundedWait.WhenAnyAsync(attach,
+                token => NotificationGate.RunningForAsync(TimeSpan.FromSeconds(3), token)) == attach;
             errorsWhileHeld = log.Entries.Count(e => e.Level == LogLevel.Error
                 && e.Message.Contains("server", StringComparison.Ordinal)
                 && e.Message.Contains(call.SessionId, StringComparison.Ordinal));
@@ -130,12 +132,13 @@ public sealed class GenerationDecisionTests
                 replacement.Add("subscription", "other");
                 manager.GetByChannelId("server", "subscription").Should().NotBeNull();
             }
+            returnedWhileHeld.Should().BeTrue("attach must stop waiting before the subscriber gives up its call lock");
             gate.Release();
             await Task.WhenAll(workers).WaitAsync(EndingBaselineRig.Bound);
             pendingAfterRelease = manager.IsPendingDecision(call);
         });
 
-        returnedWhileHeld.Should().BeTrue("attach must stop waiting before the subscriber gives up its call lock");
+        CallSessionManager.WalkLockBound.Should().Be(TimeSpan.FromSeconds(1), "the bound attach waits on each call's lock");
         errorsWhileHeld.Should().Be(1, "one Error names the skipped server and session");
         pendingAfterRelease.Should().BeTrue("the skipped call must retain its delayed generation");
         await replacement.Run.Server.ReconcileChannelsAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(EndingBaselineRig.Bound, TestContext.Current.CancellationToken);

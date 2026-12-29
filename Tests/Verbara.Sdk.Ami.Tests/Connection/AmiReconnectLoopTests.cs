@@ -77,6 +77,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             // Only the peer's close ends the connection.
             EnableHeartbeat = false,
             AutoReconnect = true,
@@ -148,22 +150,31 @@ public sealed class AmiReconnectLoopTests
         }
     }
 
+    /// <summary>
+    /// The ending is issued from inside the loop's own <c>[AMI] Reconnecting</c> line, which it writes right before its
+    /// backoff delay, so it is recorded before the loop can dial, however slow the test's own thread is. Issued after
+    /// that line instead, it raced the 200 ms backoff: a test stalled for longer let the loop log in first, as it should.
+    /// </summary>
     [Fact]
     public async Task DisposeAsync_ShouldNotLogInAgain_WhenAsteriskComesBackAfterTheDispose()
     {
         using var peerCts = new CancellationTokenSource(Bound * 2);
         var factory = new PipedSocketFactory();
-        var logger = new SignalingLogger<AmiConnection>();
+        var logger = new ActingLogger("[AMI] Reconnecting", occurrence: 1);
         var connection = CreateReconnecting(factory, logger);
         var reconnects = new Counter();
         connection.Reconnected += reconnects.Increment;
+        var issued = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        logger.Act = () => issued.TrySetResult(connection.DisposeAsync().AsTask());
         var first = await ConnectAsync(connection, factory, peerCts);
         // Asterisk is back: the peer of every socket created from here on completes the login.
         var logins = new Counter();
         var peers = LogInEveryNewSocketAsync(factory, logins, peerCts.Token);
-        (await LoseAsync(first, logger.Logged)).Should().BeTrue("the peer's close starts the reconnect loop");
 
-        var returned = await CompletesWithinBoundAsync(connection.DisposeAsync().AsTask());
+        first.CloseFromPeer();
+        var dispose = await ResultWithinBoundAsync(issued.Task);
+        dispose.Should().NotBeNull("the peer's close starts the reconnect loop, whose first line issues DisposeAsync");
+        var returned = await CompletesWithinBoundAsync(dispose!);
         var socketsAtReturn = factory.Created.Count;
         var dialled = await factory.NextWithinAsync(DialWindow);
 
@@ -555,6 +566,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             ReconnectInitialDelay = Backoff,
@@ -610,6 +623,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = 0,
@@ -691,6 +706,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = maxReconnectAttempts,
@@ -741,6 +758,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = maxReconnectAttempts,
@@ -784,6 +803,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = maxReconnectAttempts,
@@ -852,6 +873,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = maxReconnectAttempts,
@@ -905,6 +928,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             ReconnectInitialDelay = Backoff,
@@ -960,7 +985,8 @@ public sealed class AmiReconnectLoopTests
     /// <see cref="Backoff"/>, and that only the peer's close or the test ends.
     /// </summary>
     /// <param name="attemptTimeout">
-    /// The connection's <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c>; <see langword="null"/> keeps the SDK's.
+    /// The connection's <c>ConnectionTimeout</c> and <c>DefaultResponseTimeout</c>; <see langword="null"/> gives both
+    /// <see cref="PipedSocketFactory.ConnectLimit"/>.
     /// </param>
     private static AmiConnection CreateReconnecting(PipedSocketFactory factory, ILogger<AmiConnection> logger,
         TimeSpan? attemptTimeout = null)
@@ -970,6 +996,8 @@ public sealed class AmiReconnectLoopTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = true,
             MaxReconnectAttempts = 0,

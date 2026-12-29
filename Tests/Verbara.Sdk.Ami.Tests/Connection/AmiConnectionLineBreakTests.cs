@@ -60,7 +60,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
         var serverToClient = new Pipe();
         var clientToServer = new Pipe();
         var connection = CreateConnection(serverToClient, clientToServer, username: Head + lineBreak + Tail);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         try
         {
             var server = Task.Run(async () =>
@@ -108,9 +108,10 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
             Port = 5038,
             Username = username,
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
             AutoReconnect = false,
             EnableHeartbeat = false,
-            DefaultResponseTimeout = TimeSpan.FromSeconds(5)
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit
         });
 
         return new AmiConnection(options, socketFactory, NullLogger<AmiConnection>.Instance);
@@ -133,7 +134,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionContainsLineBreak(
         string placement, string lineBreak)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, lineBreak);
 
@@ -148,7 +149,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendActionAsyncOfTResponse_ShouldThrowArgumentExceptionAndStayUsable_WhenActionContainsLineBreak(
         string placement, string lineBreak)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, lineBreak);
 
@@ -163,7 +164,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendEventGeneratingActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionContainsLineBreak(
         string placement, string lineBreak)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, lineBreak);
 
@@ -198,7 +199,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
         string placement, string inner)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, inner);
 
@@ -213,7 +214,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendActionAsyncOfTResponse_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
         string placement, string inner)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, inner);
 
@@ -228,7 +229,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
     public async Task SendEventGeneratingActionAsync_ShouldThrowArgumentExceptionAndStayUsable_WhenActionHoldsNulOrALineLongerThan1022Bytes(
         string placement, string inner)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         await ConnectWithSuccessfulLoginAsync(cts.Token);
         var action = CreateActionWithLineBreak(placement, inner);
 
@@ -251,7 +252,7 @@ public sealed partial class AmiConnectionLineBreakTests : IAsyncLifetime
         var clientToServer = new Pipe();
         var connection = CreateConnection(serverToClient, clientToServer,
             username: Head + (nul ? "\0" : TooLongForOneLine) + Tail);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(PipedSocketFactory.ConnectLimit);
         try
         {
             var server = Task.Run(async () =>

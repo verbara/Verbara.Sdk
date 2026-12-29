@@ -110,6 +110,8 @@ public sealed class AmiInternalsUsedByLiveTests
             Hostname = "localhost",
             Username = "admin",
             Password = "secret",
+            ConnectionTimeout = PipedSocketFactory.ConnectLimit,
+            DefaultResponseTimeout = PipedSocketFactory.ConnectLimit,
             EnableHeartbeat = false,
             AutoReconnect = false,
             DefaultEventTimeout = TimeSpan.Zero,
