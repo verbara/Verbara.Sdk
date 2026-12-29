@@ -148,6 +148,7 @@ public sealed class AudioServerFailingHostLoggerTests
             // Assert
             await rig.ShouldHaveGivenThePlaceBackAsync(stream, states);
             rig.Log.ThrewOn("TransportFailed").Should().BeTrue();
+            await rig.ShouldAdmitTheNextAsync();
         }
         finally
         {
@@ -160,8 +161,9 @@ public sealed class AudioServerFailingHostLoggerTests
 internal static class AudioServerEndingAssertions
 {
     /// <summary>
-    /// Asserts that the stream's observers were told <paramref name="states"/>, that the server no longer lists it, that
-    /// its place came back, and that the next connection is announced in it.
+    /// Asserts that the stream's observers were told <paramref name="states"/>, that the server no longer lists it and
+    /// that its place came back. What the test counted for that ending is read after this and before
+    /// <see cref="ShouldAdmitTheNextAsync"/>, whose connection has an ending of its own.
     /// </summary>
     public static async Task ShouldHaveGivenThePlaceBackAsync(
         this FaultedAudioServer rig, StateRecording stream, AudioStreamState[] states)
@@ -175,7 +177,11 @@ internal static class AudioServerEndingAssertions
             released.Should().BeTrue("the ended stream gives its place back");
             rig.Server.ActiveStreams.Should().BeEmpty();
         }
+    }
 
+    /// <summary>Asserts that a second connection is announced in the only place there is.</summary>
+    public static async Task ShouldAdmitTheNextAsync(this FaultedAudioServer rig)
+    {
         using var next = await rig.ConnectAsync(TestContext.Current.CancellationToken);
         (await BoundedWait.EndsWithinAsync(rig.SecondAnnounced, FaultedAudioServer.SignalTimeout))
             .Should().BeTrue("the next connection is admitted");

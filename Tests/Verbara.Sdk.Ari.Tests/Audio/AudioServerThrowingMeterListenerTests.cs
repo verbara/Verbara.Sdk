@@ -76,6 +76,7 @@ public sealed class AudioServerThrowingMeterListenerTests
             // Assert
             await rig.ShouldHaveGivenThePlaceBackAsync(stream, states);
             listener.Hits.Should().Be(1, "the listener was told about that ending");
+            await rig.ShouldAdmitTheNextAsync();
         }
         finally
         {
