@@ -3,12 +3,12 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Channels;
 using DotNet.Testcontainers.Networks;
 using Verbara.Sdk.Ami.Connection;
 using Verbara.Sdk.Ami.Transport;
 using Verbara.Sdk.Live.Server;
 using Verbara.Sdk.TestInfrastructure;
+using Verbara.Sdk.TestInfrastructure.Ami;
 using Verbara.Sdk.TestInfrastructure.Containers;
 using Verbara.Sdk.Tests.Docker;
 using FluentAssertions;
@@ -192,24 +192,24 @@ public sealed class BootWindowPremiseTests : IClassFixture<BootWindowPremiseTest
     /// </summary>
     private async Task<PremiseAttempt> RunPremiseAttemptAsync(AmiRelay relay, int number, CancellationToken cancellationToken)
     {
-        var order = new ArrivalOrder();
+        var order = new RawAmiArrivalOrder();
         await relay.ArmAsync(cancellationToken);
-        await using var system = await RawAmiSession.OpenAsync(relay.Port, order, cancellationToken);
-        await using var noSystem = await RawAmiSession.OpenAsync(relay.Port, order, cancellationToken);
+        await using var system = await RawAmiSession.OpenAsync("127.0.0.1", relay.Port, cancellationToken, order);
+        await using var noSystem = await RawAmiSession.OpenAsync("127.0.0.1", relay.Port, cancellationToken, order);
         await _asterisk.RestartAsync(cancellationToken);
 
         try
         {
             // Both log in as soon as Asterisk accepts them, a round trip apart, before anything else is asked.
-            await system.LoginAsync(OwnAsterisk.SystemUser, _asterisk.Secret, cancellationToken);
-            var noSystemLoggedIn = await noSystem.LoginAsync(OwnAsterisk.NoSystemUser, _asterisk.Secret, cancellationToken);
-            var first = await system.AskAsync("QueueStatus", "first", cancellationToken);
+            await system.LoginAsync(OwnAsterisk.SystemUser, _asterisk.Secret);
+            var noSystemLoggedIn = await noSystem.LoginAsync(OwnAsterisk.NoSystemUser, _asterisk.Secret);
+            var first = await system.AskAsync("QueueStatus", "first");
             if (!string.Equals(first.Response.Get("Response"), "Error", StringComparison.OrdinalIgnoreCase))
                 return PremiseAttempt.Missed(number, first, "the first QueueStatus was already answered");
 
-            var fullyBooted = await system.WaitForEventAsync("FullyBooted", cancellationToken);
-            var second = await system.AskAsync("QueueStatus", "second", cancellationToken);
-            await noSystem.AskAsync("Ping", "after-fully-booted", cancellationToken);
+            var fullyBooted = await system.WaitForEventAsync("FullyBooted");
+            var second = await system.AskAsync("QueueStatus", "second");
+            await noSystem.AskAsync("Ping", "after-fully-booted");
 
             return new PremiseAttempt(
                 number,
@@ -255,7 +255,7 @@ public sealed class BootWindowPremiseTests : IClassFixture<BootWindowPremiseTest
             && string.Equals(FirstAnswer, "Error", StringComparison.OrdinalIgnoreCase)
             && NoSystemLoginSequence < FullyBootedSequence;
 
-        public static PremiseAttempt Missed(int number, Answer? first, string reason) =>
+        public static PremiseAttempt Missed(int number, RawAmiAnswer? first, string reason) =>
             new(number, first?.Response.Get("Response"), first?.Response.Get("Message"), null, null, null, null, null, [],
                 reason);
 
@@ -743,214 +743,6 @@ public sealed class BootWindowPremiseTests : IClassFixture<BootWindowPremiseTest
             {
                 return _received.ToString().Contains(text, StringComparison.Ordinal);
             }
-        }
-    }
-
-    // ── A raw AMI session ───────────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>Numbers every message as it arrives, on every session of one attempt, so their order can be compared.</summary>
-    private sealed class ArrivalOrder
-    {
-        private long _last;
-
-        public long Next() => Interlocked.Increment(ref _last);
-    }
-
-    /// <summary>One AMI message: its headers, and its place in <see cref="ArrivalOrder"/>.</summary>
-    private sealed record AmiMessage(long Sequence, IReadOnlyDictionary<string, string> Fields)
-    {
-        public string? Get(string key) => Fields.TryGetValue(key, out var value) ? value : null;
-
-        public bool IsEvent(string name) => string.Equals(Get("Event"), name, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>An action's response, and the events of its list when it has one.</summary>
-    private sealed record Answer(AmiMessage Response, IReadOnlyList<AmiMessage> Events);
-
-    /// <summary>
-    /// An AMI session with no SDK in between: it writes actions as text and reads every message Asterisk sends, in order.
-    /// </summary>
-    private sealed class RawAmiSession : IAsyncDisposable
-    {
-        private readonly TcpClient _client;
-        private readonly ArrivalOrder _order;
-        private readonly Channel<AmiMessage> _unread = Channel.CreateUnbounded<AmiMessage>();
-        private readonly Lock _gate = new();
-        private readonly List<AmiMessage> _seen = [];
-        private readonly CancellationTokenSource _stopped = new();
-        private readonly Task _reading;
-
-        private RawAmiSession(TcpClient client, ArrivalOrder order)
-        {
-            _client = client;
-            _order = order;
-            _reading = ReadAsync(_stopped.Token);
-        }
-
-        /// <summary>Every message received so far, in order.</summary>
-        public IReadOnlyList<AmiMessage> Seen
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return [.. _seen];
-                }
-            }
-        }
-
-        public static async Task<RawAmiSession> OpenAsync(int port, ArrivalOrder order, CancellationToken cancellationToken)
-        {
-            var client = new TcpClient { NoDelay = true };
-            await client.ConnectAsync(IPAddress.Loopback, port, cancellationToken);
-            return new RawAmiSession(client, order);
-        }
-
-        /// <summary>Logs in with the plain-text secret; returns Asterisk's answer. A refused login throws.</summary>
-        public async Task<AmiMessage> LoginAsync(string user, string secret, CancellationToken cancellationToken)
-        {
-            var answer = await AskAsync("Login", "login", cancellationToken, ("Username", user), ("Secret", secret));
-            return string.Equals(answer.Response.Get("Response"), "Success", StringComparison.OrdinalIgnoreCase)
-                ? answer.Response
-                : throw new InvalidOperationException($"Asterisk refused the login of {user}: {answer.Response.Get("Message")}");
-        }
-
-        /// <summary>
-        /// Sends the action and reads until its answer is complete: the response, and when the response opens a list,
-        /// every event up to the list's completion event. Messages for anything else are skipped, and kept in
-        /// <see cref="Seen"/>.
-        /// </summary>
-        public async Task<Answer> AskAsync(string action, string actionId, CancellationToken cancellationToken,
-            params (string Key, string Value)[] fields)
-        {
-            var text = new StringBuilder();
-            text.Append("Action: ").Append(action).Append("\r\nActionID: ").Append(actionId).Append("\r\n");
-            foreach (var (key, value) in fields)
-                text.Append(key).Append(": ").Append(value).Append("\r\n");
-
-            text.Append("\r\n");
-            await _client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(text.ToString()), cancellationToken);
-
-            AmiMessage? response = null;
-            var events = new List<AmiMessage>();
-            while (true)
-            {
-                var message = await NextAsync(cancellationToken);
-                if (!string.Equals(message.Get("ActionID"), actionId, StringComparison.Ordinal))
-                    continue;
-
-                if (message.Get("Response") is { } status)
-                {
-                    response = message;
-                    var opensAList = string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(message.Get("EventList"), "start", StringComparison.OrdinalIgnoreCase);
-                    if (!opensAList)
-                        return new Answer(response, events);
-                }
-                else if (response is not null && message.Get("Event") is { } name)
-                {
-                    events.Add(message);
-                    if (name.EndsWith("Complete", StringComparison.OrdinalIgnoreCase))
-                        return new Answer(response, events);
-                }
-            }
-        }
-
-        /// <summary>The first event named <paramref name="name"/> this session received, already or from now on.</summary>
-        public async Task<AmiMessage> WaitForEventAsync(string name, CancellationToken cancellationToken)
-        {
-            while (true)
-            {
-                if (Seen.FirstOrDefault(message => message.IsEvent(name)) is { } found)
-                    return found;
-
-                await NextAsync(cancellationToken);
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _stopped.CancelAsync();
-            _client.Dispose();
-            await _reading;
-            _stopped.Dispose();
-        }
-
-        private async Task<AmiMessage> NextAsync(CancellationToken cancellationToken)
-        {
-            try
-            {
-                return await _unread.Reader.ReadAsync(cancellationToken);
-            }
-            catch (ChannelClosedException ex)
-            {
-                // The reader completes the channel when Asterisk ends the session.
-                throw new IOException("Asterisk ended the session.", ex);
-            }
-        }
-
-        private async Task ReadAsync(CancellationToken stopped)
-        {
-            var pending = new StringBuilder();
-            var bannerRead = false;
-            var buffer = new byte[16 * 1024];
-            try
-            {
-                while (await _client.GetStream().ReadAsync(buffer, stopped) is var count and > 0)
-                {
-                    pending.Append(Encoding.UTF8.GetString(buffer, 0, count));
-                    var text = pending.ToString();
-                    var consumed = 0;
-                    if (!bannerRead && text.IndexOf("\r\n", StringComparison.Ordinal) is var bannerEnd and >= 0)
-                    {
-                        consumed = bannerEnd + 2;
-                        bannerRead = true;
-                    }
-
-                    while (bannerRead && text.IndexOf("\r\n\r\n", consumed, StringComparison.Ordinal) is var end and >= 0)
-                    {
-                        Receive(text[consumed..end]);
-                        consumed = end + 4;
-                    }
-
-                    pending.Remove(0, consumed);
-                }
-            }
-            catch (OperationCanceledException) when (stopped.IsCancellationRequested)
-            {
-                // The session was disposed.
-            }
-            catch (IOException)
-            {
-                // Asterisk reset the session: it has ended, which the channel's completion reports.
-            }
-            catch (ObjectDisposedException)
-            {
-                // The session was disposed under a pending read.
-            }
-            finally
-            {
-                _unread.Writer.TryComplete();
-            }
-        }
-
-        private void Receive(string block)
-        {
-            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in block.Split("\r\n"))
-            {
-                var colon = line.IndexOf(": ", StringComparison.Ordinal);
-                if (colon > 0)
-                    fields.TryAdd(line[..colon], line[(colon + 2)..]);
-            }
-
-            var message = new AmiMessage(_order.Next(), fields);
-            lock (_gate)
-            {
-                _seen.Add(message);
-            }
-
-            _unread.Writer.TryWrite(message);
         }
     }
 
