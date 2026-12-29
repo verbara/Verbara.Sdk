@@ -11,6 +11,7 @@ using Verbara.Sdk.Ari.Client;
 using Verbara.Sdk.Ari.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Ari.Internal;
+using Verbara.Sdk.Shared.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Verbara.Sdk.Ari.Outbound;
@@ -73,7 +74,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
     internal static readonly TimeSpan MaxAcceptBackoff = TimeSpan.FromSeconds(5);
 
     private readonly AriOutboundListenerOptions _options;
-    private readonly ILogger<AriOutboundListener> _logger;
+    private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<Guid, TrackedConnection> _connections = new();
     private readonly Subject<AriOutboundConnection> _connectionSubject = new();
@@ -115,7 +116,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
         TimeProvider timeProvider)
     {
         _options = options.Value;
-        _logger = logger;
+        _logger = new GuardedHostLogger(logger);
         _timeProvider = timeProvider;
         _connectionAccepted = new OutboundGuardedStream<AriOutboundConnection>(_connectionSubject, ReportAcceptedObserverFault);
     }

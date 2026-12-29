@@ -261,7 +261,14 @@ internal sealed class AudioSocketSession : IAudioStream
             if (endsLive && failure is not null && Volatile.Read(ref _disposed) == 0)
             {
                 AudioSocketSessionLog.TransportFailed(_logger, failure, ChannelId);
-                AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                try
+                {
+                    AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // A host's metric listener failed: the measurement is lost, and the ending below still runs.
+                }
             }
 
             _audioInChannel.Writer.TryComplete();

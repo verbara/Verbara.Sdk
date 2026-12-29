@@ -8,6 +8,7 @@ using Verbara.Sdk.VoiceAi.AudioSocket.Diagnostics;
 using Verbara.Sdk.VoiceAi.AudioSocket.Internal;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Verbara.Sdk.Shared.Logging;
 
 namespace Verbara.Sdk.VoiceAi.AudioSocket;
 
@@ -86,7 +87,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     internal static readonly TimeSpan MaxAcceptBackoff = TimeSpan.FromSeconds(5);
 
     private readonly AudioSocketOptions _options;
-    private readonly ILogger<AudioSocketServer> _logger;
+    private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -228,7 +229,7 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         ConnectionTimeoutRule.ThrowIfUnusable(options.ConnectionTimeout);
         UnservedSessionTimeoutRule.ThrowIfUnusable(options.UnservedSessionTimeout);
         _options = options;
-        _logger = logger;
+        _logger = new GuardedHostLogger(logger);
         _timeProvider = timeProvider;
         _instanceMeter = new Meter("Verbara.Sdk.VoiceAi.AudioSocket", "1.0.0");
         _onUnserved = OnUnserved;
@@ -320,11 +321,19 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
             AudioSocketLog.ServerListening(_logger, _options.ListenAddress, _options.Port);
 
             // Created here, once per instance: only the one start that binds reaches this line.
-            _instanceMeter.CreateObservableGauge<long>(
-                "audiosocket.sessions.active",
-                () => ActiveSessionCount,
-                unit: "{sessions}",
-                description: "Active AudioSocket sessions");
+            try
+            {
+                _instanceMeter.CreateObservableGauge<long>(
+                    "audiosocket.sessions.active",
+                    () => ActiveSessionCount,
+                    unit: "{sessions}",
+                    description: "Active AudioSocket sessions");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // A host's metric listener failed on the gauge's publication: it goes without the gauge. The
+                // port is bound, so the loop below still starts.
+            }
 
             // CancellationToken.None on the hand-off, and deliberately so. Task.Run's token skips a work
             // item that has not started yet, and the listener is already bound with this loop as the
@@ -849,17 +858,18 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     /// </summary>
     private void OnUnserved(AudioSocketSession session)
     {
-        AudioSocketMetrics.SessionsUnserved.Add(1);
         try
         {
-            AudioSocketLog.SessionUnserved(_logger, session.ChannelId, _options.UnservedSessionTimeout);
+            AudioSocketMetrics.SessionsUnserved.Add(1);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The host's logger failed on the report: the line is lost, the count already carries it, and the
-            // session is still ended below.
+            // A host's metric listener failed: the measurement is lost, the Warning is still written, and the
+            // session is still ended below. Nothing may leave this method: it runs on the timer's thread, where
+            // an exception ends the process.
         }
 
+        AudioSocketLog.SessionUnserved(_logger, session.ChannelId, _options.UnservedSessionTimeout);
         _ = EndBoundedAsync(session);
     }
 

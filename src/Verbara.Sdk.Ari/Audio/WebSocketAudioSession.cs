@@ -343,7 +343,15 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
             if (Volatile.Read(ref _disposed) == 0)
             {
                 WebSocketAudioSessionLog.TransportFailed(_logger, ex, ChannelId);
-                AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.WebSocketTransport);
+                try
+                {
+                    AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.WebSocketTransport);
+                }
+                catch (Exception listenerFailure) when (listenerFailure is not OutOfMemoryException)
+                {
+                    // A host's metric listener failed: the measurement is lost, and the ending still reads as a failure.
+                }
+
                 transportFailed = true;
                 Volatile.Write(ref _transportFailed, 1);
                 _pumpVerdict.TrySetResult(false);
