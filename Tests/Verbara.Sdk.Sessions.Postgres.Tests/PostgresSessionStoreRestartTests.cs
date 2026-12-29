@@ -12,6 +12,7 @@ namespace Verbara.Sdk.Sessions.Postgres.Tests;
 public sealed class PostgresSessionStoreRestartTests : IClassFixture<RestartablePostgres>
 {
     private const int PoolSize = 5;
+    private const string ItIsCaughtItself = "the caller must catch the lost connection itself, not find it in an InnerException";
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
     private readonly RestartablePostgres _postgres;
@@ -41,15 +42,28 @@ public sealed class PostgresSessionStoreRestartTests : IClassFixture<Restartable
     }
 
     [Fact]
-    public Task SaveAsync_ShouldFailWithTheServersErrorAndRecover_WhenPostgresRestartsUnderIt() =>
-        RestartUnderAsync(["s00"], "s00", static (store, sessions) => store.SaveAsync(sessions[0], CancellationToken.None));
+    public async Task SaveAsync_ShouldFailWithTheServersErrorAndRecover_WhenPostgresRestartsUnderIt()
+    {
+        var caught = await RestartUnderAsync(["s00"], "s00",
+            static (store, sessions) => store.SaveAsync(sessions[0], CancellationToken.None));
+
+        caught.Should().BeAssignableTo<NpgsqlException>(ItIsCaughtItself).Which.SqlState.Should().Be("57P01");
+    }
 
     [Fact]
-    public Task SaveBatchAsync_ShouldFailWithTheServersErrorAndRecover_WhenPostgresRestartsUnderIt() =>
-        RestartUnderAsync([.. Enumerable.Range(0, 10).Select(static i => $"s{i:D2}")], "s05",
+    public async Task SaveBatchAsync_ShouldFailWithTheServersErrorAndRecover_WhenPostgresRestartsUnderIt()
+    {
+        var caught = await RestartUnderAsync([.. Enumerable.Range(0, 10).Select(static i => $"s{i:D2}")], "s05",
             static (store, sessions) => store.SaveBatchAsync(sessions, CancellationToken.None));
 
-    private async Task RestartUnderAsync(string[] ids, string lockedId, Func<PostgresSessionStore, CallSession[], ValueTask> save)
+        caught.Should().BeAssignableTo<NpgsqlException>(ItIsCaughtItself).Which.SqlState.Should().Be("57P01");
+    }
+
+    /// <summary>
+    /// Restarts Postgres while <paramref name="save"/> waits on the lock of <paramref name="lockedId"/>, checks that it wrote
+    /// nothing and that the same store and its pool work again, and returns what the save's caller caught.
+    /// </summary>
+    private async Task<Exception?> RestartUnderAsync(string[] ids, string lockedId, Func<PostgresSessionStore, CallSession[], ValueTask> save)
     {
         await _server.ExecAsync("TRUNCATE asterisk_call_sessions");
         await using var dataSource = CreateDataSource();
@@ -63,17 +77,16 @@ public sealed class PostgresSessionStoreRestartTests : IClassFixture<Restartable
             SELECT 1 FROM asterisk_call_sessions WHERE session_id = '{lockedId}' FOR UPDATE;
             PREPARE TRANSACTION '{_application}';
             """);
+        Exception? caught;
         try
         {
             var write = save(store, [.. ids.Select(static id => Session(id, "new"))]).AsTask();
             await _server.WaitForLockAsync(_application);
 
             var restart = _postgres.RestartAsync();
-            var caught = await Record.ExceptionAsync(() => write.WaitAsync(Bound, TestContext.Current.CancellationToken));
+            caught = await Record.ExceptionAsync(() => write.WaitAsync(Bound, TestContext.Current.CancellationToken));
             await restart;
 
-            caught.Should().BeAssignableTo<NpgsqlException>("the caller must catch the lost connection itself, not find it in an InnerException")
-                .Which.SqlState.Should().Be("57P01");
             (await _server.ScalarAsync("SELECT count(*) FROM asterisk_call_sessions WHERE server_id = 'new'"))
                 .Should().Be(0L, "the save that failed wrote nothing");
             await RetryUntilItWorksAsync(() => store.SaveAsync(Session("after", "after"), TestContext.Current.CancellationToken).AsTask());
@@ -86,6 +99,7 @@ public sealed class PostgresSessionStoreRestartTests : IClassFixture<Restartable
         }
 
         await AssertThePoolIsWholeAsync(dataSource);
+        return caught;
     }
 
     /// <summary>
