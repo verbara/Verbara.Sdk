@@ -70,6 +70,21 @@ public sealed class AgiChannelFencedCommandTests
             "GET DATA \"beep\" 3000 4", FenceSent, Control, FenceSent);
     }
 
+    /// <summary>Written for the test: Asterisk was measured sending an interim line for <c>GOSUB</c> only.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task GetDataAsync_ShouldReadTheReplyAfterIt_WhenAnInterimLineComesFirst()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            $"100 result=0 Trying...\n200 result=12\n{AgiExecCapture.Fence}\n200 result=1 (alive)\n{AgiExecCapture.Fence}\n", ct);
+
+        var result = await replay.Channel.GetDataAsync("beep", cancellationToken: ct);
+
+        result.Should().Be(new AgiDigitsResult("12", false), "a 100 line announces the reply and is not the reply");
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
+        AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("GET DATA \"beep\"", FenceSent, Control, FenceSent);
+    }
+
     /// <summary>A control: a refusal is answered without a fence, before and after.</summary>
     [Theory(Timeout = 30_000)]
     [InlineData("511 Command Not Permitted on a dead channel or intercept routine", typeof(AgiHangupException))]
@@ -225,6 +240,7 @@ public sealed class AgiChannelFencedCommandTests
     [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\ng1{FENCE}\n", "200 result=1 (speech) endpos=0\ng1")]
     [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\r\ng1\r\n{FENCE}\n", "200 result=1 (speech) endpos=0\r\ng1")] // the last CR ends the line
     [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\ng1\r{FENCE}\n", "200 result=1 (speech) endpos=0\ng1\r")] // before the echo it is text
+    [InlineData("SPEECH RECOGNIZE", "200 result=1 (speech) endpos=0\nHANGUP\ng1{FENCE}\n", "200 result=1 (speech) endpos=0\nHANGUP\ng1")] // text follows HANGUP: no notice
     public async Task SendCommandAsync_ShouldReturnEveryLineWithoutThrowing_WhenATypedCommandsReplyIsSplitOrGluedToTheEcho(
         string command, string replies, string rawLine)
     {
@@ -235,6 +251,7 @@ public sealed class AgiChannelFencedCommandTests
         var next = await replay.Channel.GetVariableAsync("CELLMARK", ct);
 
         reply.RawLine.Should().Be(rawLine);
+        replay.Channel.HangupNoticeReceived.Should().BeFalse();
         next.Should().Be("alive");
         AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal(
             CommandOf(command).BuildCommand(), FenceSent, Control, FenceSent);
@@ -317,6 +334,26 @@ public sealed class AgiChannelFencedCommandTests
         var sentAfter = await CommandAfterACancelBeforeTheReplyAsync((channel, token) => channel.SendCommandAsync(CommandOf(command), token).AsTask(), ct);
 
         sentAfter.Should().BeNull("no fence, and nothing after it");
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("SPEECH RECOGNIZE", "a speech read")]
+    [InlineData("RECEIVE TEXT", "a text read")]
+    [InlineData("GET DATA", "a digits read")]
+    public async Task SendCommandAsync_ShouldNameTheReadThatStoppedTheChannel_WhenCalledAfterItWasCancelled(string command, string name)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var sending = peer.Channel.SendCommandAsync(CommandOf(command), cts.Token).AsTask();
+        await peer.NextCommandAsync(ct);
+        await cts.CancelAsync();
+        var cancelled = async () => await sending;
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+        var next = async () => await peer.Channel.SendCommandAsync("NOOP", ct).AsTask().WaitAsync(Limit, ct);
+
+        await next.Should().ThrowExactlyAsync<AgiException>().WithMessage($"*out of step*{name} was cancelled*");
     }
 
     /// <summary>A control: a refusal is answered without a fence, before and after.</summary>

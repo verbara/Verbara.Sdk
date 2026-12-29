@@ -157,6 +157,22 @@ public sealed class AgiChannelSpeechTextReadTests
         AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Should().Equal("RECEIVE TEXT 3000", FenceSent);
     }
 
+    /// <summary>A text can go on over later lines, so it is whole before a notice once its last line ends in <c>)</c>.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("200 result=1 (a\nb)\nHANGUP\n", true)]
+    [InlineData("200 result=1 (a\nb\nHANGUP\n", false)] // no line ends the text: HANGUP may be part of it
+    public async Task ReceiveTextAsync_ShouldReadTheLastLineAsANoticeOnlyAfterAWholeText_WhenTheStreamEnds(string replies, bool whole)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(replies, ct);
+
+        var read = async () => await replay.Channel.ReceiveTextAsync(ThreeSeconds, ct);
+
+        (await read.Should().ThrowAsync<AgiException>()).Which.Should().BeOfType(whole ? typeof(AgiHangupException) : typeof(AgiException));
+        replay.Channel.HangupNoticeReceived.Should().Be(whole);
+        await ShouldBeOutOfStepAsync(replay.Channel, ct);
+    }
+
     // ── SPEECH RECOGNIZE ────────────────────────────────────────────────────────────────────────────
 
     public static TheoryData<string, string, AgiSpeechOutcome, string, bool> SpeechRepliesByVersion()
@@ -213,6 +229,9 @@ public sealed class AgiChannelSpeechTextReadTests
 
     [Theory(Timeout = 30_000)]
     [InlineData("200 result=1 (digit) digit=5 endpos=0\nx\n{FENCE}\n", "digit=5")] // a line after a one-line form
+    [InlineData("200 result=1 (timeout) endpos=0\nzeta\n{FENCE}\n", "zeta")]
+    [InlineData("200 result=1 (hangup) endpos=0\nzeta\n{FENCE}\n", "zeta")]
+    [InlineData("200 result=0\nzeta\n{FENCE}\n", "zeta")]
     [InlineData("200 result=1 (speech) endpos=0 text0=\"zeta\"\ng1{FENCE}\n", "zeta")] // the echo glued to a line
     [InlineData("200 result=1 (other) endpos=0\n{FENCE}\n", "(other)")] // none of the command's forms
     [InlineData("200 result=01\n{FENCE}\n", "result=01")] // a longer number that starts as result=0
@@ -226,6 +245,19 @@ public sealed class AgiChannelSpeechTextReadTests
 
         (await read.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should()
             .Contain("SPEECH RECOGNIZE").And.NotContain(text).And.NotContain("200 result");
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task SpeechRecognizeAsync_ShouldRecordTheNoticeAndThrow_WhenItFollowsAReplyInNoneOfTheForms()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=1 (other) endpos=0\nHANGUP\n{FENCE}\n" + Alive, ct);
+
+        var read = async () => await replay.Channel.SpeechRecognizeAsync("beep", ThreeSeconds, ct);
+
+        await read.Should().ThrowExactlyAsync<AgiException>();
+        replay.Channel.HangupNoticeReceived.Should().BeTrue("the echo was read, so the HANGUP line right before it is a notice");
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
     }
 
@@ -344,20 +376,23 @@ public sealed class AgiChannelSpeechTextReadTests
 
         var refused = async () => await ReadAsync(replay.Channel, read, ThreeSeconds, ct);
 
-        (await refused.Should().ThrowAsync<AgiException>()).Which.Should().BeOfType(thrown);
+        var refusal = (await refused.Should().ThrowAsync<AgiException>()).Which;
+        refusal.Should().BeOfType(thrown);
+        refusal.Message.Should().NotContainAny("Not Permitted", "Invalid", "usage text");
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
         AgiExecCapture.MaskFences(await replay.SentCommandsAsync()).Skip(1).Should().Equal(Control, FenceSent);
     }
 
     [Fact(Timeout = 30_000)]
-    public async Task ReceiveTextAsync_ShouldThrowInStep_WhenTheReplyIsNotATextReply()
+    public async Task ReceiveTextAsync_ShouldThrowInStepWithoutTheReply_WhenItIsNotATextReply()
     {
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result=0\n{FENCE}\n" + Alive, ct);
+        var replay = await AgiExecCapture.OverRepliesAsync("200 result=0 (zeta)\n{FENCE}\n" + Alive, ct);
 
         var read = async () => await replay.Channel.ReceiveTextAsync(ThreeSeconds, ct);
 
-        await read.Should().ThrowExactlyAsync<AgiException>().WithMessage("*RECEIVE TEXT*");
+        (await read.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should()
+            .Contain("RECEIVE TEXT").And.NotContain("zeta").And.NotContain("200 result");
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
     }
 
@@ -384,10 +419,14 @@ public sealed class AgiChannelSpeechTextReadTests
     private const long Millisecond = TimeSpan.TicksPerMillisecond;
 
     [Theory(Timeout = 30_000)]
+    [InlineData("SPEECH RECOGNIZE", 1, "1")] // one tick: 0 would wait with no time limit
+    [InlineData("SPEECH RECOGNIZE", 21 * Second / 10, "3")] // 2.1 s
     [InlineData("SPEECH RECOGNIZE", 5 * Second / 2, "3")] // 2.5 s
     [InlineData("SPEECH RECOGNIZE", 3 * Second, "3")]
     [InlineData("SPEECH RECOGNIZE", 0, "0")]
     [InlineData("SPEECH RECOGNIZE", int.MaxValue * Second, "2147483647")]
+    [InlineData("RECEIVE TEXT", 1, "1")] // one tick: 0 would not wait
+    [InlineData("RECEIVE TEXT", 21 * Millisecond / 10, "3")] // 2.1 ms
     [InlineData("RECEIVE TEXT", 3 * Second / 2, "1500")] // 1.5 s
     [InlineData("RECEIVE TEXT", 3 * Millisecond / 2, "2")] // 1.5 ms
     [InlineData("RECEIVE TEXT", 0, "0")]
@@ -441,6 +480,14 @@ public sealed class AgiChannelSpeechTextReadTests
         await read.Should().ThrowExactlyAsync<ArgumentNullException>();
         (await replay.SentCommandsAsync()).Should().BeEmpty();
     }
+
+    // ── The result ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The outcome's zero value is <c>Speech</c>: a result built without one would read as recognized speech.</summary>
+    [Fact]
+    public void Outcome_ShouldBeRequired_WhenAResultIsBuilt() =>
+        typeof(AgiSpeechResult).GetProperty(nameof(AgiSpeechResult.Outcome))
+            .Should().BeDecoratedWith<System.Runtime.CompilerServices.RequiredMemberAttribute>();
 
     // ── The interface ───────────────────────────────────────────────────────────────────────────────
 

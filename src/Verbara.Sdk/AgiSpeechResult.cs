@@ -4,10 +4,14 @@ namespace Verbara.Sdk;
 /// What a <c>SPEECH RECOGNIZE</c> read returns (<see cref="IAgiChannel.SpeechRecognizeAsync"/>): how the read ended, and
 /// the text Asterisk sent about it.
 /// </summary>
+/// <remarks>
+/// <see cref="ToString"/> prints <see cref="Fields"/>, and so what the caller said or the key pressed: do not log the
+/// result where that must not appear.
+/// </remarks>
 public sealed record AgiSpeechResult
 {
     /// <summary>How the read ended.</summary>
-    public AgiSpeechOutcome Outcome { get; init; }
+    public required AgiSpeechOutcome Outcome { get; init; }
 
     /// <summary>
     /// The text of the reply after the word in parentheses (after <c>result=0</c> for
@@ -16,10 +20,15 @@ public sealed record AgiSpeechResult
     /// </summary>
     /// <remarks>
     /// <para>
-    /// For <see cref="AgiSpeechOutcome.Speech"/> it holds every result, for example
+    /// For <see cref="AgiSpeechOutcome.Speech"/> it holds the results Asterisk sent, for example
     /// <c>endpos=0 results=1 score0=900 text0="a b" grammar0=g1</c>; for <see cref="AgiSpeechOutcome.Digit"/>,
     /// <c>digit=5 endpos=0</c>; for <see cref="AgiSpeechOutcome.Timeout"/> and <see cref="AgiSpeechOutcome.Hangup"/>,
     /// <c>endpos=0</c>.
+    /// </para>
+    /// <para>
+    /// Asterisk writes the results, from <c>score0=</c> on, into a buffer of 4096 bytes and drops what does not fit. The
+    /// reply does not say so, and <c>results=</c> still counts every result, so long results can arrive cut here with no
+    /// error. Read in the source of Asterisk 22.12.0, 23.6.0 and 24.0.0, not measured.
     /// </para>
     /// <para>
     /// It is not split into fields: Asterisk does not escape a <c>"</c> or a line feed in the text and the grammar the
