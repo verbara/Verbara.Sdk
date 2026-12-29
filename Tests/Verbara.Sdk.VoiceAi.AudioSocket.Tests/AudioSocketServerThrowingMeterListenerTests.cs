@@ -1,0 +1,68 @@
+using FluentAssertions;
+using FluentAssertions.Execution;
+using Microsoft.Extensions.Logging.Abstractions;
+using Verbara.Sdk.Tests.Shared.Metrics;
+using Verbara.Sdk.Tests.Shared.Timing;
+
+namespace Verbara.Sdk.VoiceAi.AudioSocket.Tests;
+
+/// <summary>
+/// A host metric listener that throws when the server's gauge is published, or on the unserved count, costs that
+/// measurement and nothing else.
+/// </summary>
+[Collection(AudioSocketConnectionMetricsGroup.Name)]
+public sealed class AudioSocketServerThrowingMeterListenerTests
+{
+    /// <summary>Upper bound on any single wait. Reaching it is a failure, never a pace.</summary>
+    private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
+
+    private const string MeterName = "Verbara.Sdk.VoiceAi.AudioSocket";
+
+    [Fact]
+    public async Task StartAsync_ShouldServe_WhenAMeterListenerThrowsOnTheGauge()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnPublication(MeterName, "audiosocket.sessions.active");
+        await using var server = new AudioSocketServer(
+            new AudioSocketOptions { ListenAddress = "127.0.0.1", Port = 0 }, NullLogger<AudioSocketServer>.Instance);
+        var sessions = SessionStartedProbe.SubscribeTo(server);
+
+        // Act
+        var start = await Record.ExceptionAsync(() => server.StartAsync(TestContext.Current.CancellationToken));
+
+        // Assert
+        start.Should().BeNull("the port is bound, and only the gauge failed");
+        listener.Hits.Should().Be(1);
+        var channelId = Guid.NewGuid();
+        await using var peer = await AudioSocketPeer.ConnectAsync(server, channelId, TestContext.Current.CancellationToken);
+        (await BoundedWait.EndsWithinAsync(sessions.Started(channelId), SignalTimeout)).Should().BeTrue("the server accepts and serves");
+    }
+
+    [Fact]
+    public async Task OnUnserved_ShouldHangUp_WhenAMeterListenerThrowsOnTheCount()
+    {
+        // Arrange — one subscriber that keeps the session and never touches it
+        var timeout = TimeSpan.FromSeconds(10);
+        using var listener = ThrowingMeterListener.OnMeasurement(MeterName, "audiosocket.sessions.unserved");
+        await using var rig = await UnservedSessionRig.StartAsync(timeout);
+        rig.Server.OnSessionStarted += static _ => ValueTask.CompletedTask;
+        await using var peer = await rig.ConnectAsync();
+        await rig.DecidedAsync(peer);
+
+        // Act — the timer's callback runs inside Advance
+        var escaped = Record.Exception(() => rig.Clock.Advance(timeout));
+
+        // Assert
+        using (new AssertionScope())
+        {
+            escaped.Should().BeNull("nothing may leave a timer's callback");
+            listener.Hits.Should().Be(1);
+            rig.UnservedWarnings.Should().ContainSingle();
+            (await BoundedWait.EndsWithinAsync(peer.Read, SignalTimeout)).Should().BeTrue("the session is hung up");
+        }
+
+        var read = await peer.Read;
+        read.Bytes.Should().Equal(UnservedSessionRig.HangupFrame);
+        read.ClosedByServer.Should().BeTrue("the connection is closed after the frame");
+    }
+}
