@@ -797,6 +797,15 @@ session without it, as they did before for a session nobody ended. Each process 
 writes the entry when it ends a session. No public API changes; the save costs the same against 2.11.0. See
 [the migration guide](docs/guides/migration-2.12.0.md#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid).
 
+### Fixed: a Postgres batch save that fails throws the database's error (#PRNUM)
+
+- **`PostgresSessionStore.SaveBatchAsync` throws what ended the batch.** When the connection was lost in the middle of a
+  batch (Postgres restarted, for example) it threw an `ObjectDisposedException` about its transaction; when Postgres
+  refused the commit, an `InvalidOperationException`. Both are now the `NpgsqlException` that `SaveAsync` already throws,
+  usually a `PostgresException` with its `SqlState`. Refused statements and cancellations throw what they threw.
+- **Code that catches either of the two old types around a batch save must catch `NpgsqlException`.** See
+  [the migration guide](docs/guides/migration-2.12.0.md#in-postgres-a-batch-save-that-fails-throws-the-databases-error).
+
 ### Changed — BREAKING: a provider reply missing a field its contract requires is rejected, not read as empty (#698)
 
 Twelve reply fields that the providers' published contracts require are now checked on arrival. An absent, renamed or
