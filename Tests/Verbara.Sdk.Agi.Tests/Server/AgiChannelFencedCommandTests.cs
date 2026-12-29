@@ -430,10 +430,9 @@ public sealed class AgiChannelFencedCommandTests
 
     internal static async Task<string> ShouldSendTheFenceAsync(LivePeer peer, CancellationToken ct)
     {
-        var command = await peer.CommandWithinAsync(Limit, ct);
-        var text = command is null ? null : AgiExecCapture.FenceTextOf(command);
-        text.Should().NotBeNull("the fence follows the first line of the reply");
-        return text!;
+        var command = await peer.CommandWithinAsync(Limit, ct) ?? "<no command>";
+        return AgiExecCapture.FenceTextOf(command)
+            ?? throw new Xunit.Sdk.XunitException($"The fence must follow the first line of the reply, but the channel sent: {command}");
     }
 
     /// <summary>Answers the channel's next command with <paramref name="reply"/>, then its fence with the echo.</summary>
