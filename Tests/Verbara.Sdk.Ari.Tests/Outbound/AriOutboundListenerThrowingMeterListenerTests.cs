@@ -57,22 +57,22 @@ public sealed class AriOutboundListenerThrowingMeterListenerTests
         using var metrics = ThrowingMeterListener.OnMeasurement(MeterName, SubscriberFaults);
         var log = new FailingHostLog(HostLoggerFailure.None);
         await using var listener = CreateListener(log);
-        var announced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var announced = new TaskCompletionSource<AriOutboundConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var throwing = new SingleAssignmentDisposable();
         using var later = new SingleAssignmentDisposable();
-        using var observer = listener.OnConnectionAccepted.Subscribe(connection =>
+        using var observer = listener.OnConnectionAccepted.Subscribe(accepted =>
         {
-            throwing.Disposable = connection.Events.Subscribe(
+            throwing.Disposable = accepted.Events.Subscribe(
                 static _ => { }, static () => throw new InvalidOperationException("observer"));
-            later.Disposable = connection.Events.Subscribe(static _ => { }, () => completed.TrySetResult());
-            announced.TrySetResult();
+            later.Disposable = accepted.Events.Subscribe(static _ => { }, () => completed.TrySetResult());
+            announced.TrySetResult(accepted);
         });
         await listener.StartAsync(TestContext.Current.CancellationToken);
         using var peer = new ClientWebSocket();
         await peer.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.BoundPort}/ari/events?app=app"), TestContext.Current.CancellationToken)
             .WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
-        await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        var connection = await announced.Task.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
 
         // Act
         await peer.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, TestContext.Current.CancellationToken);
@@ -84,6 +84,8 @@ public sealed class AriOutboundListenerThrowingMeterListenerTests
             told.Should().BeTrue("the later observer is told the connection's events are over");
             metrics.Hits.Should().Be(1);
             log.LinesOf("EventsObserverFault").Should().ContainSingle("the Warning is still written");
+            connection.IsConnected.Should().BeFalse("the connection is released");
+            listener.ActiveConnections.Should().BeEmpty("the connection is no longer listed");
         }
     }
 
