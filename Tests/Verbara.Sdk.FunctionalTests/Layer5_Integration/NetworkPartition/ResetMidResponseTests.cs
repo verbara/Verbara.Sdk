@@ -40,10 +40,11 @@ public sealed class ResetMidResponseTests : FunctionalTestBase
 
         try
         {
-            // 1 KB every 100 ms, so a response of many KB arrives for seconds. Toxiproxy flushes what a toxic holds when
-            // another is added right after it; the idle one in between takes that, and the slow one keeps its pace.
+            // 1 KB a second, so a response of many KB is still arriving when a test process that stalled resets it. Toxiproxy
+            // flushes what a toxic holds when another is added right after it; the idle one in between takes that, and the
+            // slow one keeps its pace.
             await ToxiproxyControl.AddToxicAsync(ProxyName, Slow, "bandwidth", "downstream",
-                new Dictionary<string, object> { ["rate"] = 10 });
+                new Dictionary<string, object> { ["rate"] = 1 });
             await ToxiproxyControl.AddToxicAsync(ProxyName, Joint, "latency", "downstream",
                 new Dictionary<string, object> { ["latency"] = 0 });
 

@@ -91,10 +91,18 @@ internal sealed class BridgeUnderOutage : IAsyncDisposable
     public static async Task<BridgeUnderOutage> StartAsync(RestartableNats nats, CancellationToken cancellationToken)
     {
         var run = new BridgeUnderOutage(nats);
-        await run._observer.ConnectAsync();
-        run._observing = run.ObserveAsync();
-        await run._host.StartAsync(cancellationToken);
-        return run;
+        try
+        {
+            await run._observer.ConnectAsync();
+            run._observing = run.ObserveAsync();
+            await run._host.StartAsync(cancellationToken);
+            return run;
+        }
+        catch
+        {
+            await run.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Whether the broker lists the observer's subscription: from then on, what it takes in reaches the observer.</summary>

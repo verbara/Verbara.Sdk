@@ -20,17 +20,19 @@ public sealed class HalfOpenConnectionTests : FunctionalTestBase
     private const string ProxyName = ToxiproxyFixture.AmiProxyName;
     private const string ToxicName = "half-open";
 
-    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(2);
+    // Long enough that a test process that stalls for some seconds still sees the fault in place before the heartbeat does.
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(8);
 
-    // One interval, plus the 2 s an action waits for its answer (shorter than HeartbeatTimeout), plus 1 s.
-    private static readonly TimeSpan DetectionBound = TimeSpan.FromSeconds(5);
+    // One interval, plus the 2 s an action waits for its answer (shorter than HeartbeatTimeout), plus 7 s for a machine
+    // that stalls. A client that needed a second unanswered ping would take 18 s.
+    private static readonly TimeSpan DetectionBound = TimeSpan.FromSeconds(17);
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task Heartbeat_ShouldDetectAndReconnect_WhenOnlyWhatTheClientSendsIsLost()
     {
         var marker = $"half-open-{Guid.NewGuid():N}";
-        await using var other = AmiConnectionFactory.Create(LoggerFactory);
+        await using var other = AmiConnectionFactory.Create(LoggerFactory, static opts => opts.DefaultResponseTimeout = Bound);
         await other.ConnectAsync(TestContext.Current.CancellationToken);
         await using var connection = CreateObserved();
         var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

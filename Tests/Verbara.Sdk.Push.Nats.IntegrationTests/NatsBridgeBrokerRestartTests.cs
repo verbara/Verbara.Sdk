@@ -24,6 +24,7 @@ public sealed class NatsBridgeBrokerRestartTests(RestartableNats nats) : IClassF
         await using var run = await StartAsync();
 
         await nats.StopAsync();
+        (await HoldsAsync(() => run.SawTheCutAt != 0)).Should().BeTrue("the bridge lost the connection it had");
         await BringTheBrokerBackAsync(run);
         await nats.LetBridgeInAsync();
         var published = run.Published.Count;
@@ -77,13 +78,22 @@ public sealed class NatsBridgeBrokerRestartTests(RestartableNats nats) : IClassF
     private async Task<BridgeUnderOutage> StartAsync()
     {
         var run = await BridgeUnderOutage.StartAsync(nats, TestContext.Current.CancellationToken);
-        (await HoldsAsync(run.IsObserverListedAsync)).Should().BeTrue("the observer is subscribed");
-        (await HoldsAsync(async () =>
+        try
         {
-            await run.PublishAsync();
-            return run.Received.Count > 0;
-        })).Should().BeTrue("the bridge delivers before the outage");
-        return run;
+            (await HoldsAsync(run.IsObserverListedAsync)).Should().BeTrue("the observer is subscribed");
+            (await HoldsAsync(async () =>
+            {
+                await run.PublishAsync();
+                return run.Received.Count > 0;
+            })).Should().BeTrue("the bridge delivers before the outage");
+            return run;
+        }
+        catch
+        {
+            // Left running, its bridge would come back to the broker the next test uses, under the same name.
+            await run.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Starts the broker and lets the observer in first; returns once whatever the broker takes in reaches it.</summary>
