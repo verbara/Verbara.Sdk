@@ -224,7 +224,16 @@ internal sealed class AudioSocketSession : IAudioStream
                         case AudioFrameType.Error:
                             // Error and then Disconnected, in this one step: the disposal publishes the
                             // ending only when no one has, so a Disconnected left to it would be lost.
-                            AudioStreamMetrics.ErrorFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            try
+                            {
+                                AudioStreamMetrics.ErrorFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                // A host's metric listener failed: the measurement is lost, and the ending still reads as
+                                // an error. Past this, the read's own end would publish a plain disconnect.
+                            }
+
                             RetireUnservedClock();
                             _state.TryEnd(error: true);
                             _audioInChannel.Writer.TryComplete();

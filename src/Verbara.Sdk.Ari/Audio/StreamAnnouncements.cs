@@ -25,8 +25,8 @@ internal static partial class StreamAnnouncementsLog
 /// no site to forget; the composite, which forwards from each server's announcement, inherits it. A subscription
 /// composed through an Rx operator is ended by that operator on its first failure; the guard reports that one failure
 /// and cannot keep it alive.</para>
-/// <para>The fault is counted before it is logged, and an exception the logger throws on the report (a host provider
-/// that fails) is dropped. <see cref="OutOfMemoryException"/> is not caught.</para>
+/// <para>The fault is counted before it is logged, and what the host's metric listener throws on the count, or its
+/// logger on the line, is dropped: neither costs the other. <see cref="OutOfMemoryException"/> is not caught.</para>
 /// </remarks>
 internal sealed class StreamAnnouncements : IObservable<IAudioStream>, IDisposable
 {
@@ -63,7 +63,16 @@ internal sealed class StreamAnnouncements : IObservable<IAudioStream>, IDisposab
     // One failure of an observer: counted once, then written once at Warning. A null stream is the completion.
     private void Report(Exception failure, IAudioStream? stream)
     {
-        AudioStreamMetrics.StreamConnectedSubscriberFaults.Add(1, _transport);
+        try
+        {
+            AudioStreamMetrics.StreamConnectedSubscriberFaults.Add(1, _transport);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed: the measurement is lost, the line below is still written, and the
+            // connection, a disposal and the other observers go on.
+        }
+
         try
         {
             if (stream is null)
@@ -73,8 +82,8 @@ internal sealed class StreamAnnouncements : IObservable<IAudioStream>, IDisposab
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The host's logger failed on the report: the fault stays counted, and the connection, a disposal and the
-            // other observers go on.
+            // The host's logger failed on the report: the line is lost, and the connection, a disposal and the other
+            // observers go on.
         }
     }
 

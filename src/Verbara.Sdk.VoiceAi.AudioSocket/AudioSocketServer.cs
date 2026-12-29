@@ -1166,7 +1166,16 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
         // disposal must still run its own stop.
         await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
         _cts?.Dispose();
-        _instanceMeter.Dispose();
+        try
+        {
+            _instanceMeter.Dispose();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed when it was told the gauge is gone. The server is already down, and the
+            // disposal finishes.
+        }
+
         _listener = null;
         Volatile.Write(ref _released, 1);
     }

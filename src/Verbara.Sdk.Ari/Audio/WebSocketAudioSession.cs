@@ -780,10 +780,20 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
     }
 
     // One failure of a ControlMessages subscriber: counted once, then written once at Warning, with the exception.
-    // A null message is the completion. The count comes first, so a logger that fails on the line loses only the line.
+    // A null message is the completion. A metric listener that fails on the count loses only the count, and a logger that
+    // fails on the line only the line.
     private void ReportControlSubscriberFailure(Exception exception, ChanWebSocketControlMessage? message)
     {
-        AudioStreamMetrics.ControlMessageSubscriberFaults.Add(1);
+        try
+        {
+            AudioStreamMetrics.ControlMessageSubscriberFaults.Add(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed: the measurement is lost, the line below is still written, and the read
+            // pump, a disposal and the other subscribers go on.
+        }
+
         try
         {
             if (message is null)
@@ -793,8 +803,8 @@ internal sealed class WebSocketAudioSession : IChanWebSocketSession
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The host's logger failed on the report: the fault stays counted, and the read pump, a disposal and the
-            // other subscribers go on.
+            // The host's logger failed on the report: the line is lost, and the read pump, a disposal and the other
+            // subscribers go on.
         }
     }
 
