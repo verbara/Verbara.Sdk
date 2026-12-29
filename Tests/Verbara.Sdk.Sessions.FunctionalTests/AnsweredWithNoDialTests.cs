@@ -99,15 +99,56 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
             + $"is handed it that way. Measured: {Describe(session)}");
     }
 
+    // --- the answered call whose hang-up reports no cause ----------------------------------------
+
+    /// <summary>
+    /// Asterisk sends cause 0 (not defined) on many ordinary endings. The call is counted as completed and keeps that
+    /// cause, on the call and on its call-ended event, which is what tells it from a normal clearing.
+    /// </summary>
+    [Fact]
+    public void Hangup_ShouldCountTheCallCompletedAndKeepItsCause_WhenTheDialplanAnsweredItAndItHangsUpWithCause0()
+    {
+        var session = GivenAnInboundCallInItsInitialState();
+        _fixture.SimulateAnswer(CallerUid);
+
+        using var measurements = new SessionMeasurements();
+        _fixture.SimulateHangup(CallerUid, HangupCause.NotDefined);
+
+        var measured = measurements.Describe();
+        new
+        {
+            session.State,
+            session.HangupCause,
+            Endings = string.Join(";", EndingsOf(session).Select(e => $"{e.FinalState}/{e.Cause}")),
+            HasEndingMarker = session.Metadata.ContainsKey(CallSessionManager.EndingProvenanceKey),
+            CountedCompletedOnce = measured.Split(',').Contains("sessions.completed=1"),
+            CountedFailed = measured.Contains("sessions.failed", StringComparison.Ordinal),
+        }.Should().BeEquivalentTo(
+            new
+            {
+                State = CallSessionState.Completed,
+                HangupCause = (HangupCause?)HangupCause.NotDefined,
+                Endings = "Completed/NotDefined",
+                HasEndingMarker = false,
+                CountedCompletedOnce = true,
+                CountedFailed = false,
+            },
+            "a cause of 0 says nothing about the call, and the SDK observed its answer: it took place and is over. "
+            + $"Measured: {measured} {Describe(session)}");
+    }
+
     // --- the answered call that hangs up abnormally ----------------------------------------------
 
-    [Fact]
-    public void Hangup_ShouldEndTheCallFailed_WhenTheDialplanAnsweredItAndItHangsUpWithACauseOtherThanNormalClearing()
+    [Theory]
+    [InlineData(HangupCause.NormalTemporaryFailure)]
+    [InlineData(HangupCause.CallRejected)]
+    public void Hangup_ShouldEndTheCallFailed_WhenTheDialplanAnsweredItAndItHangsUpWithACauseOtherThanNormalClearingOrNotDefined(
+        HangupCause cause)
     {
         var session = GivenAnInboundCallInItsInitialState();
 
         _fixture.SimulateAnswer(CallerUid);
-        _fixture.SimulateHangup(CallerUid, HangupCause.NormalTemporaryFailure);
+        _fixture.SimulateHangup(CallerUid, cause);
 
         new
         {
@@ -115,8 +156,8 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
             session.HangupCause,
             Endings = EndingsOf(session).Count,
         }.Should().BeEquivalentTo(
-            new { State = CallSessionState.Failed, HangupCause = (HangupCause?)HangupCause.NormalTemporaryFailure, Endings = 1 },
-            "a cause other than normal clearing ends an answered call failed, the rule a connected call already "
+            new { State = CallSessionState.Failed, HangupCause = (HangupCause?)cause, Endings = 1 },
+            "a cause that is neither normal clearing nor 0 ends an answered call failed, the rule a connected call already "
             + $"follows. Measured: {Describe(session)}");
     }
 
@@ -159,17 +200,20 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
 
     // --- the call that was never answered --------------------------------------------------------
 
-    [Fact]
-    public void Hangup_ShouldEndTheCallFailedWithNoConnectedOrTalkTime_WhenTheCallWasNeverAnswered()
+    [Theory]
+    [InlineData(HangupCause.NormalClearing)]
+    [InlineData(HangupCause.NotDefined)]
+    public void Hangup_ShouldEndTheCallFailedWithNoConnectedOrTalkTime_WhenTheCallWasNeverAnswered(HangupCause cause)
     {
         var session = GivenAnInboundCallInItsInitialState();
 
-        _fixture.SimulateHangup(CallerUid, HangupCause.NormalClearing);
+        _fixture.SimulateHangup(CallerUid, cause);
 
         var endings = EndingsOf(session);
         new
         {
             session.State,
+            session.HangupCause,
             ConnectedAtIsSet = session.ConnectedAt.HasValue,
             TalkTimeIsSet = session.TalkTime.HasValue,
             Endings = endings.Count,
@@ -178,6 +222,7 @@ public sealed class AnsweredWithNoDialTests : IAsyncLifetime
             new
             {
                 State = CallSessionState.Failed,
+                HangupCause = (HangupCause?)cause,
                 ConnectedAtIsSet = false,
                 TalkTimeIsSet = false,
                 Endings = 1,

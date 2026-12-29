@@ -51,6 +51,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions` | [A held channel's hold ends at its hang-up while the call goes on](#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A caller who leaves a queue by its exit key ends the visit unanswered](#a-caller-who-leaves-a-queue-by-its-exit-key-ends-the-visit-unanswered) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A call only the PBX answered is not connected](#a-call-only-the-pbx-answered-is-not-connected) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [An answered call whose hang-up reports no cause ends completed](#an-answered-call-whose-hang-up-reports-no-cause-ends-completed) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A call whose other party leaves is left alone](#a-call-whose-other-party-leaves-is-left-alone) | new state, new event, new members, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A stored session that cannot be read is skipped by a list read and by the maintenance](#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
@@ -1786,7 +1787,7 @@ by `Answer()`) no longer counts as connected. Its caller's answer is recorded on
 
 | The call | 2.11.x | 2.12.0 |
 |---|---|---|
-| An IVR call that hangs up normally, never dialing anyone | `Completed`, `ConnectedAt` = the answer, a `WaitTime` and a `TalkTime` | `Completed`, `PbxAnsweredAt` = the answer, no `ConnectedAt`, `WaitTime` or `TalkTime` |
+| An IVR call that hangs up with cause 16, never dialing anyone | `Completed`, `ConnectedAt` = the answer, a `WaitTime` and a `TalkTime` | `Completed`, `PbxAnsweredAt` = the answer, no `ConnectedAt`, `WaitTime` or `TalkTime` |
 | A `Dial()` nobody answered, then the dialplan's `Answer()`, then a normal hang-up | `Connected` at the answer, one `CallConnectedEvent`, `Completed` | stays `Dialing` (`Ringing` if the dialed party rang), no `CallConnectedEvent`, `Failed` |
 
 The answer is read as the PBX's only when every dial the caller's channel placed ended unanswered, no queue visit of
@@ -1800,6 +1801,32 @@ caller moved to another channel) is handled as before and records no `PbxAnswere
 `CallConnectedEvent`s per call.
 
 **What to do.** Read `PbxAnsweredAt` for "the PBX picked up", and `ConnectedAt` for "a person answered".
+
+### An answered call whose hang-up reports no cause ends completed
+
+**What changed.** Asterisk reports hang-up cause 0, "not defined", on many ordinary endings: an application that returns,
+an AMI `Hangup` action that names no `Cause`. A call that was answered while still in its initial state (an IVR, an
+announcement, a voice bot, an originate whose far end answers) and that no dial or queue reached now ends `Completed` on
+cause 0, as it already did on cause 16. Up to 2.11.x:
+
+| The call hangs up with cause 0 | 2.11.x | 2.12.0 |
+|---|---|---|
+| An originate whose far end answered | `Failed`, no `ConnectedAt` | `Completed`, `ConnectedAt` = the answer, a `TalkTime` |
+| A call only the PBX answered | `Failed`, no `ConnectedAt` | `Completed`, `PbxAnsweredAt` = the answer, no `ConnectedAt` or `TalkTime` |
+| A call nobody answered | `Failed` | `Failed` |
+
+The third column of the second row holds when the SDK followed the call from its start to its end. If it lost an event,
+reconnected or restored the call from a store, `ConnectedAt` is the answer, with a `TalkTime`, as on cause 16.
+
+`HangupCause` is still `NotDefined`: the SDK does not turn it into `NormalClearing`. Any other cause still ends the call
+`Failed`, and so does cause 0 on a call that was dialed, queued or left alone.
+
+**Who is affected.** Dashboards and alerts on `sessions.completed` and `sessions.failed`, and code that reads `Failed` as
+"the IVR, the bot or the broadcast did not work". The failed count drops and the completed count rises by the same number.
+
+**What to do.** If you need the old split, or want to look for faults, read the calls that ended `Completed` with
+`HangupCause == HangupCause.NotDefined`: an application that fails can leave its channel with cause 0 as well, and the
+hang-up alone does not tell it from one that returned. A dialplan that ends in `Hangup()` reports cause 16.
 
 ### A call whose other party leaves is left alone
 

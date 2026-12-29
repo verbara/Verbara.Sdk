@@ -49,6 +49,10 @@ you need it. Saves started after the stop still run under the token the host's s
 | `Completed`, `Failed` | Ended | its last channel is gone; [the ending](../../docs/guides/migration-2.12.0.md#a-connected-inbound-call-ends-on-its-callers-own-hang-up-cause) decides which |
 
 A `LeftAlone` call ends `Completed` when its caller's channel hangs up with cause 16, and `Failed` on any other cause.
+A call answered while still `Created` that no dial or queue reached (an IVR, an announcement, an originate whose far end
+answers) ends `Completed` on cause 16 and on
+[cause 0](../../docs/guides/migration-2.12.0.md#an-answered-call-whose-hang-up-reports-no-cause-ends-completed), which it
+keeps in `HangupCause` as `NotDefined`, and `Failed` on any other cause.
 
 `PbxAnsweredAt` records an answer by the PBX alone (an IVR, an announcement); it moves no state and is not a
 connection. While a call is `LeftAlone`, a hold, an end of hold, an answer or a bridge entered alone moves nothing and

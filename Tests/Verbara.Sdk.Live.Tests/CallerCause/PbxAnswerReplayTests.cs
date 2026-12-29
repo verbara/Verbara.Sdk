@@ -3,6 +3,7 @@ using FluentAssertions.Execution;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Tests.Harness;
 using Verbara.Sdk.Sessions;
+using Verbara.Sdk.Sessions.Manager;
 
 namespace Verbara.Sdk.Live.Tests.CallerCause;
 
@@ -10,7 +11,8 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// Captured calls replayed through the real connection into the session engine: the dialplan's own answer of an inbound
 /// call is recorded as the call's PBX answer time, and it is not a connection. A call that only the PBX answered ends
 /// with no connected time and no talk time; a member that answers later connects the call once; a dial or an originate
-/// that names the caller's channel keeps the answer from being the PBX's while it is open or once it answered.
+/// that names the caller's channel keeps the answer from being the PBX's while it is open or once it answered. An
+/// answered call that no dial or queue reached ends completed on a hang-up cause of 0, which it keeps.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,7 +42,10 @@ namespace Verbara.Sdk.Live.Tests.CallerCause;
 /// In both workloads the driver originates a channel that loops back into the PBX as the inbound call under test: the
 /// first channel of the step that is created ringing and is its own call. The originate (step <c>o1-1</c> of
 /// <c>dial-and-transfer-ids-*</c>, provenance in <see cref="CallerCauseEndingReplayTests"/>) is the control whose far
-/// end's answer stays a connection. Every frame is replayed as recorded.
+/// end's answer stays a connection. Step <c>o3-1</c> of the same recordings originates the endpoint into an application
+/// that returns, and step <c>R1</c> of <c>conference-relief-cause-*</c> (<see cref="ConferenceReliefCapture"/>) relieves a
+/// conference participant: every channel of the first, and the relieved participant, hang up with cause 0. Every frame is
+/// replayed as recorded.
 /// </para>
 /// </remarks>
 public sealed class PbxAnswerReplayTests
@@ -59,6 +64,22 @@ public sealed class PbxAnswerReplayTests
             .First(f => f.Is("Newchannel") && f.Header("Uniqueid") == f.Header("Linkedid")
                 && f.Header("ChannelState") == "4")
             .Header("Uniqueid")!;
+
+    /// <summary>
+    /// The call took place and is over, and its ending keeps the cause Asterisk sent: completed, not defined, with no
+    /// reload marker, and one call-ended event that says the same.
+    /// </summary>
+    private static void ShouldEndCompletedKeepingCause0(CallerCauseRig rig, CallSession call, bool talkTime, string because)
+    {
+        var endings = string.Join(";", rig.Events.OfType<CallEndedEvent>().Where(e => e.SessionId == call.SessionId)
+            .Select(e => $"{e.FinalState}/{e.Cause}/talk={e.TalkTime.HasValue}"));
+        call.Events.Should().NotContain(e => e.Type == CallSessionEventType.Dialing || e.Type == CallSessionEventType.QueueJoined
+            || e.Type == CallSessionEventType.Connected, "premise: the call never left its initial state, {0}", because);
+        call.State.Should().Be(CallSessionState.Completed, because);
+        call.HangupCause.Should().Be(HangupCause.NotDefined, "the cause is the one Asterisk sent, {0}", because);
+        call.Metadata.Should().NotContainKey(CallSessionManager.EndingProvenanceKey, "its hang-up was observed, {0}", because);
+        endings.Should().Be($"Completed/NotDefined/talk={talkTime}", because);
+    }
 
     /// <summary>The ended inbound call of <paramref name="step"/> and how many call-connected events it published.</summary>
     private static async Task<(CallSession Call, int Connected)> ReplayAsync(IReadOnlyList<CapturedFrame> frames,
@@ -98,6 +119,65 @@ public sealed class PbxAnswerReplayTests
         connected.Should().Be(0);
         call.ConnectedAt.Should().BeNull();
         call.TalkTime.Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(Images))]
+    public async Task Ending_ShouldBeCompletedWithNoConnectedTime_WhenTheCapturedCallOnlyThePbxAnsweredHangsUpWithCause0(string image)
+    {
+        var frames = Applications(image);
+        await using var rig = await CallerCauseRig.StartAsync();
+
+        await rig.ReplayAsync(frames, "a1-1");
+
+        var call = rig.Ended(InboundCall(frames, "a1-1"));
+        using var scope = new AssertionScope();
+        ShouldEndCompletedKeepingCause0(rig, call, talkTime: false, "Playback() answered it and the caller left");
+        call.PbxAnsweredAt.Should().NotBeNull();
+        call.PbxAnsweredAt.Should().Be(call.AnsweredInInitialStateAt);
+        call.ConnectedAt.Should().BeNull("only the PBX answered");
+    }
+
+    [Theory]
+    [MemberData(nameof(Images))]
+    public async Task Ending_ShouldBeCompletedFromTheFarEndsAnswer_WhenTheCapturedOriginatesApplicationReturnsWithCause0(string image)
+    {
+        var frames = ConferenceReliefCapture.Read($"dial-and-transfer-ids-asterisk-{image}.raw");
+        var originated = ConferenceReliefCapture.Of(frames, "o3-1")
+            .First(f => f.Is("DialBegin") && f.Header("Uniqueid") is null).Header("DestUniqueid")!;
+        await using var rig = await CallerCauseRig.StartAsync();
+
+        await rig.ReplayAsync(frames, "o3-1");
+
+        var call = rig.Ended(originated);
+        var endpointsOwn = rig.Ended(InboundCall(frames, "o3-1"));
+        using var scope = new AssertionScope();
+        ShouldEndCompletedKeepingCause0(rig, call, talkTime: true, "the far end answered and the application returned");
+        call.PbxAnsweredAt.Should().BeNull("a dial named the originated channel and was open at its answer");
+        call.ConnectedAt.Should().NotBeNull("the far end's answer is the call's connected time");
+        call.ConnectedAt.Should().Be(call.AnsweredInInitialStateAt);
+        ShouldEndCompletedKeepingCause0(rig, endpointsOwn, talkTime: false, "the answering endpoint's own inbound call");
+        endpointsOwn.PbxAnsweredAt.Should().NotBeNull();
+        endpointsOwn.ConnectedAt.Should().BeNull("only the PBX answered it");
+    }
+
+    [Theory]
+    [MemberData(nameof(Images))]
+    public async Task Ending_ShouldBeCompleted_WhenTheCapturedConferenceParticipantIsRelievedAndHangsUpWithCause0(string image)
+    {
+        const string step = ConferenceReliefCapture.InboundRelief;
+        var frames = ConferenceReliefCapture.Read($"conference-relief-cause-asterisk-{image}.raw");
+        var relieved = ConferenceReliefCapture.Of(frames, step).Single(f => f.Is("ConfbridgeJoin") && f.ActionId is null)
+            .Header("Uniqueid")!;
+        await using var rig = await CallerCauseRig.StartAsync();
+
+        await rig.ReplayAsync(frames, step);
+
+        var call = rig.Ended(relieved);
+        using var scope = new AssertionScope();
+        ShouldEndCompletedKeepingCause0(rig, call, talkTime: false,
+            "the dialplan answered the participant, and entering a conference moved it out of no state");
+        call.ConnectedAt.Should().BeNull("only the PBX answered");
     }
 
     [Theory]
@@ -143,6 +223,7 @@ public sealed class PbxAnswerReplayTests
         call.PbxAnsweredAt.Should().NotBeNull("the dial that named the caller ended unanswered before its answer");
         connected.Should().Be(0, "the PBX's answer does not connect a dialing call");
         call.State.Should().Be(CallSessionState.Failed, "a call only the PBX answered after a dial nobody answered fails");
+        call.HangupCause.Should().Be(HangupCause.NotDefined, "a cause of 0 completes no call that was dialed");
         call.ConnectedAt.Should().BeNull();
         call.TalkTime.Should().BeNull();
     }
@@ -157,6 +238,7 @@ public sealed class PbxAnswerReplayTests
         call.PbxAnsweredAt.Should().NotBeNull("the queue visit had ended and its member's dial was closed unanswered");
         connected.Should().Be(0);
         call.State.Should().Be(CallSessionState.Failed, "a call never connected and back from an unanswered visit fails");
+        call.HangupCause.Should().Be(HangupCause.NotDefined, "a cause of 0 completes no call that was queued");
         call.ConnectedAt.Should().BeNull();
     }
 

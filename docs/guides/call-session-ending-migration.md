@@ -60,7 +60,10 @@ When such a call hangs up with `NormalClearing`:
 | `CallConnectedEvent` | none | none |
 | audit trail (`CallSession.Events`) | no `Connected` entry | no `Connected` entry |
 
-With any other hangup cause the call still ends `Failed`, the rule a connected call follows. A call whose answer the
+With any other hangup cause the call still ends `Failed`, the rule a connected call follows. From 2.12.0 there is one
+exception: a hang-up that reports cause 0 (`NotDefined`) ends such a call `Completed` too, and `HangupCause` keeps
+`NotDefined`; see
+[the 2.12.0 guide](migration-2.12.0.md#an-answered-call-whose-hang-up-reports-no-cause-ends-completed). A call whose answer the
 SDK never observed ends `Failed`, as before, with no connected time and no talk time; that includes a call the SDK
 first sees with its leg already up, since that is not an observed answer.
 
