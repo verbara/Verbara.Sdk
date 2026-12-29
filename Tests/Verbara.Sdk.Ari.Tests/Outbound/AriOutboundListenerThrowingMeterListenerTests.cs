@@ -59,11 +59,13 @@ public sealed class AriOutboundListenerThrowingMeterListenerTests
         await using var listener = CreateListener(log);
         var announced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var events = new CompositeDisposable();
+        using var throwing = new SingleAssignmentDisposable();
+        using var later = new SingleAssignmentDisposable();
         using var observer = listener.OnConnectionAccepted.Subscribe(connection =>
         {
-            events.Add(connection.Events.Subscribe(static _ => { }, static () => throw new InvalidOperationException("observer")));
-            events.Add(connection.Events.Subscribe(static _ => { }, () => completed.TrySetResult()));
+            throwing.Disposable = connection.Events.Subscribe(
+                static _ => { }, static () => throw new InvalidOperationException("observer"));
+            later.Disposable = connection.Events.Subscribe(static _ => { }, () => completed.TrySetResult());
             announced.TrySetResult();
         });
         await listener.StartAsync(TestContext.Current.CancellationToken);
@@ -111,7 +113,8 @@ public sealed class AriOutboundListenerThrowingMeterListenerTests
         // Arrange — a connection no listener serves, whose read already ended: its own disposal completes its events
         using var metrics = ThrowingMeterListener.OnMeasurement(
             MeterName, SubscriberFaults, failure: ThrowingMeterListener.OutOfMemory);
-        using var socket = WebSocket.CreateFromStream(new MemoryStream(), new WebSocketCreationOptions { IsServer = true });
+        using var wire = new MemoryStream();
+        using var socket = WebSocket.CreateFromStream(wire, new WebSocketCreationOptions { IsServer = true });
         using var subject = new Subject<AriEvent>();
         var connection = new AriOutboundConnection(
             "app", "peer", socket, subject, new FailingHostLog(HostLoggerFailure.None).For<AriOutboundListener>());
