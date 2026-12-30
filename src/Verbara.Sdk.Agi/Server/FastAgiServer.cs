@@ -84,6 +84,12 @@ public sealed class FastAgiServer : IAgiServer
     /// </summary>
     internal Func<CancellationToken, ValueTask<TcpClient>>? AcceptOverride { get; set; }
 
+    /// <summary>
+    /// Creates the listener a start binds. Settable by tests (via InternalsVisibleTo), so a test can hold the socket of every
+    /// listener the server creates and read whether it was released, without dialling a port that something else may take.
+    /// </summary>
+    internal Func<int, TcpListener> CreateListener { get; set; } = static port => new TcpListener(IPAddress.Any, port);
+
     public FastAgiServer(int port, IMappingStrategy mappingStrategy, ILogger<FastAgiServer> logger)
         : this(port, mappingStrategy, logger, TimeProvider.System)
     {
@@ -125,7 +131,7 @@ public sealed class FastAgiServer : IAgiServer
         // Kept in a local too: a disposal that overlaps the rest of this start clears the field.
         var cts = new CancellationTokenSource();
         _cts = cts;
-        _listener = new TcpListener(IPAddress.Any, Port);
+        _listener = CreateListener(Port);
 
         try
         {
