@@ -1,0 +1,776 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+using Verbara.Sdk.Push.Bus;
+using Verbara.Sdk.Push.Events;
+using Verbara.Sdk.Push.Nats;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using Xunit;
+
+namespace Verbara.Sdk.Push.Nats.Tests;
+
+/// <summary>
+/// What a stop or a disposal of <see cref="NatsBridge"/> does with the events it holds: while the client is connected it
+/// sends them and waits for the broker's confirmation, and every event it gives up is counted once and reported in one line.
+/// </summary>
+/// <remarks>
+/// Every wait is a signal. A test about not waiting sets the bridge's limit to infinite, so a bridge that waits hangs
+/// against a bounded fence; it never races a clock. The fences are part of the asserted tuple, so a hang reads as a value.
+/// </remarks>
+public sealed class NatsBridgeStopTests
+{
+    private const int SerializeFailedEvent = 4;
+    private const int PublishFailedEvent = 5;
+    private const int StoppedEvent = 13;
+
+    private static readonly TimeSpan Fence = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(50);
+
+    // ---------------------------------------------------------------- what a stop gives up
+
+    [Fact]
+    public async Task StopAsync_ShouldCountAndReportWhatItHoldsWithoutWaiting_WhenTheBrokerIsAway()
+    {
+        using var rig = new Rig { Connected = false };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Failed, rig.Published, rig.Publisher.Confirmations).Should().Be(
+            (true, 3L, 0L, 0), "every waiting event is counted as failed, and an absent broker is not waited for");
+        rig.Log.Warnings.Should().Equal(
+            "NATS bridge stopped with 3 event(s) still waiting, given up and counted as failed; "
+            + "the broker did not confirm the events handed over before them");
+        rig.Log.Warnings.Should().NotContain(line => line.Contains(Rig.Marker, StringComparison.Ordinal), "the line names no URL, subject or payload");
+        rig.Steps.Should().Equal(["counted 3", "line", "disposed"], "the count comes first and the client is closed last");
+    }
+
+    [Fact]
+    public async Task Dispose_ShouldCountAndReportWhatItHoldsOnce_WhenDisposedTwiceWithoutAStop()
+    {
+        using var rig = new Rig();
+        var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var first = await EndsAsync(Task.Run(bridge.Dispose, TestContext.Current.CancellationToken));
+        var second = await EndsAsync(Task.Run(bridge.Dispose, TestContext.Current.CancellationToken));
+
+        (first, second, rig.Failed, rig.Log.StoppedWith(3), rig.Log.Warnings.Length, rig.Publisher.Disposals)
+            .Should().Be((true, true, 3L, 1, 1, 1), "the first disposal counts and reports, the second has nothing left");
+    }
+
+    [Fact]
+    public async Task Dispose_ShouldReportWithoutAskingForAConfirmation_WhenEverythingWasHandedOver()
+    {
+        using var rig = new Rig { Publishes = Publishes.AtOnce };
+        var bridge = await rig.StartAsync();
+        rig.Deliver(2);
+
+        var ended = await EndsAsync(Task.Run(bridge.Dispose, TestContext.Current.CancellationToken));
+
+        (ended, rig.Published, rig.Failed, rig.Publisher.Confirmations, rig.Log.StoppedWith(0), rig.Log.Warnings.Length)
+            .Should().Be((true, 2L, 0L, 0, 1, 1), "a disposal does not wait, and says that the broker confirmed nothing");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldCountEveryPublishOnce_WhenThePublishesIgnoreTheirCancellation()
+    {
+        using var rig = new Rig { Connected = false, Publishes = Publishes.IgnoringCancellation, CancelledPublishLimit = Short };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+        var atTheStop = (rig.Failed, rig.Published, rig.Log.StoppedWith(3), rig.Log.Warnings.Length);
+
+        // On a pool thread, the dispatch goes on inside the call that ends its publish. The third one never ends.
+        await Task.Run(() => rig.Publisher.Complete(0), TestContext.Current.CancellationToken);
+        await Task.Run(() => rig.Publisher.Fail(1), TestContext.Current.CancellationToken);
+        var afterTheLateEndings = (rig.Failed, rig.Published, rig.Log.StoppedWith(3), rig.Log.Warnings.Length);
+        rig.Publisher.CompleteAll(); // read already: this only lets a bridge that still waits be disposed
+
+        ended.Should().BeTrue("a publish that never ends does not hold the stop");
+        atTheStop.Should().Be((3L, 0L, 1, 1), "a publish with no ending at the limit is given up");
+        afterTheLateEndings.Should().Be(atTheStop, "a late ending changes no count and writes nothing");
+        rig.Log.FailedWhenTheLineWasWritten.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldCountBeforeItWritesTheLine_WhenThePublishesEndCancelled()
+    {
+        using var rig = new Rig { Connected = false, CancelledPublishLimit = Short };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Failed, rig.Log.StoppedWith(3), rig.Log.FailedWhenTheLineWasWritten)
+            .Should().Be((true, 3L, 1, 3L), "whoever reads the line finds its number already in the counter");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldCountEachEventOnce_WhenOnePublishIsRefusedAndTheOthersAreGivenUp()
+    {
+        using var rig = new Rig { Connected = false };
+        rig.Publisher.RefusedWhenCancelled = 1;
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Failed, rig.Log.Count(PublishFailedEvent), rig.Log.StoppedWith(2), rig.Log.Warnings.Length)
+            .Should().Be((true, 3L, 1, 1, 2), "the refused publish has its own line, and the stop's number leaves it out");
+    }
+
+    // ---------------------------------------------------------------- the host's own code throws
+
+    [Fact]
+    public async Task StopAsync_ShouldCountAndRelease_WhenTheLoggerThrows()
+    {
+        using var rig = new Rig { Connected = false };
+        rig.Log.ThrowsOnWarning = true;
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var thrown = await Record.ExceptionAsync(() => EndAsync(bridge, stopped: true));
+
+        (thrown, rig.Failed, rig.Log.StoppedWith(3), rig.Publisher.Disposals)
+            .Should().Be((null, 3L, 1, 1), "a logger that throws costs the line, never the count or the release");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ending_ShouldReleaseBothConnectionsOnce_WhenTheLoggerThrowsAndTheirDisposalsFail(bool stopped)
+    {
+        using var rig = new Rig { Connected = false, Subscribes = true, DisposalsFail = true };
+        rig.Log.ThrowsOnWarning = true;
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var thrown = await Record.ExceptionAsync(() => EndAsync(bridge, stopped));
+        var executeEnded = await EndsAsync(bridge.ExecuteTask!);
+
+        (thrown, executeEnded, bridge.ExecuteTask!.IsFaulted, rig.Failed, rig.Subscriber.Disposals, rig.Publisher.Disposals)
+            .Should().Be((null, true, false, 3L, 1, 1), "nothing the host's logger does ends the release early");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ending_ShouldWriteTheLineAndReleaseTheClient_WhenAListenerThrowsOnTheFailedCount(bool stopped)
+    {
+        using var rig = new Rig { Connected = false, ThrowOnCount = "asterisk.push.nats.events.failed" };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var thrown = await Record.ExceptionAsync(() => EndAsync(bridge, stopped));
+
+        (thrown, rig.Log.StoppedWith(3), rig.Log.Warnings.Length, rig.Publisher.Disposals)
+            .Should().Be((null, 1, 1, 1), "a listener that throws costs neither the line nor the release");
+    }
+
+    [Fact]
+    public async Task Dispatch_ShouldNotCountAFailure_WhenAListenerThrowsOnThePublishedCount()
+    {
+        using var rig = new Rig { Publishes = Publishes.AtOnce, ThrowOnCount = "asterisk.push.nats.events.published" };
+        using var bridge = await rig.StartAsync();
+
+        rig.Deliver(1); // the publish completes at once, so the dispatch ends inside the delivery
+
+        (rig.Published, rig.Failed, rig.Log.Warnings.Length)
+            .Should().Be((1L, 0L, 0), "the event was handed over, whatever the host's listener does");
+    }
+
+    [Fact]
+    public async Task Dispatch_ShouldCountAFailureAndLeaveNothingToConfirm_WhenAnEventIsNotSerialized()
+    {
+        using var rig = new Rig { SerializerFails = true, BrokerConfirms = false };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(1);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Failed, rig.Publisher.Calls, rig.Publisher.Confirmations, rig.Log.Count(SerializeFailedEvent), rig.Log.Warnings.Length)
+            .Should().Be((true, 1L, 0, 0, 1, 1), "the event has its own line, and the stop has nothing to add");
+    }
+
+    // ---------------------------------------------------------------- the edge between the bridge and the bus
+
+    [Fact]
+    public async Task StopAsync_ShouldNeitherSendNorCount_WhenTheBusFinishesADeliveryAfterTheStopBegan()
+    {
+        using var rig = new Rig { Publishes = Publishes.AtOnce };
+        using var bridge = await rig.StartAsync();
+        rig.Bus.WhenUnsubscribed = () => rig.Deliver(1); // a delivery already under way when the bridge leaves the bus
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Publisher.Calls, rig.Published, rig.Failed, rig.Log.Warnings.Length)
+            .Should().Be((true, 0, 0L, 0L, 0), "the bridge had left the bus: the event is not its own any more");
+    }
+
+    // ---------------------------------------------------------------- the client is connected
+
+    [Fact]
+    public async Task StopAsync_ShouldLetThePublishesFinish_WhenTheClientIsConnected()
+    {
+        using var rig = new Rig();
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+
+        var stop = bridge.StopAsync(CancellationToken.None); // runs up to its first wait
+        rig.Publisher.CompleteAll();
+        var ended = await EndsAsync(stop);
+
+        (ended, rig.Published, rig.Failed, rig.Publisher.Confirmations, rig.Log.Warnings.Length)
+            .Should().Be((true, 3L, 0L, 1, 0), "the stop waits for them, then asks the broker once");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldAskForNoConfirmation_WhenEveryPublishInFlightIsRefused()
+    {
+        using var rig = new Rig { BrokerConfirms = false };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(1);
+
+        var stop = bridge.StopAsync(CancellationToken.None);
+        rig.Publisher.Fail(0);
+        var ended = await EndsAsync(stop);
+
+        (ended, rig.Failed, rig.Publisher.Confirmations, rig.Log.Count(PublishFailedEvent), rig.Log.Warnings.Length)
+            .Should().Be((true, 1L, 0, 1, 1), "nothing was handed over, so there is nothing to confirm or report");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldReportAMissingConfirmation_WhenTheBrokerIsSilent()
+    {
+        using var rig = new Rig { Publishes = Publishes.AtOnce, BrokerConfirms = false, SendLimit = Short };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(2);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Published, rig.Failed, rig.Publisher.Confirmations, rig.Log.StoppedWith(0), rig.Log.Warnings.Length)
+            .Should().Be((true, 2L, 0L, 1, 1, 1), "the events stay counted as published, and the line says nobody confirmed them");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldNotTakeTheNextConnectionsAnswer_WhenTheConnectionBreaksDuringTheStop()
+    {
+        using var rig = new Rig();
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(2);
+
+        var stop = bridge.StopAsync(CancellationToken.None);
+        rig.Publisher.ConnectionId = ("fake", 2); // broke and came back while the stop waited for the publishes
+        rig.Publisher.CompleteAll();
+        var ended = await EndsAsync(stop);
+
+        (ended, rig.Published, rig.Failed, rig.Publisher.Confirmations, rig.Log.StoppedWith(0), rig.Log.Warnings.Length)
+            .Should().Be((true, 2L, 0L, 1, 1, 1), "an answer on the second connection confirms nothing of the first");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StopAsync_ShouldStopWaiting_WhenTheHostsTokenIsCancelled(bool alreadyCancelled)
+    {
+        using var rig = new Rig();
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(3);
+        using var host = new CancellationTokenSource();
+        if (alreadyCancelled) await host.CancelAsync();
+
+        var stop = bridge.StopAsync(host.Token);
+        await host.CancelAsync();
+        var ended = await EndsAsync(stop);
+
+        (ended, rig.Failed, rig.Publisher.Confirmations, rig.Log.StoppedWith(3), rig.Log.Warnings.Length)
+            .Should().Be((true, 3L, 0, 1, 1), "the host's budget is over: what is left is given up and reported");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldAskForNothing_WhenTheBridgeTookNoEvent()
+    {
+        using var rig = new Rig { BrokerConfirms = false };
+        using var bridge = await rig.StartAsync();
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Publisher.Confirmations, rig.Log.Warnings.Length).Should().Be((true, 0, 0), "there is nothing to send or to report");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldWaitTwoSecondsAtMost_WhenNoLimitIsGiven()
+    {
+        using var rig = new Rig();
+        using var bridge = await rig.StartAsync(defaults: true);
+
+        (bridge.SendLimit, bridge.CancelledPublishLimit).Should().Be((TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1)));
+    }
+
+    // ---------------------------------------------------------------- the real client over a loopback server
+
+    [Fact]
+    public async Task StopAsync_ShouldKeepTheConnectionOpenUntilTheServerAnswers_WhenEventsWereHandedOver()
+    {
+        using var server = new LoopbackNatsServer();
+        var log = new StopLog();
+        var bus = new HandBus();
+        using var bridge = await StartDefaultAsync(server, bus, log);
+        for (var i = 0; i < LoopbackNatsServer.Events; i++) bus.Deliver(Rig.Event());
+
+        var stop = bridge.StopAsync(CancellationToken.None);
+        var asked = await EndsAsync(server.StopPing);
+        var whileUnanswered = (asked, server.Published, stop.IsCompleted, server.FirstClosed.IsCompleted);
+        server.Answer();
+        var ended = await EndsAsync(stop);
+        var closed = await EndsAsync(server.FirstClosed);
+
+        whileUnanswered.Should().Be((true, LoopbackNatsServer.Events, false, false), "the server has read every event and the socket is still open");
+        (ended, closed, log.Warnings.Length).Should().Be((true, true, 0), "the answer lets the stop close the connection in silence");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldReportAMissingConfirmation_WhenTheServerClosesTheConnectionInsteadOfAnswering()
+    {
+        using var server = new LoopbackNatsServer { ClosesAtTheStopPing = true };
+        var log = new StopLog();
+        var bus = new HandBus();
+        using var bridge = await StartDefaultAsync(server, bus, log);
+        for (var i = 0; i < LoopbackNatsServer.Events; i++) bus.Deliver(Rig.Event());
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, server.Published, log.StoppedWith(0), log.Count(StoppedEvent))
+            .Should().Be((true, LoopbackNatsServer.Events, 1, 1), "nobody confirmed what the first connection was handed");
+    }
+
+    // ---------------------------------------------------------------- what the counters say they count
+
+    [Fact]
+    public void Descriptions_ShouldSayWhatIsCounted_WhenAnExporterReadsThem()
+    {
+        var read = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
+        using var listener = new MeterListener { InstrumentPublished = (instrument, _) => read[instrument.Name] = instrument.Description };
+        using var metrics = new NatsMetrics();
+        listener.Start();
+
+        read["asterisk.push.nats.events.published"].Should().Contain("handed to the NATS client").And.Contain("Not a receipt");
+        read["asterisk.push.nats.events.failed"].Should()
+            .Contain("not serialized").And.Contain("refused by the client").And.Contain("still waiting when the bridge stopped");
+    }
+
+    // ---------------------------------------------------------------- harness
+
+    /// <summary>Awaits <paramref name="task"/> behind the fence and reports whether it ended.</summary>
+    private static async Task<bool> EndsAsync(Task task) =>
+        await Task.WhenAny(task, Task.Delay(Fence, TestContext.Current.CancellationToken)) == task;
+
+    private static Task EndAsync(NatsBridge bridge, bool stopped) =>
+        (stopped ? bridge.StopAsync(CancellationToken.None) : Task.Run(bridge.Dispose)).WaitAsync(Fence);
+
+    private static async Task<NatsBridge> StartDefaultAsync(LoopbackNatsServer server, HandBus bus, StopLog log)
+    {
+        var options = Options.Create(new NatsBridgeOptions { Url = $"nats://127.0.0.1:{server.Port}", SubjectPrefix = "asterisk.sdk" });
+        var bridge = new NatsBridge(bus, options, new DefaultNatsPayloadSerializer(options), new DefaultNatsPayloadDeserializer(), log)
+        {
+            SendLimit = Timeout.InfiniteTimeSpan,
+        };
+        await bridge.StartAsync(CancellationToken.None);
+        await bus.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
+        return bridge;
+    }
+
+    /// <summary>How a publish of the fake client ends.</summary>
+    private enum Publishes
+    {
+        /// <summary>It waits until the test ends it or its token is cancelled, like the NATS client's own.</summary>
+        WhenToldOrCancelled,
+
+        /// <summary>It waits until the test ends it, whatever its token says.</summary>
+        IgnoringCancellation,
+
+        /// <summary>It is handed over inside the call.</summary>
+        AtOnce,
+    }
+
+    /// <summary>One bridge over fakes, its two counters, its lines, and the order in which its release did things.</summary>
+    private sealed class Rig : IDisposable
+    {
+        public const string Marker = "marker";
+
+        private readonly MeterListener _listener = new();
+        private readonly NatsMetrics _metrics = new();
+        private readonly ConcurrentQueue<string> _steps = new();
+        private long _published;
+        private long _failed;
+
+        public bool Connected { get; init; } = true;
+        public bool BrokerConfirms { get; init; } = true;
+        public bool Subscribes { get; init; }
+        public bool DisposalsFail { get; init; }
+        public bool SerializerFails { get; init; }
+        public Publishes Publishes { get; init; }
+        public string? ThrowOnCount { get; init; }
+        public TimeSpan SendLimit { get; init; } = Timeout.InfiniteTimeSpan;
+        public TimeSpan CancelledPublishLimit { get; init; } = Timeout.InfiniteTimeSpan;
+
+        public HandBus Bus { get; } = new();
+        public FakeClient Publisher { get; } = new();
+        public FakeSubscriber Subscriber { get; } = new();
+        public StopLog Log { get; } = new();
+        public long Published => Interlocked.Read(ref _published);
+        public long Failed => Interlocked.Read(ref _failed);
+        public string[] Steps => [.. _steps];
+
+        public static HeldEvent Event() => new()
+        {
+            Metadata = new PushEventMetadata(Marker, Marker, DateTimeOffset.UnixEpoch, Marker, $"{Marker}.topic"),
+        };
+
+        public void Deliver(int events)
+        {
+            for (var i = 0; i < events; i++) Bus.Deliver(Event());
+        }
+
+        public async Task<NatsBridge> StartAsync(bool defaults = false)
+        {
+            _listener.SetMeasurementEventCallback<long>((instrument, value, _, _) => Count(instrument.Name, value));
+            _listener.Start();
+            _listener.EnableMeasurementEvents(_metrics.EventsPublished);
+            _listener.EnableMeasurementEvents(_metrics.EventsFailed);
+            Log.ReadFailed = () => Failed;
+            Log.OnStopLine = () => _steps.Enqueue("line");
+            Publisher.OnDisposed = () => _steps.Enqueue("disposed");
+            Publisher.IsConnected = Connected;
+            Publisher.Confirms = BrokerConfirms;
+            Publisher.Mode = Publishes;
+            Publisher.DisposalFails = Subscriber.DisposalFails = DisposalsFail;
+
+            var options = Options.Create(new NatsBridgeOptions
+            {
+                Url = $"nats://{Marker}:4222",
+                SubjectPrefix = "asterisk.sdk",
+                Subscribe = Subscribes ? new NatsSubscribeOptions { SubjectFilters = ["asterisk.sdk.stop.>"] } : null,
+            });
+            Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsPublisher>> publisher = (_, _) => new(Publisher);
+            Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsSubscriber>> subscriber = (_, _) => new(Subscriber);
+            INatsPayloadSerializer serializer = SerializerFails ? new FailingSerializer() : new DefaultNatsPayloadSerializer(options);
+            var deserializer = new DefaultNatsPayloadDeserializer();
+            var logger = new Logger<NatsBridge>(Log);
+            var bridge = defaults
+                ? new NatsBridge(Bus, options, serializer, deserializer, _metrics, logger, publisher, subscriber)
+                : new NatsBridge(Bus, options, serializer, deserializer, _metrics, logger, publisher, subscriber)
+                {
+                    SendLimit = SendLimit,
+                    CancelledPublishLimit = CancelledPublishLimit,
+                };
+            await bridge.StartAsync(CancellationToken.None);
+            await Bus.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
+            if (Subscribes) await Subscriber.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
+            return bridge;
+        }
+
+        private void Count(string instrument, long value)
+        {
+            if (instrument.EndsWith(".failed", StringComparison.Ordinal))
+            {
+                Interlocked.Add(ref _failed, value);
+                _steps.Enqueue($"counted {value}");
+            }
+            else
+            {
+                Interlocked.Add(ref _published, value);
+            }
+            if (instrument == ThrowOnCount) throw new InvalidOperationException("the host's metric listener failed");
+        }
+
+        public void Dispose()
+        {
+            _listener.Dispose();
+            _metrics.Dispose();
+        }
+    }
+
+    private sealed record HeldEvent : PushEvent
+    {
+        public override string EventType => "stop.held";
+    }
+
+    private sealed class FailingSerializer : INatsPayloadSerializer
+    {
+        public byte[] Serialize(PushEvent evt) => throw new InvalidOperationException("the event has no payload");
+    }
+
+    /// <summary>A NATS client whose publishes, confirmation and disposal the test decides.</summary>
+    private sealed class FakeClient : INatsPublisher, INatsConfirmingPublisher
+    {
+        private readonly ConcurrentDictionary<int, TaskCompletionSource> _publishes = new();
+        private int _calls;
+        private int _confirmations;
+        private int _disposals;
+
+        public bool IsConnected { get; set; }
+        public (string? ServerId, ulong? ClientId) ConnectionId { get; set; } = ("fake", 1);
+        public bool Confirms { get; set; }
+        public bool DisposalFails { get; set; }
+        public Publishes Mode { get; set; }
+
+        /// <summary>The publish that the client refuses, instead of ending cancelled, when its token is cancelled.</summary>
+        public int? RefusedWhenCancelled { get; set; }
+
+        public Action? OnDisposed { get; set; }
+        public int Calls => Volatile.Read(ref _calls);
+        public int Confirmations => Volatile.Read(ref _confirmations);
+        public int Disposals => Volatile.Read(ref _disposals);
+
+        public ValueTask PublishAsync(string subject, byte[] payload, CancellationToken cancellationToken = default)
+        {
+            var call = Interlocked.Increment(ref _calls) - 1;
+            if (Mode == Publishes.AtOnce) return ValueTask.CompletedTask;
+
+            // Continuations run inside the call that ends it, so the test knows the dispatch has gone on.
+            var publish = _publishes.GetOrAdd(call, _ => new TaskCompletionSource());
+            if (Mode == Publishes.WhenToldOrCancelled)
+            {
+                cancellationToken.Register(() =>
+                {
+                    if (call == RefusedWhenCancelled) Fail(call);
+                    else publish.TrySetCanceled(cancellationToken);
+                });
+            }
+            return new ValueTask(publish.Task);
+        }
+
+        public void Complete(int call) => _publishes[call].TrySetResult();
+
+        public void CompleteAll()
+        {
+            foreach (var publish in _publishes.Values) publish.TrySetResult();
+        }
+
+        public void Fail(int call) => _publishes[call].TrySetException(new InvalidOperationException("the client refused the publish"));
+
+        public async ValueTask ConfirmAsync(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _confirmations);
+            if (!Confirms) await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposals);
+            OnDisposed?.Invoke();
+            return DisposalFails ? ValueTask.FromException(new InvalidOperationException("the disposal failed")) : ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeSubscriber : INatsSubscriber
+    {
+        private readonly TaskCompletionSource _subscribed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _disposals;
+
+        public bool DisposalFails { get; set; }
+        public int Disposals => Volatile.Read(ref _disposals);
+        public Task Subscribed => _subscribed.Task;
+
+        public async IAsyncEnumerable<NatsSubscriberMessage> SubscribeAsync(
+            string subject, string? queueGroup, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            _subscribed.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            yield break;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposals);
+            return DisposalFails ? ValueTask.FromException(new InvalidOperationException("the disposal failed")) : ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>A Push bus the test delivers with, on its own thread.</summary>
+    private sealed class HandBus : IPushEventBus, IObservable<PushEvent>, IDisposable
+    {
+        private readonly TaskCompletionSource _subscribed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private IObserver<PushEvent>? _observer;
+
+        public Task Subscribed => _subscribed.Task;
+
+        /// <summary>Runs when the bridge leaves the bus.</summary>
+        public Action? WhenUnsubscribed { get; set; }
+
+        /// <summary>Delivers to the bridge even after it left, as a bus does with a delivery already under way.</summary>
+        public void Deliver(PushEvent pushEvent) => _observer!.OnNext(pushEvent);
+
+        public ValueTask PublishAsync<TEvent>(TEvent pushEvent, CancellationToken ct = default) where TEvent : PushEvent =>
+            ValueTask.CompletedTask;
+
+        public IObservable<PushEvent> AsObservable() => this;
+
+        public IObservable<TEvent> OfType<TEvent>() where TEvent : PushEvent => throw new NotSupportedException();
+
+        public IDisposable Subscribe(IObserver<PushEvent> observer)
+        {
+            _observer = observer;
+            _subscribed.TrySetResult();
+            return this;
+        }
+
+        public void Dispose() => WhenUnsubscribed?.Invoke();
+    }
+
+    /// <summary>Keeps the bridge's own lines at Warning or above; the NATS client's categories are disabled.</summary>
+    private sealed class StopLog : ILoggerFactory
+    {
+        private readonly ConcurrentQueue<(int Id, string Text)> _lines = new();
+
+        public bool ThrowsOnWarning { get; set; }
+        public Func<long>? ReadFailed { get; set; }
+        public Action? OnStopLine { get; set; }
+
+        /// <summary>The failed count at the moment the stop's line was written.</summary>
+        public long? FailedWhenTheLineWasWritten { get; private set; }
+
+        public string[] Warnings => [.. _lines.Select(line => line.Text)];
+
+        public int Count(int eventId) => _lines.Count(line => line.Id == eventId);
+
+        public int StoppedWith(int notSent) =>
+            _lines.Count(line => line.Id == StoppedEvent && line.Text.StartsWith($"NATS bridge stopped with {notSent} event(s)", StringComparison.Ordinal));
+
+        public ILogger CreateLogger(string categoryName) => new Sink(this, categoryName.EndsWith(nameof(NatsBridge), StringComparison.Ordinal));
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+            // a fixed sink: nothing else receives these lines
+        }
+
+        public void Dispose()
+        {
+            // nothing to release: the lines are read after the bridge ended
+        }
+
+        private sealed class Sink(StopLog log, bool enabled) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => enabled && logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (!IsEnabled(logLevel)) return;
+                if (eventId.Id == StoppedEvent)
+                {
+                    log.FailedWhenTheLineWasWritten = log.ReadFailed?.Invoke();
+                    log.OnStopLine?.Invoke();
+                }
+                log._lines.Enqueue((eventId.Id, formatter(state, exception)));
+                if (log.ThrowsOnWarning) throw new InvalidOperationException("the host's logger failed");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A NATS-shaped loopback server. The client sends two PINGs of its own when it connects, and they are answered. The
+    /// first PING after <see cref="Events"/> events is the stop's: the test decides whether it is answered or the
+    /// connection is closed instead.
+    /// </summary>
+    private sealed class LoopbackNatsServer : IDisposable
+    {
+        public const int Events = 20;
+
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _ending = new();
+        private readonly ConcurrentBag<Socket> _sockets = [];
+        private readonly TaskCompletionSource _stopPing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _published;
+
+        public LoopbackNatsServer()
+        {
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = AcceptAsync();
+        }
+
+        public int Port { get; }
+        public bool ClosesAtTheStopPing { get; init; }
+        public int Published => Volatile.Read(ref _published);
+        public Task StopPing => _stopPing.Task;
+        public Task FirstClosed => _firstClosed.Task;
+
+        public void Answer() => _answer.TrySetResult();
+
+        public void Dispose()
+        {
+            _ending.Cancel();
+            _listener.Stop();
+            foreach (var socket in _sockets) socket.Dispose();
+            _ending.Dispose();
+        }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                for (var connection = 1; ; connection++)
+                {
+                    var socket = await _listener.AcceptSocketAsync(_ending.Token);
+                    _sockets.Add(socket);
+                    _ = ServeAsync(socket, connection);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+            {
+                // the test disposed the server
+            }
+        }
+
+        private async Task ServeAsync(Socket socket, int connection)
+        {
+            try
+            {
+                await using var stream = new NetworkStream(socket, ownsSocket: true);
+                await stream.WriteAsync(
+                    Encoding.ASCII.GetBytes(
+                        $"INFO {{\"server_id\":\"stop\",\"version\":\"2.10.0\",\"proto\":1,\"headers\":true,\"max_payload\":1048576,\"client_id\":{connection}}}\r\n"),
+                    _ending.Token);
+                using var reader = new StreamReader(stream, Encoding.ASCII);
+                while (await reader.ReadLineAsync(_ending.Token) is { } line)
+                {
+                    if (line.StartsWith("PUB ", StringComparison.Ordinal)) Interlocked.Increment(ref _published);
+                    if (line != "PING") continue;
+                    if (connection == 1 && Published == Events)
+                    {
+                        _stopPing.TrySetResult();
+                        if (ClosesAtTheStopPing) return;
+                        await _answer.Task.WaitAsync(_ending.Token);
+                    }
+                    await stream.WriteAsync("PONG\r\n"u8.ToArray(), _ending.Token);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+            {
+                // the client reset the connection, or the test disposed the server
+            }
+            finally
+            {
+                if (connection == 1) _firstClosed.TrySetResult();
+            }
+        }
+    }
+}

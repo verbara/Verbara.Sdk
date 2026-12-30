@@ -42,13 +42,36 @@ Both `.` and `/` are accepted as input separators so callers are not locked into
 
 Counters on the `Verbara.Sdk.Push.Nats` meter:
 
-- `asterisk.push.nats.events.published`
-- `asterisk.push.nats.events.failed`
+- `asterisk.push.nats.events.published`: events handed to the NATS client. It is not a receipt from the broker.
+- `asterisk.push.nats.events.failed`: events not known to have been handed over, because they were not serialized, the client refused them, or they were still waiting when the bridge stopped.
 - `asterisk.push.nats.events.received`
 - `asterisk.push.nats.events.skipped`
 - `asterisk.push.nats.events.decode_failed`
 
 Enroll via `Verbara.Sdk.OpenTelemetry.WithAllSources()` — the meter name is already registered in `VerbaraTelemetry.MeterNames`.
+
+## Stopping, and what can be lost
+
+The bridge keeps events only in memory. While the broker is away they wait inside the process, and the NATS client sends them when it reconnects. When the host stops:
+
+- **The client is connected.** The stop lets the publishes in flight finish and asks the broker to confirm that it read them (a NATS `PING`). It waits for at most two seconds, and never past the host's shutdown token. Then it closes the connection.
+- **The client is not connected.** The stop does not wait. It counts the waiting events and ends.
+- **The bridge is disposed without a stop.** It does not wait either.
+
+Every event the bridge took is counted once. The ones it gave up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number:
+
+```text
+NATS bridge stopped with 50 event(s) still waiting, given up and counted as failed; the broker did not confirm the events handed over before them
+```
+
+The number can be 0: then every event was handed to the client, but the broker did not confirm the last ones, and they stay counted as published. A publish that still has no outcome one second after the stop cancelled it is counted as failed, even if it succeeds later.
+
+Four limits:
+
+- An event sent on a connection that is already broken, before the client notices, is counted as published and can be lost. Core NATS has no receipt per message.
+- Events that waited during an outage can arrive in another order. `occurredAt` in the envelope orders them.
+- An event the Push bus has not delivered to the bridge when the stop begins is neither sent nor counted. Hosted services stop in reverse order of registration, so register the bridge before the services that publish.
+- A process that is killed reports nothing.
 
 ## Subscribe side
 
