@@ -797,7 +797,7 @@ session without it, as they did before for a session nobody ended. Each process 
 writes the entry when it ends a session. No public API changes; the save costs the same against 2.11.0. See
 [the migration guide](docs/guides/migration-2.12.0.md#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid).
 
-### Fixed: a Postgres batch save that fails throws the database's error (#PRNUM)
+### Fixed: a Postgres batch save that fails throws the database's error (#836)
 
 - **`PostgresSessionStore.SaveBatchAsync` throws what ended the batch.** When the connection was lost in the middle of a
   batch (Postgres restarted, for example) it threw an `ObjectDisposedException` about its transaction; when Postgres
