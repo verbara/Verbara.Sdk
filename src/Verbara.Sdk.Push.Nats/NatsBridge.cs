@@ -37,6 +37,18 @@ public sealed partial class NatsBridge : BackgroundService
     private readonly Lock _releaseLock = new();
     private Task _releasing = Task.CompletedTask;
 
+    /// <summary>
+    /// How long a stop waits, while the client is connected, for the publishes in flight to end and for the
+    /// broker to confirm them. The host's shutdown token ends the wait sooner. Internal so a test can move it.
+    /// </summary>
+    internal TimeSpan SendLimit { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the release waits, after the stopping token is cancelled, for the publishes it cancelled to end.
+    /// The SDK's own publisher ends them at once. Internal so a test can move it.
+    /// </summary>
+    internal TimeSpan CancelledPublishLimit { get; init; } = TimeSpan.FromSeconds(1);
+
     internal NatsBridge(
         IPushEventBus bus,
         IOptions<NatsBridgeOptions> options,
