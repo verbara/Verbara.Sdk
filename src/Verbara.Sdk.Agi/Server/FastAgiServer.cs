@@ -56,11 +56,14 @@ public sealed class FastAgiServer : IAgiServer
     private readonly IMappingStrategy _mappingStrategy;
     private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
-    private TcpListener? _listener;
-    private readonly Lock _ctsLock = new();
-    private CancellationTokenSource? _cts;
-    private Task? _acceptLoop;
+
+    // Taken by a start, by the first step of a stop and by its last. Nothing of the host's runs under it.
+    private readonly Lock _lifecycleGate = new();
+
+    /// <summary>What the last start that bound owns; null when nothing is bound.</summary>
+    private Run? _run;
     private int _state = (int)AgiServerState.Stopped;
+    private int _disposals;
 
     public int Port { get; }
 
@@ -68,7 +71,7 @@ public sealed class FastAgiServer : IAgiServer
     /// The port the listener is bound to. With <see cref="Port"/> 0 the OS picks it when the server
     /// starts; before the start this reads <see cref="Port"/>.
     /// </summary>
-    internal int BoundPort => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? Port;
+    internal int BoundPort => (_run?.Listener.LocalEndpoint as IPEndPoint)?.Port ?? Port;
     public AgiServerState State => (AgiServerState)Volatile.Read(ref _state);
     public bool IsRunning => State == AgiServerState.Listening;
 
@@ -112,8 +115,8 @@ public sealed class FastAgiServer : IAgiServer
     }
 
     /// <summary>
-    /// Binds the listener and starts the accept loop. The server serves until <see cref="StopAsync"/> or
-    /// <see cref="DisposeAsync"/>.
+    /// Binds the listener and starts the accept loop. A start while the server is running completes and binds nothing.
+    /// The server serves until <see cref="StopAsync"/> or <see cref="DisposeAsync"/>.
     /// </summary>
     /// <param name="cancellationToken">Unused: this start begins nothing that can be aborted.</param>
     /// <exception cref="InvalidOperationException">The server is <see cref="AgiServerState.Faulted"/>.</exception>
@@ -123,43 +126,66 @@ public sealed class FastAgiServer : IAgiServer
         // nothing that can be aborted. The accept loop and every connection handler get the token this
         // server owns, which the server's own stop cancels; a source linked to the start's token would
         // end them all when that token is cancelled after the start returned.
-        if (State == AgiServerState.Faulted)
-            throw new InvalidOperationException("Cannot start from Faulted state. Call StopAsync first.");
-
-        SetState(AgiServerState.Starting);
-
-        // Kept in a local too: a disposal that overlaps the rest of this start clears the field.
-        var cts = new CancellationTokenSource();
-        _cts = cts;
-        _listener = CreateListener(Port);
-
-        try
+        int disposals;
+        lock (_lifecycleGate)
         {
-            _listener.Start();
+            if (State == AgiServerState.Faulted)
+                throw new InvalidOperationException("Cannot start from Faulted state. Call StopAsync first.");
+
+            // Before anything is built: a second start that replaced the listener, the source and the loop would leave
+            // the first ones out of the stop's reach. Starts that overlap wait here for the one that binds.
+            if (State == AgiServerState.Listening)
+                return;
+
+            // A stop under way has released its port before it gave this lock back, and it ends the run it took and no
+            // other, so a start need not wait for it.
+            //
+            // The listener is created first: a port number that is not one throws here, with the state as it was.
+            var listener = CreateListener(Port);
+            SetState(AgiServerState.Starting);
+            var bound = false;
+            try
+            {
+                listener.Start();
+                bound = true;
+            }
+            finally
+            {
+                if (!bound)
+                {
+                    // The state is this start's now: a stop still ending the run before it must not write over it.
+                    listener.Dispose();
+                    _run = null;
+                    SetState(AgiServerState.Faulted);
+                }
+            }
+
+            var run = new Run(listener);
+            _run = run;
+
+            // Read while the state is Starting: a disposal counted after this finds a state it stops.
+            disposals = _disposals;
             SetState(AgiServerState.Listening);
-        }
-        catch
-        {
-            SetState(AgiServerState.Faulted);
-            throw;
+
+            // Not on the caller's thread: an accept that completes at once, as it does for a connection already waiting,
+            // would go on there and run on the caller's SynchronizationContext.
+            run.AcceptLoop = Task.Run(() => AcceptLoopAsync(run), CancellationToken.None);
         }
 
+        // Outside the lock: the logger is the host's code.
         FastAgiServerLog.ServerStarted(_logger, Port);
-
-        // Not on the caller's thread: an accept that completes at once, as it does for a connection already waiting,
-        // would go on there and run on the caller's SynchronizationContext.
-        var token = cts.Token;
-        _acceptLoop = Task.Run(() => AcceptLoopAsync(token), CancellationToken.None);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposals) != disposals, this);
     }
 
-    private async Task AcceptLoopAsync(CancellationToken ct)
+    private async Task AcceptLoopAsync(Run run)
     {
+        var ct = run.Token;
         var backoff = InitialAcceptBackoff;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                var client = await AcceptAsync(ct).ConfigureAwait(false);
+                var client = await AcceptAsync(run.Listener, ct).ConfigureAwait(false);
                 backoff = InitialAcceptBackoff;
 
                 // Hand the connection off at once. Nothing that can fail for this one connection runs
@@ -178,9 +204,9 @@ public sealed class FastAgiServer : IAgiServer
             }
             catch (OperationCanceledException)
             {
-                // Normal shutdown. `ct` is _cts.Token, cancelled by StopAsync (and so by
-                // DisposeAsync), and the pending accept ended with it. Nothing is meant to be
-                // accepted after that, so the loop ends rather than backing off.
+                // Normal shutdown. `ct` is this run's token, cancelled by StopAsync (and so by
+                // DisposeAsync), and the pending accept ended with it. This run is meant to accept
+                // nothing after that, so the loop ends rather than backing off.
                 break;
             }
             catch (ObjectDisposedException)
@@ -192,14 +218,12 @@ public sealed class FastAgiServer : IAgiServer
                 // this block is live on Windows, not dead code.
                 break;
             }
-            catch (SocketException) when (!IsRunning)
+            catch (SocketException) when (ct.IsCancellationRequested)
             {
-                // The Linux shape of the stop: StopAsync writes Stopping as its FIRST statement,
-                // before it calls _listener.Stop(), so an accept aborted by that Stop() always
-                // arrives with IsRunning (State == Listening, read through Volatile.Read) already
-                // false. IsRunning is the discriminator and not `ct`, because StopAsync cancels _cts
-                // only after Stop() returns — a filter on ct.IsCancellationRequested would race that
-                // ordering and report the stop as a failure.
+                // The Linux shape of the stop: StopAsync cancels this run's token before it stops the listener, so an
+                // accept aborted by that Stop() always arrives with the token already cancelled. The token is the
+                // discriminator and not IsRunning, because a start that follows the stop at once makes the server
+                // running again while this loop still has its own ending to classify.
                 break;
             }
             catch (SocketException ex)
@@ -225,7 +249,7 @@ public sealed class FastAgiServer : IAgiServer
             catch (OperationCanceledException)
             {
                 // Same stop path as above, caught while waiting out a backoff rather than while
-                // accepting: _cts was cancelled by StopAsync. The loop ends.
+                // accepting: StopAsync cancelled this run's token. The loop ends.
                 break;
             }
 
@@ -233,8 +257,8 @@ public sealed class FastAgiServer : IAgiServer
         }
     }
 
-    private ValueTask<TcpClient> AcceptAsync(CancellationToken ct) =>
-        AcceptOverride?.Invoke(ct) ?? _listener!.AcceptTcpClientAsync(ct);
+    private ValueTask<TcpClient> AcceptAsync(TcpListener listener, CancellationToken ct) =>
+        AcceptOverride?.Invoke(ct) ?? listener.AcceptTcpClientAsync(ct);
 
     private async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
@@ -345,18 +369,42 @@ public sealed class FastAgiServer : IAgiServer
 
     public async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
-        SetState(AgiServerState.Stopping);
-
-        _listener?.Stop();
-
-        await CancelOwnTokenAsync().ConfigureAwait(false);
-
-        if (_acceptLoop is not null)
+        Run? run;
+        var cancelled = Task.CompletedTask;
+        lock (_lifecycleGate)
         {
-            await _acceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            run = _run;
+            if (run is null)
+            {
+                SetState(AgiServerState.Stopped);
+            }
+            else
+            {
+                // In this order: whoever reads the state sees the stop first, and the loop's token is cancelled before the
+                // listener's release can break an accept. CancelAsync marks the token at once and runs the callbacks, which
+                // are the scripts', on the thread pool, not under this lock.
+                SetState(AgiServerState.Stopping);
+                cancelled = run.Source.CancelAsync();
+                run.Listener.Stop();
+            }
         }
 
-        SetState(AgiServerState.Stopped);
+        if (run is not null)
+        {
+            await cancelled.ConfigureAwait(false);
+            await run.AcceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            lock (_lifecycleGate)
+            {
+                // A start that came since owns the state, whether it bound or failed.
+                if (ReferenceEquals(_run, run))
+                {
+                    _run = null;
+                    SetState(AgiServerState.Stopped);
+                }
+            }
+        }
+
         FastAgiServerLog.ServerStopped(_logger);
     }
 
@@ -366,24 +414,24 @@ public sealed class FastAgiServer : IAgiServer
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        var s = State;
-        if (s is AgiServerState.Starting or AgiServerState.Listening or AgiServerState.Stopping)
+        Interlocked.Increment(ref _disposals);
+        if (State is AgiServerState.Starting or AgiServerState.Listening or AgiServerState.Stopping)
             await StopAsync().ConfigureAwait(false);
-
-        lock (_ctsLock)
-        {
-            _cts?.Dispose();
-            _cts = null;
-        }
     }
 
     /// <summary>
-    /// Cancels the token the accept loop and the connection handlers run under, unless a disposal has released it: a stop
-    /// can follow or overlap one, and a disposed source throws. The callbacks run on the thread pool, not under the lock.
+    /// What one start owns: the listener it bound, the token its loop and its connections run under, and the loop. A stop
+    /// ends the run it took, so a start that follows it at once is out of its reach.
     /// </summary>
-    private Task CancelOwnTokenAsync()
+    private sealed class Run(TcpListener listener)
     {
-        lock (_ctsLock)
-            return _cts?.CancelAsync() ?? Task.CompletedTask;
+        public TcpListener Listener { get; } = listener;
+
+        // Never disposed: it has no timer, and nothing reads its wait handle.
+        public CancellationTokenSource Source { get; } = new();
+
+        public CancellationToken Token => Source.Token;
+
+        public Task AcceptLoop { get; set; } = Task.CompletedTask;
     }
 }

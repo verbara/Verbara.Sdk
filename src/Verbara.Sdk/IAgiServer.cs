@@ -16,14 +16,19 @@ public interface IAgiServer : IAsyncDisposable
     /// <summary>Current server lifecycle state.</summary>
     AgiServerState State { get; }
 
-    /// <summary>Start accepting AGI connections.</summary>
+    /// <summary>
+    /// Start accepting AGI connections. A start while the server is running completes and changes nothing.
+    /// </summary>
     /// <param name="cancellationToken">
     /// Bounds only the start. Cancelling it after the start returned does not stop the server and does not
     /// end a script it is serving; call <see cref="StopAsync"/> or dispose the server for that.
     /// </param>
     ValueTask StartAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Stop accepting connections and shutdown gracefully.</summary>
+    /// <summary>
+    /// Stop accepting connections and shutdown gracefully. A start made while the stop is ending is not undone: the server
+    /// it starts goes on running, and <see cref="State"/> can read <see cref="AgiServerState.Listening"/> when the stop returns.
+    /// </summary>
     ValueTask StopAsync(CancellationToken cancellationToken = default);
 }
 

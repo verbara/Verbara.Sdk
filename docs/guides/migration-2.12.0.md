@@ -31,6 +31,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi` | [An AGI environment block Asterisk would not write is refused](#an-agi-environment-block-asterisk-would-not-write-is-refused) | behaviour, new exception, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [Starting a FastAGI server that already runs changes nothing](#starting-a-fastagi-server-that-already-runs-changes-nothing) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -1126,6 +1127,25 @@ unless an observer is handling another status at that moment. Post to your UI th
 block on it: the ending is announced before the start returns, and inside the activity's lock unless a disposal or a
 `SetStatus` of your own announces it, so a UI thread that is cancelling the same activity, or is blocked on its
 `StartAsync`, would wait for your observer while your observer waits for it.
+
+### Starting a FastAGI server that already runs changes nothing
+
+**What changed.** Up to 2.11.x a second `StartAsync` on a running `FastAgiServer` broke it. With a fixed port it threw
+`SocketException`, marked the server `Faulted`, and the server soon stopped serving calls, with its port still open.
+With port 0 it moved the server to another port and left the first one open. A stop after a second start on a fixed
+port, or after starts that overlapped, could wait for good. From 2.12.0 the second start returns normally and nothing
+changes, as in the SDK's other servers. When several starts overlap, one of them binds.
+
+A start made while a stop is still ending now gives you a running server: the stop ends the server it found, not the
+new one, so `State` can read `Listening` when `StopAsync` returns. Before, the new server ran while `State` said
+`Stopped`.
+
+**Who is affected.** Hosts that start the same server from two places, for example the hosted service and their own
+code, or that restart it without waiting for the stop. Nothing reports a compiler error.
+
+**What to do.** Nothing, unless you counted on that `SocketException` to learn that the server was already running:
+read `IsRunning` first. A port that another process holds still throws it, and the server is then `Faulted` until you
+stop it, as before.
 
 ### Nothing follows the `Cancelled` of an activity that was asked to stop
 

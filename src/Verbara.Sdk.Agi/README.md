@@ -17,22 +17,36 @@ FastAGI and AsyncAGI server for .NET 10 with Native AOT support.
 ## Quick Start
 
 ```csharp
-var server = new FastAgiServer(new FastAgiServerOptions
-{
-    BindAddress = "0.0.0.0",
-    Port = 4573
-}, new SimpleMappingStrategy(new Dictionary<string, Func<AgiChannel, Task>>
-{
-    ["hello.agi"] = async channel =>
-    {
-        await channel.AnswerAsync();
-        await channel.StreamFileAsync("hello-world");
-        await channel.HangupAsync();
-    }
-}), logger);
+using Microsoft.Extensions.Logging.Abstractions;
+using Verbara.Sdk;
+using Verbara.Sdk.Agi.Mapping;
+using Verbara.Sdk.Agi.Server;
 
-await server.StartAsync(cancellationToken);
+var mapping = new SimpleMappingStrategy();
+mapping.Add("hello", new HelloScript());
+
+// Pass your host's logger instead of NullLogger to see what the server reports.
+await using var server = new FastAgiServer(4573, mapping, NullLogger<FastAgiServer>.Instance);
+await server.StartAsync();
+
+// In the dialplan: exten => 100,1,AGI(agi://your-host/hello)
+Console.WriteLine("FastAGI server listening. Press Enter to stop.");
+Console.ReadLine();
+await server.StopAsync();
+
+sealed class HelloScript : IAgiScript
+{
+    public async ValueTask ExecuteAsync(
+        IAgiChannel channel, IAgiRequest request, CancellationToken cancellationToken = default)
+    {
+        await channel.AnswerAsync(cancellationToken);
+        await channel.StreamFileAsync("hello-world", cancellationToken: cancellationToken);
+        await channel.HangupAsync(cancellationToken);
+    }
+}
 ```
+
+Starting a server that already runs changes nothing (from 2.12.0).
 
 ## Blocking on a call
 
