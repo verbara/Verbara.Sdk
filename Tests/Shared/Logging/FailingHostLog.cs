@@ -17,8 +17,8 @@ internal sealed class HostLoggerFailure
     public static HostLoggerFailure EveryLine { get; } = new(static (_, _) => true);
 
     /// <summary>
-    /// Every line but the first fails. The first line of a server is its start's, so the server starts whatever its start
-    /// does with a logger that throws, and no line after it can be written.
+    /// Every line but the first fails. For a line written after the start has returned: the first line is then the start's, so
+    /// the server starts whatever its start does with a logger that throws. A FastAGI server's loop can write before that line.
     /// </summary>
     public static HostLoggerFailure EveryLineAfterTheFirst { get; } = new(static (ordinal, _) => ordinal > 1);
 
