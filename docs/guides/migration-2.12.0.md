@@ -46,6 +46,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
+| `Verbara.Sdk.Sessions.Postgres` | [In Postgres, a batch save that fails throws the database's error](#in-postgres-a-batch-save-that-fails-throws-the-databases-error) | fix, exception type (no compiler error) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin), upstream behaviour |
@@ -1600,6 +1601,20 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+### In Postgres, a batch save that fails throws the database's error
+
+**What changed.** `PostgresSessionStore.SaveBatchAsync` throws the exception that ended the batch. Up to 2.11.x, when the
+connection was lost in the middle of a batch (Postgres restarted, for example), it threw an `ObjectDisposedException`
+about its transaction, with the database's error only as the `InnerException`; when Postgres refused the commit, it
+threw an `InvalidOperationException` about a completed transaction. Both are now the `NpgsqlException` that `SaveAsync`
+already throws, usually a `PostgresException` with its `SqlState`.
+
+**Who is affected.** Code that catches `ObjectDisposedException` or `InvalidOperationException` around a batch save of this
+store for one of those two failures. Nothing reports a compiler error.
+
+**What to do.** Catch `NpgsqlException`, and read `SqlState` or `IsTransient` before you retry. A batch that failed can be
+saved again whole: each row is an upsert.
 
 ## Cluster locks
 
