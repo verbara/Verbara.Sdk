@@ -1644,13 +1644,20 @@ release. If a `finally` block releases with a token that may be cancelled, pass 
 line and no count. With the broker up it could also close its connection before the last events were written. In 2.12.0
 the stop sends what the bridge holds while it is connected, for at most two seconds and never past the host's shutdown
 token. What it cannot send is added to `asterisk.push.nats.events.failed`, and one Warning gives the number. If the
-broker is away, the stop does not wait.
+broker is away, the stop does not wait. The Warning can also give 0: every event was handed to the NATS client, but the
+broker did not confirm the last ones, for example because it was away at the stop or the bridge was disposed without one.
+
+A bridge that was stopped can also be started again. In 2.11.0 the second start reused the connection that the stop had
+closed, and every event failed. Now it opens a new one. A start waits for a stop that is still in progress, does nothing
+if the bridge already runs, and throws `ObjectDisposedException` if the bridge was disposed.
 
 **Who is affected.** An alert on `asterisk.push.nats.events.failed` can now fire when a host stops during a broker
-outage: those events were lost before too, uncounted. A stop can take up to two seconds longer if the broker is
-connected but does not answer. Nothing reports a compiler error.
+outage: those events were lost before too, uncounted. An alert on the Warning (event id 13) can fire with 0. A stop can
+take up to two seconds longer if the broker is connected but does not answer. Nothing reports a compiler error.
 
-**What to do.** Nothing, unless events must survive a restart: the bridge keeps them only in memory.
+**What to do.** Nothing, unless events must survive a restart: the bridge keeps them only in memory. An event published
+while the host stops, for example in a service's `StopAsync`, is normally neither sent nor counted, whatever the order of
+registration: publish what must arrive well before the host begins to stop.
 `asterisk.push.nats.events.published` counts events handed to the NATS client, not events the broker received; its
 description now says so.
 

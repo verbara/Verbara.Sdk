@@ -58,19 +58,21 @@ The bridge keeps events only in memory. While the broker is away they wait insid
 - **The client is not connected.** The stop does not wait. It counts the waiting events and ends.
 - **The bridge is disposed without a stop.** It does not wait either.
 
-Every event the bridge took is counted once. The ones it gave up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number:
+Every event the bridge took is counted once. The ones a stop gave up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number:
 
 ```text
-NATS bridge stopped with 50 event(s) still waiting, given up and counted as failed; the broker did not confirm the events handed over before them
+NATS bridge stopped with 50 event(s) still waiting, given up and counted as failed; any events handed over before the stop were not confirmed by the broker
 ```
 
 The number can be 0: then every event was handed to the client, but the broker did not confirm the last ones, and they stay counted as published. A publish that still has no outcome one second after the stop cancelled it is counted as failed, even if it succeeds later.
+
+A stopped bridge can be started again. It opens a new connection, and its count of waiting events begins at zero. A start waits for a stop that is still in progress, does nothing if the bridge already runs, and throws `ObjectDisposedException` if the bridge was disposed.
 
 Four limits:
 
 - An event sent on a connection that is already broken, before the client notices, is counted as published and can be lost. Core NATS has no receipt per message.
 - Events that waited during an outage can arrive in another order. `occurredAt` in the envelope orders them.
-- An event the Push bus has not delivered to the bridge when the stop begins is neither sent nor counted. Hosted services stop in reverse order of registration, so register the bridge before the services that publish.
+- An event the Push bus has not delivered to the bridge when the bridge's stop begins is neither sent nor counted. The bus delivers in the background, so an event that a service publishes in its own `StopAsync` is normally lost, whatever the order in which the services were registered. Publish what must arrive well before the host begins to stop.
 - A process that is killed reports nothing.
 
 ## Subscribe side
