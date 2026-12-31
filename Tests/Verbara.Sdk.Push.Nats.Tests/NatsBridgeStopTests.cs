@@ -450,7 +450,7 @@ public sealed class NatsBridgeStopTests
             rig.Deliver(1);
             for (var i = 0; i < 100 && !seen.Task.IsCompleted; i++)
             {
-                GC.Collect();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
                 GC.WaitForPendingFinalizers();
                 await Task.Yield();
             }
