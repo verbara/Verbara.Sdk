@@ -536,9 +536,9 @@ public sealed partial class NatsBridge : BackgroundService
                 HandleIncomingMessage(msg, subOpts, ct);
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (Exception ex) when (ct.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException)
         {
-            // graceful shutdown
+            // graceful shutdown: cancelled, or still subscribing when the stop closed the connection
         }
         catch (Exception ex)
         {
