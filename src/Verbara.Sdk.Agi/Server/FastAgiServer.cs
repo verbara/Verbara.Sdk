@@ -143,21 +143,17 @@ public sealed class FastAgiServer : IAgiServer
             // The listener is created first: a port number that is not one throws here, with the state as it was.
             var listener = CreateListener(Port);
             SetState(AgiServerState.Starting);
-            var bound = false;
             try
             {
                 listener.Start();
-                bound = true;
             }
-            finally
+            catch
             {
-                if (!bound)
-                {
-                    // The state is this start's now: a stop still ending the run before it must not write over it.
-                    listener.Dispose();
-                    _run = null;
-                    SetState(AgiServerState.Faulted);
-                }
+                // The state is this start's now: a stop still ending the run before it must not write over it.
+                listener.Dispose();
+                _run = null;
+                SetState(AgiServerState.Faulted);
+                throw;
             }
 
             var run = new Run(listener);
