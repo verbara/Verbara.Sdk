@@ -40,6 +40,9 @@ internal static partial class FastAgiServerLog
 
     [LoggerMessage(Level = LogLevel.Error, Message = "[AGI] Accept failed — the server stays bound and accepts again after a backoff")]
     public static partial void AcceptLoopFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "[AGI] A script's cancellation callback failed while the server was stopping")]
+    public static partial void CancellationCallbackFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>
@@ -420,7 +423,8 @@ public sealed class FastAgiServer : IAgiServer
 
         if (run is not null)
         {
-            await cancelled.ConfigureAwait(false);
+            // What a callback throws is a script's failure, not the stop's: it is looked at once the stop has settled.
+            await cancelled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await run.AcceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
             lock (_lifecycleGate)
@@ -434,7 +438,17 @@ public sealed class FastAgiServer : IAgiServer
             }
         }
 
+        // The failures come nested: each connection's token is linked to the run's.
+        var callbackFailures = cancelled.Exception?.Flatten();
+        var outOfMemory = callbackFailures?.InnerExceptions.Any(static ex => ex is OutOfMemoryException) ?? false;
+        if (callbackFailures is not null && !outOfMemory)
+            FastAgiServerLog.CancellationCallbackFailed(_logger, callbackFailures);
+
         FastAgiServerLog.ServerStopped(_logger);
+
+        // Not hidden in a log line. The server is stopped by now, and this rethrows.
+        if (outOfMemory)
+            await cancelled.ConfigureAwait(false);
     }
 
     /// <summary>

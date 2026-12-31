@@ -28,6 +28,9 @@ public interface IAgiServer : IAsyncDisposable
     /// <summary>
     /// Stop accepting connections and shutdown gracefully. A start made while the stop is ending is not undone: the server
     /// it starts goes on running, and <see cref="State"/> can read <see cref="AgiServerState.Listening"/> when the stop returns.
+    /// The stop runs the callbacks that scripts registered on their cancellation token. One that throws does not make the stop
+    /// throw: the server stops, and the failure is logged. Only an <see cref="OutOfMemoryException"/> reaches the caller, inside
+    /// an <see cref="AggregateException"/>, once the server has stopped.
     /// </summary>
     ValueTask StopAsync(CancellationToken cancellationToken = default);
 }

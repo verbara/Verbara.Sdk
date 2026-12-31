@@ -32,6 +32,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Agi` | [An AGI environment block Asterisk would not write is refused](#an-agi-environment-block-asterisk-would-not-write-is-refused) | behaviour, new exception, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Agi` | [Starting a FastAGI server that already runs changes nothing](#starting-a-fastagi-server-that-already-runs-changes-nothing) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [A script's cancellation callback that throws no longer breaks the server's stop](#a-scripts-cancellation-callback-that-throws-no-longer-breaks-the-servers-stop) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -1147,6 +1148,20 @@ code, or that restart it without waiting for the stop. Nothing reports a compile
 **What to do.** Nothing, unless you counted on that `SocketException` to learn that the server was already running:
 read `IsRunning` first. A port that another process holds still throws it, and the server is then `Faulted` until you
 stop it, as before.
+
+### A script's cancellation callback that throws no longer breaks the server's stop
+
+**What changed.** `FastAgiServer.StopAsync` cancels the token your scripts were given, and so runs the callbacks they
+registered on it. Up to 2.11.x, one that threw made `StopAsync`, `DisposeAsync` and the end of an `await using` block
+throw `AggregateException`, before the server had finished stopping: `State` stayed `Stopping` until another stop. From
+2.12.0 the server stops, `State` reads `Stopped`, and the failures of all the callbacks are logged in one Error line:
+`[AGI] A script's cancellation callback failed while the server was stopping`. An `OutOfMemoryException` from a callback
+still reaches the caller inside an `AggregateException`, once the server has stopped.
+
+**Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw.
+Nothing reports a compiler error.
+
+**What to do.** Nothing, unless you caught that `AggregateException` to learn of the failure: read the log line instead.
 
 ### Nothing follows the `Cancelled` of an activity that was asked to stop
 
