@@ -705,7 +705,9 @@ public sealed class AudioSocketServerSessionStartedFaultTests
             Faults = new FaultCounter();
             _activities = new ActivityListener
             {
-                ShouldListenTo = source => ReferenceEquals(source, AudioSocketActivitySource.Source),
+                // By name: a source compared by reference is not yet assigned while its own constructor announces it,
+                // so the first test in the process would never listen to it.
+                ShouldListenTo = source => source.Name == "Verbara.Sdk.VoiceAi.AudioSocket",
                 Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
                 ActivityStopped = activity =>
                 {
