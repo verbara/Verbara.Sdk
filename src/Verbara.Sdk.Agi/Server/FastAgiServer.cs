@@ -452,9 +452,14 @@ public sealed class FastAgiServer : IAgiServer
     }
 
     /// <summary>
-    /// Stops the server if it runs, and releases what it holds. It can be called again, also while another stop or disposal
-    /// is under way, and <see cref="StopAsync"/> can follow it.
+    /// Stops the server if it runs. It can be called again, also while another stop or disposal is under way, and
+    /// <see cref="StopAsync"/> can follow it.
     /// </summary>
+    /// <remarks>
+    /// It ends the run it finds. A start whose server was already listening when the disposal began throws
+    /// <see cref="ObjectDisposedException"/> if it has not returned yet. One that comes later, while the disposal is ending or
+    /// after it, is not refused: when the disposal does not find it, its port stays open until another stop or disposal.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         Interlocked.Increment(ref _disposals);
