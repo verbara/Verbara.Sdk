@@ -22,8 +22,8 @@ public sealed class FastAgiServerFailingHostLoggerTests
     public async Task AcceptLoopAsync_ShouldKeepAccepting_WhenTheLoggerThrowsOnTheAcceptFailure()
     {
         // Arrange
-        // Every line, not every one after the first: the loop runs before the start writes its own line, so either can be first.
-        var logger = new FailingHostLog(HostLoggerFailure.EveryLine);
+        // This line alone: the start's own line has its test, and must not be able to fail this one.
+        var logger = new FailingHostLog(HostLoggerFailure.On("AcceptLoopFailed"));
         var accepts = new AcceptScript(AcceptScript.OutOfDescriptors);
         var server = new FastAgiServer(0, new RecordingScript(), logger.For<FastAgiServer>()) { AcceptOverride = accepts.AcceptAsync };
         try
