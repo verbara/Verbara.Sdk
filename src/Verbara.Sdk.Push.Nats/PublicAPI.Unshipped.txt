@@ -1,1 +1,2 @@
 #nullable enable
+override Verbara.Sdk.Push.Nats.NatsBridge.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

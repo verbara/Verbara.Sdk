@@ -19,7 +19,8 @@ namespace Verbara.Sdk.Push.Nats;
 /// including a connection that finishes opening after the stop returned. While the client is connected, a stop
 /// first sends the events the bridge holds and waits, for at most two seconds, for the broker to confirm them. Every
 /// event it could not send is counted as failed, and one warning gives their number. A disposal without a stop does
-/// not wait: it only counts and reports.
+/// not wait: it only counts and reports. A stopped bridge can be started again: it opens a new connection and counts
+/// from zero what it holds. A disposed one cannot.
 /// </summary>
 public sealed partial class NatsBridge : BackgroundService
 {
@@ -32,15 +33,15 @@ public sealed partial class NatsBridge : BackgroundService
     private readonly Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsPublisher>> _publisherFactory;
     private readonly Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsSubscriber>>? _subscriberFactory;
 
-    private INatsPublisher? _publisher;
-    private INatsSubscriber? _subscriber;
-    private IDisposable? _subscription;
+    // Guards which run is the current one and whether a start may replace it. Nothing waits while holding it.
+    private readonly Lock _runLock = new();
+    private Run _run = new();
+    private Task _stopping = Task.CompletedTask; // completes when every stop begun so far has returned
+    private bool _disposed;
 
     // The release in flight; every release waits for it before taking what is stored now.
     private readonly Lock _releaseLock = new();
     private Task _releasing = Task.CompletedTask;
-
-    private readonly HeldEvents _held = new();
 
     /// <summary>
     /// How long a stop waits, while the client is connected, for the publishes in flight to end and for the
@@ -153,6 +154,8 @@ public sealed partial class NatsBridge : BackgroundService
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var run = _run; // stays the current one until this method has ended
+        run.StoppingToken = stoppingToken;
         try
         {
             INatsPublisher publisher;
@@ -167,20 +170,20 @@ public sealed partial class NatsBridge : BackgroundService
             }
 
             // Stored before the check, so a stop that already ran leaves it to the finally below.
-            _publisher = publisher;
+            run.Publisher = publisher;
             if (stoppingToken.IsCancellationRequested) return;
 
             LogConnected(_logger, _options.Url, _options.SubjectPrefix);
 
-            _subscription = _bus.AsObservable()
+            run.Subscription = _bus.AsObservable()
                 .Subscribe(
-                    evt => _ = DispatchAsync(evt, stoppingToken),
+                    evt => _ = DispatchAsync(evt, run),
                     ex => LogObserverError(_logger, ex));
 
             if (_options.Subscribe is { } subOpts && _subscriberFactory is not null
                 && !stoppingToken.IsCancellationRequested)
             {
-                await StartSubscribeLoopsAsync(subOpts, stoppingToken).ConfigureAwait(false);
+                await StartSubscribeLoopsAsync(run, subOpts, stoppingToken).ConfigureAwait(false);
             }
 
             try
@@ -196,25 +199,76 @@ public sealed partial class NatsBridge : BackgroundService
         {
             // A stop whose token ran out, or a disposal, can return before this method does; whatever a
             // factory handed over after that is released here, by the method that stored it.
-            if (stoppingToken.IsCancellationRequested) await ReleaseAsync().ConfigureAwait(false);
+            if (stoppingToken.IsCancellationRequested) await ReleaseAsync(run).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Starts the bridge: it connects in the background and then sends what the bus delivers. Does nothing when the
+    /// bridge already runs. After a stop it begins afresh, with a new connection; it waits first for that stop to end,
+    /// and for a connect that the stop gave up on. A run that ended by itself, because it could not connect, is stopped first.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the wait for the earlier run; the bridge is then not started.</param>
+    /// <exception cref="ObjectDisposedException">The bridge was disposed.</exception>
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task earlier;
+            bool stopped;
+            lock (_runLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                var executing = ExecuteTask;
+                stopped = _run.Stopped || executing is null;
+                if (!stopped && !executing!.IsCompleted) return;
+
+                earlier = Task.WhenAll(_stopping, executing ?? Task.CompletedTask);
+                if (stopped && earlier.IsCompleted)
+                {
+                    _run = new Run();
+                    _ = base.StartAsync(cancellationToken); // only queues ExecuteAsync: it is complete when it returns
+                    return;
+                }
+            }
+
+            if (stopped) await earlier.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            else await StopAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
     /// <inheritdoc />
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        // First, so no event is dispatched while the stop waits.
-        var emptied = _held.Close();
-        Interlocked.Exchange(ref _subscription, null)?.Dispose();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Run run;
+        lock (_runLock)
+        {
+            run = _run;
+            run.Stopped = true;
+            _stopping = Task.WhenAll(_stopping, done.Task);
+        }
 
         try
         {
-            await SendHeldAsync(emptied, cancellationToken).ConfigureAwait(false);
-            await base.StopAsync(cancellationToken).ConfigureAwait(false);
+            // First, so no event is dispatched while the stop waits.
+            var emptied = run.Held.Close();
+            Interlocked.Exchange(ref run.Subscription, null)?.Dispose();
+
+            try
+            {
+                await SendHeldAsync(run, emptied, cancellationToken).ConfigureAwait(false);
+                await base.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await ReleaseAsync(run).ConfigureAwait(false);
+            }
         }
         finally
         {
-            await ReleaseAsync().ConfigureAwait(false);
+            done.TrySetResult();
         }
     }
 
@@ -225,10 +279,17 @@ public sealed partial class NatsBridge : BackgroundService
     /// </summary>
     public override void Dispose()
     {
-        _ = _held.Close();
+        Run run;
+        lock (_runLock)
+        {
+            _disposed = true;
+            run = _run;
+        }
+
+        _ = run.Held.Close();
         base.Dispose(); // cancels the stopping token
 #pragma warning disable VSTHRD002 // Dispose is synchronous; the release only disposes what this bridge opened, and the NATS client bounds its own dispose.
-        ReleaseAsync().GetAwaiter().GetResult();
+        ReleaseAsync(run).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
     }
 
@@ -238,24 +299,24 @@ public sealed partial class NatsBridge : BackgroundService
     /// host's token ends it. Without a connection it does not wait: the client retries seconds apart, so a short wait
     /// would rarely see the broker return. Whatever goes wrong here only means "not confirmed", which the release reports.
     /// </summary>
-    private async Task SendHeldAsync(Task emptied, CancellationToken cancellationToken)
+    private async Task SendHeldAsync(Run run, Task emptied, CancellationToken cancellationToken)
     {
-        if (_publisher is not INatsConfirmingPublisher publisher) return;
+        if (run.Publisher is not INatsConfirmingPublisher publisher) return;
 
         // Read before the state, so a reconnect between the two shows as another connection.
         var connection = publisher.ConnectionId;
-        if (!publisher.IsConnected || !_held.HasAny || cancellationToken.IsCancellationRequested) return;
+        if (!publisher.IsConnected || !run.Held.HasAny || cancellationToken.IsCancellationRequested) return;
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(SendLimit);
         try
         {
             await emptied.WaitAsync(limit.Token).ConfigureAwait(false);
-            if (!_held.HasAny) return; // every one was refused: nothing to confirm
+            if (!run.Held.HasAny) return; // every one was refused: nothing to confirm
             await publisher.ConfirmAsync(limit.Token).ConfigureAwait(false);
 
             // An answer on another connection says nothing about the events handed over on the first one.
-            if (publisher.IsConnected && publisher.ConnectionId == connection) _held.Confirm();
+            if (publisher.IsConnected && publisher.ConnectionId == connection) run.Held.Confirm();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -264,12 +325,12 @@ public sealed partial class NatsBridge : BackgroundService
     }
 
     /// <summary>
-    /// Waits for the release already in flight, then takes each stored resource exactly once and
+    /// Waits for the release already in flight, then takes each resource the run stored exactly once and
     /// disposes it: the bus subscription, the subscriber (which does not own the shared connection),
     /// then the publisher (which does), after counting and reporting the events it will not send.
     /// Safe to call from any path, any number of times.
     /// </summary>
-    private async Task ReleaseAsync()
+    private async Task ReleaseAsync(Run run)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task previous;
@@ -283,18 +344,18 @@ public sealed partial class NatsBridge : BackgroundService
         {
             await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-            var emptied = _held.Close();
-            Interlocked.Exchange(ref _subscription, null)?.Dispose();
+            var emptied = run.Held.Close();
+            Interlocked.Exchange(ref run.Subscription, null)?.Dispose();
 
-            if (Interlocked.Exchange(ref _subscriber, null) is { } s)
+            if (Interlocked.Exchange(ref run.Subscriber, null) is { } s)
             {
                 try { await s.DisposeAsync().ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { ReportDisposeFailed(_logger, ex); }
             }
 
-            if (Interlocked.Exchange(ref _publisher, null) is { } p)
+            if (Interlocked.Exchange(ref run.Publisher, null) is { } p)
             {
-                await GiveUpHeldAsync(emptied).ConfigureAwait(false);
+                await GiveUpHeldAsync(run.Held, emptied).ConfigureAwait(false);
                 try { await p.DisposeAsync().ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { ReportDisposeFailed(_logger, ex); }
             }
@@ -311,7 +372,7 @@ public sealed partial class NatsBridge : BackgroundService
     /// ended at the limit is counted too, and its late ending changes nothing. The host's listeners and logger run here,
     /// and one that throws costs its own report, never the release.
     /// </summary>
-    private async Task GiveUpHeldAsync(Task emptied)
+    private async Task GiveUpHeldAsync(HeldEvents held, Task emptied)
     {
         try { await emptied.WaitAsync(CancelledPublishLimit).ConfigureAwait(false); }
         catch (TimeoutException)
@@ -319,21 +380,33 @@ public sealed partial class NatsBridge : BackgroundService
             // a publish that ignores its cancellation: counted below, without its outcome
         }
 
-        var (notSent, nothingToReport) = _held.GiveUp();
-        if (notSent > 0)
-        {
-            try { _metrics.EventsFailed.Add(notSent); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // a metric listener of the host threw; the line below still gives the number
-            }
-        }
+        var (notSent, nothingToReport) = held.GiveUp();
+        if (notSent > 0) CountFailedGuarded(notSent);
 
         if (nothingToReport) return;
         try { LogStoppedWithEventsHeld(_logger, notSent); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // the host's logger threw; the count above already says it
+        }
+    }
+
+    /// <summary>
+    /// Counts an event lost to an out-of-memory, which the dispatch does not handle. Nobody awaits the dispatch and the
+    /// bridge can go on, so without this the loss would stay unseen until the stop, which would describe it as waiting.
+    /// </summary>
+    private void CountLostToOutOfMemory(HeldEvents held)
+    {
+        if (held.TryEnd(handedOver: false)) CountFailedGuarded(1);
+    }
+
+    /// <summary>Counts failed events where a host's metric listener that throws must not replace what comes next.</summary>
+    private void CountFailedGuarded(int events)
+    {
+        try { _metrics.EventsFailed.Add(events); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // the host's listener threw; the number was already offered to it
         }
     }
 
@@ -347,9 +420,9 @@ public sealed partial class NatsBridge : BackgroundService
         }
     }
 
-    private async Task DispatchAsync(PushEvent evt, CancellationToken ct)
+    private async Task DispatchAsync(PushEvent evt, Run run)
     {
-        var publisher = _publisher;
+        var publisher = run.Publisher;
         if (publisher is null) return;
 
         // Don't re-publish events that this bridge just reinjected from a remote peer —
@@ -358,7 +431,7 @@ public sealed partial class NatsBridge : BackgroundService
         if (evt is RemotePushEvent) return;
 
         // Closed by a stop or a disposal: a delivery the bus had already begun is not the bridge's any more.
-        if (!_held.TryTake()) return;
+        if (!run.Held.TryTake()) return;
         try
         {
             string subject;
@@ -369,9 +442,14 @@ public sealed partial class NatsBridge : BackgroundService
                 subject = NatsSubjectTranslator.ToNatsSubject(topicPath, _options.SubjectPrefix);
                 payload = _serializer.Serialize(evt);
             }
+            catch (OutOfMemoryException)
+            {
+                CountLostToOutOfMemory(run.Held);
+                throw;
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                if (!_held.TryEnd(handedOver: false)) return;
+                if (!run.Held.TryEnd(handedOver: false)) return;
                 _metrics.EventsFailed.Add(1);
                 LogSerializeFailed(_logger, ex, evt.EventType);
                 return;
@@ -379,31 +457,36 @@ public sealed partial class NatsBridge : BackgroundService
 
             try
             {
-                await publisher.PublishAsync(subject, payload, ct).ConfigureAwait(false);
+                await publisher.PublishAsync(subject, payload, run.StoppingToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (run.StoppingToken.IsCancellationRequested)
             {
                 return; // given up by the stop: it stays without an ending, and the release counts it
             }
+            catch (OutOfMemoryException)
+            {
+                CountLostToOutOfMemory(run.Held);
+                throw;
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                if (!_held.TryEnd(handedOver: false)) return; // too late: the release has already counted it
+                if (!run.Held.TryEnd(handedOver: false)) return; // too late: the release has already counted it
                 _metrics.EventsFailed.Add(1);
                 LogPublishFailed(_logger, ex, subject, evt.EventType);
                 return;
             }
 
             // Counted outside the try: a metric listener that throws must not turn a published event into a failed one.
-            if (!_held.TryEnd(handedOver: true)) return; // too late: the release has already counted it
+            if (!run.Held.TryEnd(handedOver: true)) return; // too late: the release has already counted it
             _metrics.EventsPublished.Add(1);
         }
         finally
         {
-            _held.Leave();
+            run.Held.Leave();
         }
     }
 
-    private async Task StartSubscribeLoopsAsync(NatsSubscribeOptions subOpts, CancellationToken stoppingToken)
+    private async Task StartSubscribeLoopsAsync(Run run, NatsSubscribeOptions subOpts, CancellationToken stoppingToken)
     {
         INatsSubscriber subscriber;
         try
@@ -417,7 +500,7 @@ public sealed partial class NatsBridge : BackgroundService
         }
 
         // Stored before the check, so the release in ExecuteAsync's finally takes it.
-        _subscriber = subscriber;
+        run.Subscriber = subscriber;
         if (stoppingToken.IsCancellationRequested) return;
 
         var filters = ResolveFilters(subOpts.SubjectFilters, _options.SubjectPrefix);
@@ -428,7 +511,7 @@ public sealed partial class NatsBridge : BackgroundService
             // item that has not started yet, so a live token would decide whether the loop runs at all.
             // The stopping token reaches the loop as its argument instead, and a loop handed a stop that
             // already landed ends at its own first check.
-            _ = Task.Run(() => ConsumeFromNatsAsync(filter, subOpts, stoppingToken), CancellationToken.None);
+            _ = Task.Run(() => ConsumeFromNatsAsync(subscriber, filter, subOpts, stoppingToken), CancellationToken.None);
         }
     }
 
@@ -438,11 +521,9 @@ public sealed partial class NatsBridge : BackgroundService
     /// or logs, exactly where a hand-off skipped by that token used to leave it. Internal so a test can
     /// run it directly with a cancelled token.
     /// </summary>
-    internal async Task ConsumeFromNatsAsync(string filter, NatsSubscribeOptions subOpts, CancellationToken ct)
+    internal async Task ConsumeFromNatsAsync(INatsSubscriber subscriber, string filter, NatsSubscribeOptions subOpts, CancellationToken ct)
     {
         if (ct.IsCancellationRequested) return;
-        var subscriber = _subscriber;
-        if (subscriber is null) return;
 
         LogSubscribing(_logger, filter, subOpts.QueueGroup);
 
@@ -522,6 +603,24 @@ public sealed partial class NatsBridge : BackgroundService
             return [$"{subjectPrefix}.>"];
         }
         return configured;
+    }
+
+    /// <summary>
+    /// What one start opened and holds. Each start has its own, so whatever an earlier run still has to finish, such as a
+    /// publish that ends after its stop gave it up, changes nothing of the next one. Fields, so a release can take each once.
+    /// </summary>
+    private sealed class Run
+    {
+        public readonly HeldEvents Held = new();
+        public INatsPublisher? Publisher;
+        public INatsSubscriber? Subscriber;
+        public IDisposable? Subscription;
+
+        /// <summary>Set before the bridge subscribes to the bus, so every dispatch of the run sees it.</summary>
+        public CancellationToken StoppingToken;
+
+        /// <summary>Whether a stop began; read and written under the bridge's run lock.</summary>
+        public bool Stopped;
     }
 
     /// <summary>
@@ -673,7 +772,12 @@ public sealed partial class NatsBridge : BackgroundService
         }
 
         Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsPublisher>> publisherFactory =
-            async (opts, ct) => new NatsConnectionPublisher(await GetOrConnectAsync(opts, ct).ConfigureAwait(false));
+            async (opts, ct) =>
+            {
+                // Each start asks for its publisher first, once the run before it has ended and closed its connection.
+                sharing.Shared = null;
+                return new NatsConnectionPublisher(await GetOrConnectAsync(opts, ct).ConfigureAwait(false));
+            };
 
         Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsSubscriber>> subscriberFactory =
             async (opts, ct) => new NatsConnectionSubscriber(
@@ -684,8 +788,8 @@ public sealed partial class NatsBridge : BackgroundService
     }
 
     /// <summary>
-    /// The one connection a pair of default factories shares, and the gate that lets one connect run at a time. It
-    /// lives as long as the two factories. The gate is never waited on through its wait handle, so it holds nothing
+    /// The one connection a pair of default factories shares during a start, and the gate that lets one connect run at a
+    /// time. It lives as long as the two factories. The gate is never waited on through its wait handle, so it holds nothing
     /// that needs releasing.
     /// </summary>
     private sealed class ConnectionSharing
@@ -789,6 +893,6 @@ public sealed partial class NatsBridge : BackgroundService
     [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "NATS bridge failed to republish remote event to local bus (subject={Subject})")]
     private static partial void LogLocalPublishFailed(ILogger logger, Exception ex, string subject);
 
-    [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "NATS bridge stopped with {NotSent} event(s) still waiting, given up and counted as failed; the broker did not confirm the events handed over before them")]
+    [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "NATS bridge stopped with {NotSent} event(s) still waiting, given up and counted as failed; any events handed over before the stop were not confirmed by the broker")]
     private static partial void LogStoppedWithEventsHeld(ILogger logger, int notSent);
 }
