@@ -63,7 +63,7 @@ public sealed class AgiChannelDigitsResyncTests
         await ShouldSendNothingAsync(peer, "the call's own command waits for the echo", ct);
         await peer.SendAsync(lines[0].Replace(FirstFence, fence, StringComparison.Ordinal), ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, lines[^1], ct);
+        (await ItsOwnValueAsync(peer, next, lines[^1], ct)).Should().Be("two");
     }
 
     /// <summary>Each way a digits read is sent, and each sender the next call can go through.</summary>
@@ -133,7 +133,7 @@ public sealed class AgiChannelDigitsResyncTests
         await ShouldSendNothingAsync(peer, "the echo of the cancelled read's fence is not the one awaited", ct);
         await EchoAsync(peer, fence, ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, next, OwnReply, ct)).Should().Be("two");
     }
 
     /// <summary>The read is cancelled inside the write of its command, which was handed over.</summary>
@@ -149,7 +149,7 @@ public sealed class AgiChannelDigitsResyncTests
         var next = peer.Channel.GetVariableAsync("CELLTWO", ct).AsTask();
         await EchoAsync(peer, await FenceBeforeTheCommandAsync(peer, next, ct), ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, next, OwnReply, ct)).Should().Be("two");
     }
 
     /// <summary>A control: nothing was handed over, so nothing is owed and no fence is sent.</summary>
@@ -163,7 +163,7 @@ public sealed class AgiChannelDigitsResyncTests
 
         var next = peer.Channel.GetVariableAsync("CELLTWO", ct).AsTask();
 
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, next, OwnReply, ct)).Should().Be("two");
     }
 
     // ── Two callers ─────────────────────────────────────────────────────────────────────────────────
@@ -185,7 +185,7 @@ public sealed class AgiChannelDigitsResyncTests
         await ShouldSendNothingAsync(peer, "the waiting call's own command waits for the echo", ct);
         await EchoAsync(peer, fence, ct);
 
-        await ShouldReadItsOwnValueAsync(peer, waiting, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, waiting, OwnReply, ct)).Should().Be("two");
     }
 
     [Fact(Timeout = 30_000)]
@@ -218,7 +218,10 @@ public sealed class AgiChannelDigitsResyncTests
         var ct = TestContext.Current.CancellationToken;
         var lines = await AgiExecCapture.CancelledReadLinesAsync(kind, version, ct);
 
-        await ShouldDropAsync(fence => string.Concat(lines[..^1]).Replace(FirstFence, fence, StringComparison.Ordinal), lines[0].TrimEnd('\n'), ct);
+        var (value, hangup, log) = await ReadAfterAsync(fence => string.Concat(lines[..^1]).Replace(FirstFence, fence, StringComparison.Ordinal), OwnReply, ct);
+
+        (value, hangup).Should().Be(("two", false));
+        log.Should().NotContain(e => e.Contains(lines[0].TrimEnd('\n'), StringComparison.Ordinal), "a dropped line is not logged");
     }
 
     /// <summary>Written for the test: forms the sessions do not hold.</summary>
@@ -232,10 +235,18 @@ public sealed class AgiChannelDigitsResyncTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await ShouldDropAsync(fence => replies.Replace("{FENCE}", $"200 result=1 ({fence})", StringComparison.Ordinal), dropped, ct);
+        var (value, hangup, log) = await ReadAfterAsync(fence => replies.Replace("{FENCE}", $"200 result=1 ({fence})", StringComparison.Ordinal), OwnReply, ct);
+
+        (value, hangup).Should().Be(("two", false));
+        log.Should().NotContain(e => e.Contains(dropped, StringComparison.Ordinal), "a dropped line is not logged");
     }
 
-    private static async Task ShouldDropAsync(Func<string, string> beforeTheReply, string dropped, CancellationToken ct)
+    /// <summary>
+    /// A value read after a cancelled digits read, whose fence the peer answers with <paramref name="beforeTheReply"/> of
+    /// its number: the value, whether a hang-up was recorded, and every log entry.
+    /// </summary>
+    private static async Task<(string? Value, bool Hangup, IReadOnlyCollection<string> Log)> ReadAfterAsync(
+        Func<string, string> beforeTheReply, string reply, CancellationToken ct)
     {
         var logger = new KeepingLogger();
         var peer = new LivePeer(logger, time: new FakeTimeProvider());
@@ -244,9 +255,8 @@ public sealed class AgiChannelDigitsResyncTests
         var next = peer.Channel.GetVariableAsync("CELLTWO", ct).AsTask();
         await peer.SendAsync(beforeTheReply(await FenceBeforeTheCommandAsync(peer, next, ct)), ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
-        peer.Channel.HangupNoticeReceived.Should().BeFalse();
-        logger.Entries.Should().NotContain(e => e.Contains(dropped, StringComparison.Ordinal), "a dropped line is not logged");
+        var value = await ItsOwnValueAsync(peer, next, reply, ct);
+        return (value, peer.Channel.HangupNoticeReceived, logger.Entries);
     }
 
     // ── A command that is refused ───────────────────────────────────────────────────────────────────
@@ -268,7 +278,7 @@ public sealed class AgiChannelDigitsResyncTests
 
         var next = peer.Channel.GetVariableAsync("CELLTWO", ct).AsTask();
         await EchoAsync(peer, await FenceBeforeTheCommandAsync(peer, next, ct), ct);
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, next, OwnReply, ct)).Should().Be("two");
     }
 
     // ── The second fence ────────────────────────────────────────────────────────────────────────────
@@ -279,7 +289,9 @@ public sealed class AgiChannelDigitsResyncTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await ShouldNeedTheSecondEchoAsync(await AgiExecCapture.CancelledReadLinesAsync("stalled", version, ct), ct);
+        var value = await ReadOverTwoFencesAsync(await AgiExecCapture.CancelledReadLinesAsync("stalled", version, ct), ct);
+
+        value.Should().Be("two", "its command went out after the second echo, so it read its own reply");
     }
 
     /// <summary>The same lines without the reply ahead of the two echoes: written for the test.</summary>
@@ -288,14 +300,16 @@ public sealed class AgiChannelDigitsResyncTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await ShouldNeedTheSecondEchoAsync([$"200 result=1 ({FirstFence})\n", $"200 result=1 ({SecondFence})\n", OwnReply], ct);
+        var value = await ReadOverTwoFencesAsync([$"200 result=1 ({FirstFence})\n", $"200 result=1 ({SecondFence})\n", OwnReply], ct);
+
+        value.Should().Be("two", "its command went out after the second echo, so it read its own reply");
     }
 
     /// <summary>
     /// Sends no echo for the first limit, then every line up to the first fence's echo, and the second one's only near the
-    /// end of the second limit.
+    /// end of the second limit. Returns the value the call read.
     /// </summary>
-    private static async Task ShouldNeedTheSecondEchoAsync(string[] lines, CancellationToken ct)
+    private static async Task<string?> ReadOverTwoFencesAsync(string[] lines, CancellationToken ct)
     {
         var time = new FakeTimeProvider();
         var peer = new LivePeer(time: time);
@@ -315,7 +329,7 @@ public sealed class AgiChannelDigitsResyncTests
         await ShouldSendNothingAsync(peer, "nor does the rest of the wait", ct);
         await peer.SendAsync(lines[^2].Replace(SecondFence, second, StringComparison.Ordinal), ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, lines[^1], ct);
+        return await ItsOwnValueAsync(peer, next, lines[^1], ct);
     }
 
     // ── No confirmation ─────────────────────────────────────────────────────────────────────────────
@@ -473,7 +487,7 @@ public sealed class AgiChannelDigitsResyncTests
         await ShouldSendNothingAsync(peer, "only the echo of this call's own fence releases its command", ct);
         await EchoAsync(peer, fence, ct);
 
-        await ShouldReadItsOwnValueAsync(peer, next, OwnReply, ct);
+        (await ItsOwnValueAsync(peer, next, OwnReply, ct)).Should().Be("two");
     }
 
     // ── A hang-up around the echo ───────────────────────────────────────────────────────────────────
@@ -486,7 +500,10 @@ public sealed class AgiChannelDigitsResyncTests
         var lines = await AgiExecCapture.CancelledReadLinesAsync(kind, version, ct);
         lines.Should().Contain("HANGUP\n", "premise: the session holds the notice");
 
-        await ShouldRecordTheHangupAsync(lines, ct);
+        var (value, hangup, _) = await ReadAfterAsync(
+            fence => string.Concat(lines[..^1]).Replace(FirstFence, fence, StringComparison.Ordinal), lines[^1], ct);
+
+        (value, hangup).Should().Be(("two", true));
     }
 
     /// <summary>Written for the test: the sessions hold no <c>511</c>.</summary>
@@ -495,22 +512,10 @@ public sealed class AgiChannelDigitsResyncTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await ShouldRecordTheHangupAsync(
-            ["511 Command Not Permitted on a dead channel or intercept routine\n", $"200 result=1 ({FirstFence})\n", OwnReply], ct);
-    }
+        var (value, hangup, _) = await ReadAfterAsync(
+            fence => $"511 Command Not Permitted on a dead channel or intercept routine\n200 result=1 ({fence})\n", OwnReply, ct);
 
-    private static async Task ShouldRecordTheHangupAsync(string[] lines, CancellationToken ct)
-    {
-        var peer = new LivePeer(time: new FakeTimeProvider());
-        await CancelADigitsReadAsync(peer, ct);
-        peer.Channel.HangupNoticeReceived.Should().BeFalse();
-
-        var next = peer.Channel.GetVariableAsync("CELLTWO", ct).AsTask();
-        var fence = await FenceBeforeTheCommandAsync(peer, next, ct);
-        await peer.SendAsync(string.Concat(lines[..^1]).Replace(FirstFence, fence, StringComparison.Ordinal), ct);
-
-        await ShouldReadItsOwnValueAsync(peer, next, lines[^1], ct);
-        peer.Channel.HangupNoticeReceived.Should().BeTrue();
+        (value, hangup).Should().Be(("two", true));
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
@@ -550,13 +555,13 @@ public sealed class AgiChannelDigitsResyncTests
     private static async Task ShouldSendNothingAsync(LivePeer peer, string because, CancellationToken ct) =>
         (await peer.CommandWithinAsync(Watch, ct)).Should().BeNull(because);
 
-    /// <summary>The next call's own read: its command goes out now, and it returns the value answered to it.</summary>
-    private static async Task ShouldReadItsOwnValueAsync(LivePeer peer, Task<string?> next, string reply, CancellationToken ct)
+    /// <summary>What the next call's own read returns: its command goes out now, and <paramref name="reply"/> answers it.</summary>
+    private static async Task<string?> ItsOwnValueAsync(LivePeer peer, Task<string?> next, string reply, CancellationToken ct)
     {
         (await peer.CommandWithinAsync(Limit, ct)).Should().Be(OwnCommand);
         await peer.SendAsync(reply, ct);
         await EchoAsync(peer, await AgiChannelFencedCommandTests.ShouldSendTheFenceAsync(peer, ct), ct);
-        (await next.WaitAsync(Limit, ct)).Should().Be("two");
+        return await next.WaitAsync(Limit, ct);
     }
 
     /// <summary>The call throws that the channel is out of step after a cancelled digits read; returns the message.</summary>
