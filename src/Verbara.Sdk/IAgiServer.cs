@@ -60,6 +60,12 @@ public interface IAgiScript
 /// whole instead: see <see cref="GetVariableAsync"/>. So does <c>AgiChannel.SendCommandAsync</c> given a
 /// <c>SpeechRecognizeCommand</c>, a <c>ReceiveTextCommand</c> or a <c>GetDataCommand</c>.
 /// </para>
+/// <para>
+/// The call after a cancelled <see cref="GetDataAsync"/>, whichever method it is, first gets the channel back in step, as
+/// that method describes. So, besides what each method lists, that call can throw
+/// <c>AgiHangupException</c> when the connection ends meanwhile, or <c>AgiException</c> when Asterisk does not confirm in
+/// time, with its own command not sent. Cancelled meanwhile, it may have sent a fence, or two, and nothing else.
+/// </para>
 /// </remarks>
 public interface IAgiChannel
 {
@@ -106,13 +112,15 @@ public interface IAgiChannel
     /// command's reply.
     /// </para>
     /// <para>
-    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing and
-    /// leaves the channel in step. Cancelling once it has been handed over, its flush included, or the connection closing
-    /// or failing before the echo arrives, leaves the channel out of step: the rest of the reply may still be on the
-    /// connection, so every later command throws <c>AgiException</c> with nothing sent, and the script should end. Up to
-    /// 2.11.x a read cancelled while it waited for its reply left the channel usable, and the next command read that
-    /// reply as its own. When the connection closes or fails (a reset) after the value's last line and a <c>HANGUP</c>
-    /// notice, <c>AgiHangupException</c> is thrown, carrying the failure, when there was one, as its inner exception.
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing of it and
+    /// leaves the channel in step, except in the call after a cancelled <see cref="GetDataAsync"/>: that call gets the channel
+    /// back in step first, so by then it may have sent a fence, or two, and the next call starts again. Cancelling once it has
+    /// been handed over, its flush included, or the connection closing or failing before the echo arrives, leaves the channel
+    /// out of step: the rest of the reply may still be on the connection, so every later command throws
+    /// <c>AgiException</c> with nothing sent, and the script should end. Up to 2.11.x a read cancelled while it waited
+    /// for its reply left the channel usable, and the next command read that reply as its own. When the connection
+    /// closes or fails (a reset) after the value's last line and a <c>HANGUP</c> notice, <c>AgiHangupException</c> is
+    /// thrown, carrying the failure, when there was one, as its inner exception.
     /// </para>
     /// <para>
     /// Known limits, measured on Asterisk 22, 23 and 24:
@@ -301,12 +309,12 @@ public interface IAgiChannel
     /// was read as the next command's reply.
     /// </para>
     /// <para>
-    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing. After
-    /// that the read throws at once, but Asterisk does not stop: it goes on playing the file and waiting for keys until the
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing of it.
+    /// After that the read throws at once, but Asterisk does not stop: it goes on playing the file and waiting for keys until the
     /// next command arrives or the read ends by itself. So the next call on the channel that sends a command, whatever it is,
     /// first sends a fence of its own, drops every line up to its echo, and only then sends its command. It waits up to
-    /// 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if the echo does not come, that call and
-    /// every later one throw <c>AgiException</c> and their commands are not sent. If the connection closes or fails instead,
+    /// 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if it has not read the echo by then, that
+    /// call and every later one throw <c>AgiException</c> and their commands are not sent. If the connection closes or fails instead,
     /// that call throws <c>AgiHangupException</c> and every later one <c>AgiException</c>. That call's own token ends its wait
     /// sooner, and the call after it starts again.
     /// </para>

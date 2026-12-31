@@ -21,9 +21,10 @@ namespace Verbara.Sdk.Agi.Commands;
 /// <para>
 /// A cancel returns at once and does not stop the prompt. Sent as this class, a cancel once the command was handed to the
 /// connection makes the next call send a fence before its own command. That call can wait up to 250 milliseconds and then 5
-/// seconds for Asterisk's echo, and throws <c>AgiException</c> if it does not come. Keys typed before the cancel are lost,
-/// and later ones can be returned by a later read. This holds for FastAGI, where Asterisk's side of it was measured. Sent as
-/// text, the next command goes out with no fence.
+/// seconds for Asterisk's echo, and throws <c>AgiException</c> if it has not read it by then. Keys typed before the cancel are
+/// lost, and later ones can be returned by a later read. This holds for FastAGI, where it was measured, on Asterisk 22.12.0,
+/// 23.6.0 and 24.0.0, that a command arriving during the read ends it with no reply and loses the keys already typed; nothing
+/// is promised for a channel over another transport. Sent as text, the next command goes out with no fence.
 /// </para>
 /// </remarks>
 public sealed class GetDataCommand : AgiCommandBase

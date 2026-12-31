@@ -907,11 +907,11 @@ once in the second. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 - Code that cancels a digits read (`GetDataAsync`, or a `GetDataCommand` through `SendCommandAsync`): the cancel returns at
   once, and the prompt goes on until the next command arrives or the read ends by itself. The next call, whatever it is,
   first sends a fence and drops every line up to its echo. It waits up to 250 ms for the echo and then, with a second
-  fence, up to 5 seconds; if the echo does not come, that call and every later one throw `AgiException`. Keys typed before
-  the cancel are lost, and keys typed after it can be returned by a later read. In 2.11.x the next command was sent at
+  fence, up to 5 seconds; if it has not read the echo by then, that call and every later one throw `AgiException`. Keys
+  typed before the cancel are lost, and keys typed after it can be returned by a later read. In 2.11.x the next command was sent at
   once: when it arrived during the wait it read its own reply, and when it arrived just after the read had ended by itself
-  it could read that read's reply. How Asterisk behaves here was measured over FastAGI on the three versions above; other
-  transports were not measured.
+  it could read that read's reply. Measured over FastAGI on the three versions above: a command that arrives during the
+  read ends it with no reply and loses the keys already typed. Other transports were not measured.
 - Code that cancels a text or speech read (`ReceiveTextAsync`, `SpeechRecognizeAsync`, or a `ReceiveTextCommand` or
   `SpeechRecognizeCommand` through `SendCommandAsync`): a cancel after the command was handed to the connection leaves the
   channel out of step, also while the command still waits for the caller. Every later call then throws `AgiException` with

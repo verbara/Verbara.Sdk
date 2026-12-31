@@ -31,6 +31,12 @@ internal static partial class AgiChannelLog
 /// Asterisk needs this: it reads the next command while one is still running, and a command that arrives while
 /// <c>STREAM FILE</c> plays cuts the playback, which then sends no result line. Callers are not served in a guaranteed
 /// order.
+/// <para>
+/// The call after a cancelled <see cref="GetDataAsync"/> or <see cref="GetDataCommand"/>, whichever method it is, first gets
+/// the channel back in step, as <see cref="GetDataAsync"/> describes. So, besides what each method lists, that call can throw
+/// <see cref="AgiHangupException"/> when the connection ends meanwhile, or <see cref="AgiException"/> when Asterisk does
+/// not confirm in time, with its own command not sent. Cancelled meanwhile, it may have sent a fence, or two, and nothing else.
+/// </para>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "The turn's SemaphoreSlim never creates its wait handle (AvailableWaitHandle is not read), so it holds nothing to release; making the channel disposable would change its public API.")]
@@ -60,7 +66,7 @@ public sealed class AgiChannel : IAgiChannel
     /// </summary>
     /// <remarks>
     /// <para>
-    /// One command runs at a time, and a call cancelled before its command is written sends nothing, as
+    /// One command runs at a time, and a call cancelled before its command is written sends nothing of it, as
     /// <see cref="SendCommandAsync(string, CancellationToken)"/> describes.
     /// </para>
     /// <para>
@@ -160,7 +166,8 @@ public sealed class AgiChannel : IAgiChannel
     /// turn and sends nothing. A call whose <paramref name="cancellationToken"/> is cancelled before its turn comes, or
     /// by the time it comes, throws <see cref="OperationCanceledException"/> and sends nothing: the token is checked
     /// once more right before the command is written, and the turn passes on without a write. The channel stays in
-    /// step.
+    /// step. The call after a cancelled digits read (below) is the exception: cancelled while it gets the channel back in
+    /// step, it may have sent a fence, or two, but nothing of its command, and the call after it starts again.
     /// </para>
     /// <para>
     /// Cancelling once the command is being written stops the wait, not the command: the command still goes out (at
@@ -447,18 +454,22 @@ public sealed class AgiChannel : IAgiChannel
     /// Asterisk replied with status <c>511</c>, to the first read or the second, as for every command; or the connection
     /// closed or failed (a reset, kept as <see cref="Exception.InnerException"/>) after the value's last line and a
     /// <c>HANGUP</c> notice, before the fence's echo, which leaves the channel out of step. A failure with no notice
-    /// read is rethrown as the transport raised it, and also leaves the channel out of step.
+    /// read is rethrown as the transport raised it, and also leaves the channel out of step. Also thrown, with this command
+    /// not sent, when the connection closed or failed while the channel was getting back in step after a cancelled digits
+    /// read.
     /// </exception>
     /// <exception cref="AgiException">
     /// The reply is not a <c>200</c> success, or is a <c>200</c> that is neither <c>result=0</c> nor
     /// <c>result=1 (…)</c>; a line other than a <c>HANGUP</c> notice came between a valueless reply and the echo; or the
     /// value's last line does not end in <c>)</c> (the reply was cut). The channel stays in step in each of these cases.
     /// Also thrown when the connection closed before the reply or the echo arrived, which leaves the channel out of step,
-    /// and, with nothing sent, by every call once the channel is out of step.
+    /// and, with nothing sent, by every call once the channel is out of step; and, with this command not sent, when the
+    /// channel could not be put back in step after a cancelled digits read.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was cancelled. Before the command was handed to the connection nothing was
-    /// sent and the channel stays in step; after it, its flush included, the channel is out of step.
+    /// <paramref name="cancellationToken"/> was cancelled. Before the command was handed to the connection nothing of it was
+    /// sent and the channel stays in step, or, after a cancelled digits read, is still to be put back in step by the next
+    /// call, a fence or two perhaps sent; after it, its flush included, the channel is out of step.
     /// </exception>
     public async ValueTask<string?> GetVariableAsync(string name, CancellationToken cancellationToken = default)
     {
