@@ -58,7 +58,7 @@ The bridge keeps events only in memory. While the broker is away they wait insid
 - **The client is not connected.** The stop does not wait. It counts the waiting events and ends.
 - **The bridge is disposed without a stop.** It does not wait either.
 
-Every event the bridge took is counted once. The ones a stop gave up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number:
+Every event the bridge took is counted once. An event lost to an `OutOfMemoryException` is counted at once and without a line; the exception is not handled and reaches `TaskScheduler.UnobservedTaskException`. The ones a stop gave up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number:
 
 ```text
 NATS bridge stopped with 50 event(s) still waiting, given up and counted as failed; any events handed over before the stop were not confirmed by the broker

@@ -1651,6 +1651,9 @@ A bridge that was stopped can also be started again. In 2.11.0 the second start 
 closed, and every event failed. Now it opens a new one. A start waits for a stop that is still in progress, does nothing
 if the bridge already runs, and throws `ObjectDisposedException` if the bridge was disposed.
 
+An event that meets an `OutOfMemoryException` is still counted as failed at once, but the bridge no longer logs or swallows
+that exception: it reaches `TaskScheduler.UnobservedTaskException`.
+
 **Who is affected.** An alert on `asterisk.push.nats.events.failed` can now fire when a host stops during a broker
 outage: those events were lost before too, uncounted. An alert on the Warning (event id 13) can fire with 0. A stop can
 take up to two seconds longer if the broker is connected but does not answer. Nothing reports a compiler error.
