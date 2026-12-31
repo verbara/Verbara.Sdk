@@ -12,7 +12,7 @@ namespace Verbara.Sdk.IntegrationTests.Agi;
 /// <summary>
 /// The reads of what the other party sends, against a real Asterisk: <c>ReceiveTextAsync</c> returns a text holding a
 /// line feed whole, <c>GetDataAsync</c> returns the digits played, both say when nothing came, and the command after
-/// each read gets its own reply. The script runs on the second half of a Local pair; the first half sends.
+/// each read gets its own reply, also after a cancelled digits read. The script runs on the second half of a Local pair; the first half sends.
 /// </summary>
 [Collection("Integration")]
 [Trait("Category", "Integration")]
@@ -156,6 +156,49 @@ public sealed class FastAgiTextAndDigitsReadIntegrationTests : IAsyncLifetime
         result.MarkAfterDigits.Should().Be(result.Id, "the command after the read gets its own reply");
     }
 
+    [Fact]
+    public async Task GetVariableAsync_ShouldReadItsOwnValue_WhenADigitsReadWasCancelledDuringItsWait()
+    {
+        var outcome = new TaskCompletionSource<CancelOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _strategy.Add("test-script", new TestScript(async (channel, _) =>
+        {
+            try
+            {
+                await channel.AnswerAsync();
+                await channel.SetVariableAsync("VSDK_READ_ONE", "one");
+                await channel.SetVariableAsync("VSDK_READ_TWO", "two");
+
+                // The prompt lasts 100 ms, so the cancel falls 500 ms into a wait of 10 seconds.
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
+                var cancelled = false;
+                try
+                {
+                    await channel.GetDataAsync(Tone, timeout: 10000, maxDigits: 2, cancel.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                }
+
+                var one = await channel.GetVariableAsync("VSDK_READ_ONE");
+                var two = await channel.GetVariableAsync("VSDK_READ_TWO");
+                outcome.TrySetResult(new CancelOutcome(cancelled, one, two));
+            }
+            catch (Exception ex) when (ex is AgiException or ArgumentException or IOException or OperationCanceledException)
+            {
+                // A channel that refuses or a lost connection fails the test with its own exception instead of the
+                // wait's timeout.
+                outcome.TrySetException(ex);
+            }
+        }));
+
+        await OriginateAsync("202");
+        var result = await outcome.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        result.Should().Be(new CancelOutcome(true, "one", "two"), "each read after the cancel gets its own reply");
+    }
+
     /// <summary>Calls the script on the second half of a Local pair, with the first half in <paramref name="exten"/>.</summary>
     private async Task OriginateAsync(string exten) =>
         await _amiConnection!.SendActionAsync(new OriginateAction
@@ -179,6 +222,8 @@ public sealed class FastAgiTextAndDigitsReadIntegrationTests : IAsyncLifetime
 
     private sealed record DigitsOutcome(
         string Id, AgiDigitsResult Nothing, string? MarkAfterNothing, AgiDigitsResult Digits, string? MarkAfterDigits);
+
+    private sealed record CancelOutcome(bool Cancelled, string? One, string? Two);
 
     private sealed class TestScript(Func<IAgiChannel, IAgiRequest, ValueTask> handler) : IAgiScript
     {
