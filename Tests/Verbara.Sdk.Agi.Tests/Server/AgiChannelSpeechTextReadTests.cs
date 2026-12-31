@@ -99,6 +99,22 @@ public sealed class AgiChannelSpeechTextReadTests
         (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
     }
 
+    [Theory(Timeout = 30_000)]
+    [InlineData("200 result=1 (zeta\nkappa){FENCE}\n")]
+    [InlineData("200 result=-1\nzeta{FENCE}\n")]
+    [InlineData("200 result=1 (zeta)\nkappa){FENCE}\n")] // the first line closes: only the glued text tells the cut
+    public async Task ReceiveTextAsync_ShouldThrowInStepWithoutTheText_WhenTheEchoIsGluedToALine(string replies)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var replay = await AgiExecCapture.OverRepliesAsync(replies + Alive, ct);
+
+        var read = async () => await replay.Channel.ReceiveTextAsync(ThreeSeconds, ct);
+
+        (await read.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should()
+            .Contain("RECEIVE TEXT").And.NotContain("zeta").And.NotContain("kappa");
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive");
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task ReceiveTextAsync_ShouldThrowInStepWithoutTheLine_WhenALineFollowsANoTextReply()
     {

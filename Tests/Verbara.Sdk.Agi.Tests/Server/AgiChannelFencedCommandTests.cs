@@ -463,6 +463,53 @@ public sealed class AgiChannelFencedCommandTests
         await ShouldBeOutOfStepAsync(replay.Channel, ct);
     }
 
+    /// <summary>A control: a command read without the fence keeps its cancel; the next command is sent and reads the next reply.</summary>
+    [Theory(Timeout = 30_000)]
+    [InlineData("SPEECH RECOGNIZE \"beep\" 3")]
+    [InlineData("RECEIVE TEXT 3000")]
+    [InlineData("GET DATA \"beep\" 3000 4")]
+    [InlineData(null)] // a GetVariableCommand through the typed overload
+    public async Task SendCommandAsync_ShouldSendTheNextCommand_WhenAnUnfencedCommandIsCancelledWhileWaitingForItsReply(string? freeText)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var sending = freeText is null
+            ? peer.Channel.SendCommandAsync(new GetVariableCommand { Variable = "V" }, cts.Token).AsTask()
+            : peer.Channel.SendCommandAsync(freeText, cts.Token).AsTask();
+        await peer.NextCommandAsync(ct);
+        await cts.CancelAsync();
+        var cancelled = async () => await sending;
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+
+        var next = peer.Channel.SendCommandAsync("NOOP", ct).AsTask();
+        (await peer.CommandWithinAsync(Limit, ct)).Should().Be("NOOP", "no fence was owed and none is sent");
+        await peer.SendAsync("200 result=7\n", ct);
+
+        (await next).Result.Should().Be("7", "the next command reads the next reply, whichever command it answers");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task SendCommandAsync_ShouldGiveTheWaitingCallerItsTurn_WhenAnUnfencedCommandIsCancelledWhileWaitingForItsReply()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peer = new LivePeer();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var first = peer.Channel.SendCommandAsync("RECEIVE TEXT 3000", cts.Token).AsTask();
+        await peer.NextCommandAsync(ct);
+        var waiting = peer.Channel.SendCommandAsync("NOOP", ct).AsTask();
+        (await peer.CommandWithinAsync(TimeSpan.FromMilliseconds(100), ct)).Should().BeNull("the second caller waits its turn");
+        await cts.CancelAsync();
+        var cancelled = async () => await first;
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+
+        (await peer.CommandWithinAsync(Limit, ct)).Should().Be("NOOP");
+        await peer.SendAsync("200 result=7\n", ct);
+        (await waiting).Result.Should().Be("7");
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
 
     internal static async Task<string> ShouldSendTheFenceAsync(LivePeer peer, CancellationToken ct)
