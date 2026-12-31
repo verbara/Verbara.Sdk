@@ -478,6 +478,25 @@ public sealed class NatsBridgeStopTests
             .Should().Be((true, 0, 0L, 0L, 0), "the bridge had left the bus: the event is not its own any more");
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public async Task ConsumeFromNatsAsync_ShouldReportAClosedConnection_OnlyWhenTheBridgeIsNotStopping(bool stopping, int warnings)
+    {
+        using var rig = new Rig();
+        using var bridge = rig.Build();
+        using var stop = new CancellationTokenSource();
+        rig.Subscriber.Subscribing = () =>
+        {
+            if (stopping) stop.Cancel(); // the stop lands after the loop's own check, and closes the connection
+            throw new ObjectDisposedException("the connection");
+        };
+
+        await bridge.ConsumeFromNatsAsync(rig.Subscriber, "asterisk.sdk.stop.>", new NatsSubscribeOptions(), stop.Token);
+
+        rig.Log.Warnings.Should().HaveCount(warnings, "only the bridge's own stop makes a closed connection expected");
+    }
+
     // ---------------------------------------------------------------- the client is connected
 
     [Fact]
@@ -938,6 +957,9 @@ public sealed class NatsBridgeStopTests
 
         public bool DisposalFails { get; set; }
 
+        /// <summary>Runs when the bridge subscribes.</summary>
+        public Action? Subscribing { get; set; }
+
         public int Disposals => Volatile.Read(ref _disposals);
         public Task Subscribed => _subscribed.Task;
 
@@ -945,6 +967,7 @@ public sealed class NatsBridgeStopTests
             string subject, string? queueGroup, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             _subscribed.TrySetResult();
+            Subscribing?.Invoke();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); // fence-allow: SIMULATED-WORK — a subscription with no message: only the token ends it
             yield break;
         }
