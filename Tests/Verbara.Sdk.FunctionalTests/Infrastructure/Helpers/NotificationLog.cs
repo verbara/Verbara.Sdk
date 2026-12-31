@@ -14,6 +14,7 @@ public sealed class NotificationLog
     private readonly List<Entry> _entries = [];
     private readonly TaskCompletionSource _reconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _leftConnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<AmiConnectionStateChange> _final = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Completes when the first <see cref="IAmiConnection.Reconnected"/> is delivered.</summary>
@@ -21,6 +22,9 @@ public sealed class NotificationLog
 
     /// <summary>Completes when the first change to <see cref="AmiConnectionState.Disconnected"/> is delivered.</summary>
     public Task Disconnected => _disconnected.Task;
+
+    /// <summary>Completes when the first change away from <see cref="AmiConnectionState.Connected"/> is delivered.</summary>
+    public Task LeftConnected => _leftConnected.Task;
 
     /// <summary>Completes with the first change whose <see cref="AmiConnectionStateChange.IsFinal"/> is set.</summary>
     public Task<AmiConnectionStateChange> Final => _final.Task;
@@ -31,6 +35,8 @@ public sealed class NotificationLog
         lock (_gate)
             _entries.Add(new Entry(change));
 
+        if (change.Previous == AmiConnectionState.Connected)
+            _leftConnected.TrySetResult();
         if (change.Current == AmiConnectionState.Disconnected)
             _disconnected.TrySetResult();
         if (change.IsFinal)

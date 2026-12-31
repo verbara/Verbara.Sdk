@@ -492,25 +492,20 @@ public sealed partial class PostgresSessionStore : SessionStoreBase
         var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var connRelease = conn.ConfigureAwait(false);
         var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // No RollbackAsync here: disposing a transaction that is still open rolls it back and never replaces the exception
+        // in flight. An explicit rollback throws on a transaction that a lost connection or a refused commit has already
+        // ended, and the caller would catch that instead of the database's error.
         await using var txRelease = tx.ConfigureAwait(false);
-        try
+        foreach (var session in sessions)
         {
-            foreach (var session in sessions)
-            {
-                ct.ThrowIfCancellationRequested();
-                var snapshot = CallSessionSnapshot.FromSession(session);
-                var json = Serialize(snapshot);
-                var seq = numberedAt ?? NextSaveSequence(owner);
-                await conn.ExecuteAsync(upsert,
-                    p => BindSaveParameters(p, session, snapshot, json, owner, seq, recoveryTtl), tx, ct).ConfigureAwait(false);
-            }
-            await tx.CommitAsync(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            var snapshot = CallSessionSnapshot.FromSession(session);
+            var json = Serialize(snapshot);
+            var seq = numberedAt ?? NextSaveSequence(owner);
+            await conn.ExecuteAsync(upsert,
+                p => BindSaveParameters(p, session, snapshot, json, owner, seq, recoveryTtl), tx, ct).ConfigureAwait(false);
         }
-        catch
-        {
-            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
