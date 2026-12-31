@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions\Verbara.Sdk.Sessions.csproj" />
     <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions.Postgres\Verbara.Sdk.Sessions.Postgres.csproj" />
     <ProjectReference Include="..\..\src\Verbara.Sdk.Hosting\Verbara.Sdk.Hosting.csproj" />
+    <ProjectReference Include="..\Verbara.Sdk.TestInfrastructure\Verbara.Sdk.TestInfrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,11 +21,6 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Options" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\Shared\Docker\TestDockerResources.cs" Link="Shared\Docker\TestDockerResources.cs" />
-    <Compile Include="..\Shared\Docker\TestDockerResources.Testcontainers.cs" Link="Shared\Docker\TestDockerResources.Testcontainers.cs" />
   </ItemGroup>
 
 </Project>
