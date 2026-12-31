@@ -42,6 +42,7 @@ internal sealed class ThrowingMeterListener : IDisposable
                 listener.EnableMeasurementEvents(instrument);
         };
         created._listener.SetMeasurementEventCallback<long>((_, _, _, _) => created.ThrowIfOwn(times));
+        created._listener.SetMeasurementEventCallback<double>((_, _, _, _) => created.ThrowIfOwn(times));
         created._listener.Start();
         return created;
     }

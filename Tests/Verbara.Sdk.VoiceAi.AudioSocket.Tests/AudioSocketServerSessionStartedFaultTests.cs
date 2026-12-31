@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
+using Verbara.Sdk.Tests.Shared.Metrics;
 using Verbara.Sdk.VoiceAi.AudioSocket.Diagnostics;
 using Verbara.Sdk.VoiceAi.AudioSocket.Internal;
 
@@ -363,6 +364,70 @@ public sealed class AudioSocketServerSessionStartedFaultTests
 
         // Assert
         escaped.Should().BeOfType<OutOfMemoryException>("ADR-0075 rule 1: OutOfMemoryException is never caught");
+    }
+
+    // ── a metric listener that throws on the failure's count ──
+
+    [Theory]
+    [InlineData(FaultShape.Throws)]
+    [InlineData(FaultShape.AtOnce)]
+    [InlineData(FaultShape.Later)]
+    public async Task OnSessionStarted_ShouldRunTheSecondAndKeepTheConnection_WhenTheFirstFailsAndAMeterListenerThrowsOnTheCount(
+        FaultShape shape)
+    {
+        // Arrange
+        await using var rig = await Rig.StartAsync();
+        using var listener = ThrowingMeterListener.OnMeasurement(AudioSocketMetrics.Meter.Name, FaultCounterName);
+        var firstGate = Gate();
+        var second = new Subscriber(_ => Task.CompletedTask);
+        rig.Server.OnSessionStarted += Faulting(shape, firstGate);
+        rig.Server.OnSessionStarted += second.Handle;
+
+        // Act
+        await using var peer = await rig.ConnectAsync();
+        firstGate.SetResult();
+        await rig.DecidedAsync(peer);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            listener.Hits.Should().Be(1);
+            second.Completed.IsCompletedSuccessfully.Should().BeTrue("the next subscriber still runs");
+            rig.Logger.FaultWarnings.Should().ContainSingle("the first subscriber's failure is still logged")
+                .Which.ExceptionType.Should().Be(nameof(InvalidOperationException));
+            rig.Logger.Errors.Should().BeEmpty("the listener's failure is not a connection error");
+        }
+
+        await Rig.ShouldStayOpenAndCarryAudioAsync(peer, await second.Session);
+    }
+
+    [Theory]
+    [InlineData(FaultShape.Throws)]
+    [InlineData(FaultShape.AtOnce)]
+    public async Task HandleConnectionAsync_ShouldLetOutOfMemoryEscape_WhenAMeterListenerThrowsItOnASubscribersFailure(FaultShape shape)
+    {
+        // Arrange — the handler directly, so the escape is observable
+        using var memory = ThrowingMeterListener.OnMeasurement(
+            AudioSocketMetrics.Meter.Name, FaultCounterName, failure: ThrowingMeterListener.OutOfMemory);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var logger = new CapturingLogger();
+        await using var server = new AudioSocketServer(
+            new AudioSocketOptions { Port = 0, ConnectionTimeout = TimeSpan.FromSeconds(30) }, logger, new FakeTimeProvider());
+        server.OnSessionStarted += Faulting(shape, Gate());
+        using var peer = new TcpClient();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        using var accepted = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(SignalTimeout, TestContext.Current.CancellationToken);
+        await SendFrameAsync(peer, AudioSocketFrameType.Uuid, Guid.NewGuid().ToByteArray(bigEndian: true));
+
+        // Act
+        var escaped = await Record.ExceptionAsync(
+            () => server.HandleConnectionAsync(accepted, CancellationToken.None).WaitAsync(SignalTimeout, TestContext.Current.CancellationToken));
+
+        // Assert
+        escaped.Should().BeOfType<OutOfMemoryException>("the count's guard lets it through");
+        memory.Hits.Should().Be(1);
+        logger.FaultWarnings.Should().BeEmpty("nothing after it runs");
     }
 
     // ── fixtures ──
