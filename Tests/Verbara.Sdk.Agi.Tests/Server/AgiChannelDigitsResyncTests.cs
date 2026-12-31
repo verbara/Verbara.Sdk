@@ -433,7 +433,10 @@ public sealed class AgiChannelDigitsResyncTests
             await ShouldSendNothingAsync(peer, "neither command was sent", ct);
     }
 
-    /// <summary>An error that is not the connection's leaves the channel unconfirmed all the same.</summary>
+    /// <summary>
+    /// An error that is not the connection's leaves the channel unconfirmed all the same, and the refusal does not say that
+    /// Asterisk was late: no limit passed.
+    /// </summary>
     [Fact(Timeout = 30_000)]
     public async Task NextCall_ShouldRethrowAndRefuseForGood_WhenTheReadFailsWithAnotherError()
     {
@@ -448,7 +451,8 @@ public sealed class AgiChannelDigitsResyncTests
 
         var call = async () => await next.WaitAsync(Limit, ct);
         (await call.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Should().BeSameAs(failure);
-        await ShouldRefuseAsync(peer.Channel.SendCommandAsync("NOOP", ct).AsTask(), ct);
+        var said = await ShouldRefuseAsync(peer.Channel.SendCommandAsync("NOOP", ct).AsTask(), ct, "an error stopped the channel");
+        said.Should().NotContain("in time");
     }
 
     // ── The call that resynchronises is cancelled ───────────────────────────────────────────────────
@@ -565,7 +569,7 @@ public sealed class AgiChannelDigitsResyncTests
     }
 
     /// <summary>The call throws that the channel is out of step after a cancelled digits read; returns the message.</summary>
-    private static async Task<string> ShouldRefuseAsync(Task call, CancellationToken ct, string cause = "was cancelled")
+    private static async Task<string> ShouldRefuseAsync(Task call, CancellationToken ct, string cause = "did not confirm in time")
     {
         var refused = async () => await call.WaitAsync(Limit, ct);
         return (await refused.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should()

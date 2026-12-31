@@ -269,12 +269,15 @@ public sealed class AgiChannel : IAgiChannel
         FastAgiWriter.CheckCommand(command);
 
         // Why the channel is out of step when this ends, or null when it is not.
-        var cause = UnconfirmedCause;
+        var cause = ErrorInResyncCause;
         try
         {
             if (!await SendFenceAndReadItsEchoAsync(FirstEchoLimit, cancellationToken).ConfigureAwait(false)
                 && !await SendFenceAndReadItsEchoAsync(SecondEchoLimit, cancellationToken).ConfigureAwait(false))
-                throw OutOfStep(UnconfirmedCause);
+            {
+                cause = UnconfirmedCause;
+                throw OutOfStep(cause);
+            }
 
             _resyncOwed = false;
             cause = null;
@@ -1014,6 +1017,9 @@ public sealed class AgiChannel : IAgiChannel
 
     private const string UnconfirmedCause =
         "a digits read was cancelled and Asterisk did not confirm in time that nothing of it was left on the connection, so its reply could be read as the next reply";
+
+    private const string ErrorInResyncCause =
+        "an error stopped the channel from getting back in step after a digits read was cancelled, so that read's reply could be read as the next reply";
 
     private const string ClosedInResyncCause = "the connection closed after a digits read was cancelled, before the channel was back in step";
 
