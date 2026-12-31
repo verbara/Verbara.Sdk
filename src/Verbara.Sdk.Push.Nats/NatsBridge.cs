@@ -369,7 +369,7 @@ public sealed partial class NatsBridge : BackgroundService
                 subject = NatsSubjectTranslator.ToNatsSubject(topicPath, _options.SubjectPrefix);
                 payload = _serializer.Serialize(evt);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 if (!_held.TryEnd(handedOver: false)) return;
                 _metrics.EventsFailed.Add(1);
@@ -385,7 +385,7 @@ public sealed partial class NatsBridge : BackgroundService
             {
                 return; // given up by the stop: it stays without an ending, and the release counts it
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 if (!_held.TryEnd(handedOver: false)) return; // too late: the release has already counted it
                 _metrics.EventsFailed.Add(1);

@@ -194,7 +194,7 @@ public sealed class NatsBridgeStopTests
     [Fact]
     public async Task Dispatch_ShouldCountAFailureAndLeaveNothingToConfirm_WhenAnEventIsNotSerialized()
     {
-        using var rig = new Rig { SerializerFails = true, BrokerConfirms = false };
+        using var rig = new Rig { SerializerThrows = new InvalidOperationException("the event has no payload"), BrokerConfirms = false };
         using var bridge = await rig.StartAsync();
         rig.Deliver(1);
 
@@ -202,6 +202,19 @@ public sealed class NatsBridgeStopTests
 
         (ended, rig.Failed, rig.Publisher.Calls, rig.Publisher.Confirmations, rig.Log.Count(SerializeFailedEvent), rig.Log.Warnings.Length)
             .Should().Be((true, 1L, 0, 0, 1, 1), "the event has its own line, and the stop has nothing to add");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldCountTheEvent_WhenTheProcessRanOutOfMemoryOnIt()
+    {
+        using var rig = new Rig { SerializerThrows = OutOfMemory(), Connected = false };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(1);
+
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        (ended, rig.Failed, rig.Publisher.Calls, rig.Log.StoppedWith(1), rig.Log.Warnings.Length)
+            .Should().Be((true, 1L, 0, 1, 1), "the bridge does not handle running out of memory, but its stop still says what was lost");
     }
 
     // ---------------------------------------------------------------- the edge between the bridge and the bus
@@ -375,7 +388,12 @@ public sealed class NatsBridgeStopTests
 
     /// <summary>Awaits <paramref name="task"/> behind the fence and reports whether it ended.</summary>
     private static async Task<bool> EndsAsync(Task task) =>
-        await Task.WhenAny(task, Task.Delay(Fence, TestContext.Current.CancellationToken)) == task;
+        await BoundedWait.WhenAnyAsync(task, token => Task.Delay(Fence, token)) == task; // fence-allow: GUARD-TIMEOUT — failure bound on a signal, never the winning arm of a green run
+
+    // Only the runtime may throw it; a test has to raise it itself.
+#pragma warning disable CA1859, CA2201, MA0012
+    private static Exception OutOfMemory() => new OutOfMemoryException();
+#pragma warning restore CA1859, CA2201, MA0012
 
     private static Task EndAsync(NatsBridge bridge, bool stopped) =>
         (stopped ? bridge.StopAsync(CancellationToken.None) : Task.Run(bridge.Dispose)).WaitAsync(Fence);
@@ -420,7 +438,7 @@ public sealed class NatsBridgeStopTests
         public bool BrokerConfirms { get; init; } = true;
         public bool Subscribes { get; init; }
         public bool DisposalsFail { get; init; }
-        public bool SerializerFails { get; init; }
+        public Exception? SerializerThrows { get; init; }
         public Publishes Publishes { get; init; }
         public string? ThrowOnCount { get; init; }
         public TimeSpan SendLimit { get; init; } = Timeout.InfiniteTimeSpan;
@@ -466,7 +484,7 @@ public sealed class NatsBridgeStopTests
             });
             Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsPublisher>> publisher = (_, _) => new(Publisher);
             Func<NatsBridgeOptions, CancellationToken, ValueTask<INatsSubscriber>> subscriber = (_, _) => new(Subscriber);
-            INatsPayloadSerializer serializer = SerializerFails ? new FailingSerializer() : new DefaultNatsPayloadSerializer(options);
+            INatsPayloadSerializer serializer = SerializerThrows is { } failure ? new FailingSerializer(failure) : new DefaultNatsPayloadSerializer(options);
             var deserializer = new DefaultNatsPayloadDeserializer();
             var logger = new Logger<NatsBridge>(Log);
             var bridge = defaults
@@ -508,9 +526,9 @@ public sealed class NatsBridgeStopTests
         public override string EventType => "stop.held";
     }
 
-    private sealed class FailingSerializer : INatsPayloadSerializer
+    private sealed class FailingSerializer(Exception failure) : INatsPayloadSerializer
     {
-        public byte[] Serialize(PushEvent evt) => throw new InvalidOperationException("the event has no payload");
+        public byte[] Serialize(PushEvent evt) => throw failure;
     }
 
     /// <summary>A NATS client whose publishes, confirmation and disposal the test decides.</summary>
@@ -565,7 +583,7 @@ public sealed class NatsBridgeStopTests
         public async ValueTask ConfirmAsync(CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _confirmations);
-            if (!Confirms) await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            if (!Confirms) await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); // fence-allow: SIMULATED-WORK — a silent broker: only the token ends it
         }
 
         public ValueTask DisposeAsync()
@@ -589,7 +607,7 @@ public sealed class NatsBridgeStopTests
             string subject, string? queueGroup, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             _subscribed.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); // fence-allow: SIMULATED-WORK — a subscription with no message: only the token ends it
             yield break;
         }
 
