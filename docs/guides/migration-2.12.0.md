@@ -1507,9 +1507,17 @@ accept loop, so the server took no connection again while it still read as runni
   written. `StartAsync`, `StopAsync` and `DisposeAsync` of these servers no longer rethrow what the logger throws: a start
   whose port is bound returns normally and serves. The lost line is not reported anywhere.
 - **A metric listener that throws costs that measurement** on the counts of refused connections, unserved streams, closed
-  streams, transport failures, AudioSocket error frames, and failures of the observers of the ARI servers and streams,
-  and when the Voice AI server's `audiosocket.sessions.active` gauge is published or withdrawn. On a count of one
-  connection's own traffic it can still end that connection, never the server.
+  streams, transport failures, AudioSocket error frames, failures of the observers of the ARI servers and streams, and
+  failures of the Voice AI server's `OnSessionStarted` subscribers (`audiosocket.subscriber_faults`); on what became of an
+  AGI request (`agi.scripts.executed`, `agi.scripts.failed`, `agi.scripts.not_found`, `agi.hangups`,
+  `agi.script.duration`); and when the Voice AI server's `audiosocket.sessions.active` gauge is published or withdrawn.
+  On the count of an accepted AGI or Voice AI connection, of an opened stream, or of the frames and bytes one connection
+  carries, it can still end that connection, never the server.
+- **A listener that throws no longer hides a failure of your own code.** Up to 2.11.x, one that threw on
+  `agi.scripts.failed` kept the script's exception out of the log, and one that threw on `agi.scripts.executed` made a
+  script that had completed read as a connection error. One that threw on `audiosocket.subscriber_faults` kept the
+  subscriber's failure out of the log and closed the connection of a call another subscriber was serving; after a
+  subscriber that threw synchronously, the later ones were not called either.
 - **An AGI connection is always closed.** A metric listener that throws on `agi.connections.accepted` ends that
   connection: closed, reported once at Error, with no script run.
 - **An AGI `ConnectionTimeout` no timer accepts** (`TimeSpan.MaxValue`, say) now closes each connection with an error.
