@@ -907,6 +907,31 @@ and only closed it afterwards. Now a socket that arrives after the stop gave up 
 client reads from it, and one that arrived earlier is closed as part of giving up. NATS.Client.Core 3.4.1 still has the
 gap, so the fix applies to it too. No public API changes.
 
+### Fixed: a stopping NATS bridge sends the events it holds, or reports how many it gave up (#PRNUM)
+
+When its host stopped, `NatsBridge` dropped the events still waiting for the broker, with no log line and no count. With the
+broker up it could also close its connection before the last events were written, after counting them as published. The stop
+now sends what the bridge holds while it is connected and asks the broker to confirm, for at most two seconds and never past
+the host's shutdown token. If the broker is away, it does not wait. In 2 000 stops against a real broker, the bridge without
+the fix lost 56 events it had counted as published; with it, none.
+
+What a host can notice:
+
+- Events a stop gives up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number.
+  An alert on that counter can now fire when a host stops during a broker outage: those events were lost before too,
+  uncounted. The number can be 0 when only the broker's confirmation is missing.
+- A stop can take up to two seconds longer when the broker is connected but does not answer.
+- A stopped bridge can be started again, on a new connection. A second start used to reuse the closed connection, and every
+  event failed.
+- An event lost to an `OutOfMemoryException` is still counted at once, but the bridge no longer logs or swallows the
+  exception: it reaches `TaskScheduler.UnobservedTaskException`.
+- A metric listener that throws no longer makes one event count as both published and failed, and a stop that lands while
+  the bridge is subscribing no longer logs a failure.
+
+`asterisk.push.nats.events.published` counts events handed to the NATS client, not events the broker received; its
+description now says so. An event published while the host stops is normally neither sent nor counted. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-stopping-nats-bridge-sends-or-reports-the-events-it-holds).
+
 ### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
 
 `QueueManager.Clear` called while a queue listing was being read let the rows read before the clear put the emptied
