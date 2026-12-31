@@ -351,7 +351,7 @@ public sealed class AgiChannelDigitsResyncTests
         time.Advance(FirstLimit);
         var second = await FenceBeforeTheCommandAsync(peer, next, ct);
         time.Advance(SecondLimit - OneTick);
-        await Task.WhenAny(next, Task.Delay(Watch, ct));
+        await Task.WhenAny(next, Task.Delay(Watch, ct)); // fence-allow: GUARD-TIMEOUT — a call that goes on waiting shows only as not ending in a bounded wait
         next.IsCompleted.Should().BeFalse("the second limit has not passed");
         time.Advance(OneTick);
 
@@ -610,7 +610,7 @@ public sealed class AgiChannelDigitsResyncTests
         {
             var result = await inner.FlushAsync(cancellationToken);
             if (_held)
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); // fence-allow: GUARD-TIMEOUT — ends with the token of the write
             return result;
         }
     }
