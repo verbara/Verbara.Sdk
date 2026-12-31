@@ -767,10 +767,13 @@ public sealed class AgiChannelFencedReadTests
         /// Whether <see cref="SendAsync"/> returns only once the channel has read every byte sent: the replies' writer
         /// pauses while any byte is unread.
         /// </param>
-        public LivePeer(ILogger? logger = null, bool sendWaitsUntilRead = false)
+        /// <param name="time">The channel's clock; the system's when <see langword="null"/>.</param>
+        /// <param name="wrapWriter">What stands between the channel and the pipe it writes the commands to, if anything.</param>
+        public LivePeer(ILogger? logger = null, bool sendWaitsUntilRead = false, TimeProvider? time = null, Func<PipeWriter, PipeWriter>? wrapWriter = null)
         {
             _replies = sendWaitsUntilRead ? new Pipe(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1)) : new Pipe();
-            Channel = new AgiChannel(new FastAgiWriter(_commands.Writer), new FastAgiReader(_replies.Reader), logger);
+            var writer = wrapWriter is null ? _commands.Writer : wrapWriter(_commands.Writer);
+            Channel = new AgiChannel(new FastAgiWriter(writer), new FastAgiReader(_replies.Reader), logger) { TimeProvider = time ?? TimeProvider.System };
         }
 
         public AgiChannel Channel { get; }

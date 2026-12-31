@@ -282,6 +282,22 @@ internal static class AgiExecCapture
             fenceDelimited: true, endsClosed: false, cancellationToken);
     }
 
+    /// <summary>
+    /// What Asterisk sent after a <c>GET DATA</c> that a later command found still waiting, or just ended (README, "A digits
+    /// read cancelled, then a fence"): the reply lines, each with its line feed, the text of the first fence's echo written
+    /// as 32 zeros and that of a second one as 32 ones, and the reply to the <c>GET VARIABLE CELLTWO</c> sent last.
+    /// </summary>
+    public static async Task<string[]> CancelledReadLinesAsync(string kind, string version, CancellationToken cancellationToken)
+    {
+        var file = Path.Join(AppContext.BaseDirectory, "Recordings", "agi-exec-reply", $"cancel-{kind}-asterisk-{version}.raw");
+        var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+        var headerEnd = bytes.AsSpan().IndexOf("\n\n"u8);
+        if (headerEnd < 0)
+            throw new InvalidOperationException($"The capture {file} carries no AGI request header.");
+
+        return [.. SplitLines(bytes.AsSpan(headerEnd + 2)).Select(Encoding.UTF8.GetString)];
+    }
+
     private static async Task<Replay> OpenPathAsync(string file, CancellationToken cancellationToken) =>
         await OpenBytesAsync(await File.ReadAllBytesAsync(file, cancellationToken), file, cancellationToken);
 

@@ -50,6 +50,9 @@ public sealed class AgiChannel : IAgiChannel
         _logger = logger;
     }
 
+    /// <summary>The clock of the two limits of a resynchronisation; a test replaces it.</summary>
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// Send an AGI command and wait for the reply. A <see cref="SpeechRecognizeCommand"/>, a
     /// <see cref="ReceiveTextCommand"/> and a <see cref="GetDataCommand"/> are sent with a fence; every other command is
@@ -68,9 +71,12 @@ public sealed class AgiChannel : IAgiChannel
     /// feeds, without the <c>HANGUP</c> notices at the end, which are recorded in <see cref="HangupNoticeReceived"/>.
     /// Nothing checks its shape, and a reply of more than one line does not throw. <see cref="SpeechRecognizeAsync"/>,
     /// <see cref="ReceiveTextAsync"/> and <see cref="GetDataAsync"/> do check it: prefer them. A reply that is not a
-    /// <c>200</c> is answered without the fence and returned (<c>511</c> throws). Cancelling once the command has been
-    /// handed to the connection, or a connection that closes or fails before the echo, leaves the channel out of step, as
-    /// for <see cref="GetVariableAsync"/>: every later call throws <see cref="AgiException"/> with nothing sent.
+    /// <c>200</c> is answered without the fence and returned (<c>511</c> throws). A connection that closes or fails before
+    /// the echo leaves the channel out of step, as for <see cref="GetVariableAsync"/>: every later call throws
+    /// <see cref="AgiException"/> with nothing sent. So does cancelling a <see cref="SpeechRecognizeCommand"/> or a
+    /// <see cref="ReceiveTextCommand"/> once it has been handed to the connection. After a cancelled
+    /// <see cref="GetDataCommand"/> the next call gets the channel back in step first, as <see cref="GetDataAsync"/>
+    /// describes; this call does the same when it is that next call.
     /// </para>
     /// <para>
     /// Every other command is read with no fence, a <see cref="GetVariableCommand"/>, a
@@ -88,11 +94,13 @@ public sealed class AgiChannel : IAgiChannel
     /// <exception cref="AgiException">
     /// The reply to a command sent without the fence carries a value in parentheses that does not end on its line, as for
     /// <see cref="SendCommandAsync(string, CancellationToken)"/>; the connection closed before the reply, or the fence's
-    /// echo, arrived; or, with nothing sent, the channel is out of step.
+    /// echo, arrived; or, with the command not sent, the channel is out of step, or could not be put back in step after a
+    /// cancelled digits read.
     /// </exception>
     /// <exception cref="AgiHangupException">
     /// Asterisk replied with status <c>511</c>; or, for a command sent with the fence, the connection closed or failed
-    /// after the reply and a <c>HANGUP</c> notice, before the echo, which leaves the channel out of step.
+    /// after the reply and a <c>HANGUP</c> notice, before the echo, which leaves the channel out of step; or, with the
+    /// command not sent, the connection ended while the channel was getting back in step after a cancelled digits read.
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(AgiCommandBase command, CancellationToken cancellationToken = default)
     {
@@ -109,6 +117,7 @@ public sealed class AgiChannel : IAgiChannel
         {
             // Checked again under the turn: the command this call waited behind may have left the channel out of step.
             ThrowIfOutOfStep();
+            if (_resyncOwed) await ResyncAsync(cmd, cancellationToken).ConfigureAwait(false);
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, cmd);
 
             await _writer.SendCommandAsync(cmd, cancellationToken).ConfigureAwait(false);
@@ -155,9 +164,14 @@ public sealed class AgiChannel : IAgiChannel
     /// </para>
     /// <para>
     /// Cancelling once the command is being written stops the wait, not the command: the command still goes out (at
-    /// the latest with the next command) and runs, and Asterisk still sends its reply, which the next command reads as
-    /// its own. After such a call the channel
-    /// is out of step; close the connection rather than send another command.
+    /// the latest with the next command) and runs, and its reply can still come, which the next command reads as its own
+    /// (a <c>GET DATA</c> that the next command interrupts sends none). Treat the channel as out of step after such a call;
+    /// close the connection rather than send another command.
+    /// </para>
+    /// <para>
+    /// The call after a cancelled <see cref="GetDataAsync"/>, or a cancelled <see cref="GetDataCommand"/>, first sends a
+    /// fence and waits for its echo, as <see cref="GetDataAsync"/> describes, whatever this command is. A command refused
+    /// with <see cref="System.ArgumentException"/> sends no fence either.
     /// </para>
     /// <para>
     /// The reply is read as one line (a <c>520</c> usage block as one block), with no fence, whatever the command: a reply
@@ -184,8 +198,13 @@ public sealed class AgiChannel : IAgiChannel
     /// closes the connection.
     /// </para>
     /// <para>
-    /// Also thrown, with nothing sent, by every call after a reply left the channel out of step that way.
+    /// Also thrown, with nothing sent, by every call after a reply left the channel out of step that way; and, with this
+    /// command not sent, when the channel could not be put back in step after a cancelled digits read.
     /// </para>
+    /// </exception>
+    /// <exception cref="AgiHangupException">
+    /// Asterisk replied with status <c>511</c>; or, with this command not sent, the connection closed or failed while the
+    /// channel was getting back in step after a cancelled digits read.
     /// </exception>
     public async ValueTask<AgiReply> SendCommandAsync(string command, CancellationToken cancellationToken = default)
     {
@@ -194,6 +213,7 @@ public sealed class AgiChannel : IAgiChannel
         {
             // Checked under the turn: the command this call waited behind may have left the channel out of step.
             ThrowIfOutOfStep();
+            if (_resyncOwed) await ResyncAsync(command, cancellationToken).ConfigureAwait(false);
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
 
             await _writer.SendCommandAsync(command, cancellationToken).ConfigureAwait(false);
@@ -218,8 +238,111 @@ public sealed class AgiChannel : IAgiChannel
     private void ThrowIfOutOfStep()
     {
         if (_outOfStepCause is { } cause)
-            throw new AgiException(
-                $"The AGI channel is out of step with Asterisk and sends no more commands: {cause}. End the script so the connection closes.");
+            throw OutOfStep(cause);
+    }
+
+    private static AgiException OutOfStep(string cause) =>
+        new($"The AGI channel is out of step with Asterisk and sends no more commands: {cause}. End the script so the connection closes.");
+
+    // Whether a digits read was cancelled and its reply may still come: the next call gets the channel back in step before
+    // it sends its own command (ResyncAsync). Read and written only under the turn.
+    private bool _resyncOwed;
+
+    // How long the first fence's echo is waited for, over five times the longest measured, and the second one's, about a
+    // hundred times. Each counts from just before its fence is written, so a write that does not complete is covered.
+    private static readonly TimeSpan FirstEchoLimit = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan SecondEchoLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the channel back in step after a cancelled digits read, under the turn of the call about to send
+    /// <paramref name="command"/>: sends a fence and drops every line up to its echo. Asterisk ends <c>GET DATA</c> when a
+    /// command arrives, with no reply line, so one fence is enough unless Asterisk read it together with the
+    /// <c>GET DATA</c> line: it then answers neither until something else arrives, which is what the second fence is for.
+    /// </summary>
+    /// <remarks>
+    /// Returns only with the channel in step. A command the writer would refuse throws here, with nothing sent. When the
+    /// call's own token is cancelled the resynchronisation is still owed, and the next call starts it again with a new
+    /// fence. Any other way out leaves the channel out of step.
+    /// </remarks>
+    private async ValueTask ResyncAsync(string command, CancellationToken cancellationToken)
+    {
+        FastAgiWriter.CheckCommand(command);
+
+        // Why the channel is out of step when this ends, or null when it is not.
+        var cause = UnconfirmedCause;
+        try
+        {
+            if (!await SendFenceAndReadItsEchoAsync(FirstEchoLimit, cancellationToken).ConfigureAwait(false)
+                && !await SendFenceAndReadItsEchoAsync(SecondEchoLimit, cancellationToken).ConfigureAwait(false))
+                throw OutOfStep(UnconfirmedCause);
+
+            _resyncOwed = false;
+            cause = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            cause = null;
+            throw;
+        }
+        catch (AgiHangupException)
+        {
+            cause = ClosedInResyncCause;
+            throw;
+        }
+        catch (IOException ex)
+        {
+            cause = ClosedInResyncCause;
+            throw new AgiHangupException(FailedInResync, ex);
+        }
+        catch (SocketException ex)
+        {
+            cause = ClosedInResyncCause;
+            throw new AgiHangupException(FailedInResync, ex);
+        }
+        finally
+        {
+            if (cause is not null)
+                _outOfStepCause ??= cause;
+        }
+    }
+
+    /// <summary>
+    /// Sends a new fence and reads up to its echo; <see langword="false"/> when the echo did not come within
+    /// <paramref name="limit"/>. The lines before it are dropped and never quoted: they may hold digits. Those that say the
+    /// channel hung up are recorded.
+    /// </summary>
+    private async ValueTask<bool> SendFenceAndReadItsEchoAsync(TimeSpan limit, CancellationToken cancellationToken)
+    {
+        using var limitReached = new CancellationTokenSource(limit, TimeProvider);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limitReached.Token);
+        try
+        {
+            var fence = NewFence();
+            _writer.BufferCommand(FenceCommand(fence), stop.Token);
+            await _writer.FlushAsync(stop.Token).ConfigureAwait(false);
+            while (true)
+            {
+                var (line, _) = await ReadRawLineAsync(stop.Token).ConfigureAwait(false);
+                if (line is null)
+                    throw new AgiHangupException(ClosedInResync);
+
+                var text = DropOneCr(line);
+                if (IsEcho(text, fence, out _))
+                    return true;
+
+                if (text == HangupNotice || text.StartsWith(DeadChannelReplyStart, StringComparison.Ordinal))
+                    _reader.RecordHangupNotice();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The caller's cancel wins over the limit, and is thrown with the caller's token, not the linked one.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!limitReached.IsCancellationRequested)
+                throw;
+
+            return false;
+        }
     }
 
     private void ThrowIfValueDoesNotEnd(string command, AgiReply reply)
@@ -399,17 +522,23 @@ public sealed class AgiChannel : IAgiChannel
     /// Whether the log line of a <c>200</c> and the exceptions of a cut reply quote it; without it they name the command
     /// and the reason only.
     /// </param>
-    private sealed class FencedRead(string name, ReplyIsComplete isComplete, bool quotesReply)
+    /// <param name="resyncsAfterCancel">
+    /// Whether the call after a cancelled read gets the channel back in step; without it the channel refuses every later
+    /// call. Only for a command Asterisk ends as soon as another arrives: any other keeps the fence waiting until it ends.
+    /// </param>
+    private sealed class FencedRead(string name, ReplyIsComplete isComplete, bool quotesReply, bool resyncsAfterCancel = false)
     {
         public string Name { get; } = name;
 
         public ReplyIsComplete IsComplete { get; } = isComplete;
 
         public bool QuotesReply { get; } = quotesReply;
+
+        public bool ResyncsAfterCancel { get; } = resyncsAfterCancel;
     }
 
     private static readonly FencedRead ValueRead = new("a value read", ValueCompleteBeforeNotices, quotesReply: true);
-    private static readonly FencedRead DigitsRead = new("a digits read", OneLineBeforeNotices, quotesReply: false);
+    private static readonly FencedRead DigitsRead = new("a digits read", OneLineBeforeNotices, quotesReply: false, resyncsAfterCancel: true);
     private static readonly FencedRead TextRead = new("a text read", ValueCompleteBeforeNotices, quotesReply: false);
     private static readonly FencedRead SpeechRead = new("a speech read", SpeechCompleteBeforeNotices, quotesReply: false);
 
@@ -454,6 +583,7 @@ public sealed class AgiChannel : IAgiChannel
         try
         {
             ThrowIfOutOfStep();
+            if (_resyncOwed) await ResyncAsync(command, cancellationToken).ConfigureAwait(false);
             if (_logger is not null) AgiChannelLog.CommandSending(_logger, command);
 
             // Every exception before the line is handed over leaves nothing on the connection: the channel stays in step.
@@ -518,7 +648,7 @@ public sealed class AgiChannel : IAgiChannel
             firstReply = reply;
 
             var fence = NewFence();
-            _writer.BufferCommand(string.Concat("GET FULL VARIABLE \"", fence, "\""), cancellationToken);
+            _writer.BufferCommand(FenceCommand(fence), cancellationToken);
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             while (true)
             {
@@ -549,6 +679,13 @@ public sealed class AgiChannel : IAgiChannel
             cause = CancelledCause;
             if (firstReply is not null)
                 RecordHeldNotices(in lines, firstReply, isComplete);
+            if (read.ResyncsAfterCancel)
+            {
+                // The next call settles it: the channel does not refuse.
+                _resyncOwed = true;
+                settled = true;
+            }
+
             throw;
         }
         catch (IOException ex) when (handedOver && !settled)
@@ -850,6 +987,8 @@ public sealed class AgiChannel : IAgiChannel
         return fence;
     }
 
+    private static string FenceCommand(string fence) => string.Concat("GET FULL VARIABLE \"", fence, "\"");
+
     private const int FenceRandomBytes = 16;
     private const int FencesPerDraw = 16;
 
@@ -860,6 +999,7 @@ public sealed class AgiChannel : IAgiChannel
     private const string HangupNotice = "HANGUP";
     private const string InterimReplyStart = "100 ";
     private const string UsageBlockStart = "520-";
+    private const string DeadChannelReplyStart = "511 ";
 
     /// <summary>Where a cause names the read that left the channel out of step (<see cref="FencedRead.Name"/>).</summary>
     private const string ReadName = "{read}";
@@ -871,6 +1011,17 @@ public sealed class AgiChannel : IAgiChannel
         ReadName + " was cancelled after its command was handed to the connection, so its reply, or the rest of it, is still on the connection and would be read as the next reply";
 
     private const string ClosedCause = "the connection closed during " + ReadName;
+
+    private const string UnconfirmedCause =
+        "a digits read was cancelled and Asterisk did not confirm in time that nothing of it was left on the connection, so its reply could be read as the next reply";
+
+    private const string ClosedInResyncCause = "the connection closed after a digits read was cancelled, before the channel was back in step";
+
+    private const string ClosedInResync =
+        "The connection closed while the channel was getting back in step after a cancelled digits read. The command was not sent.";
+
+    private const string FailedInResync =
+        "The connection failed while the channel was getting back in step after a cancelled digits read. The command was not sent.";
 
     /// <summary>The start of Asterisk's reply to <c>GET VARIABLE</c> when it has a value, which follows in parentheses.</summary>
     private const string ValueReplyStart = "200 result=1 (";
@@ -963,6 +1114,14 @@ public sealed class AgiChannel : IAgiChannel
     /// <c>*</c>, <c>#</c>, <c>A</c>-<c>D</c>, possibly none), then nothing or <c> (timeout)</c>. Any other line is not
     /// guessed at and throws. The read is fenced, as <see cref="GetVariableAsync"/> describes: it sends <c>GET DATA</c> and
     /// then the fence, and only <c>HANGUP</c> notices may come between the reply and the echo.
+    /// <para>
+    /// After a cancelled digits read, the next call to any method that sends a command first sends a fence and drops every
+    /// line up to its echo. A <c>HANGUP</c> notice or a <c>511</c> among them is recorded in
+    /// <see cref="HangupNoticeReceived"/>. When this read is that next call, it does the same before it sends its own
+    /// <c>GET DATA</c>. If the connection ends instead, the call throws <see cref="AgiHangupException"/>, with the
+    /// connection's failure as its <see cref="Exception.InnerException"/> when there is one: the connections of
+    /// <see cref="FastAgiServer"/> report a failure as a clean close, so there it has none.
+    /// </para>
     /// </remarks>
     /// <exception cref="AgiHangupException">
     /// Asterisk replied with status <c>511</c>, as for every command; or the connection closed or failed after the reply
@@ -977,8 +1136,8 @@ public sealed class AgiChannel : IAgiChannel
     /// leaves the channel out of step, and, with nothing sent, by every call once the channel is out of step.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was cancelled, with the channel in step or out of step as for
-    /// <see cref="GetVariableAsync"/>.
+    /// <paramref name="cancellationToken"/> was cancelled. Before the command was handed to the connection nothing of it was
+    /// sent. After it, the read throws without waiting for Asterisk, and the next call gets the channel back in step.
     /// </exception>
     public async ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)
     {

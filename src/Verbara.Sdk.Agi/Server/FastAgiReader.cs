@@ -89,6 +89,7 @@ public sealed class FastAgiReader
     /// Whether a <c>HANGUP</c> notice has been read: Asterisk sends that line on its own when the channel hangs up.
     /// It is read by <see cref="ReadReplyAsync"/>, or by <c>AgiChannel</c>'s fenced reads, which read raw lines and
     /// record each notice they find, so it is set while a reply after the notice is awaited, not when Asterisk sends it.
+    /// <c>AgiChannel</c> also sets it for a <c>511</c> it drops in the call after a cancelled digits read.
     /// </summary>
     public bool HangupNoticeReceived { get; private set; }
 

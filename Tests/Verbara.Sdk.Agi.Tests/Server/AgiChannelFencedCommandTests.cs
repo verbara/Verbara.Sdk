@@ -132,25 +132,6 @@ public sealed class AgiChannelFencedCommandTests
     }
 
     [Fact(Timeout = 30_000)]
-    public async Task GetDataAsync_ShouldLeaveTheChannelOutOfStep_WhenCancelledWhileWaitingForTheEcho()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var peer = new LivePeer();
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-
-        var read = peer.Channel.GetDataAsync("beep", cancellationToken: cts.Token).AsTask();
-        await peer.NextCommandAsync(ct);
-        await peer.SendAsync("200 result=12 (timeout)\n", ct);
-        await ShouldSendTheFenceAsync(peer, ct);
-        await cts.CancelAsync();
-        var cancelled = async () => await read;
-
-        await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        await ShouldBeOutOfStepAsync(peer.Channel, ct);
-        (await peer.CommandWithinAsync(TimeSpan.FromMilliseconds(100), ct)).Should().BeNull("nothing is sent after the fence");
-    }
-
-    [Fact(Timeout = 30_000)]
     public async Task GetDataAsync_ShouldThrowAndLeaveTheChannelOutOfStep_WhenTheStreamEndsAfterTheReply()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -187,15 +168,6 @@ public sealed class AgiChannelFencedCommandTests
         await read.Should().ThrowExactlyAsync<AgiException>("the reply is not one line, so it was not read whole");
         replay.Channel.HangupNoticeReceived.Should().BeFalse();
         await ShouldBeOutOfStepAsync(replay.Channel, ct);
-    }
-
-    [Fact(Timeout = 30_000)]
-    public async Task GetDataAsync_ShouldLeaveTheChannelOutOfStep_WhenCancelledWhileWaitingForTheReply()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var sentAfter = await CommandAfterACancelBeforeTheReplyAsync((channel, token) => channel.GetDataAsync("beep", cancellationToken: token).AsTask(), ct);
-
-        sentAfter.Should().BeNull("no fence, and nothing after it");
     }
 
     // ── The typed overload ──────────────────────────────────────────────────────────────────────────
@@ -326,8 +298,10 @@ public sealed class AgiChannelFencedCommandTests
         await ShouldBeOutOfStepAsync(replay.Channel, ct);
     }
 
+    /// <summary>Not <c>GET DATA</c>, whose cancel the next call puts right: <see cref="AgiChannelDigitsResyncTests"/>.</summary>
     [Theory(Timeout = 30_000)]
-    [MemberData(nameof(FencedCommands))]
+    [InlineData("SPEECH RECOGNIZE")]
+    [InlineData("RECEIVE TEXT")]
     public async Task SendCommandAsync_ShouldLeaveTheChannelOutOfStep_WhenATypedCommandIsCancelledWhileWaitingForItsReply(string command)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -339,7 +313,6 @@ public sealed class AgiChannelFencedCommandTests
     [Theory(Timeout = 30_000)]
     [InlineData("SPEECH RECOGNIZE", "a speech read")]
     [InlineData("RECEIVE TEXT", "a text read")]
-    [InlineData("GET DATA", "a digits read")]
     public async Task SendCommandAsync_ShouldNameTheReadThatStoppedTheChannel_WhenCalledAfterItWasCancelled(string command, string name)
     {
         var ct = TestContext.Current.CancellationToken;

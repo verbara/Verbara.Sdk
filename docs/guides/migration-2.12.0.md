@@ -878,8 +878,10 @@ throws `NotSupportedException`.
 ### Digits, text and speech reads are fenced, and text and speech have methods of their own
 
 **What changed.** Asterisk does not escape what it puts in the replies to `GET DATA`, `RECEIVE TEXT` and
-`SPEECH RECOGNIZE`, so a line feed in a received text or in a speech engine's result splits the reply, and up to 2.11.x
-the next command read the rest as its own reply. In 2.12.0 these reads send the same second command as the
+`SPEECH RECOGNIZE`, so a line feed in a received text, in a speech engine's result or among the digits splits the reply,
+and up to 2.11.x the next command read the rest as its own reply. That a `GET DATA` reply splits was measured with an IAX2
+peer that sent a line feed as a key, on Asterisk 22.12.0, 23.6.0 and 24.0.0. In 2.12.0 these reads send the same second
+command as the
 [value reads](#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one),
 `GET FULL VARIABLE "N"` with a new random N, and read up to Asterisk's echo `200 result=1 (N)`:
 
@@ -899,20 +901,34 @@ once in the second. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 
 - Tests that answer the SDK with a scripted or recorded FastAGI peer: each of these reads sends one more command, and the
   peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received. A peer that does not
-  answer it leaves the read waiting.
-- Code that cancels one of these reads: a cancel after the command was handed to the connection leaves the channel out of
-  step, also while the command still waits for the caller. Every later call then throws `AgiException` with nothing sent.
-  In 2.11.x the next command was sent, and it could read the reply of the cancelled one. A connection that closes during
-  the read has the same effect.
+  answer it leaves the read waiting. After a cancelled digits read, the first command of the next call is a fence too,
+  and it must be echoed the same way.
+- Code that cancels a digits read (`GetDataAsync`, or a `GetDataCommand` through `SendCommandAsync`): the cancel returns at
+  once, and the prompt goes on until the next command arrives or the read ends by itself. The next call, whatever it is,
+  first sends a fence and drops every line up to its echo. It waits up to 250 ms for the echo and then, with a second
+  fence, up to 5 seconds; if the echo does not come, that call and every later one throw `AgiException`. Keys typed before
+  the cancel are lost, and keys typed after it can be returned by a later read. In 2.11.x the next command was sent at
+  once: when it arrived during the wait it read its own reply, and when it arrived just after the read had ended by itself
+  it could read that read's reply. How Asterisk behaves here was measured over FastAGI on the three versions above; other
+  transports were not measured.
+- Code that cancels a text or speech read (`ReceiveTextAsync`, `SpeechRecognizeAsync`, or a `ReceiveTextCommand` or
+  `SpeechRecognizeCommand` through `SendCommandAsync`): a cancel after the command was handed to the connection leaves the
+  channel out of step, also while the command still waits for the caller. Every later call then throws `AgiException` with
+  nothing sent. In 2.11.x, with those two command classes, the next command was sent and read the reply of the cancelled
+  one.
+- Code that cancels one of the three commands sent as a string: unchanged. The next command is sent with no fence, and it
+  can read the reply of the cancelled one.
+- A connection that closes during one of these reads leaves the channel out of step: every later call throws
+  `AgiException` with nothing sent.
 - Code that sends one of the three command classes: `RawLine` can now hold line feeds, and so can `Extra` (the text of
   `RECEIVE TEXT`) and `Result` (the digits of `GET DATA`).
 - An `IAgiChannel` of your own compiles unchanged: `ReceiveTextAsync` and `SpeechRecognizeAsync` are default interface
   members that throw `NotSupportedException` until you implement them.
 - No signature changes, so nothing reports at compile time.
 
-**What to do.** In a scripted peer, echo each fence. Let the command's own timeout end a read instead of cancelling it, and
-end the session when you do cancel. Replace a `RECEIVE TEXT` or `SPEECH RECOGNIZE` sent through `SendCommandAsync` with the
-new method; keep `SpeechRecognizeCommand` where you need its `Offset`. `ReceiveTextAsync` does not receive every kind of
+**What to do.** In a scripted peer, echo each fence. Let the command's own timeout end a read instead of cancelling it.
+End the session after you cancel a text or speech read; after a cancelled digits read you can go on. Replace a
+`RECEIVE TEXT` or `SPEECH RECOGNIZE` sent through `SendCommandAsync` with the new method; keep `SpeechRecognizeCommand` where you need its `Offset`. `ReceiveTextAsync` does not receive every kind of
 text: measured on the same three versions over PJSIP, a SIP `MESSAGE` that reached the channel during the wait was not
 returned, and Asterisk replied `200 result=-1`, which the method returns as `null`. Before (2.11.x):
 

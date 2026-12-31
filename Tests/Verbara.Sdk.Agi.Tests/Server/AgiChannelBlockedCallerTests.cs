@@ -83,6 +83,28 @@ public sealed class AgiChannelBlockedCallerTests
             .Should().Be("RECEIVE TEXT 1000" + ThenFence, "the command went out once, its fence after it");
     }
 
+    /// <summary>The call after a cancelled digits read, through each of the channel's three senders: it first sends a fence.</summary>
+    [Theory]
+    [InlineData(ByText)]
+    [InlineData(ByObject)]
+    [InlineData("GetVariableAsync")]
+    public async Task Command_ShouldComplete_WhenAThreadWithASingleThreadedContextBlocksOnItAfterACancelledDigitsRead(string command)
+    {
+        // A clock that never moves: the peer's latency cannot reach the first fence's limit, so one fence is sent.
+        await using var peer = new LateAgiPeer(Reply, time: new FakeTimeProvider());
+        using var context = new ValvedSingleThreadContext();
+        using var cts = new CancellationTokenSource();
+        var read = peer.Channel.GetDataAsync("f", cancellationToken: cts.Token).AsTask();
+        await cts.CancelAsync();
+        await read.Awaiting(r => r.WaitAsync(Bound)).Should().ThrowAsync<OperationCanceledException>();
+
+        var blocking = await BlockingCall.OnAsync(context, () => Commands[command].Call(peer.Channel), Bound);
+
+        ShouldHaveCompleted(blocking);
+        string.Join('|', Verbara.Sdk.Tests.Shared.Agi.AgiExecCapture.MaskFences(peer.Received))
+            .Should().Be("GET DATA \"f\"" + ThenFence + "|" + Commands[command].Sent, "one fence, then the call's own command");
+    }
+
     /// <summary>The census behind the rows above: a command added to the channel needs a row.</summary>
     [Fact]
     public void CommandRows_ShouldNameEveryAwaitableMethodOfTheChannel()

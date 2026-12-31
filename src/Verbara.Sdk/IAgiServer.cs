@@ -301,10 +301,25 @@ public interface IAgiChannel
     /// was read as the next command's reply.
     /// </para>
     /// <para>
-    /// Cancelling <paramref name="cancellationToken"/> once the command has been handed to the connection, or the
-    /// connection closing or failing before the echo arrives, leaves the channel out of step, as for
-    /// <see cref="GetVariableAsync"/>: every later command throws <c>AgiException</c> with nothing sent. That includes a
-    /// cancel while the caller is still typing; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing. After
+    /// that the read throws at once, but Asterisk does not stop: it goes on playing the file and waiting for keys until the
+    /// next command arrives or the read ends by itself. So the next call on the channel that sends a command, whatever it is,
+    /// first sends a fence of its own, drops every line up to its echo, and only then sends its command. It waits up to
+    /// 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if the echo does not come, that call and
+    /// every later one throw <c>AgiException</c> and their commands are not sent. If the connection closes or fails instead,
+    /// that call throws <c>AgiHangupException</c> and every later one <c>AgiException</c>. That call's own token ends its wait
+    /// sooner, and the call after it starts again.
+    /// </para>
+    /// <para>
+    /// The keys the caller typed before the cancel are lost, and those typed after it can be returned by a later read. To
+    /// bound the wait and keep the keys, use <paramref name="timeout"/> instead. This holds for FastAGI, where it was
+    /// measured, on Asterisk 22.12.0, 23.6.0 and 24.0.0, that a command arriving during the read ends it with no reply and
+    /// loses its keys; nothing is promised for a channel over another transport. Up to 2.11.x the next command was sent at
+    /// once, and could read as its own the reply of a read that had just ended.
+    /// </para>
+    /// <para>
+    /// The connection closing or failing during the read itself, before the echo arrives, leaves the channel out of step, as
+    /// for <see cref="GetVariableAsync"/>: every later command throws <c>AgiException</c> with nothing sent.
     /// </para>
     /// </remarks>
     /// <exception cref="System.ArgumentException">
@@ -524,6 +539,10 @@ public interface IAgiChannel
     /// <c>EXEC</c> runs its application, while a command that needs a live channel (for example <c>CHANNEL STATUS</c>
     /// or <c>STREAM FILE</c>) is refused with status <c>511</c>, which <c>AgiChannel</c> throws as
     /// <c>AgiHangupException</c>.
+    /// </para>
+    /// <para>
+    /// This also turns <see langword="true"/> when a <c>511</c> is dropped by the call after a cancelled
+    /// <see cref="GetDataAsync"/>: that refusal answers the cancelled read, so it is not thrown, and it says the same.
     /// </para>
     /// <para>
     /// The default implementation returns <see langword="false"/>, for an implementation that does not read the

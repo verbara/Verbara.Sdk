@@ -956,3 +956,51 @@ tell them apart.
 | `fence-speech-zero-timeout-hangup-asterisk-22.12.0.raw` | 586 | `91e86fd177df942e6bf7dbd99b7132046239e9403794fd1b0b00871b2f8c4932` | `ac1503536d53b6d88ccfdb3f5ab63394958bc9b26bb44ffd997a769e7a98f5fb` |
 | `fence-speech-zero-timeout-hangup-asterisk-23.6.0.raw` | 585 | `bdd615a1166c7dcf025d06122897156819439e4b53821a577d5672086477c47a` | `a74704d665ffb5504dba03e8a67de182bb2090ced866537786114bf615ad38e6` |
 | `fence-speech-zero-timeout-hangup-asterisk-24.0.0.raw` | 585 | `24b0403c81216e26b16f5e6ecf6ee48918e2d4e6c798198365f8cec22ca25ab9` | `21cb5e2da43181e5fa12d39a977b9ffb81e624b3f27a91cbf4022cdc443fddfb` |
+
+## A digits read cancelled, then a fence
+
+What Asterisk sends when a command arrives while `GET DATA` still waits, or just after it ended by itself. The `cancel-*`
+files are from a capture run of 2026-12-30 (same base digests as the value reads' run) whose server sent `GET DATA`, then
+the fence, then `GET VARIABLE CELLTWO`, whose value is `two`, with no SDK in between. The keys were AMI `PlayDTMF` on the
+far leg and the hang-ups an AMI `Hangup` of it. Each file holds the request header and every byte received from the
+moment `GET DATA` was sent up to `200 result=1 (two)`, cut from one session of ten per version; the reply to the marker
+command sent before `GET DATA` is left out. The text of the first fence's echo is written as 32 zeros, and that of the second one in
+`stalled` as 32 ones. `AgiChannelDigitsResyncTests` replays them.
+
+| Case | Command | What happened | Lines before `200 result=1 (two)` |
+|---|---|---|---|
+| `during-prompt` | `GET DATA "<tone>" 5000 4` | the fence arrived while the file played | the echo |
+| `during-wait` | the same | the fence arrived while Asterisk waited for keys | the echo |
+| `after-keys` | the same | keys `1` and `2`, then the fence; then `GET DATA "" 600 4` and key `3` | the echo, `200 result=3 (timeout)`: `1` and `2` are lost |
+| `late-timeout` | `GET DATA "" 400 4` | the fence was sent about when the wait ended | `200 result= (timeout)`, the echo |
+| `late-digits` | `GET DATA "" 3000 2` | keys `1` and `2`, the fence sent about when the read ended | `200 result=12`, the echo |
+| `hangup-before-echo` | `GET DATA "<tone>" 5000 4` | the far end hung up just before the fence | `200 result=-1`, `HANGUP`, the echo |
+| `hangup-after-echo` | the same | the far end hung up at about the same moment | the echo, `HANGUP` |
+| `stalled` | `GET DATA "" 400 4` | `GET DATA` and the fence sent in one write: no echo came until a second fence, sent once the wait had ended | `200 result= (timeout)`, the first echo, the second echo |
+
+| File | Bytes | sha256 | sha256 as received, before the fences' text was replaced |
+|---|---|---|---|
+| `cancel-after-keys-asterisk-22.12.0.raw` | 561 | `a7dd69e55f3caa73add8261ef6a3b21264880914fe16936aed313fe2a42ddfc3` | `40f77860b4eb30ffb46f2803d1810b968801eccc268aec979717ff564614b195` |
+| `cancel-after-keys-asterisk-23.6.0.raw` | 560 | `19378692ab07dc6cdc3082ab28f943952f5f4bbf8ccf990d72940ea695fd6afa` | `de907217599c15bdb0959980267c114ba7af274edfd4dcc26bcfa8b69e88a210` |
+| `cancel-after-keys-asterisk-24.0.0.raw` | 560 | `03a77885113b9fb7605ae5cff74be942f7d8ef6f59ad420948a5f516eae9dcaa` | `ef09a55cc91b70764a4732d53e9342733a2058e0af3dad4adb4f63eeaecc46fa` |
+| `cancel-during-prompt-asterisk-22.12.0.raw` | 538 | `666669fac2eecf0dd50950f0f9ee66b7e94719a5c87322ed6d75caa0343830a6` | `78aae0fc416adc351af0531f209fe90016d782a287a549cecab3bcad153a7ca8` |
+| `cancel-during-prompt-asterisk-23.6.0.raw` | 537 | `efc44d5720648c27ed293ad4ea7691849a0e9e3f7c0b67ff6f637e0eecb24b3f` | `3fc8806a3d04121ac79374387392488be34677d9a3a75fc6ee4dbbcf8817bb38` |
+| `cancel-during-prompt-asterisk-24.0.0.raw` | 537 | `e2073be02bc24882071037b12397fda74a2253afb15f8fb53e8764c20a3f51de` | `685442b839e7b4fe49e52e4b287e18b8c24a058e836160717b8ad42cb445f68a` |
+| `cancel-during-wait-asterisk-22.12.0.raw` | 538 | `666669fac2eecf0dd50950f0f9ee66b7e94719a5c87322ed6d75caa0343830a6` | `5682aca0e527e5a79791495a44f4d8bfda145c20daa5c6929823d6e65eedbbc6` |
+| `cancel-during-wait-asterisk-23.6.0.raw` | 537 | `efc44d5720648c27ed293ad4ea7691849a0e9e3f7c0b67ff6f637e0eecb24b3f` | `ae64c5f8da98c392a5ebc487b591e08cec2f7eceed96fe859debd4ca0fcaa380` |
+| `cancel-during-wait-asterisk-24.0.0.raw` | 537 | `e2073be02bc24882071037b12397fda74a2253afb15f8fb53e8764c20a3f51de` | `075d8549511fa1a38a6ca9f5bbd39235242902b4fc09af6e2ff1ae503e78175a` |
+| `cancel-hangup-after-echo-asterisk-22.12.0.raw` | 546 | `40d83cf5f17a3415d985f75e65281e4bc091c81f9b7152928134a713fcd950c6` | `3d55b3ba96f3134d0984f2e27a148fa47762eb3b0335a281c3b02d382500de31` |
+| `cancel-hangup-after-echo-asterisk-23.6.0.raw` | 545 | `c15dfed1fe8275b6139359d637ecbfa842ab549489bce77368eb81599852b135` | `8a51871d985b7a400e6b55f8503f5a89276b6d7445a92489efc03edeed0e0e61` |
+| `cancel-hangup-after-echo-asterisk-24.0.0.raw` | 545 | `fbc779eaeb8500e274ea67a79ddb45851210708e3a7ed28337700579567209e1` | `09cf04de92e5ffa49fcea33ef703e49902836c5f090197f3d82f3fbfed22853d` |
+| `cancel-hangup-before-echo-asterisk-22.12.0.raw` | 561 | `68957b2ba93a603817652dc92b4137ee160709029daa23f099424d4a4e819259` | `a54f33c83297b0ce8cffd16f805c0abd52d88abfb552d46b4d95e06a4104fd02` |
+| `cancel-hangup-before-echo-asterisk-23.6.0.raw` | 560 | `968bab2a439b391e2f8dc7ace0847f0194bb5955022ced08c24e943a1ae29c8a` | `7378c2b6cc4f3e5fc9924a7ff4ba3a0f9619742441ecda3a149e86736ea01180` |
+| `cancel-hangup-before-echo-asterisk-24.0.0.raw` | 560 | `0610b5855ec57ad4580744a24b1752790f1c9c995e8334cedea189aa81c47d78` | `51982af0edf04e0eb8826ef59a5615c0eafa607a0253c0947b5066f1c8faf37d` |
+| `cancel-late-digits-asterisk-22.12.0.raw` | 552 | `cdfea1a042c87ef03de8d649a6c81792d40e4a6aa5bd081e27d4f96a626b44f3` | `f535bafc723881e4e0e3ea8a39969d79dd74ba1f3e7ff60d8cf6b1e277475acd` |
+| `cancel-late-digits-asterisk-23.6.0.raw` | 551 | `9fee804739bfa627a553c97cdfb9c2e5a42484b0c3667fd583d7381b32673073` | `673aa9cb5ad14b9add36911ed847da4980a3224512639eab4fbafc27a14e7fa2` |
+| `cancel-late-digits-asterisk-24.0.0.raw` | 551 | `9613a5180591ff0d7323d68abedd0e978ca64bc74efad54110b38d38acd44ff4` | `49810d796376b2d148789bb96263fd0986d4f7947af6ae94f343f6925966e9cb` |
+| `cancel-late-timeout-asterisk-22.12.0.raw` | 560 | `df80186a6b65f136aa731e2487988f76d435e7bcfe67e8c619d87ce7a367344d` | `74cbe291e929bcce831cd8ae010b5894fb873dcaeb1c449f13b8d978dc052452` |
+| `cancel-late-timeout-asterisk-23.6.0.raw` | 559 | `da4b06b1a4b60cb4bb37e112f5efe5745fb376f1781cd82ae0436ef7a7881c8c` | `07874c1ec39e3de82af30119bd21133041f3b19d42b8616a455fe05910ded6d6` |
+| `cancel-late-timeout-asterisk-24.0.0.raw` | 559 | `50b6fe2122fc9e71be0ac41ecd4a7b0c2a4dd2364e68e464046f8495443d283e` | `926fe66d02f54644ba2d6f8df3b91733597bc70df86433f925569e2308f59fe5` |
+| `cancel-stalled-asterisk-22.12.0.raw` | 608 | `aa29bc909846813b3b6a58e313e94df9a56d0bbbfbee90423adab60524a7f039` | `a21e93ea1e9fc048a0735e519a37b24d3dccc7f4472be90cfe2e7c67cbada5d1` |
+| `cancel-stalled-asterisk-23.6.0.raw` | 607 | `298f457f5f9bacaad05354d9ef17b34440b2173db93e482751f6d3acd5a39ecf` | `683430afae1768839e12aed09c364ea4bcdc92f3df361e7ca97ed762597ceccf` |
+| `cancel-stalled-asterisk-24.0.0.raw` | 607 | `1fe5e87f7460d96596e4bedc3428e42e654caa780fcdaabcc69d4ad530aed536` | `f618d3fc896d1d6185ba21d1f91d595235307624b5cc477ef7da256171d74cde` |
