@@ -14,6 +14,8 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using NATS.Client.Core;
+
 using Xunit;
 
 namespace Verbara.Sdk.Push.Nats.Tests;
@@ -29,8 +31,10 @@ namespace Verbara.Sdk.Push.Nats.Tests;
 /// </remarks>
 public sealed class NatsBridgeStopTests
 {
+    private const int ConnectFailedEvent = 2;
     private const int SerializeFailedEvent = 4;
     private const int PublishFailedEvent = 5;
+    private const int DisposeFailedEvent = 6;
     private const int StoppedEvent = 13;
 
     private static readonly TimeSpan Fence = TimeSpan.FromSeconds(10);
@@ -230,6 +234,57 @@ public sealed class NatsBridgeStopTests
     }
 
     [Fact]
+    public async Task StartAsync_ShouldWaitForTheStop_WhenTheRunBeingStoppedHadAlreadyEnded()
+    {
+        using var rig = new Rig { Subscribes = true, FirstSubscriberFails = true };
+        using var bridge = await rig.StartAsync();
+        var failed = await EndsAsync(bridge.ExecuteTask!); // the subscriber could not connect; the publisher still sends
+        rig.Deliver(1);
+        var earlier = rig.Publisher;
+        rig.NextClient = new FakeClient { IsConnected = true, Confirms = true, Mode = Publishes.AtOnce };
+
+        var stop = bridge.StopAsync(CancellationToken.None); // waits for the publish
+        rig.Bus.ExpectAnotherSubscription();
+        var start = bridge.StartAsync(CancellationToken.None);
+        var startedTooSoon = await EndsWithinAWindowAsync(start);
+        var whileStopping = (startedTooSoon, rig.Clients);
+        earlier.CompleteAll();
+        var ended = (await EndsAsync(stop), await EndsAsync(start), await EndsAsync(rig.Bus.Subscribed));
+        var consuming = await EndsAsync(rig.Subscriber.Subscribed); // the last thing a start opens
+        rig.Deliver(2);
+
+        failed.Should().BeTrue();
+        whileStopping.Should().Be((false, 1), "the stop still uses the first connection, although its run has nothing left to execute");
+        ended.Should().Be((true, true, true));
+        (consuming, rig.Clients, bridge.ExecuteTask!.IsCompleted, earlier.Disposals, rig.Publisher.Disposals, rig.Publisher.Calls)
+            .Should().Be((true, 2, false, 1, 0, 2), "the stop ended the first run only");
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldWaitForItsOwnPublishes_WhenAPublishOfAnEarlierRunEndsLate()
+    {
+        using var rig = new Rig { Connected = false, Publishes = Publishes.IgnoringCancellation, CancelledPublishLimit = Short };
+        using var bridge = await rig.StartAsync();
+        rig.Deliver(1);
+        var first = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+        var earlier = rig.Publisher;
+
+        rig.NextClient = new FakeClient { IsConnected = true, Confirms = true };
+        await rig.StartAgainAsync(bridge);
+        rig.Deliver(2);
+        await Task.Run(() => earlier.Complete(0), TestContext.Current.CancellationToken); // on a pool thread its dispatch ends inside the call
+        var stop = bridge.StopAsync(CancellationToken.None);
+        await Task.Run(() => rig.Publisher.Complete(0), TestContext.Current.CancellationToken);
+        var endedTooSoon = await EndsWithinAWindowAsync(stop);
+        rig.Publisher.Complete(1);
+        var second = await EndsAsync(stop);
+
+        (first, endedTooSoon, second).Should().Be((true, false, true), "one of the second run's two publishes is still in flight");
+        (rig.Published, rig.Failed, rig.Publisher.Confirmations, rig.Log.StoppedWith(1), rig.Log.Warnings.Length)
+            .Should().Be((2L, 1L, 1, 1, 1), "the second run sent both of its events, and only the first run gave one up");
+    }
+
+    [Fact]
     public async Task StartAsync_ShouldStartNothing_WhenItsTokenIsCancelledWhileItWaitsForAStop()
     {
         using var rig = new Rig();
@@ -373,6 +428,39 @@ public sealed class NatsBridgeStopTests
 
         (thrown, executeEnded, bridge.ExecuteTask!.IsFaulted, rig.Failed, rig.Subscriber.Disposals, rig.Publisher.Disposals)
             .Should().Be((null, true, false, 3L, 1, 1), "nothing the host's logger does ends the release early");
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task StopAsync_ShouldCloseTheConnectAndLeaveTheBridgeUsable_WhenTheLoggerThrowsWhileAnAbandonedConnectIsClosed(
+        bool clientFailsToo, int failedCloses)
+    {
+        using var server = new LoopbackNatsServer();
+        var log = new StopLog { ThrowsOnWarning = true };
+        var bus = new HandBus();
+        var sockets = new FirstSocketFailsToClose();
+        using var bridge = BuildDefault(server, bus, log, sockets: sockets);
+        await bridge.StartAsync(CancellationToken.None);
+        var connecting = await EndsAsync(sockets.First.Reading); // the client has the socket and waits for a greeting that never comes
+
+        var run = bridge.ExecuteTask!;
+        log.ThrowsOnTheClientsLines = clientFailsToo; // the client logs its own close, and fails on that before it closes the socket
+        var thrown = await Record.ExceptionAsync(() => EndAsync(bridge, stopped: true));
+        log.ThrowsOnTheClientsLines = false;
+        var stopped = (run.IsCompleted, run.IsFaulted, sockets.First.Disposals > 0);
+        var reported = (log.Count(DisposeFailedEvent), log.Count(ConnectFailedEvent));
+
+        await bridge.StartAsync(CancellationToken.None);
+        var started = await EndsAsync(bus.Subscribed);
+        bus.Deliver(Rig.Event());
+        var ended = await EndsAsync(bridge.StopAsync(CancellationToken.None));
+
+        connecting.Should().BeTrue();
+        thrown.Should().BeNull();
+        stopped.Should().Be((true, false, true), "a logger that throws costs the line, and the run ends as a stopped one");
+        reported.Should().Be((failedCloses, 0), "each failed close was offered to the logger, and none is taken for a failed connect");
+        (started, ended, server.Connections, server.Published).Should().Be((true, true, 1, 1), "the next start connects and sends");
     }
 
     [Theory]
@@ -694,6 +782,15 @@ public sealed class NatsBridgeStopTests
 
     private static async Task<NatsBridge> StartDefaultAsync(LoopbackNatsServer server, HandBus bus, StopLog log, bool subscribes = false)
     {
+        var bridge = BuildDefault(server, bus, log, subscribes);
+        await bridge.StartAsync(CancellationToken.None);
+        await bus.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
+        return bridge;
+    }
+
+    private static NatsBridge BuildDefault(
+        LoopbackNatsServer server, HandBus bus, StopLog log, bool subscribes = false, INatsSocketConnectionFactory? sockets = null)
+    {
         var options = Options.Create(new NatsBridgeOptions
         {
             Url = $"nats://127.0.0.1:{server.Port}",
@@ -701,13 +798,11 @@ public sealed class NatsBridgeStopTests
             NodeId = "stop",
             Subscribe = subscribes ? new NatsSubscribeOptions { SubjectFilters = ["asterisk.sdk.stop.>"] } : null,
         });
-        var bridge = new NatsBridge(bus, options, new DefaultNatsPayloadSerializer(options), new DefaultNatsPayloadDeserializer(), log)
-        {
-            SendLimit = Timeout.InfiniteTimeSpan,
-        };
-        await bridge.StartAsync(CancellationToken.None);
-        await bus.Subscribed.WaitAsync(Fence, TestContext.Current.CancellationToken);
-        return bridge;
+        var serializer = new DefaultNatsPayloadSerializer(options);
+        var deserializer = new DefaultNatsPayloadDeserializer();
+        return sockets is null
+            ? new NatsBridge(bus, options, serializer, deserializer, log) { SendLimit = Timeout.InfiniteTimeSpan }
+            : new NatsBridge(bus, options, serializer, deserializer, log, sockets) { SendLimit = Timeout.InfiniteTimeSpan };
     }
 
     /// <summary>How a publish of the fake client ends.</summary>
@@ -1019,6 +1114,10 @@ public sealed class NatsBridgeStopTests
         private readonly ConcurrentQueue<(int Id, string Text)> _lines = new();
 
         public bool ThrowsOnWarning { get; set; }
+
+        /// <summary>Whether a line of the NATS client's own, which is never kept, throws.</summary>
+        public bool ThrowsOnTheClientsLines { get; set; }
+
         public Func<long>? ReadFailed { get; set; }
         public Action? OnStopLine { get; set; }
 
@@ -1048,12 +1147,13 @@ public sealed class NatsBridgeStopTests
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-            public bool IsEnabled(LogLevel logLevel) => enabled && logLevel >= LogLevel.Warning;
+            public bool IsEnabled(LogLevel logLevel) => enabled ? logLevel >= LogLevel.Warning : log.ThrowsOnTheClientsLines;
 
             public void Log<TState>(
                 LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
                 if (!IsEnabled(logLevel)) return;
+                if (!enabled) throw new InvalidOperationException("the host's logger failed on a line of the client");
                 if (eventId.Id == StoppedEvent)
                 {
                     log.FailedWhenTheLineWasWritten = log.ReadFailed?.Invoke();
@@ -1061,6 +1161,71 @@ public sealed class NatsBridgeStopTests
                 }
                 log._lines.Enqueue((eventId.Id, formatter(state, exception)));
                 if (log.ThrowsOnWarning) throw new InvalidOperationException("the host's logger failed");
+            }
+        }
+    }
+
+    /// <summary>Gives the first connect a socket that no server greets and whose close fails, and every later one a TCP socket.</summary>
+    private sealed class FirstSocketFailsToClose : INatsSocketConnectionFactory
+    {
+        private int _connects;
+
+        public SilentSocket First { get; } = new();
+
+        public async ValueTask<INatsSocketConnection> ConnectAsync(Uri uri, NatsOpts opts, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _connects) == 1) return First;
+
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                await socket.ConnectAsync(IPAddress.Loopback, uri.Port, cancellationToken);
+                return new TcpSocket(socket);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        public sealed class SilentSocket : INatsSocketConnection
+        {
+            private readonly TaskCompletionSource _reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<int> _received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _disposals;
+
+            /// <summary>Completes once the client waits for the server's greeting.</summary>
+            public Task Reading => _reading.Task;
+
+            public int Disposals => Volatile.Read(ref _disposals);
+
+            public ValueTask<int> SendAsync(ReadOnlyMemory<byte> buffer) => new(buffer.Length);
+
+            public ValueTask<int> ReceiveAsync(Memory<byte> buffer)
+            {
+                _reading.TrySetResult();
+                return new(_received.Task);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Interlocked.Increment(ref _disposals);
+                _received.TrySetResult(0); // the read ends as on a closed socket
+                return ValueTask.FromException(new InvalidOperationException("the close failed"));
+            }
+        }
+
+        private sealed class TcpSocket(Socket socket) : INatsSocketConnection
+        {
+            public ValueTask<int> SendAsync(ReadOnlyMemory<byte> buffer) => socket.SendAsync(buffer, SocketFlags.None);
+
+            public ValueTask<int> ReceiveAsync(Memory<byte> buffer) => socket.ReceiveAsync(buffer, SocketFlags.None);
+
+            public ValueTask DisposeAsync()
+            {
+                socket.Dispose();
+                return ValueTask.CompletedTask;
             }
         }
     }
