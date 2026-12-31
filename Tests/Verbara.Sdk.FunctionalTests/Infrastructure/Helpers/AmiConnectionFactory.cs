@@ -20,7 +20,8 @@ public static class AmiConnectionFactory
 
     public static AmiConnection Create(
         ILoggerFactory? loggerFactory = null,
-        Action<AmiConnectionOptions>? configure = null)
+        Action<AmiConnectionOptions>? configure = null,
+        ISocketConnectionFactory? sockets = null)
     {
         var options = new AmiConnectionOptions
         {
@@ -32,7 +33,7 @@ public static class AmiConnectionFactory
         configure?.Invoke(options);
 
         var wrappedOptions = Options.Create(options);
-        var socketFactory = new PipelineSocketConnectionFactory();
+        var socketFactory = sockets ?? new PipelineSocketConnectionFactory();
         var logger = loggerFactory?.CreateLogger<AmiConnection>() ?? NullLogger<AmiConnection>.Instance;
 
         return new AmiConnection(wrappedOptions, socketFactory, logger);
