@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using Verbara.Sdk;
@@ -328,7 +329,7 @@ public sealed class FastAgiServer : IAgiServer
             var script = _mappingStrategy.Resolve(request);
             if (script is null)
             {
-                AgiMetrics.ScriptsNotFound.Add(1);
+                CountScript(AgiMetrics.ScriptsNotFound);
                 FastAgiServerLog.NoScriptMapped(_logger, request.Script);
                 AgiActivitySource.SetResult(activity, AgiScriptResult.NotFound);
                 return;
@@ -338,12 +339,12 @@ public sealed class FastAgiServer : IAgiServer
             var channel = new AgiChannel(writer, reader, _logger);
             await script.ExecuteAsync(channel, request, connectionCt).ConfigureAwait(false);
 
-            AgiMetrics.ScriptsExecuted.Add(1);
+            CountScript(AgiMetrics.ScriptsExecuted);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Completed);
         }
         catch (AgiHangupException)
         {
-            AgiMetrics.Hangups.Add(1);
+            CountScript(AgiMetrics.Hangups);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Hangup);
         }
         catch (OperationCanceledException)
@@ -352,14 +353,46 @@ public sealed class FastAgiServer : IAgiServer
         }
         catch (Exception ex)
         {
-            AgiMetrics.ScriptsFailed.Add(1);
+            CountScript(AgiMetrics.ScriptsFailed);
             FastAgiServerLog.ConnectionError(_logger, ex);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Failed, ex.Message);
         }
         finally
         {
-            AgiMetrics.ScriptDurationMs.Record(Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            RecordScriptDuration(sw);
             activity?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Counts what became of one request's script. A host's metric listener that throws loses the measurement and nothing
+    /// else: a script's own failure is still logged, and a script that ran is not reported as a connection error.
+    /// </summary>
+    private static void CountScript(Counter<long> outcome)
+    {
+        try
+        {
+            outcome.Add(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
+        }
+    }
+
+    /// <summary>
+    /// Records how long a request was served, since <paramref name="started"/>. A host's metric listener that throws loses
+    /// the measurement: the script's span still ends.
+    /// </summary>
+    private static void RecordScriptDuration(long started)
+    {
+        try
+        {
+            AgiMetrics.ScriptDurationMs.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
         }
     }
 

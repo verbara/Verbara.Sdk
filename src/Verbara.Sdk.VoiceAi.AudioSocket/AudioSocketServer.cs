@@ -938,19 +938,28 @@ public sealed class AudioSocketServer : IHostedService, IAsyncDisposable
     }
 
     /// <summary>
-    /// One subscriber's failure: counted first, then logged at Warning. The log sits in its own guard, so a host logger
-    /// that throws on the report leaves the count and the dispatch as they are.
+    /// One subscriber's failure: counted first, then logged at Warning. Each sits in its own guard, so a host metric
+    /// listener that throws on the count loses the measurement and not the Warning, a host logger that throws on the report
+    /// loses the line, and neither keeps the next subscriber from running nor ends the call.
     /// </summary>
     private void ReportSubscriberFailure(Exception failure, Guid channelId)
     {
-        AudioSocketMetrics.SessionStartedSubscriberFaults.Add(1);
+        try
+        {
+            AudioSocketMetrics.SessionStartedSubscriberFaults.Add(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed: the measurement is lost, and the Warning is still written.
+        }
+
         try
         {
             AudioSocketLog.SessionStartedSubscriberFailed(_logger, failure, channelId);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The host's logger failed on the report: the line is lost, the count already carries the fault.
+            // The host's logger failed on the report: the line is lost, and the count above was already attempted.
         }
     }
 

@@ -47,6 +47,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
+| `Verbara.Sdk.Sessions.Postgres` | [In Postgres, a batch save that fails throws the database's error](#in-postgres-a-batch-save-that-fails-throws-the-databases-error) | fix, exception type (no compiler error) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin), upstream behaviour |
@@ -1526,9 +1527,17 @@ accept loop, so the server took no connection again while it still read as runni
   written. `StartAsync`, `StopAsync` and `DisposeAsync` of these servers no longer rethrow what the logger throws: a start
   whose port is bound returns normally and serves. The lost line is not reported anywhere.
 - **A metric listener that throws costs that measurement** on the counts of refused connections, unserved streams, closed
-  streams, transport failures, AudioSocket error frames, and failures of the observers of the ARI servers and streams,
-  and when the Voice AI server's `audiosocket.sessions.active` gauge is published or withdrawn. On a count of one
-  connection's own traffic it can still end that connection, never the server.
+  streams, transport failures, AudioSocket error frames, failures of the observers of the ARI servers and streams, and
+  failures of the Voice AI server's `OnSessionStarted` subscribers (`audiosocket.subscriber_faults`); on what became of an
+  AGI request (`agi.scripts.executed`, `agi.scripts.failed`, `agi.scripts.not_found`, `agi.hangups`,
+  `agi.script.duration`); and when the Voice AI server's `audiosocket.sessions.active` gauge is published or withdrawn.
+  On the count of an accepted AGI or Voice AI connection, of an opened stream, or of the frames and bytes one connection
+  carries, it can still end that connection, never the server.
+- **A listener that throws no longer hides a failure of your own code.** Up to 2.11.x, one that threw on
+  `agi.scripts.failed` kept the script's exception out of the log, and one that threw on `agi.scripts.executed` made a
+  script that had completed read as a connection error. One that threw on `audiosocket.subscriber_faults` kept the
+  subscriber's failure out of the log and closed the connection of a call another subscriber was serving; after a
+  subscriber that threw synchronously, the later ones were not called either.
 - **An AGI connection is always closed.** A metric listener that throws on `agi.connections.accepted` ends that
   connection: closed, reported once at Error, with no script run.
 - **An AGI `ConnectionTimeout` no timer accepts** (`TimeSpan.MaxValue`, say) now closes each connection with an error.
@@ -1620,6 +1629,20 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+### In Postgres, a batch save that fails throws the database's error
+
+**What changed.** `PostgresSessionStore.SaveBatchAsync` throws the exception that ended the batch. Up to 2.11.x, when the
+connection was lost in the middle of a batch (Postgres restarted, for example), it threw an `ObjectDisposedException`
+about its transaction, with the database's error only as the `InnerException`; when Postgres refused the commit, it
+threw an `InvalidOperationException` about a completed transaction. Both are now the `NpgsqlException` that `SaveAsync`
+already throws, usually a `PostgresException` with its `SqlState`.
+
+**Who is affected.** Code that catches `ObjectDisposedException` or `InvalidOperationException` around a batch save of this
+store for one of those two failures. Nothing reports a compiler error.
+
+**What to do.** Catch `NpgsqlException`, and read `SqlState` or `IsTransient` before you retry. A batch that failed can be
+saved again whole: each row is an upsert.
 
 ## Cluster locks
 
