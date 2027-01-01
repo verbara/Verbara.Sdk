@@ -144,7 +144,7 @@ silence stop and a timeout both send `(timeout)`, and the `result=` of a `(timeo
 
 `ReceiveTextCommand` (`Verbara.Sdk.Agi`) always sends a timeout: `RECEIVE TEXT 0` when `Timeout` is not set, where
 2.11.x sent the bare `RECEIVE TEXT`, which Asterisk refuses with a `520` usage reply. With `0` Asterisk does not wait
-and replies `-1` at once (read from Asterisk's source, not measured); set `Timeout` to wait for a text. Over PJSIP,
+and replies `-1` at once (measured on 22.12.0, 23.6.0 and 24.0.0); set `Timeout` to wait for a text. Over PJSIP,
 `RECEIVE TEXT` was measured returning `-1` even when a SIP `MESSAGE` reached the channel.
 
 ### Changed — BREAKING: AGI value reads send a second command and return a value holding line feeds whole (#812)
@@ -170,12 +170,46 @@ channel out of step: every later call throws `AgiException` and sends nothing, w
 so a script that cancels a value read should end the session. A cancel before any byte was handed over leaves the
 channel in step. `GetVariableAsync` no longer counts a long value's line feeds first, so it no longer needs the
 `func_uri` or `func_strings` module, sends at most four commands for a 1023-byte value instead of three, and logs no
-warning. Raw `SendCommandAsync` is unchanged and unfenced: a value command sent through it still throws on a reply
+warning. A value command sent through raw `SendCommandAsync` is still not fenced: it throws on a reply
 that does not close on its line and stops the channel, and a value whose first line closes with `)` can still forge
 the next reply there. Public signatures do not change. A test peer or recorded FastAGI peer that scripts the replies
 must answer each `GET FULL VARIABLE "N"` with `200 result=1 (N)`. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0:
 about 0.018 ms more per read on loopback, and about 0.5 µs and 520 bytes more per read in the SDK. See
 [the migration guide](docs/guides/migration-2.12.0.md#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
+
+### Added: AGI `ReceiveTextAsync` and `SpeechRecognizeAsync` (#PRNUM)
+
+`IAgiChannel` and `AgiChannel` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) gain `ReceiveTextAsync(timeout, cancellationToken)`, which
+returns the whole text, `""` for an empty one and `null` when none came or the channel hung up, and
+`SpeechRecognizeAsync(prompt, timeout, cancellationToken)`, which returns an `AgiSpeechResult`: its `Outcome` (`Speech`,
+`Digit`, `Timeout`, `Hangup`, `NotAttempted`) and the reply's `Fields`, unsplit. A zero timeout returns at once for text and
+waits without limit for speech. Both interface members have a default implementation that throws `NotSupportedException`,
+so an `IAgiChannel` of your own still compiles. Asterisk sends at most 4095 bytes of speech results and cuts the rest with no
+error (measured on 22.12.0, 23.6.0 and 24.0.0).
+
+### Changed — BREAKING: AGI digits, text and speech reads send a second command, and a cancelled one is handled (#PRNUM)
+
+A `GET DATA`, `RECEIVE TEXT` or `SPEECH RECOGNIZE` reply can hold line feeds, and up to 2.11.x the line after the first was
+read as the next command's reply. `GetDataAsync`, `ReceiveTextAsync`, `SpeechRecognizeAsync`, and `GetDataCommand`,
+`ReceiveTextCommand` and `SpeechRecognizeCommand` sent through `SendCommandAsync`, now also send `GET FULL VARIABLE "N"`, as
+the value reads do (#812), and read up to its echo. Nothing reports a compiler error. What changes:
+
+- **Test peers.** A scripted or recorded FastAGI peer must answer each `GET FULL VARIABLE "N"` with `200 result=1 (N)`, or the
+  read waits.
+- **Cancelled digits read.** The cancel returns at once and the channel can go on: the next call first sends a fence of its
+  own and drops every line up to its echo, waiting up to 250 ms and then, with a second fence, up to 5 seconds. If it does
+  not read the echo, that call and every later one throw `AgiException`. Keys typed before the cancel are lost. In 2.11.x
+  the next command could read the cancelled read's reply as its own.
+- **Cancelled text or speech read.** Every later call throws `AgiException` and sends nothing, so end the session. In 2.11.x
+  the next command read the cancelled one's reply.
+- **Digits split by a line feed** throw `AgiException` in `GetDataAsync`, and the channel stays in step.
+- **Raw replies** of the three command classes hold every line: `RawLine`, `Extra` and `Result` can contain line feeds.
+- **A connection that closes during one of these reads** leaves the channel out of step.
+
+The same commands sent as a string are not fenced and behave as before. About 0.5 µs and 336 bytes more per read than without
+the fence, and one more round trip. Measured over FastAGI on Asterisk 22.12.0, 23.6.0 and 24.0.0; nothing is promised for
+process AGI or AsyncAGI. See
+[the migration guide](docs/guides/migration-2.12.0.md#digits-text-and-speech-reads-are-fenced-and-text-and-speech-have-methods-of-their-own).
 
 ### Changed — BREAKING: every AGI command sends the caller's text quoted and escaped (#762)
 
