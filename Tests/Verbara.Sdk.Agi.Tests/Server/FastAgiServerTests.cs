@@ -281,7 +281,8 @@ public sealed class FastAgiServerTests : IAsyncLifetime
     {
         // Arrange — a real loopback pair supplies the one connection the middle accept returns, so the
         // success is a real hand-off and not a stub. Accepts one and three fail; the wait the loop asks
-        // for after the third is what says whether the success reset the run.
+        // for after the third is what says whether the success reset the run. The connection has no time limit
+        // of its own, whose timer would be on the same clock.
         using var pair = new TcpListener(IPAddress.Loopback, 0);
         pair.Start();
         using var peer = new TcpClient();
@@ -295,7 +296,10 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             0,
             strategy,
             logger,
-            time);
+            time)
+        {
+            ConnectionTimeout = TimeSpan.Zero,
+        };
         var attempts = 0;
         server.AcceptOverride = token => Interlocked.Increment(ref attempts) switch
         {
