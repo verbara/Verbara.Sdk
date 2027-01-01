@@ -503,13 +503,16 @@ public sealed class AriOutboundClosingTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task Close_ShouldKeepReadingUntilTheDelayedAnswer_WhenEventsArrive(bool listenerStop)
     {
-        await using var rig = new Rig();
+        // Both close bounds run on a clock that never moves, so a stalled machine cannot end the close before the event.
+        var clock = new FakeTimeProvider();
+        await using var rig = new Rig(clock: clock);
         using var nextRead = new ReceiveStartSignal();
         await nextRead.Watch(() => rig.StartAsync());
         using var peer = await rig.ConnectAsync();
+        rig.Last!.TimeProvider = clock;
         await nextRead.Started.WaitAsync(Limit, TestContext.Current.CancellationToken);
         var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = rig.Last!.Events.Subscribe(_ => delivered.TrySetResult());
+        using var subscription = rig.Last.Events.Subscribe(_ => delivered.TrySetResult());
         nextRead.Arm();
         var peerRead = ReadCloseAsync(peer);
         var close = listenerStop ? rig.Listener.StopAsync(TestContext.Current.CancellationToken).AsTask() : rig.Last.DisconnectAsync(TestContext.Current.CancellationToken).AsTask();

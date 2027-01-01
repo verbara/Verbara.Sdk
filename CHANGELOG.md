@@ -706,6 +706,29 @@ says what each third-party work contributes, its copyright notices and its full 
 smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
 and the SDK's own licence is still MIT.
 
+### Fixed: a second start or a throwing cancellation callback no longer breaks a FastAGI server or its host (#842)
+
+All of this affects `FastAgiServer` (`Verbara.Sdk.Agi`) and was present in 2.11.0. No signature changes.
+
+- **Starting a server that already runs changes nothing.** A second `StartAsync` used to replace the listener: with a fixed
+  port it threw `SocketException` and the server soon stopped serving with its port still open; with port 0 it moved to
+  another port. A later stop could wait for good. Starts that overlap now bind once, and a start made while a stop is ending
+  gives a running server whose `State` says so.
+- **A failed start leaves nothing open.** One that could not bind kept its socket, and a port number out of range left
+  `State` at `Starting`.
+- **A script's cancellation callback that throws no longer ends the process.** When `ConnectionTimeout` (5 minutes by
+  default) ran out, a callback registered on the script's `CancellationToken` that threw ended the host's process and every
+  call in it. The failures of one connection's callbacks are now one Error line, an `OutOfMemoryException` included, and the
+  server goes on serving.
+- **Nor does it break a stop.** At `StopAsync` or a disposal the same callback made the call throw `AggregateException` and
+  left `State` at `Stopping`. The server now stops and the failures are one Error line; an `OutOfMemoryException` still
+  reaches the caller, once the server has stopped.
+
+An `async` callback that throws after its first `await` is not covered: .NET raises that exception on the thread pool, where
+it still ends the process. Each connection allocates about 65 bytes more. The package's README quick start did not compile
+and now does. See
+[the migration guide](docs/guides/migration-2.12.0.md#starting-a-fastagi-server-that-already-runs-changes-nothing).
+
 ### Fixed: a host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server (#840)
 
 A log provider that threw while a failed accept was being reported ended the accept loop for good: the server took no

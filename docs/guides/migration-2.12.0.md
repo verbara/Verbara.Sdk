@@ -32,6 +32,9 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI `EXEC` sends the application and its argument string quoted and escaped](#agi-exec-sends-the-application-and-its-argument-string-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi` | [An AGI environment block Asterisk would not write is refused](#an-agi-environment-block-asterisk-would-not-write-is-refused) | behaviour, new exception, BREAKING (no compiler error) |
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [Starting a FastAGI server that already runs changes nothing](#starting-a-fastagi-server-that-already-runs-changes-nothing) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [A script's cancellation callback that throws no longer breaks the server's stop](#a-scripts-cancellation-callback-that-throws-no-longer-breaks-the-servers-stop) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [A script's cancellation callback that throws no longer ends the process at the connection's time limit](#a-scripts-cancellation-callback-that-throws-no-longer-ends-the-process-at-the-connections-time-limit) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -1215,6 +1218,61 @@ unless an observer is handling another status at that moment. Post to your UI th
 block on it: the ending is announced before the start returns, and inside the activity's lock unless a disposal or a
 `SetStatus` of your own announces it, so a UI thread that is cancelling the same activity, or is blocked on its
 `StartAsync`, would wait for your observer while your observer waits for it.
+
+### Starting a FastAGI server that already runs changes nothing
+
+**What changed.** Up to 2.11.x a second `StartAsync` on a running `FastAgiServer` broke it. With a fixed port it threw
+`SocketException`, marked the server `Faulted`, and the server soon stopped serving calls, with its port still open.
+With port 0 it moved the server to another port and left the first one open. A stop after a second start on a fixed
+port, or after starts that overlapped, could wait for good. From 2.12.0 the second start returns normally and nothing
+changes, as in the SDK's other servers. When several starts overlap, one of them binds.
+
+A start made while a stop is still ending now gives you a running server: the stop ends the server it found, not the
+new one, so `State` can read `Listening` when `StopAsync` returns. Before, the new server ran while `State` said
+`Stopped`.
+
+**Who is affected.** Hosts that start the same server from two places, for example the hosted service and their own
+code, or that restart it without waiting for the stop. Nothing reports a compiler error.
+
+**What to do.** Nothing, unless you counted on that `SocketException` to learn that the server was already running:
+read `IsRunning` first. A port that another process holds still throws it, and the server is then `Faulted` until you
+stop it, as before.
+
+### A script's cancellation callback that throws no longer breaks the server's stop
+
+**What changed.** `FastAgiServer.StopAsync` cancels the token your scripts were given, and so runs the callbacks they
+registered on it. Up to 2.11.x, one that threw made `StopAsync`, `DisposeAsync` and the end of an `await using` block
+throw `AggregateException`, before the server had finished stopping: `State` stayed `Stopping` until another stop. From
+2.12.0 the server stops, `State` reads `Stopped`, and the failures of all the callbacks are logged in one Error line:
+`[AGI] A script's cancellation callback failed while the server was stopping`. An `OutOfMemoryException` from a callback
+still reaches the caller inside an `AggregateException`, once the server has stopped.
+
+**What it does not cover.** An `async` callback that throws after its first `await`: .NET raises that exception on the thread
+pool, where it still ends the process. Catch it inside the callback.
+
+**Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw.
+Nothing reports a compiler error.
+
+**What to do.** Nothing, unless you caught that `AggregateException` to learn of the failure: read the log line instead.
+
+### A script's cancellation callback that throws no longer ends the process at the connection's time limit
+
+**What changed.** When a connection has lasted `FastAgiServer.ConnectionTimeout`, 5 minutes by default, the server cancels
+the token its script was given, and so runs the callbacks the script registered on it. Up to 2.11.x those callbacks ran on a
+timer, and one that threw ended the host's process, with every other call in it. From 2.12.0 the script's token is
+cancelled at the same moment, that connection ends as usual, the server goes on serving, and the failures of that
+connection's callbacks are logged in one Error line:
+`[AGI] A script's cancellation callback failed when its connection's time limit ran out`. An `OutOfMemoryException` from a
+callback is logged in that line too: unlike a stop, a time limit has no caller to throw it to.
+
+**What it does not cover.** An `async` callback that throws after its first `await`: .NET raises that exception on the thread
+pool, where it still ends the process. Catch it inside the callback.
+
+**Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw,
+and that can last as long as `ConnectionTimeout`. Nothing reports a compiler error.
+
+**What to do.** Nothing. If your host was restarted by its supervisor when this happened, look for the log line instead, and
+fix the callback that throws.
 
 ### Nothing follows the `Cancelled` of an activity that was asked to stop
 
