@@ -17,7 +17,7 @@ namespace Verbara.Sdk.Agi.Tests.TestSupport
         /// <summary>Runs <paramref name="scenario"/> in a child, and returns its exit code and what it wrote.</summary>
         public static async Task<(int ExitCode, string Output)> RunAsync(string scenario, CancellationToken cancellationToken)
         {
-            var assembly = Path.Combine(AppContext.BaseDirectory, $"{typeof(AloneProcess).Assembly.GetName().Name}.dll");
+            var assembly = Path.Join(AppContext.BaseDirectory, $"{typeof(AloneProcess).Assembly.GetName().Name}.dll");
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {
                 UseShellExecute = false,
