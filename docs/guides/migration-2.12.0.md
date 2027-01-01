@@ -33,6 +33,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [AGI scripts and an activity's late endings leave the caller's context](#agi-scripts-and-an-activitys-late-endings-leave-the-callers-context) (and a blocked caller no longer hangs) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Agi` | [Starting a FastAGI server that already runs changes nothing](#starting-a-fastagi-server-that-already-runs-changes-nothing) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Agi` | [A script's cancellation callback that throws no longer breaks the server's stop](#a-scripts-cancellation-callback-that-throws-no-longer-breaks-the-servers-stop) | fix, behaviour (no compiler error) |
+| `Verbara.Sdk.Agi` | [A script's cancellation callback that throws no longer ends the process at the connection's time limit](#a-scripts-cancellation-callback-that-throws-no-longer-ends-the-process-at-the-connections-time-limit) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Activities` | [Nothing follows the `Cancelled` of an activity that was asked to stop](#nothing-follows-the-cancelled-of-an-activity-that-was-asked-to-stop) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk.Activities` | [An activity can be disposed while it runs, and more than once](#an-activity-can-be-disposed-while-it-runs-and-more-than-once) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.VoiceAi.Stt` | [An unreadable Whisper, Azure Whisper or Google reply throws `SpeechProviderFailureException`](#an-unreadable-whisper-azure-whisper-or-google-reply-throws-speechproviderfailureexception) | exception type, BREAKING (no compiler error) |
@@ -1162,6 +1163,22 @@ still reaches the caller inside an `AggregateException`, once the server has sto
 Nothing reports a compiler error.
 
 **What to do.** Nothing, unless you caught that `AggregateException` to learn of the failure: read the log line instead.
+
+### A script's cancellation callback that throws no longer ends the process at the connection's time limit
+
+**What changed.** When a connection has lasted `FastAgiServer.ConnectionTimeout`, 5 minutes by default, the server cancels
+the token its script was given, and so runs the callbacks the script registered on it. Up to 2.11.x those callbacks ran on a
+timer, and one that threw ended the host's process, with every other call in it. From 2.12.0 the script's token is
+cancelled at the same moment, that connection ends as usual, the server goes on serving, and the failures of that
+connection's callbacks are logged in one Error line:
+`[AGI] A script's cancellation callback failed when its connection's time limit ran out`. An `OutOfMemoryException` from a
+callback is logged in that line too: unlike a stop, a time limit has no caller to throw it to.
+
+**Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw,
+and that can last as long as `ConnectionTimeout`. Nothing reports a compiler error.
+
+**What to do.** Nothing. If your host was restarted by its supervisor when this happened, look for the log line instead, and
+fix the callback that throws.
 
 ### Nothing follows the `Cancelled` of an activity that was asked to stop
 

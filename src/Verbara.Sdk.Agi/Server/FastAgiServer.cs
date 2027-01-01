@@ -43,6 +43,9 @@ internal static partial class FastAgiServerLog
 
     [LoggerMessage(Level = LogLevel.Error, Message = "[AGI] A script's cancellation callback failed while the server was stopping")]
     public static partial void CancellationCallbackFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "[AGI] A script's cancellation callback failed when its connection's time limit ran out")]
+    public static partial void TimeLimitCallbackFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>
@@ -82,7 +85,11 @@ public sealed class FastAgiServer : IAgiServer
     private void SetState(AgiServerState newState) =>
         Interlocked.Exchange(ref _state, (int)newState);
 
-    /// <summary>Maximum time allowed for a single AGI connection/script execution. Default: 5 minutes.</summary>
+    /// <summary>
+    /// Maximum time allowed for a single AGI connection/script execution. Default: 5 minutes. Zero or a negative value sets no
+    /// limit. When it runs out, the token the script was given is cancelled, and what the callbacks registered on it throw is
+    /// logged at Error.
+    /// </summary>
     public TimeSpan ConnectionTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
@@ -275,7 +282,7 @@ public sealed class FastAgiServer : IAgiServer
         //
         // The handler owns the socket from here on: whatever ends it, the connection is closed.
         using var owned = client;
-        using var limit = new ConnectionLimit(ct);
+        using var limit = new ConnectionLimit(_logger, ct);
         NetworkStream stream;
         try
         {
@@ -488,7 +495,11 @@ public sealed class FastAgiServer : IAgiServer
     /// The token one connection runs under. The server's stop cancels it and, once <see cref="Start"/> was called, so does the
     /// connection's time limit.
     /// </summary>
-    private sealed class ConnectionLimit(CancellationToken stopping) : IDisposable
+    /// <remarks>
+    /// The limit is a timer of its own, not the source's <c>CancelAfter</c>: that one runs the scripts' callbacks where nothing
+    /// catches what they throw, and an exception that leaves a timer's callback ends the process.
+    /// </remarks>
+    private sealed class ConnectionLimit(GuardedHostLogger logger, CancellationToken stopping) : IDisposable
     {
         private readonly CancellationTokenSource _source = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         private ITimer? _timer;
@@ -497,24 +508,33 @@ public sealed class FastAgiServer : IAgiServer
 
         public void Start(TimeSpan limit, TimeProvider timeProvider) =>
             _timer = timeProvider.CreateTimer(
-                static state => ((ConnectionLimit)state!).Expire(), this, limit, Timeout.InfiniteTimeSpan);
+                static state => _ = ((ConnectionLimit)state!).ExpireAsync(), this, limit, Timeout.InfiniteTimeSpan);
 
+        /// <summary>
+        /// Releases the timer, and then the source. A tick already under way is not waited for: it may be running a script's
+        /// callback that blocks.
+        /// </summary>
         public void Dispose()
         {
             _timer?.Dispose();
             _source.Dispose();
         }
 
-        private void Expire()
+        /// <summary>
+        /// Cancels the token and logs what the callbacks throw. Nobody awaits it, as nobody awaits the connection's handler, so
+        /// whatever fails in it ends with it and never reaches the timer's thread.
+        /// </summary>
+        private async Task ExpireAsync()
         {
-            try
-            {
-                _source.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // The connection ended first.
-            }
+            // It marks the token at once, and runs the callbacks on the thread pool.
+            var cancelled = _source.CancelAsync();
+            await cancelled.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            // An out-of-memory error is told here too: a timer has no caller to throw it to, as the server's stop has. The source's
+            // own ObjectDisposedException is no failure: the connection ended first. What a callback throws, of that type too,
+            // comes inside an AggregateException of its own.
+            if (cancelled.Exception is { } failures && failures.InnerException is not ObjectDisposedException)
+                FastAgiServerLog.TimeLimitCallbackFailed(logger, failures.Flatten());
         }
     }
 }
