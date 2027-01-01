@@ -129,7 +129,17 @@ internal sealed class AudioStreamStateChannel : IObservable<AudioStreamState>, I
         // Counted before anything is published, so whoever reacts to the ending already finds the count;
         // and closed only when opened, so the two counts stay a pair.
         if (Interlocked.Exchange(ref _lifecycle, LifecycleEnded) == LifecycleOpened)
-            AudioStreamMetrics.StreamsClosed.Add(1, _transport);
+        {
+            try
+            {
+                AudioStreamMetrics.StreamsClosed.Add(1, _transport);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // A host's metric listener failed: the measurement is lost. The ending is still published below, and
+                // only this call can publish it: the connection's handler waits for it to give the stream's place back.
+            }
+        }
 
         _ended.TrySetResult();
         if (error)

@@ -34,8 +34,8 @@ internal sealed class OutboundGuardedStream<T> : IObservable<T>
 /// </summary>
 /// <remarks>
 /// <para>The report is given the failure, the notification it was thrown on (<c>completion</c> and <c>error</c> for the
-/// stream's end) and the value, when there is one. The owner counts the fault, then logs it, and drops whatever its
-/// logger throws.</para>
+/// stream's end) and the value, when there is one. The owner counts the fault, then logs it, and drops whatever a
+/// metric listener or its logger throws.</para>
 /// <para>An observer subscribed directly stays subscribed. One composed through an Rx operator is ended by that
 /// operator on its first failure. Only what throws on the delivering thread is caught, and
 /// <see cref="OutOfMemoryException"/> is not.</para>

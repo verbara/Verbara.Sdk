@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Ari.Diagnostics;
 using Verbara.Sdk.Ari.Internal;
+using Verbara.Sdk.Shared.Logging;
 
 namespace Verbara.Sdk.Ari.Audio;
 
@@ -44,7 +45,7 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     internal static readonly TimeSpan MaxAcceptBackoff = TimeSpan.FromSeconds(5);
 
     private readonly AudioServerOptions _options;
-    private readonly ILogger<AudioSocketServer> _logger;
+    private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<string, AudioSocketSession> _streams = new();
     // Every announced connection still open: the holder of each id and each connection waiting for an
@@ -136,9 +137,9 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
         TimeProvider timeProvider)
     {
         _options = options;
-        _logger = logger;
+        _logger = new GuardedHostLogger(logger);
         _timeProvider = timeProvider;
-        _announcements = new StreamAnnouncements(logger, "[AudioSocket]", AudioStreamMetrics.AudioSocketTransport);
+        _announcements = new StreamAnnouncements(_logger, "[AudioSocket]", AudioStreamMetrics.AudioSocketTransport);
         _onUnserved = OnUnserved;
     }
 
@@ -153,17 +154,18 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
     /// </summary>
     private void OnUnserved(AudioSocketSession session)
     {
-        AudioStreamMetrics.StreamsUnserved.Add(1, AudioStreamMetrics.AudioSocketTransport);
         try
         {
-            AudioSocketServerLog.StreamUnserved(_logger, session.ChannelId, _unservedStreamTimeout);
+            AudioStreamMetrics.StreamsUnserved.Add(1, AudioStreamMetrics.AudioSocketTransport);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The host's logger failed on the report: the line is lost, the count already carries it, and the stream
-            // is still hung up below.
+            // A host's metric listener failed: the measurement is lost, the Warning is still written, and the
+            // stream is still hung up below. Nothing may leave this method: it runs on the timer's thread, where
+            // an exception ends the process.
         }
 
+        AudioSocketServerLog.StreamUnserved(_logger, session.ChannelId, _unservedStreamTimeout);
         _ = HangUpUnservedAsync(session);
     }
 
@@ -290,15 +292,24 @@ public sealed class AudioSocketServer : IAudioServer, IAsyncDisposable
                 {
                     client.Dispose();
 
-                    // Reported after the close, so a logger or listener that throws cannot leave the
-                    // refused socket open, and from nothing read off the connection. A refusal decided
+                    // Reported after the close, and from nothing read off the connection. A host's metric
+                    // listener that throws loses the count, and a logger that throws loses the line (its
+                    // guard is in _logger): neither may end this loop. A refusal decided
                     // once the stop has begun is the stop, not a full server: the running flag tells
                     // them apart, as in the SocketException arm below, because StopAsync clears it
                     // before it cancels `ct`. The count goes first: a MeterListener runs inside Add, so
                     // whoever has seen the Warning has seen the count.
                     if (IsRunning)
                     {
-                        AudioStreamMetrics.ConnectionsRefused.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                        try
+                        {
+                            AudioStreamMetrics.ConnectionsRefused.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                        }
+                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        {
+                            // A host's metric listener failed: the measurement is lost, the Warning is still written.
+                        }
+
                         AudioSocketServerLog.StreamLimitReached(_logger, _options.MaxConcurrentStreams);
                     }
 

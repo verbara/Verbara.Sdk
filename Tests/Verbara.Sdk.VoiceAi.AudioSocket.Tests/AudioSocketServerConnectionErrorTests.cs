@@ -11,8 +11,9 @@ namespace Verbara.Sdk.VoiceAi.AudioSocket.Tests;
 /// second, transport failure.
 /// </summary>
 /// <remarks>
-/// The failing step is the host's logger throwing on the <c>SessionStarted</c> line, which the server writes right
-/// after it starts the read loop. "The session has ended" is its registry entry being released, which the session does
+/// The failing step is the server's clock throwing when the server arms the session's unserved deadline, which it does
+/// once the read loop runs and every subscriber has returned: one subscriber keeps the session, so the server gets there.
+/// "The session has ended" is its registry entry being released, which the session does
 /// after its read loop has logged whatever it logs, so the assertions read a settled log. Closing a socket under a
 /// pending read on Linux completes that read either as an aborted read or as an end of stream, about half each, so the
 /// test serves <see cref="Connections"/> connections in turn: a server that closes the client under its session fails
@@ -29,9 +30,13 @@ public sealed class AudioSocketServerConnectionErrorTests
     public async Task HandleConnectionAsync_ShouldReportOnlyTheConnectionError_WhenAStepAfterTheReadLoopStartsThrows()
     {
         // Arrange
-        var logger = new ThrowingOnSessionStartedLogger();
+        var logger = new ConnectionErrorLogger();
+        var unservedTimeout = TimeSpan.FromHours(1);
         await using var server = new AudioSocketServer(
-            new AudioSocketOptions { ListenAddress = "127.0.0.1", Port = 0 }, logger);
+            new AudioSocketOptions { ListenAddress = "127.0.0.1", Port = 0, UnservedSessionTimeout = unservedTimeout },
+            logger,
+            new ThrowingOnTimerClock(unservedTimeout));
+        server.OnSessionStarted += static _ => ValueTask.CompletedTask;
         await server.StartAsync(CancellationToken.None);
         var peers = new List<AudioSocketClient>();
 
@@ -74,8 +79,21 @@ public sealed class AudioSocketServerConnectionErrorTests
 
     private sealed record Entry(LogLevel Level, string? EventName, Exception? Exception);
 
-    /// <summary>Records every entry, and throws on the <c>SessionStarted</c> line after recording it.</summary>
-    private sealed class ThrowingOnSessionStartedLogger : ILogger<AudioSocketServer>
+    /// <summary>The system clock, except that it throws when a timer due after <paramref name="failing"/> is created.</summary>
+    private sealed class ThrowingOnTimerClock(TimeSpan failing) : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime == failing)
+                throw new InvalidOperationException("the clock failed on the unserved deadline");
+
+            // thread-allow: RUNTIME-DISPATCH — every other timer is the default provider's, by contract
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    /// <summary>Records every entry and counts the connection errors.</summary>
+    private sealed class ConnectionErrorLogger : ILogger<AudioSocketServer>
     {
         private readonly ConcurrentQueue<Entry> _entries = new();
         private int _connectionErrors;
@@ -92,8 +110,6 @@ public sealed class AudioSocketServerConnectionErrorTests
             LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             _entries.Enqueue(new Entry(logLevel, eventId.Name, exception));
-            if (eventId.Name == "SessionStarted")
-                throw new InvalidOperationException("the host's logger failed on the session-started line");
             if (eventId.Name == "HandleConnectionError")
                 Interlocked.Increment(ref _connectionErrors);
         }

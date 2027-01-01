@@ -11,6 +11,7 @@ using Verbara.Sdk.Ari.Client;
 using Verbara.Sdk.Ari.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Ari.Internal;
+using Verbara.Sdk.Shared.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Verbara.Sdk.Ari.Outbound;
@@ -73,7 +74,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
     internal static readonly TimeSpan MaxAcceptBackoff = TimeSpan.FromSeconds(5);
 
     private readonly AriOutboundListenerOptions _options;
-    private readonly ILogger<AriOutboundListener> _logger;
+    private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<Guid, TrackedConnection> _connections = new();
     private readonly Subject<AriOutboundConnection> _connectionSubject = new();
@@ -115,7 +116,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
         TimeProvider timeProvider)
     {
         _options = options.Value;
-        _logger = logger;
+        _logger = new GuardedHostLogger(logger);
         _timeProvider = timeProvider;
         _connectionAccepted = new OutboundGuardedStream<AriOutboundConnection>(_connectionSubject, ReportAcceptedObserverFault);
     }
@@ -139,16 +140,25 @@ public sealed class AriOutboundListener : IAriOutboundListener
     /// was told about stays open, tracked and served, the later observers are still told about it, the observer stays
     /// subscribed, and a throw on the completion does not keep <see cref="DisposeAsync"/> from finishing. Each failure
     /// is counted on <c>ari.outbound.subscriber_faults</c> (tag <c>surface=connection_accepted</c>) and then logged
-    /// once at Warning with the exception; a logger that throws on that line is ignored. Only what throws on the
-    /// delivering thread is caught, and <see cref="OutOfMemoryException"/> is not.
+    /// once at Warning with the exception; a metric listener that throws on that count, or a logger that throws on that
+    /// line, is ignored. Only what throws on the delivering thread is caught, and <see cref="OutOfMemoryException"/> is
+    /// not.
     /// </remarks>
     public IObservable<AriOutboundConnection> OnConnectionAccepted => _connectionAccepted;
 
-    // The report of an announcement observer's failure: counted first, then logged, and whatever the logger throws is
-    // dropped, so the handler goes on to serve the connection and the next observer is still told.
+    // The report of an announcement observer's failure: counted first, then logged, and whatever a metric listener or
+    // the logger throws is dropped, so the handler goes on to serve the connection and the next observer is still told.
     private void ReportAcceptedObserverFault(Exception failure, string notification, AriOutboundConnection? connection)
     {
-        AriMetrics.OutboundSubscriberFaults.Add(1, new KeyValuePair<string, object?>("surface", "connection_accepted"));
+        try
+        {
+            AriMetrics.OutboundSubscriberFaults.Add(1, new KeyValuePair<string, object?>("surface", "connection_accepted"));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed: the measurement is lost, and the line below is still written.
+        }
+
         try
         {
             AriOutboundListenerLog.AcceptedObserverFault(
@@ -160,7 +170,7 @@ public sealed class AriOutboundListener : IAriOutboundListener
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The fault is already counted; a failing log provider is the host's, and it stops nothing here.
+            // The line is lost; a failing log provider is the host's, and it stops nothing here.
         }
     }
 
