@@ -335,15 +335,38 @@ public sealed class FastAgiConnectionWindowTests
 
     // ------------------------------------------- a connection whose timeout cannot be armed
 
+    /// <summary>The longest time a .NET timer takes, in milliseconds: about 49.7 days.</summary>
+    private const long LongestTimer = 4294967294;
+
     [Fact]
-    public async Task HandleConnectionAsync_ShouldCloseTheConnectionAndReportItOnce_WhenTheConnectionTimeoutCannotBeArmed()
+    public async Task HandleConnectionAsync_ShouldServeTheConnection_WhenTheConnectionTimeoutIsTheLongestATimerTakes()
+    {
+        // Arrange
+        var script = new RecordingScript();
+        await using var server = new FastAgiServer(0, script, new CapturingLogger())
+        {
+            ConnectionTimeout = TimeSpan.FromMilliseconds(LongestTimer),
+        };
+        await server.StartAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        using var peer = await AgiScriptPeer.ConnectAsync(server.BoundPort, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await BoundedWait.EndsWithinAsync(script.Ran, SignalTimeout)).Should().BeTrue("a timer can be armed for it");
+    }
+
+    [Theory]
+    [InlineData(LongestTimer + 1)]
+    [InlineData(long.MaxValue / TimeSpan.TicksPerMillisecond)]
+    public async Task HandleConnectionAsync_ShouldCloseTheConnectionAndReportItOnce_WhenTheConnectionTimeoutCannotBeArmed(long milliseconds)
     {
         // Arrange — no timer takes a TimeSpan this long, so arming the connection's timeout throws, after the stream was
         // obtained and before the request is read
         using var counters = new AgiCounters();
         var logger = new CapturingLogger();
         var script = new RecordingScript();
-        var server = new FastAgiServer(0, script, logger) { ConnectionTimeout = TimeSpan.MaxValue };
+        var server = new FastAgiServer(0, script, logger) { ConnectionTimeout = TimeSpan.FromMilliseconds(milliseconds) };
         await server.StartAsync(TestContext.Current.CancellationToken);
         try
         {

@@ -103,8 +103,8 @@ public sealed class FastAgiServer : IAgiServer
     }
 
     /// <summary>
-    /// Initializes a new instance whose accept backoff waits on <paramref name="timeProvider"/>, so a
-    /// test can drive that wait with a fake clock instead of sitting out a real one.
+    /// Initializes a new instance whose accept backoff and connection time limits run on <paramref name="timeProvider"/>, so a
+    /// test can drive them with a fake clock instead of sitting out a real one.
     /// </summary>
     internal FastAgiServer(
         int port,
@@ -275,7 +275,7 @@ public sealed class FastAgiServer : IAgiServer
         //
         // The handler owns the socket from here on: whatever ends it, the connection is closed.
         using var owned = client;
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var limit = new ConnectionLimit(ct);
         NetworkStream stream;
         try
         {
@@ -286,8 +286,9 @@ public sealed class FastAgiServer : IAgiServer
             AgiMetrics.ConnectionsAccepted.Add(1);
 
             // A ConnectionTimeout no timer can be armed for fails here, as this connection's error.
-            if (ConnectionTimeout > TimeSpan.Zero)
-                timeoutCts.CancelAfter(ConnectionTimeout);
+            var timeLimit = ConnectionTimeout;
+            if (timeLimit > TimeSpan.Zero)
+                limit.Start(timeLimit, _timeProvider);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -295,7 +296,7 @@ public sealed class FastAgiServer : IAgiServer
             return;
         }
 
-        var connectionCt = timeoutCts.Token;
+        var connectionCt = limit.Token;
 
         var conn = PipelineSocketConnection.FromStream(stream);
         await using var _ = conn.ConfigureAwait(false);
@@ -481,5 +482,39 @@ public sealed class FastAgiServer : IAgiServer
         public CancellationToken Token => Source.Token;
 
         public Task AcceptLoop { get; set; } = Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The token one connection runs under. The server's stop cancels it and, once <see cref="Start"/> was called, so does the
+    /// connection's time limit.
+    /// </summary>
+    private sealed class ConnectionLimit(CancellationToken stopping) : IDisposable
+    {
+        private readonly CancellationTokenSource _source = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        private ITimer? _timer;
+
+        public CancellationToken Token => _source.Token;
+
+        public void Start(TimeSpan limit, TimeProvider timeProvider) =>
+            _timer = timeProvider.CreateTimer(
+                static state => ((ConnectionLimit)state!).Expire(), this, limit, Timeout.InfiniteTimeSpan);
+
+        public void Dispose()
+        {
+            _timer?.Dispose();
+            _source.Dispose();
+        }
+
+        private void Expire()
+        {
+            try
+            {
+                _source.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The connection ended first.
+            }
+        }
     }
 }

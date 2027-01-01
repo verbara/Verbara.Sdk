@@ -44,11 +44,15 @@ internal sealed record HostLogLine(LogLevel Level, string? EventName, string Mes
 internal sealed class FailingHostLog(HostLoggerFailure failure)
 {
     private readonly ConcurrentQueue<HostLogLine> _lines = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _asked = new(StringComparer.Ordinal);
     private int _ordinal;
 
     /// <summary>The lines of one event the logger was asked for so far, the failed ones included.</summary>
     public IReadOnlyList<HostLogLine> LinesOf(string eventName) =>
         [.. _lines.Where(line => string.Equals(line.EventName, eventName, StringComparison.Ordinal))];
+
+    /// <summary>Completes when the logger is first asked for a line of this event, also one it fails. The caller bounds the wait.</summary>
+    public Task AskedForAsync(string eventName) => Asked(eventName).Task;
 
     /// <summary>Whether the logger threw on a line of this event.</summary>
     public bool ThrewOn(string eventName) => LinesOf(eventName).Any(static line => line.Failed);
@@ -56,10 +60,14 @@ internal sealed class FailingHostLog(HostLoggerFailure failure)
     /// <summary>The logger a server is given.</summary>
     public ILogger<T> For<T>() => new Logger<T>(this);
 
+    private TaskCompletionSource Asked(string eventName) =>
+        _asked.GetOrAdd(eventName, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
     private void Write(LogLevel level, string? eventName, string message, Exception? exception)
     {
         var fails = failure.Fails(Interlocked.Increment(ref _ordinal), eventName);
         _lines.Enqueue(new HostLogLine(level, eventName, message, exception, fails));
+        Asked(eventName ?? "").TrySetResult();
         if (fails)
             throw new AggregateException("An error occurred while writing to logger(s).", new IOException("No space left on device"));
     }
