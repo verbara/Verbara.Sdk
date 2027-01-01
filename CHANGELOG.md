@@ -672,7 +672,7 @@ says what each third-party work contributes, its copyright notices and its full 
 smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
 and the SDK's own licence is still MIT.
 
-### Fixed: a second start or a throwing cancellation callback no longer breaks a FastAGI server or its host (#PRNUM)
+### Fixed: a second start or a throwing cancellation callback no longer breaks a FastAGI server or its host (#842)
 
 All of this affects `FastAgiServer` (`Verbara.Sdk.Agi`) and was present in 2.11.0. No signature changes.
 
