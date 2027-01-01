@@ -4,10 +4,11 @@ namespace Verbara.Sdk.Push.Nats;
 
 /// <summary>
 /// <see cref="INatsPublisher"/> implementation backed by a real
-/// <see cref="NatsConnection"/>. Owns the connection lifetime — call <c>DisposeAsync</c>
-/// to drain and disconnect gracefully.
+/// <see cref="NatsConnection"/>. Owns the connection lifetime: <c>DisposeAsync</c> closes the
+/// connection and does not wait for what the client still holds to be written, so a caller that
+/// wants it sent waits for <see cref="ConfirmAsync"/> first.
 /// </summary>
-internal sealed class NatsConnectionPublisher : INatsPublisher
+internal sealed class NatsConnectionPublisher : INatsPublisher, INatsConfirmingPublisher
 {
     private readonly NatsConnection _connection;
     private int _disposed;
@@ -25,6 +26,17 @@ internal sealed class NatsConnectionPublisher : INatsPublisher
         // raw serializer — no reflection, AOT-safe. Bytes are written verbatim to the wire.
         return _connection.PublishAsync<byte[]>(subject, payload, cancellationToken: cancellationToken);
     }
+
+    /// <inheritdoc />
+    public bool IsConnected => _connection.ConnectionState == NatsConnectionState.Open;
+
+    /// <inheritdoc />
+    public (string? ServerId, ulong? ClientId) ConnectionId =>
+        _connection.ServerInfo is { } server ? (server.Id, server.ClientId) : default;
+
+    /// <inheritdoc />
+    public async ValueTask ConfirmAsync(CancellationToken cancellationToken) =>
+        await _connection.PingAsync(cancellationToken).ConfigureAwait(false);
 
     public async ValueTask DisposeAsync()
     {

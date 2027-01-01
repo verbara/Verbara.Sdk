@@ -47,6 +47,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Sessions.Postgres` | [In Postgres, a batch save that fails throws the database's error](#in-postgres-a-batch-save-that-fails-throws-the-databases-error) | fix, exception type (no compiler error) |
 | `Verbara.Sdk.Cluster.Primitives`, `Verbara.Sdk.Cluster.Postgres` | [`IDistributedLock` has a `TryReleaseAsync` that says whether it removed the lock](#idistributedlock-has-a-tryreleaseasync-that-says-whether-it-removed-the-lock) | new interface member, fix, BREAKING (only for your own `IDistributedLock`) |
+| `Verbara.Sdk.Push.Nats` | [A stopping NATS bridge sends or reports the events it holds](#a-stopping-nats-bridge-sends-or-reports-the-events-it-holds) | fix, behaviour, timing (no compiler error) |
 | `Verbara.Sdk.Data.Npgsql`, `Verbara.Sdk.Cluster.Postgres`, `Verbara.Sdk.Sessions.Postgres` | [Npgsql 10.0.4 or later](#npgsql-1004-or-later) | dependency floor (restore error on an older pin) |
 | `Verbara.Sdk.Sessions.Redis` | [StackExchange.Redis 3.6.0 or later](#stackexchangeredis-360-or-later) (and `Microsoft.Extensions.*` 10.0.16) | security fix, dependency floor (restore error on an older pin), upstream behaviour |
 | `Verbara.Sdk.Push.Nats` | [NATS.Client.Core 3.4.1 or later](#natsclientcore-341-or-later) | dependency floor (restore error on an older pin) |
@@ -1634,6 +1635,34 @@ nothing matched and the entry still carries the value you sent, the store refuse
 delete the new owner's lock; it no longer does. A release of a held lock whose token is already cancelled now throws
 `OperationCanceledException` and keeps the lock, as `PostgresDistributedLock` does; it used to ignore the token and
 release. If a `finally` block releases with a token that may be cancelled, pass `CancellationToken.None`.
+
+## NATS bridge
+
+### A stopping NATS bridge sends or reports the events it holds
+
+**What changed.** When its host stopped, the NATS bridge dropped the events still waiting for the broker, with no log
+line and no count. With the broker up it could also close its connection before the last events were written. In 2.12.0
+the stop sends what the bridge holds while it is connected, for at most two seconds and never past the host's shutdown
+token. What it cannot send is added to `asterisk.push.nats.events.failed`, and one Warning gives the number. If the
+broker is away, the stop does not wait. The Warning can also give 0: every event was handed to the NATS client, but the
+broker did not confirm the last ones, for example because it was away at the stop or the bridge was disposed without one.
+
+A bridge that was stopped can also be started again. In 2.11.0 the second start reused the connection that the stop had
+closed, and every event failed. Now it opens a new one. A start waits for a stop that is still in progress, does nothing
+if the bridge already runs, and throws `ObjectDisposedException` if the bridge was disposed.
+
+An event that meets an `OutOfMemoryException` is still counted as failed at once, but the bridge no longer logs or swallows
+that exception: it reaches `TaskScheduler.UnobservedTaskException`.
+
+**Who is affected.** An alert on `asterisk.push.nats.events.failed` can now fire when a host stops during a broker
+outage: those events were lost before too, uncounted. An alert on the Warning (event id 13) can fire with 0. A stop can
+take up to two seconds longer if the broker is connected but does not answer. Nothing reports a compiler error.
+
+**What to do.** Nothing, unless events must survive a restart: the bridge keeps them only in memory. An event published
+while the host stops, for example in a service's `StopAsync`, is normally neither sent nor counted, whatever the order of
+registration: publish what must arrive well before the host begins to stop.
+`asterisk.push.nats.events.published` counts events handed to the NATS client, not events the broker received; its
+description now says so.
 
 ## Dependencies
 
