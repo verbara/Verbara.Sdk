@@ -672,7 +672,7 @@ says what each third-party work contributes, its copyright notices and its full 
 smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
 and the SDK's own licence is still MIT.
 
-### Fixed: a host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server (#PRNUM)
+### Fixed: a host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server (#840)
 
 A log provider that threw while a failed accept was being reported ended the accept loop for good: the server took no
 connection again and still read as running. It affected `FastAgiServer`, the ARI `AudioSocketServer`,
