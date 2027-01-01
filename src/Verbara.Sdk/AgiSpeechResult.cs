@@ -26,9 +26,9 @@ public sealed record AgiSpeechResult
     /// <c>endpos=0</c>.
     /// </para>
     /// <para>
-    /// Asterisk writes the results, from <c>score0=</c> on, into a buffer of 4096 bytes and drops what does not fit. The
-    /// reply does not say so, and <c>results=</c> still counts every result, so long results can arrive cut here with no
-    /// error. Read in the source of Asterisk 22.12.0, 23.6.0 and 24.0.0, not measured.
+    /// Asterisk sends at most 4095 bytes of results, counted from <c>score0=</c>, and cuts the rest, in the middle of a text
+    /// if the limit falls there. The reply does not say so, and <c>results=</c> still counts every result, so long results
+    /// arrive cut here with no error. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 with an AEAP speech engine.
     /// </para>
     /// <para>
     /// It is not split into fields: Asterisk does not escape a <c>"</c> or a line feed in the text and the grammar the
