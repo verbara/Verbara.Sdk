@@ -341,10 +341,10 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
 
     /// <summary>
     /// The dialplan answered the leg in front of the SDK and nothing dialed or queued it, so the call is still
-    /// in its initial state. It hangs up, at normal clearing or with no cause, after <c>Status</c> was sent; Asterisk's answer was
-    /// written before that and still lists the leg. The observed hangup ends the call, completed, once; the
-    /// stale snapshot brings no leg back, and the next reload, which no longer lists it, changes nothing. The
-    /// test waits for the ending itself, under a bound.
+    /// in its initial state. It hangs up, at normal clearing or with no cause, after <c>Status</c> was sent;
+    /// Asterisk's answer was written before that and still lists the leg. The observed hangup ends the call,
+    /// completed, once; the stale snapshot brings no leg back, and the next reload, which no longer lists it,
+    /// changes nothing. The test waits for the ending itself, under a bound.
     /// </summary>
     [Theory]
     [InlineData(HangupCause.NormalClearing)]
