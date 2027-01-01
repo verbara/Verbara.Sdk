@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using FluentAssertions;
 using FluentAssertions.Execution;
+using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Agi.Mapping;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Agi.Tests.TestSupport;
@@ -51,8 +52,9 @@ public sealed class FastAgiServerThrowingCallbackTests
             failure.Should().BeNull("the callback is the script's, and the host asked only for the stop");
             server.Server.State.Should().Be(AgiServerState.Stopped, "the server stopped");
             server.PortReleased.Should().BeTrue();
-            logger.LinesOf(FailureLine).Should().ContainSingle("the failure is reported, once")
-                .Which.Exception.Should().BeOfType<AggregateException>()
+            var line = logger.LinesOf(FailureLine).Should().ContainSingle("the failure is reported, once").Which;
+            line.Level.Should().Be(LogLevel.Error);
+            line.Exception.Should().BeOfType<AggregateException>()
                 .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<InvalidOperationException>();
             logger.LinesOf("ServerStopped").Should().ContainSingle();
         }
@@ -179,6 +181,34 @@ public sealed class FastAgiServerThrowingCallbackTests
             stateWhenTold.Should().Be(AgiServerState.Stopped, "the server had stopped before the error left it");
             server.PortReleased.Should().BeTrue();
             logger.LinesOf("ServerStopped").Should().ContainSingle();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_ShouldThrowEveryFailureAndLogNone_WhenOneOfTwoScriptsCallbacksRunsOutOfMemory()
+    {
+        // Arrange
+        var logger = new FailingHostLog(HostLoggerFailure.None);
+        var calls = 0;
+#pragma warning disable CA2201, MA0012 // The one failure the stop does not take is raised here on purpose.
+        using var script = new ThrowingCallbackScript(
+            () => Interlocked.Increment(ref calls) == 1 ? new OutOfMemoryException() : new InvalidOperationException("the other script's callback"));
+#pragma warning restore CA2201, MA0012
+        await using var server = new ServerUnderTest(script, logger);
+        using var first = await server.StartWithAScriptRunningAsync(script);
+        using var second = await server.ConnectAsync(script);
+
+        // Act
+        var failure = await Record.ExceptionAsync(() => server.EndAsync(Ending.Stop));
+
+        // Assert
+        using (new AssertionScope())
+        {
+            failure.Should().BeOfType<AggregateException>("the host is told of the out-of-memory error")
+                .Which.Flatten().InnerExceptions.Select(static ex => ex.GetType()).Should()
+                .BeEquivalentTo([typeof(OutOfMemoryException), typeof(InvalidOperationException)]);
+            logger.LinesOf(FailureLine).Should().BeEmpty("the host holds them all");
+            server.Server.State.Should().Be(AgiServerState.Stopped);
         }
     }
 
