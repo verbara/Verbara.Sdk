@@ -9,6 +9,40 @@ public sealed class CallSessionTests
 {
     private static CallSession CreateSession() => new("test-session", "linked-1", "server-1", CallDirection.Inbound);
 
+    public static TheoryData<DateTimeOffset> EdgeInstants => new()
+    {
+        DateTimeOffset.MinValue,
+        DateTimeOffset.MaxValue,
+        new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero).AddTicks(1),
+    };
+
+    [Theory]
+    [MemberData(nameof(EdgeInstants))]
+    public void EpisodeInstants_ShouldReadBackTheInstantWritten_WhenItIsAnyInstantInUtc(DateTimeOffset instant)
+    {
+        var session = CreateSession();
+
+        session.PbxAnsweredAt = instant;
+        session.LeftAloneAt = instant;
+
+        session.PbxAnsweredAt.Should().Be(instant, "every instant, the first one included, is kept apart from none");
+        session.LeftAloneAt.Should().Be(instant);
+    }
+
+    [Fact]
+    public void EpisodeInstants_ShouldReadNone_WhenSetBackToNone()
+    {
+        var session = CreateSession();
+        session.PbxAnsweredAt = DateTimeOffset.UnixEpoch;
+        session.LeftAloneAt = DateTimeOffset.UnixEpoch;
+
+        session.PbxAnsweredAt = null;
+        session.LeftAloneAt = null;
+
+        session.PbxAnsweredAt.Should().BeNull();
+        session.LeftAloneAt.Should().BeNull();
+    }
+
     [Fact]
     public void NewSession_ShouldBeInCreatedState()
     {

@@ -11,7 +11,13 @@ namespace Verbara.Sdk.Data.Npgsql.Tests;
 public sealed class NpgsqlExecutorTests
 {
     private readonly NpgsqlDataSource _ds;
-    public NpgsqlExecutorTests(PostgresFixture fx) => _ds = fx.DataSource;
+    private readonly string _connectionString;
+
+    public NpgsqlExecutorTests(PostgresFixture fx)
+    {
+        _ds = fx.DataSource;
+        _connectionString = fx.ConnectionString;
+    }
 
     private sealed record Item(int Id, string Name);
     private static Item Map(NpgsqlDataReader r) => new(r.GetInt32("id"), r.GetString("name"));
@@ -310,5 +316,39 @@ public sealed class NpgsqlExecutorTests
         // Npgsql returns timestamptz as DateTime(Utc); compare against the UTC instant.
         roundtripped.Kind.Should().Be(DateTimeKind.Utc);
         roundtripped.Should().Be(occurred.UtcDateTime);
+    }
+
+    /// <summary>
+    /// Every method hands its command's connection back to the pool, after a statement that succeeds and after one that
+    /// throws: with a pool of one connection, a call that kept it would leave the next one waiting until its timeout.
+    /// </summary>
+    [Fact]
+    public async Task EveryMethod_ShouldReturnTheConnectionToThePool_WhenItSucceedsOrThrows()
+    {
+        await using var single = NpgsqlDataSource.Create(_connectionString + ";Maximum Pool Size=1;Timeout=5");
+        var ct = CancellationToken.None;
+        static int One(NpgsqlDataReader r) => r.GetInt32(0);
+
+        for (var round = 0; round < 3; round++)
+        {
+            (await single.ExecuteAsync("SELECT 1", static _ => { }, ct)).Should().Be(-1);
+            (await single.ExecuteScalarAsync<int>("SELECT 1", static _ => { }, ct)).Should().Be(1);
+            (await single.QuerySingleOrDefaultAsync("SELECT 1", static _ => { }, One, ct)).Should().Be(1);
+            (await single.QueryListAsync("SELECT 1", static _ => { }, One, ct)).Should().Equal(1);
+            (await single.QuerySingleAsync("SELECT 1", static _ => { }, One, ct)).Should().Be(1);
+            (await single.QueryFirstOrDefaultAsync("SELECT 1", static _ => { }, One, ct)).Should().Be(1);
+
+            var throwing = new Func<Task>[]
+            {
+                () => single.ExecuteAsync("SELECT no_such_column", static _ => { }, ct),
+                () => single.ExecuteScalarAsync<int>("SELECT no_such_column", static _ => { }, ct),
+                () => single.QuerySingleOrDefaultAsync("SELECT 1 UNION ALL SELECT 2", static _ => { }, One, ct),
+                () => single.QueryListAsync<int>("SELECT 1", static _ => { }, static _ => throw new InvalidOperationException("map"), ct),
+                () => single.QuerySingleAsync("SELECT 1 WHERE false", static _ => { }, One, ct),
+                () => single.QueryFirstOrDefaultAsync("SELECT no_such_column", static _ => { }, One, ct),
+            };
+            foreach (var call in throwing)
+                await call.Should().ThrowAsync<Exception>("premise: the statement or its reading fails");
+        }
     }
 }

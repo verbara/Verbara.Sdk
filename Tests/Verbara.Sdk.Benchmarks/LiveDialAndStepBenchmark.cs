@@ -21,11 +21,19 @@ namespace Verbara.Sdk.Benchmarks;
 /// <item><c>Dial_WithCaller</c>: a <c>DialBegin</c> and its <c>DialEnd ANSWER</c> from a held channel to a held
 /// destination. One operation is one dial, begin and end.</item>
 /// <item><c>Dial_WithoutCaller</c>: the same pair as an AMI <c>Originate</c> reports it, naming only the destination.</item>
+/// <item><c>HangupBegun</c>: one <c>HangupRequest</c> for a held caller's channel, the start of its hang-up. One operation
+/// is one report. With a session manager attached no channel is armed: the common path, which every hung-up channel takes
+/// for each of its hang-up-start reports.</item>
+/// <item><c>HangupBegun_Armed</c>: the same report for a caller whose connected call it left by an empty bridge leave
+/// (its agent left the bridge first, then the caller), so the session manager armed it and the report queues the call's
+/// one notice. The arming happens in the iteration setup. With no session manager nothing arms a channel, and the row
+/// reads as <c>HangupBegun</c> does.</item>
 /// <item><c>HarnessOnly</c>: a <c>UserEvent</c>, which the observer ignores: the loop and the switch alone, the control
 /// that both sides of a comparison must read alike.</item>
 /// </list>
 /// <see cref="SessionsAttached"/> runs each row on a server with no subscriber, and on one a session manager is attached
-/// to, with every channel's call already open and none waiting on the reported event. The events are built before the
+/// to, with every channel's call already open and, except in <c>HangupBegun_Armed</c>, none waiting on the reported
+/// event. The events are built before the
 /// iteration, so the bytes column is the live state's and the session manager's own. Every iteration starts from a fresh
 /// server and fresh channels. It uses only public API, so the same file builds against an earlier release for a
 /// before/after comparison on one machine; not part of the CI baseline.
@@ -43,6 +51,7 @@ public class LiveDialAndStepBenchmark
     private DialEndEvent[] _callerEnds = null!;
     private DialBeginEvent[] _originateBegins = null!;
     private DialEndEvent[] _originateEnds = null!;
+    private HangupRequestEvent[] _hangupRequests = null!;
     private UserEventEvent[] _ignored = null!;
     private string[] _callers = null!;
     private string[] _destinations = null!;
@@ -66,6 +75,7 @@ public class LiveDialAndStepBenchmark
         _callerEnds = new DialEndEvent[Calls];
         _originateBegins = new DialBeginEvent[Calls];
         _originateEnds = new DialEndEvent[Calls];
+        _hangupRequests = new HangupRequestEvent[Calls];
         _ignored = new UserEventEvent[Calls];
         for (var i = 0; i < Calls; i++)
         {
@@ -81,6 +91,7 @@ public class LiveDialAndStepBenchmark
             _callerEnds[i] = new DialEndEvent { UniqueId = _callers[i], DestUniqueid = _destinations[i], DialStatus = "ANSWER" };
             _originateBegins[i] = new DialBeginEvent { DestUniqueid = _originated[i], DestChannel = "PJSIP/far-" + n, DialString = "far" };
             _originateEnds[i] = new DialEndEvent { DestUniqueid = _originated[i], DialStatus = "ANSWER" };
+            _hangupRequests[i] = new HangupRequestEvent { UniqueId = _callers[i], Cause = 16 };
             _ignored[i] = new UserEventEvent { UniqueId = _callers[i] };
         }
     }
@@ -108,6 +119,30 @@ public class LiveDialAndStepBenchmark
                 ChannelState.Down, context: "from-internal", exten: "s", linkedId: _callers[i]);
             _server.Channels.OnNewChannel(_originated[i], "PJSIP/far-" + i.ToString("D8", CultureInfo.InvariantCulture),
                 ChannelState.Down, context: "from-internal", exten: "s", linkedId: _originated[i]);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Build"/>, then every caller's call connected to its destination through one bridge that the destination
+    /// and then the caller leave: with a session manager attached, each caller's channel is armed for its next report.
+    /// </summary>
+    [IterationSetup(Target = nameof(HangupBegun_Armed))]
+    public void BuildArmed()
+    {
+        Build();
+        for (var i = 0; i < Calls; i++)
+        {
+            var bridge = "bridge-" + _callers[i];
+            _server.Channels.OnDialBegin(_callers[i], _destinations[i],
+                "PJSIP/agent-" + i.ToString("D8", CultureInfo.InvariantCulture), "agent");
+            _server.Channels.OnNewState(_destinations[i], ChannelState.Up);
+            _server.Channels.OnDialEnd(_callers[i], "ANSWER");
+            _server.Channels.OnNewState(_callers[i], ChannelState.Up);
+            _server.Bridges.OnBridgeCreated(bridge, "basic", "simple_bridge", null, null);
+            _server.Bridges.OnChannelEntered(bridge, _destinations[i]);
+            _server.Bridges.OnChannelEntered(bridge, _callers[i]);
+            _server.Bridges.OnChannelLeft(bridge, _destinations[i]);
+            _server.Bridges.OnChannelLeft(bridge, _callers[i]);
         }
     }
 
@@ -143,6 +178,20 @@ public class LiveDialAndStepBenchmark
             _observer.OnNext(_originateBegins[i]);
             _observer.OnNext(_originateEnds[i]);
         }
+    }
+
+    [Benchmark(OperationsPerInvoke = Calls)]
+    public void HangupBegun()
+    {
+        for (var i = 0; i < Calls; i++)
+            _observer.OnNext(_hangupRequests[i]);
+    }
+
+    [Benchmark(OperationsPerInvoke = Calls)]
+    public void HangupBegun_Armed()
+    {
+        for (var i = 0; i < Calls; i++)
+            _observer.OnNext(_hangupRequests[i]);
     }
 
     [Benchmark(OperationsPerInvoke = Calls)]

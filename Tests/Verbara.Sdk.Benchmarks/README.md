@@ -26,6 +26,7 @@ Micro-benchmarks for the SDK's hot paths, driven by [BenchmarkDotNet](https://be
 | `AriAwaitPathsBenchmark` | ARI awaits that suspend and that complete at once: frame reads and writes on both audio streams, the AudioSocket pumps, the event receive loop and one REST call |
 | `AudioSocketBenchmark` | AudioSocket frame framing/unframing |
 | `VoiceAiBenchmarks` | STT/TTS `ProviderName` virtual vs `GetType().Name` fallback (v1.10.0+) |
+| `SessionDialPairBenchmark` | What the session manager pays per call to keep the caller's open dials (one dial, two at once), over the SDK's AMI connection and over one that gives no proof; `--control-dial-pair` runs its untimed control |
 | `SessionsBackendsBenchmark` | `ISessionStore` (Redis + Postgres) via Testcontainers — **known flaky under BDN's iteration isolation**, use `PostgresLatencyBenchmark` / `RedisLatencyBenchmark` xunit `Fact`s instead for stable numbers |
 
 ## Running

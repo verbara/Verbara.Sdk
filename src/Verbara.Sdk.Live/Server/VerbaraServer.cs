@@ -417,6 +417,29 @@ public sealed class VerbaraServer : IVerbaraServer
         return new SessionLossMark(ami.Incarnation, mark.Session, mark.DroppedBefore);
     }
 
+    // The latest AMI session of the connection on which the session engine was handed a dialplan step; sessions count up.
+    private long _dialplanStepSession = -1;
+
+    /// <summary>
+    /// Records that a dialplan step of AMI session <paramref name="amiSession"/> reached the session engine. Kept here, not
+    /// with the engine's reading, which is per server id: a server that is replaced and attached again on the same session
+    /// finds it. Only moves forward; two engines attached to the server may write it at once.
+    /// </summary>
+    internal void RecordDialplanStep(long amiSession)
+    {
+        var seen = Volatile.Read(ref _dialplanStepSession);
+        while (seen < amiSession)
+        {
+            var before = Interlocked.CompareExchange(ref _dialplanStepSession, amiSession, seen);
+            if (before == seen)
+                return;
+            seen = before;
+        }
+    }
+
+    /// <summary>Whether <see cref="RecordDialplanStep"/> recorded a step of AMI session <paramref name="amiSession"/>.</summary>
+    internal bool HasDeliveredDialplanStep(long amiSession) => Volatile.Read(ref _dialplanStepSession) == amiSession;
+
     /// <summary>
     /// The instance's <c>SystemName</c> as the login of the AMI session <paramref name="mark"/> names read it, for the
     /// session engine: <see langword="null"/> when that read gave none, when the mark is not this connection instance's,
@@ -988,6 +1011,8 @@ public sealed class VerbaraServer : IVerbaraServer
         // First, before anything is reloaded or delivered: every event the outage swallowed lies before it.
         Interlocked.Increment(ref _reconnects);
         Volatile.Write(ref _channelTableVerified, 0);
+        // The new session's first dialplan step is the session engine's evidence that steps arrive on it.
+        Channels.ArmDialplanStepNotice();
 
         // A new AMI session: the channel reconciliation's first refusal on it is a Warning again.
         Volatile.Write(ref _statusRefusalWarned, 0);
@@ -3375,6 +3400,20 @@ public sealed class VerbaraServer : IVerbaraServer
                     server.Channels.OnNewExten(nee.UniqueId ?? "", nee.Context, nee.Exten, nee.Priority);
                     break;
 
+                // The channel's hang-up has begun: a requested hang-up (class call) or its hang-up handler running (class
+                // dialplan). Passed on only while Verbara.Sdk.Sessions listens; it costs nothing otherwise.
+                case SoftHangupRequestEvent shr:
+                    server.Channels.OnHangupBegun(shr.UniqueId);
+                    break;
+
+                case HangupRequestEvent hr:
+                    server.Channels.OnHangupBegun(hr.UniqueId);
+                    break;
+
+                case HangupHandlerRunEvent hhr:
+                    server.Channels.OnHangupBegun(hhr.UniqueId);
+                    break;
+
                 case NewCallerIdEvent nci:
                     server.Channels.OnNewCallerId(nci.UniqueId ?? "", nci.CallerIdNum, nci.CallerIdName);
                     break;
@@ -3692,10 +3731,11 @@ public sealed class VerbaraServer : IVerbaraServer
                 // to, so it raises no ChannelDialBegin or ChannelDialEnd. It is the ordinary shape of every originate,
                 // not an anomaly, so it is neither logged nor counted. Every dial that names a destination, that one
                 // included, is passed on with both ids as reported (DialBegan, DialEnded).
-                // A dial with no calling channel that no one hears ends here, as it did before it was passed on: it is
-                // the shape of every originate, so it costs no call into the table.
+                // A dial with no calling channel that no one would hear ends here, as it did before it was passed on:
+                // no subscriber to DialBegan, and the session engine's notice with no channel armed. It is the shape of
+                // every originate, so it costs no call into the table.
                 case DialBeginEvent dbe:
-                    if (dbe.UniqueId is not null || server.Channels.HasDialBeganSubscriber)
+                    if (dbe.UniqueId is not null || server.Channels.ForwardsDialWithoutCaller)
                         server.Channels.OnDialBeginReported(dbe.UniqueId, dbe.DestUniqueid, dbe.DestChannel);
                     break;
 
@@ -3732,7 +3772,8 @@ public sealed class VerbaraServer : IVerbaraServer
                         ate.Result,
                         ate.OrigTransfererUniqueid,
                         ate.SecondTransfererUniqueid,
-                        ate.TransfereeUniqueid);
+                        ate.TransfereeUniqueid,
+                        ate.DestBridgeUniqueid);
                     break;
             }
         }

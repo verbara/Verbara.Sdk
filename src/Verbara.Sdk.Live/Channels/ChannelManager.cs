@@ -131,6 +131,7 @@ public sealed class ChannelManager
     {
         BeforeDeparturePublished?.Invoke(channel);
         channel.MarkOutsideTable();
+        DisarmNoCallerDialNotice(channel);
         {
             // All writers already hold _readWindowGate: only an existing incarnation needs a count read.
             if (!_departingChannels.TryAdd(channel.UniqueId, 1))
@@ -508,7 +509,8 @@ public sealed class ChannelManager
     /// Handle a <c>Newexten</c> event: the held channel moves to the reported dialplan step. <see cref="AsteriskChannel.Context"/>,
     /// <see cref="AsteriskChannel.Extension"/> and <see cref="AsteriskChannel.Priority"/> take the reported values and
     /// <see cref="AsteriskChannel.ExtensionHistory"/> records the visit, keeping the last 100. Then
-    /// <see cref="ChannelDialplanStep"/> is raised, when it has a subscriber; with none, the step queues nothing.
+    /// <see cref="ChannelDialplanStep"/> is raised, when it has a subscriber, and <see cref="DialplanStepNoticed"/>, when
+    /// the step was asked for; with neither, the step queues nothing.
     /// <para>
     /// A report for a channel the table does not hold, or one missing any of the three values, changes nothing, raises
     /// nothing and allocates nothing. Asterisk sends <c>Newexten</c> only to a manager user that reads the <c>dialplan</c> class
@@ -533,9 +535,20 @@ public sealed class ChannelManager
             channel.Extension = heldExten;
             channel.Priority = step;
             channel.AddExtensionHistory(new ExtensionHistoryEntry(heldContext, heldExten, step, DateTimeOffset.UtcNow));
-            if (ChannelDialplanStep is not null)
+            // The internal notice rides on the public event's entry, raised right after it, and is queued only for a
+            // step someone asked for: a channel armed by ArmDialplanStepNotice, or the first step after an arm of the
+            // whole table. Any other step costs Verbara.Sdk.Sessions two reads.
+            var notice = DialplanStepNoticed is not null && TakeDialplanStepNotice(channel);
+            if (ChannelDialplanStep is not null || notice)
             {
-                _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialplanStep, nameof(ChannelDialplanStep), (AsteriskChannel)c!), this, channel, null);
+                _events.Post(static (m, c, n) =>
+                {
+                    var manager = (ChannelManager)m;
+                    var stepped = (AsteriskChannel)c!;
+                    manager.Raise(manager.ChannelDialplanStep, nameof(ChannelDialplanStep), stepped);
+                    if (n is not null)
+                        manager.Raise(manager.DialplanStepNoticed, nameof(DialplanStepNoticed), stepped);
+                }, this, channel, notice ? channel : null);
                 posted = true;
             }
         }
@@ -703,18 +716,179 @@ public sealed class ChannelManager
     public event Action<AsteriskChannel>? ChannelDialplanStep;
 
     /// <summary>
-    /// Fires for each <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
-    /// <c>Originate</c>), with the destination's unique id as reported. Read by Verbara.Sdk.Sessions, which needs only
-    /// that shape: unlike a subscriber to <see cref="DialBegan"/>, a subscriber here queues nothing for a dial that names
-    /// a dialing channel. Raised after <see cref="DialBegan"/> for the same dial, each subscriber isolated as there.
+    /// Fires for a dialplan step someone asked for: the next step of a channel armed by
+    /// <see cref="ArmDialplanStepNotice(string)"/>, and the first step of any channel after
+    /// <see cref="ArmDialplanStepNotice()"/>. Each arm is spent by the step it notices. Read by Verbara.Sdk.Sessions,
+    /// which needs only those steps: unlike a subscriber to <see cref="ChannelDialplanStep"/>, a subscriber here queues
+    /// nothing for any other step. Raised from the same queued notification as <see cref="ChannelDialplanStep"/>, right
+    /// after it; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel>? DialplanStepNoticed;
+
+    // 1 while the next step of any channel is noticed; spent by that step. Written with Interlocked, read with Volatile.
+    private int _nextStepNoticed;
+
+    /// <summary>
+    /// Asks for the next dialplan step of any channel on <see cref="DialplanStepNoticed"/>. Called by Verbara.Sdk.Sessions
+    /// when it attaches and when it reads a new AMI session, and by the server before it reloads a new session.
+    /// </summary>
+    internal void ArmDialplanStepNotice() => Interlocked.Exchange(ref _nextStepNoticed, 1);
+
+    /// <summary>
+    /// Asks for the next dialplan step of the channel <paramref name="uniqueId"/> on <see cref="DialplanStepNoticed"/>,
+    /// and for the start of its hang-up on <see cref="HangupBegunNoticed"/>, whichever comes first. Returns whether the
+    /// channel was armed: a channel the table does not hold, or one whose hang-up has already begun, is not. An arm that
+    /// races the report of the hang-up is refused or spent by it, never left behind. Takes no lock: Verbara.Sdk.Sessions
+    /// calls it under a call's lock, which <see cref="VisitHeld(Action{AsteriskChannel})"/> orders after a channel's.
+    /// </summary>
+    internal bool ArmDialplanStepNotice(string uniqueId) =>
+        _channelsByUniqueId.TryGetValue(uniqueId, out var channel) && channel.TryArmStepNotice();
+
+    /// <summary>
+    /// Fires when the hang-up of a channel armed by <see cref="ArmDialplanStepNotice(string)"/> begins before its next
+    /// dialplan step: Asterisk reported a requested hang-up of it (<c>SoftHangupRequest</c> or <c>HangupRequest</c>) or
+    /// its hang-up handler running (<c>HangupHandlerRun</c>). The notice spends the arm. Read by Verbara.Sdk.Sessions,
+    /// for which the channel's later steps are its hang-up's, not its dialplan going on. Queued on the same outbox as
+    /// <see cref="DialplanStepNoticed"/>, so the two keep Asterisk's order; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel>? HangupBegunNoticed;
+
+    /// <summary>
+    /// The server's entry for a report that the hang-up of the channel <paramref name="uniqueId"/> has begun
+    /// (<c>SoftHangupRequest</c>, <c>HangupRequest</c>, <c>HangupHandlerRun</c>). With a subscriber to
+    /// <see cref="HangupBegunNoticed"/>, a channel the table holds keeps the fact for the rest of its life, so a later
+    /// <see cref="ArmDialplanStepNotice(string)"/> refuses it whatever order the reports reach the engine in; an armed
+    /// channel spends its arm and raises the notice. With no subscriber, or for a channel the table does not hold, the
+    /// report changes nothing and allocates nothing; neither does it for a channel that is not armed.
+    /// </summary>
+    internal void OnHangupBegun(string? uniqueId)
+    {
+        if (HangupBegunNoticed is null || uniqueId is null || !_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            return;
+
+        // The channel's lock orders the notice in the outbox after the steps reported before it; the fact and the arm are
+        // one atomic word, which an arm or a withdrawal on another thread moves without that lock.
+        lock (channel.SyncRoot)
+        {
+            if (!channel.BeginHangup())
+                return;
+            _events.Post(static (m, c, _) =>
+            {
+                var manager = (ChannelManager)m;
+                manager.Raise(manager.HangupBegunNoticed, nameof(HangupBegunNoticed), (AsteriskChannel)c!);
+            }, this, channel, null);
+        }
+
+        _events.Drain();
+    }
+
+    /// <summary>
+    /// Withdraws the ask of <see cref="ArmDialplanStepNotice(string)"/> for the channel <paramref name="uniqueId"/>, so
+    /// its next dialplan step queues no notice. Called by Verbara.Sdk.Sessions when the call that armed the channel no
+    /// longer waits for that step. A channel the table does not hold, or one not armed, is left as it is. Takes no lock,
+    /// as <see cref="ArmDialplanStepNotice(string)"/>.
+    /// </summary>
+    internal void DisarmDialplanStepNotice(string uniqueId)
+    {
+        if (_channelsByUniqueId.TryGetValue(uniqueId, out var channel))
+            channel.TakeStepNotice();
+    }
+
+    /// <summary>
+    /// Whether the hang-up of the channel <paramref name="uniqueId"/> has begun, as <see cref="OnHangupBegun"/> recorded
+    /// it: <see langword="false"/> for a channel the table does not hold, and for every channel while no one listens on
+    /// <see cref="HangupBegunNoticed"/>. Read by Verbara.Sdk.Sessions; allocates nothing and takes no lock, as
+    /// <see cref="ArmDialplanStepNotice(string)"/>.
+    /// </summary>
+    internal bool HasHangupBegun(string uniqueId) =>
+        _channelsByUniqueId.TryGetValue(uniqueId, out var channel) && channel.HangupBegun;
+
+    // Spends the channel's arm and the table's, and says whether either was set.
+    private bool TakeDialplanStepNotice(AsteriskChannel channel)
+    {
+        var noticed = channel.TakeStepNotice();
+        if (Volatile.Read(ref _nextStepNoticed) != 0 && Interlocked.Exchange(ref _nextStepNoticed, 0) != 0)
+            noticed = true;
+        return noticed;
+    }
+
+    /// <summary>
+    /// Fires for a <c>DialBegin</c> that names a destination channel and no dialing channel (the shape of every AMI
+    /// <c>Originate</c>), with the destination's unique id as reported, when the dial was asked for: its destination is
+    /// a channel armed by <see cref="ArmNoCallerDialNotice"/>, or one the table does not hold. Read by
+    /// Verbara.Sdk.Sessions, which needs only those dials: unlike a subscriber to <see cref="DialBegan"/>, a subscriber
+    /// here queues nothing for a dial that names a dialing channel, nor for one to a channel no one armed. Raised from the
+    /// same queued notification as <see cref="DialBegan"/>, right after it; each subscriber isolated as there.
     /// </summary>
     internal event Action<string>? NoCallerDialBegan;
 
+    // The argument that tells a queued dial with no caller to raise NoCallerDialBegan after DialBegan.
+    private static readonly object NoCallerDialNoticed = new();
+
+    // How many channels of the table are armed for a dial with no caller. Written with Interlocked, each change paired
+    // with its channel's own flag; read with Volatile.
+    private int _armedNoCallerDials;
+
     /// <summary>
-    /// Whether anyone hears a dial with no caller, on <see cref="DialBegan"/> or <see cref="NoCallerDialBegan"/>: the
-    /// server's test before such a dial.
+    /// Asks for the next dial with no caller whose destination is <paramref name="channel"/> on
+    /// <see cref="NoCallerDialBegan"/>; spent by that dial, and dropped when the channel leaves the table. Called by
+    /// Verbara.Sdk.Sessions for each channel of a call whose caller's own cause may decide its ending, the only calls such
+    /// a dial changes.
     /// </summary>
-    internal bool HasDialBeganSubscriber => DialBegan is not null || NoCallerDialBegan is not null;
+    internal void ArmNoCallerDialNotice(AsteriskChannel channel)
+    {
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, (byte)1) == 0)
+            Interlocked.Increment(ref _armedNoCallerDials);
+        // A channel that left the table meanwhile keeps no arm: no dial can name it any more.
+        if (channel.IsOutsideTable)
+            DisarmNoCallerDialNotice(channel);
+    }
+
+    // Drops the channel's arm, if any, and says whether it had one.
+    private bool DisarmNoCallerDialNotice(AsteriskChannel channel)
+    {
+        if (Interlocked.Exchange(ref channel.NextNoCallerDialNoticed, (byte)0) == 0)
+            return false;
+        Interlocked.Decrement(ref _armedNoCallerDials);
+        return true;
+    }
+
+    // Whether a dial with no caller to destUniqueId was asked for: its destination is armed (the arm is spent), or the
+    // table does not hold it, so no one could arm it and the subscriber must hear it to count it. With no channel armed,
+    // no call's caller-cause proof is left for such a dial to change, wherever it points, so it is not asked for: the
+    // server's test (ForwardsDialWithoutCaller) already read that and did not call in, and this read covers a caller
+    // that does not test first.
+    private bool TakeNoCallerDialNotice(string destUniqueId)
+    {
+        if (Volatile.Read(ref _armedNoCallerDials) == 0)
+            return false;
+        return !_channelsByUniqueId.TryGetValue(destUniqueId, out var destination)
+            || DisarmNoCallerDialNotice(destination);
+    }
+
+    /// <summary>
+    /// Whether anyone would hear a dial with no caller: a subscriber to <see cref="DialBegan"/>, or one to
+    /// <see cref="NoCallerDialBegan"/> while a channel is armed (with none armed that notice takes no such dial, wherever
+    /// it points). The server's test before such a dial, so one no one would hear costs this test and no call into the
+    /// table. Allocates nothing.
+    /// </summary>
+    internal bool ForwardsDialWithoutCaller =>
+        DialBegan is not null || (NoCallerDialBegan is not null && Volatile.Read(ref _armedNoCallerDials) != 0);
+
+    /// <summary>
+    /// Fires for each <c>DialBegin</c> whose dialing channel the table holds and that names a destination, with that
+    /// channel and the destination's unique id as reported. Read by Verbara.Sdk.Sessions, which pairs a dial with its end
+    /// by both ids. Raised from the same queued notification as <see cref="ChannelDialBegin"/>, right after it, so a
+    /// subscriber here queues nothing more for the dial; each subscriber isolated as there.
+    /// </summary>
+    internal event Action<AsteriskChannel, string>? CallerDialBegan;
+
+    /// <summary>
+    /// Fires for each <c>DialEnd</c> whose dialing channel the table holds and that names a destination, with that
+    /// channel, the destination's unique id and the <c>DialStatus</c> as reported. Raised from the same queued
+    /// notification as <see cref="ChannelDialEnd"/>, right after it; see <see cref="CallerDialBegan"/>.
+    /// </summary>
+    internal event Action<AsteriskChannel, string, string?>? CallerDialEnded;
 
     /// <summary>Whether anyone subscribes to <see cref="DialEnded"/>: the server's test before a dial with no caller.</summary>
     internal bool HasDialEndedSubscriber => DialEnded is not null;
@@ -740,23 +914,31 @@ public sealed class ChannelManager
             lock (channel.SyncRoot)
             {
                 channel.DialedChannel = destChannel;
-                if (ChannelDialBegin is not null)
-                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialBegin, nameof(ChannelDialBegin), (AsteriskChannel)c!), this, channel, null);
+                // One queued notification raises both: the public begin, then the internal one that carries the pair.
+                if (ChannelDialBegin is not null || (destUniqueId is not null && CallerDialBegan is not null))
+                    _events.Post(static (m, c, d) =>
+                    {
+                        var manager = (ChannelManager)m;
+                        var dialing = (AsteriskChannel)c!;
+                        manager.Raise(manager.ChannelDialBegin, nameof(ChannelDialBegin), dialing);
+                        if (d is string dest)
+                            manager.RaiseCallerDial(dialing, dest, null, ended: false);
+                    }, this, channel, destUniqueId);
                 if (announce)
-                    PostDialBegan(uniqueId, destUniqueId!);
+                    PostDialBegan(uniqueId, destUniqueId!, noCaller: false);
             }
             _events.Drain();
             return;
         }
 
-        // A dial with no dialing channel is also the internal notice's: the only dial it queues.
-        var noCaller = uniqueId is null && destUniqueId is not null && NoCallerDialBegan is not null;
+        // A dial with no dialing channel is also the internal notice's when it was asked for. The notice rides on the
+        // public event's entry, raised right after it, so a dial queues at most one entry, and one no one asked for and no
+        // one hears queues nothing.
+        var noCaller = uniqueId is null && destUniqueId is not null && NoCallerDialBegan is not null
+            && TakeNoCallerDialNotice(destUniqueId);
         if (!announce && !noCaller)
             return;
-        if (announce)
-            PostDialBegan(uniqueId, destUniqueId!);
-        if (noCaller)
-            PostNoCallerDialBegan(destUniqueId!);
+        PostDialBegan(uniqueId, destUniqueId!, noCaller);
         _events.Drain();
     }
 
@@ -774,8 +956,15 @@ public sealed class ChannelManager
             lock (channel.SyncRoot)
             {
                 channel.DialStatus = dialStatus;
-                if (ChannelDialEnd is not null)
-                    _events.Post(static (m, c, _) => ((ChannelManager)m).Raise(((ChannelManager)m).ChannelDialEnd, nameof(ChannelDialEnd), (AsteriskChannel)c!), this, channel, null);
+                if (ChannelDialEnd is not null || (destUniqueId is not null && CallerDialEnded is not null))
+                    _events.Post(static (m, c, d, status) =>
+                    {
+                        var manager = (ChannelManager)m;
+                        var dialing = (AsteriskChannel)c!;
+                        manager.Raise(manager.ChannelDialEnd, nameof(ChannelDialEnd), dialing);
+                        if (d is string dest)
+                            manager.RaiseCallerDial(dialing, dest, (string?)status, ended: true);
+                    }, this, channel, destUniqueId, dialStatus);
                 if (announce)
                     PostDialEnded(uniqueId, destUniqueId!, dialStatus);
             }
@@ -789,20 +978,18 @@ public sealed class ChannelManager
         _events.Drain();
     }
 
-    // The three values travel as the outbox's own arguments, so a queued dial costs the entry and nothing else.
-    private void PostDialBegan(string? uniqueId, string destUniqueId) =>
-        _events.Post(static (m, caller, dest, _) =>
+    // The values travel as the outbox's own arguments, so a queued dial costs the entry and nothing else. A dial with no
+    // caller that was asked for raises NoCallerDialBegan from the same entry, right after DialBegan; DialBegan is
+    // raised only when it has a subscriber, so an entry queued for the notice alone builds no ChannelDialInfo.
+    private void PostDialBegan(string? uniqueId, string destUniqueId, bool noCaller) =>
+        _events.Post(static (m, caller, dest, notice) =>
         {
             var manager = (ChannelManager)m;
-            manager.RaiseDial(manager.DialBegan, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
-        }, this, uniqueId, destUniqueId, null);
-
-    private void PostNoCallerDialBegan(string destUniqueId) =>
-        _events.Post(static (m, dest, _) =>
-        {
-            var manager = (ChannelManager)m;
-            manager.RaiseNoCallerDial(manager.NoCallerDialBegan, (string)dest!);
-        }, this, destUniqueId, null);
+            if (manager.DialBegan is { } handlers)
+                manager.RaiseDial(handlers, nameof(DialBegan), new ChannelDialInfo((string?)caller, (string)dest!, null));
+            if (notice is not null)
+                manager.RaiseNoCallerDial(manager.NoCallerDialBegan, (string)dest!);
+        }, this, uniqueId, destUniqueId, noCaller ? NoCallerDialNoticed : null);
 
     private void PostDialEnded(string? uniqueId, string destUniqueId, string? dialStatus) =>
         _events.Post(static (m, caller, dest, status) =>
@@ -827,6 +1014,47 @@ public sealed class ChannelManager
             {
                 LiveMetrics.ChannelSubscriberFaults.Add(1);
                 ReportSubscriberFailure(ex, eventName, dial.CallerUniqueId ?? dial.DestinationUniqueId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="CallerDialBegan"/> and <see cref="CallerDialEnded"/> shape of <see cref="Raise"/>: each subscriber
+    /// in its own guard.
+    /// </summary>
+    private void RaiseCallerDial(AsteriskChannel dialing, string destUniqueId, string? dialStatus, bool ended)
+    {
+        if (ended)
+        {
+            if (CallerDialEnded is not { } endHandlers)
+                return;
+            foreach (var handler in Delegate.EnumerateInvocationList(endHandlers))
+            {
+                try
+                {
+                    handler(dialing, destUniqueId, dialStatus);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LiveMetrics.ChannelSubscriberFaults.Add(1);
+                    ReportSubscriberFailure(ex, nameof(CallerDialEnded), dialing.UniqueId);
+                }
+            }
+            return;
+        }
+
+        if (CallerDialBegan is not { } beginHandlers)
+            return;
+        foreach (var handler in Delegate.EnumerateInvocationList(beginHandlers))
+        {
+            try
+            {
+                handler(dialing, destUniqueId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LiveMetrics.ChannelSubscriberFaults.Add(1);
+                ReportSubscriberFailure(ex, nameof(CallerDialBegan), dialing.UniqueId);
             }
         }
     }
@@ -1100,6 +1328,7 @@ public sealed class ChannelManager
             foreach (var channel in cleared)
             {
                 channel.MarkOutsideTable();
+                DisarmNoCallerDialNotice(channel);
                 RemoveLinkedLocked(channel);
             }
             // Already-posted departures belong to their notifications until their handlers return.
@@ -1189,6 +1418,56 @@ internal sealed class SnapshotReadWindow : IDisposable
 public sealed class AsteriskChannel : LiveObjectBase
 {
     internal readonly Lock SyncRoot = new();
+
+    // Whether the channel's next dialplan step is noticed, and whether its hang-up has begun: one atomic word, so an arm
+    // and the start of the hang-up that race on two threads are ordered by it, with no lock. The arm is set and withdrawn
+    // under a call's lock, where no channel's lock may be taken. The hang-up bit is set once and never cleared, and never
+    // stands with the arm.
+    private const byte StepNoticeArmed = 1;
+    private const byte StepNoticeHangupBegun = 2;
+    private byte _stepNotice;
+
+    /// <summary>Whether the channel's hang-up has begun (<see cref="BeginHangup"/>); never false again once true.</summary>
+    internal bool HangupBegun => (Volatile.Read(ref _stepNotice) & StepNoticeHangupBegun) != 0;
+
+    /// <summary>
+    /// Arms the notice of the channel's next dialplan step (<c>ChannelManager.DialplanStepNoticed</c>);
+    /// <see langword="false"/>, arming nothing, once its hang-up has begun.
+    /// </summary>
+    internal bool TryArmStepNotice()
+    {
+        var seen = Volatile.Read(ref _stepNotice);
+        while ((seen & StepNoticeHangupBegun) == 0)
+        {
+            var before = Interlocked.CompareExchange(ref _stepNotice, StepNoticeArmed, seen);
+            if (before == seen)
+                return true;
+            seen = before;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Takes the arm off, whoever asks (the step it notices, or a withdrawal), and says whether there was one to take: of
+    /// two that race, one. The hang-up's fact stays. A channel not armed costs one read.
+    /// </summary>
+    internal bool TakeStepNotice() =>
+        Volatile.Read(ref _stepNotice) == StepNoticeArmed
+        && Interlocked.CompareExchange(ref _stepNotice, 0, StepNoticeArmed) == StepNoticeArmed;
+
+    /// <summary>
+    /// Records that the channel's hang-up has begun, for the rest of its life, and takes the arm off; says whether there
+    /// was one to take.
+    /// </summary>
+    internal bool BeginHangup() => Interlocked.Exchange(ref _stepNotice, StepNoticeHangupBegun) == StepNoticeArmed;
+
+    /// <summary>
+    /// 1 while the channel's next dial with no caller is noticed (<c>ChannelManager.NoCallerDialBegan</c>); written
+    /// with Interlocked. A byte, so it shares the 8-byte slot of the word above with the other small fields and the
+    /// channel stays at its size (pinned by a test).
+    /// </summary>
+    internal byte NextNoCallerDialNoticed;
 
     public override string Id => UniqueId;
     public string UniqueId { get; init; } = string.Empty;
@@ -1343,7 +1622,15 @@ public sealed class AsteriskChannel : LiveObjectBase
     /// <see cref="State"/>, it cannot be changed by an earlier event subscriber before the session
     /// consumer classifies a channel admitted from a snapshot.
     /// </summary>
-    internal ChannelState AdmittedState { get; init; }
+    internal ChannelState AdmittedState
+    {
+        get => (ChannelState)_admittedState;
+        init => _admittedState = (uint)value <= byte.MaxValue ? (byte)value : (byte)ChannelState.Unknown;
+    }
+
+    // AdmittedState as a byte: its values run from Down = 0 to Unknown = 10, and a byte keeps the channel at its size
+    // (pinned by a test); a value a byte cannot hold is read as Unknown, as the server reads an unknown state.
+    private readonly byte _admittedState;
 
     /// <summary>
     /// Marks this channel as removed by a state reload. One-way and idempotent: a removal is

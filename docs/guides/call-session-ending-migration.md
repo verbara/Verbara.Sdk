@@ -44,6 +44,9 @@ in its initial state, `Created`, and nothing then dialed it onward or queued it.
 - an AMI `Originate` whose far end answers and whose dialplan or application neither dials nor queues, whether the
   originate targets an endpoint or a `Local` channel (a voice broadcast, for example).
 
+> From 2.12.0 a call that only the PBX answered has no `ConnectedAt`, `WaitTime` or `TalkTime`; see
+> [A call only the PBX answered is not connected](migration-2.12.0.md#a-call-only-the-pbx-answered-is-not-connected).
+
 When such a call hangs up with `NormalClearing`:
 
 | | Before | Now |

@@ -258,6 +258,9 @@ internal static class SignalMatrix
 
         public int Transferred { get; private set; }
 
+        /// <summary>The state the call read when each of its <see cref="CallLeftAloneEvent"/> was delivered.</summary>
+        public List<CallSessionState> StatesWhenLeftAlone { get; } = [];
+
         public List<CallEndedEvent> Endings { get; } = [];
 
         /// <summary>The state the call read when each of its <see cref="Endings"/> was delivered.</summary>
@@ -300,6 +303,7 @@ internal static class SignalMatrix
                 case CallHeldEvent: Held++; break;
                 case CallResumedEvent: Resumed++; break;
                 case CallTransferredEvent: Transferred++; break;
+                case CallLeftAloneEvent: StatesWhenLeftAlone.Add(Session.State); break;
                 case CallEndedEvent e:
                     Endings.Add(e);
                     StatesWhenEnded.Add(Session.State);
@@ -317,7 +321,7 @@ internal static class SignalMatrix
             $"session={Session?.SessionId ?? "(none)"} state={Session?.State} connectedAt={Session?.ConnectedAt?.ToString("O", CultureInfo.InvariantCulture)} "
             + $"checkpoints=[{string.Join(", ", _checkpoints.Select(c => $"{c.Key}:{c.Value.State}/{c.Value.Announcements}"))}] "
             + $"announcements=[{string.Join(", ", Announcements.Select(a => $"{a.Event.QueueName}|{a.Event.AgentInterface}|{a.State}"))}] "
-            + $"queued=[{string.Join(", ", StatesWhenQueued)}] held={Held} resumed={Resumed} transferred={Transferred} "
+            + $"queued=[{string.Join(", ", StatesWhenQueued)}] leftAlone=[{string.Join(", ", StatesWhenLeftAlone)}] held={Held} resumed={Resumed} transferred={Transferred} "
             + $"cause={Session?.HangupCause?.ToString() ?? "null"} talk={Session?.TalkTime} "
             + $"endings=[{string.Join(", ", Endings.Select(e => $"{e.Cause?.ToString() ?? "null"}|{e.FinalState?.ToString() ?? "null"}"))}]";
     }

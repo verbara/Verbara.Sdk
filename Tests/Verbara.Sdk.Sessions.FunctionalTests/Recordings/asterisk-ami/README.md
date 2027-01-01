@@ -1188,6 +1188,33 @@ reports one `Unhold` before its `Hangup` and none after it; no other channel of 
 checks each of these on every file. In the measured run, ten iterations of each kind on
 each image, this held in 90 of 90 exits on hold and 30 of 30 controls. They are replayed by `HoldAtHangupReplayTests`.
 
+## The left-alone hang-up signal captures
+
+One take of the `left-alone-hangup-signals` workload, a plug-in to `scripts/capture-ami-recording.py` (driver sha256
+`17cffbb75382bd3c56b59b44dd83ff3d4acfd86a24250e9255373e8366d22db4`) kept outside this repository, on each CI image,
+captured 2026-12-24:
+
+| Files | CI image id | Source tap sha256 |
+|-------|-------------|-------------------|
+| `left-alone-hangup-signals-*-asterisk-22.12.0.raw` | `sha256:5bc7abc363980eb4806f09e0a5482bb4018cf1bcab46f3bb18632ad184bb1ed4` | `3c1c90c651e1d0daf13c373364af9e5de7d8fa0798c00a04a6b7cfeffb3f4390` |
+| `left-alone-hangup-signals-*-asterisk-23.6.0.raw` | `sha256:be9d4303945c10aa2e9750c62659c5ecb9e16753ec9c6717b4e74d9788a1edf9` | `5b8eb708ed63b11a65cf22e8d7c82ae67de254335b08aca2264cf03225e859f3` |
+| `left-alone-hangup-signals-*-asterisk-24.0.0.raw` | `sha256:d124df51e57ae6aa5f83e21f99c6d919cb334bc47818fb60a8c53077cc8ae5f4` | `a17bf39b77b1616c272a0933dee9edfbcf1f86eaf515b88b4be0f51e7d70593d` |
+
+In every call an originated channel arrives as the inbound call, an agent answers it and hangs up first, and the
+inbound call leaves its bridge empty. Each take ran ten calls per row; each row is reduced into two files, steps
+`<row>-1` to `<row>-5` (`…-<row>-1to5-asterisk-<version>.raw`) and `<row>-6` to `<row>-10` (`…-<row>-6to10-…`), with
+`--drop-events VarSet,DeviceStateChange,ExtensionStatus`, so each fits the driver's 256 KiB cap:
+
+| Row | Dialplan of the inbound call | What the wire shows after its empty leave |
+|-----|------------------------------|-------------------------------------------|
+| `hh` | a hang-up handler pushed, then `Dial(PJSIP/agent1,15)` | its `SoftHangupRequest`, its `HangupHandlerRun`, the handler's steps, its `Hangup` |
+| `q-hh` | the same handler, then `Queue()` with one static member | as `hh`; the queue does not continue |
+| `hh-l` | the same handler, then `Dial()` of a `Local/…/n` member | as `hh`; a `Local` half also leaves a bridge empty |
+| `hx-l` | a context with an `h` extension, `Dial()` of a `Local/…/n` member | its `SoftHangupRequest`, then the `h` steps |
+| `hh-g` | the same handler, then `Dial(PJSIP/agent1,15,g)`, `NoOp`, `Wait(2)`, `Hangup()` | the `NoOp` step first, with no hang-up request before it; later the request, the handler's run and its steps |
+
+They are replayed by the Live suite's `LeftAloneHangupSignalReplayTests`.
+
 ## Capturing on a new Asterisk build
 
 The fifteen call and queue files above were captured by hand-run probes; the `dialplan-and-parking-*` files by the

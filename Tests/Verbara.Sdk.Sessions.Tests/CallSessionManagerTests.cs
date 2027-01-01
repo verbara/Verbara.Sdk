@@ -202,9 +202,9 @@ public sealed class CallSessionManagerTests : IAsyncLifetime
         var ended = await store.EndedCallSaved.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         new { ended.LinkedId, ended.State, Saves = store.Saves }.Should().BeEquivalentTo(
-            new { LinkedId = "linked-1", State = CallSessionState.Completed, Saves = 2 },
-            "the store is handed the call when it opens and when it ends, and the call it is handed at the ending is "
-            + "the completed one; the answer itself is saved nowhere");
+            new { LinkedId = "linked-1", State = CallSessionState.Completed, Saves = 3 },
+            "the store is handed the call when it opens, when its answer in the initial state is recorded (the stored "
+            + "record keeps it), and when it ends, and the call it is handed at the ending is the completed one");
     }
 
     /// <summary>

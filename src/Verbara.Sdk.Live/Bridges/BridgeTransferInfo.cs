@@ -32,4 +32,11 @@ public sealed record BridgeTransferInfo(
     /// The channel being transferred: <c>TransfereeUniqueid</c> of an attended or a blind transfer.
     /// </summary>
     public string? TransfereeUniqueId { get; init; }
+
+    /// <summary>
+    /// <c>DestBridgeUniqueid</c> of an attended transfer whose destination is a bridge: the bridge the parties were
+    /// joined in, as reported. <see langword="null"/> on a blind transfer, on an attended transfer to an application, and
+    /// when the event carried none.
+    /// </summary>
+    public string? DestinationBridgeId { get; init; }
 }

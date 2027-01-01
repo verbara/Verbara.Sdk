@@ -31,6 +31,10 @@ public sealed class CallerCauseUnheldMarkerTests
         await using var sessions = Attached(server);
         var call = ProvenCall("unheld-dial", server);
         sessions.IndexUnheldChannel(ServerId, "d.1", call);
+        // The open arms the creating channel of every call it gives a proof; this call was built by hand, so a leg
+        // stands for it: while one is armed, a dial with no caller to a channel Live does not hold is heard.
+        server.Channels.OnNewChannel("p.1", "PJSIP/trunk-00000001", ChannelState.Ring);
+        server.Channels.ArmNoCallerDialNotice(server.Channels.GetByUniqueId("p.1")!);
 
         server.Channels.OnDialBeginReported(uniqueId: null, destUniqueId: "d.1", destChannel: "PJSIP/d-00000001");
 
@@ -46,7 +50,7 @@ public sealed class CallerCauseUnheldMarkerTests
         sessions.IndexUnheldChannel(ServerId, "t.1", call);
 
         server.Bridges.OnAttendedTransfer("b-1", secondBridgeId: null, destType: "Bridge", result: "Fail",
-            transfererUniqueId: "t.1", secondTransfererUniqueId: null, transfereeUniqueId: null);
+            transfererUniqueId: "t.1", secondTransfererUniqueId: null, transfereeUniqueId: null, destinationBridgeId: null);
 
         ProofOf(call).Should().BeNull("a transfer that does not keep the caller sets its fact on the call it resolves to, held or not");
     }

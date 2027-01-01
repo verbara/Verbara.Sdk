@@ -45,6 +45,14 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk.Agi`, `Verbara.Sdk.Ari`, `Verbara.Sdk.VoiceAi.AudioSocket` | [A host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server](#a-host-logger-or-metric-listener-that-throws-no-longer-stops-an-agi-ari-or-audiosocket-server) | fix, behaviour (no compiler error) |
 | `Verbara.Sdk.Live` | [The `live.server` span tag is removed](#the-liveserver-span-tag-is-removed) | span tag removed, BREAKING (no compiler error) |
 | `Verbara.Sdk.Live` | [The conference subscriber-fault counter is renamed](#the-conference-subscriber-fault-counter-is-renamed) | meter instrument renamed, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions`, `Verbara.Sdk.Live` | [A successful attended transfer into a bridge returns the call to connected](#a-successful-attended-transfer-into-a-bridge-returns-the-call-to-connected) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A connected inbound call ends on its caller's own hang-up cause](#a-connected-inbound-call-ends-on-its-callers-own-hang-up-cause) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A call with two overlapping holds stays on hold until its last held channel is resumed](#a-call-with-two-overlapping-holds-stays-on-hold-until-its-last-held-channel-is-resumed) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A held channel's hold ends at its hang-up while the call goes on](#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on) | behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A caller who leaves a queue by its exit key ends the visit unanswered](#a-caller-who-leaves-a-queue-by-its-exit-key-ends-the-visit-unanswered) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A call only the PBX answered is not connected](#a-call-only-the-pbx-answered-is-not-connected) | new member, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions` | [A call whose other party leaves is left alone](#a-call-whose-other-party-leaves-is-left-alone) | new state, new event, new members, behaviour, BREAKING (no compiler error) |
+| `Verbara.Sdk.Sessions.Redis`, `Verbara.Sdk.Sessions.Postgres` | [A stored session that cannot be read is skipped by a list read and by the maintenance](#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions` | [A batch's later saves can start off the caller's context](#a-batchs-later-saves-can-start-off-the-callers-context) | behaviour (no compiler error) |
 | `Verbara.Sdk.Sessions.Redis` | [In Redis, an older session's ending no longer hides the live session with the same `linkedid`](#in-redis-an-older-sessions-ending-no-longer-hides-the-live-session-with-the-same-linkedid) | fix, behaviour (no compiler error; every process needs 2.12.0) |
 | `Verbara.Sdk.Sessions.Postgres` | [In Postgres, a batch save that fails throws the database's error](#in-postgres-a-batch-save-that-fails-throws-the-databases-error) | fix, exception type (no compiler error) |
@@ -1650,6 +1658,217 @@ alert on it never fires. A query that sums every instrument of the `Verbara.Sdk.
 **What to do.** Read `live.conferences.subscriber_faults` instead. A dashboard that spans the upgrade can read both
 names, since each release publishes only one of them.
 
+## Call sessions
+
+### A successful attended transfer into a bridge returns the call to connected
+
+**What changed.** When Asterisk reports a successful attended transfer (`AttendedTransfer` with `Result: Success` and
+`DestType: Bridge`) whose destination bridge already holds two or more of the call's channels, the call goes back to
+`Connected` at the transfer itself: one `CallTransferredEvent`, then one `CallConnectedEvent` with the same timestamp
+and a `WaitTime` of zero. That connection names no member, so `CallSession.AgentId` and `AgentInterface` are `null`
+after it. The destination is already in the bridge when Asterisk reports the transfer, and nothing
+after the report announces a connection, so up to 2.11.x the call stayed `Transferring` for the rest of its life and
+ended `Failed`, with the hang-up cause it read (normally 16). In 2.12.0 it ends as a connected call does: `Completed`
+when its legs clear normally. The return to connected is a connection, not a resume, and raises no
+`CallResumedEvent`. A transferer whose hold had no end of hold before the transfer stops counting when its channel hangs
+up just after the transfer; see
+[A held channel's hold ends at its hang-up while the call goes on](#a-held-channels-hold-ends-at-its-hang-up-while-the-call-goes-on).
+
+`BridgeTransferInfo` gains `DestinationBridgeId` (Asterisk's `DestBridgeUniqueid`). `BridgeManager` has two
+`OnAttendedTransfer` overloads: the 2.11.x one, which takes no ids, and one that takes the three channel ids and the
+destination bridge, which the server's own dispatch calls. No overload takes the channel ids without the destination
+bridge.
+
+Every other transfer keeps the 2.11.x behaviour: a transfer that did not succeed, a transfer to an application, a report
+that names no destination bridge, a destination bridge holding fewer than two of the call's channels, and a call that is
+on hold when the transfer is reported stay `Transferring` until a later report returns them. A blind transfer is
+unchanged.
+
+**Who is affected.** Code that reads the state of a call after an attended transfer, counts `CallConnectedEvent`s per
+call (an attended transfer now adds one, as a blind transfer already did), or reads the final state of a call that was
+transferred: a transfer that ended `Failed` with cause 16 in 2.11.x now ends `Completed`.
+
+**What to do.** Treat `Connected` after a `CallTransferredEvent` as the transfer's success. If you counted the extra
+`Failed` endings of transferred calls as failures, stop: they were successful transfers.
+
+### A connected inbound call ends on its caller's own hang-up cause
+
+**What changed.** Up to 2.11.x a connected call ended on the cause of its last departure: the leg that hung up last
+decided `Completed` (cause 16) or `Failed` (any other cause). In 2.12.0 a connected inbound call that the session engine
+observed whole ends on the cause of its caller's own channel:
+
+| The call | 2.11.x | 2.12.0 |
+|---|---|---|
+| The caller hangs up with 16, the agent's leg then clears with 21 | `Failed`, cause 21 | `Completed`, cause 16 |
+| The caller's channel hangs up with 21 (or 17, 34, …), the agent's leg then clears with 16 | `Completed`, cause 16 | `Failed`, cause 21 |
+| The caller's channel reports cause 0 | the last departure's cause | the last departure's cause: 0 decides nothing |
+
+The final state still follows the state table: a call still reported transferring ends `Failed`, as before.
+
+The caller's own cause decides only a call the session engine observed end to end and whose caller is still the
+channel that created it: opened live from its creating channel, which arrived ringing, under an attachment already
+installed, never detached or re-attached, on the same server instance over the SDK's own AMI connection, without a
+reconnect, a dropped event, a failed session handler or connection observer, or an `Events` or `Filter` action on that
+AMI session, with no other channel of the call joining a queue, no conversation going on after the caller hung up, and
+not restored. Any other call ends as in 2.11: on the last departure when it ends connected, on the waiting caller's
+cause when it ends waiting in a queue or left alone. An originated call (an AMI `Originate`) is one of them: the rule
+covers inbound calls only.
+
+**Who is affected.** Code that counts `Failed` endings, reads `HangupCause` of connected calls, or reports per-leg
+causes as the call's.
+
+**What to do.** Read `Completed`/`Failed` of a connected inbound call as what its caller's channel reported. If you need
+the agent's leg cause, read it from the leg's own `Hangup`.
+
+### A call with two overlapping holds stays on hold until its last held channel is resumed
+
+**What changed.** `HoldTime` is the union of the hold intervals of the call's channels. A second hold while one runs
+joins it; an end of hold of a channel that is not held ends nothing; and `CallResumedEvent` is raised once, at the end
+of hold of the last held channel. Up to 2.11.x the first end of hold resumed the call and stopped the clock, although
+another channel was still held. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, in both orders of the two ends of hold.
+
+**Who is affected.** Code that reads `State == OnHold`, `HoldTime` or `TalkTime` of a call on which both parties put
+each other on hold, or that pairs `CallHeldEvent` with `CallResumedEvent`.
+
+**What to do.** Nothing, unless you resumed your own hold timer at the first `Unhold`: resume it at
+`CallResumedEvent`.
+
+### A held channel's hold ends at its hang-up while the call goes on
+
+**What changed.** Asterisk sends no `Unhold` for a held channel that hangs up. Up to 2.11.x that channel's hold ran
+until the call ended, so after an attended transfer in which the transferer had put the call on hold, `HoldTime` kept
+growing through the whole conversation that followed the transfer. In 2.12.0 the hold of a held channel ends at its
+`Hangup` when the call goes on: `HoldTime` counts only to that hang-up. On the recorded attended transfers (Asterisk
+22.12.0, 23.6.0 and 24.0.0, an agent transferring the caller and a caller transferring its agent) the hold lasted about
+2.5 s and the call went on about 1.5 s after the transferer hung up; 2.11.x reported about 4.0 s of hold. While another
+channel of the call is still held, the hold goes on. A call that ends at that hang-up stops its hold at the ending, as
+before.
+
+The hang-up moves no state and raises no notification: a call on hold stays `OnHold` until a later report moves it,
+and a later hold of another of its channels counts again without a second `CallHeldEvent`. `TalkTime` grows by what
+`HoldTime` no longer counts.
+
+A hold starts and ends on the SDK's own clock when it handles Asterisk's report, as in 2.11.x. If the process or its
+host is paused while a report waits, `HoldTime` is off by that pause.
+
+**Who is affected.** Code that reads `HoldTime` or `TalkTime` of a call one of whose held channels hangs up before
+the call ends, most often a call transferred by a party that had put it on hold.
+
+**What to do.** Nothing, unless you stored hold durations computed by 2.11.x and compare them with 2.12.0's: those
+calls now report less hold time and more talk time.
+
+### A caller who leaves a queue by its exit key ends the visit unanswered
+
+**What changed.** A queue's exit key (a `Queue()` with a `context` option, the caller pressing a key) makes app_queue
+report a leave with no abandon before it, at another dialplan location than the join's. In 2.12.0 such a leave ends the
+visit unanswered: the call no longer waits in `Queued` to its end. A call that was connected before the visit is left
+alone at the leave (see [the next section](#a-call-whose-other-party-leaves-is-left-alone)); a call never connected
+returns, at its caller's next report, to the state it had before the visit. The new `QueueSession.CallsLeftByKey`
+counts such visits, once, at the leave; app_queue counts them neither answered nor abandoned, and so do
+`CallsAnswered` and `CallsAbandoned`. A leave is judged by its location only while no event may have been lost since the
+visit opened (no reconnect and no event dropped by the connection's full event buffer); otherwise it is counted
+abandoned at the call's next join or ending, as before. `CallsOffered` equals answered + abandoned + left by key +
+waiting only for a settled set of visits within one metrics window. A visit first seen in a queue snapshot (for
+example after a reconnect) is outside that set. One that a member answers is counted offered and answered, as usual. For
+one that no member answers the join location is unknown, so a leave with no abandon report is not judged a key exit, and
+the visit is counted offered and, unless an event may have been lost since, in no other term.
+
+**Who is affected.** Code that reads a call's state after a key exit, or that reconciles `CallsOffered` against the
+other counters.
+
+**What to do.** Add `CallsLeftByKey` to any sum of a queue's outcomes.
+
+### A call only the PBX answered is not connected
+
+**What changed.** A call answered only by the PBX itself (an IVR, an announcement, a `Dial()` nobody answered followed
+by `Answer()`) no longer counts as connected. Its caller's answer is recorded once, in the new
+`CallSession.PbxAnsweredAt`, and saved with the call; it moves no state. Up to 2.11.x:
+
+| The call | 2.11.x | 2.12.0 |
+|---|---|---|
+| An IVR call that hangs up normally, never dialing anyone | `Completed`, `ConnectedAt` = the answer, a `WaitTime` and a `TalkTime` | `Completed`, `PbxAnsweredAt` = the answer, no `ConnectedAt`, `WaitTime` or `TalkTime` |
+| A `Dial()` nobody answered, then the dialplan's `Answer()`, then a normal hang-up | `Connected` at the answer, one `CallConnectedEvent`, `Completed` | stays `Dialing` (`Ringing` if the dialed party rang), no `CallConnectedEvent`, `Failed` |
+
+The answer is read as the PBX's only when every dial the caller's channel placed ended unanswered, no queue visit of
+the call is open, the call was never connected, and the engine saw the call whole up to that answer. Otherwise (an event
+lost, a reconnect, a restored call) the call ends as in 2.11: the answer is back-filled as the connected time, and
+`PbxAnsweredAt` is still kept. An answer the engine cannot vouch for (a reload, the first attach's walk, a wrapped
+`IAmiConnection`, an `Events` or `Filter` action, a detach, another server instance, a handler or observer fault, a
+caller moved to another channel) is handled as before and records no `PbxAnsweredAt`.
+
+**Who is affected.** Dashboards that count IVR calls as answered, sum talk time over them, or count
+`CallConnectedEvent`s per call.
+
+**What to do.** Read `PbxAnsweredAt` for "the PBX picked up", and `ConnectedAt` for "a person answered".
+
+### A call whose other party leaves is left alone
+
+**What changed.** The new state `CallSessionState.LeftAlone` (value 11, after `TimedOut`, so no other value moves) and
+the new notification `CallLeftAloneEvent` name a call that was connected and whose caller's channel now runs its
+dialplan with nobody else. A call enters it in two ways, each announced by one `CallLeftAloneEvent`:
+
+- **After its bridge empties.** The caller's own channel leaves a bridge it leaves empty (the agent hung up first, as
+  with `Dial(…,g)`), from `Connected` or `OnHold`, and the caller's next own report is a dialplan step (`Newexten`). A
+  step that belongs to the caller's own hang-up does not count: a step into the `h` extension, and any step after
+  Asterisk reported that the caller's hang-up has begun (its `SoftHangupRequest` or `HangupRequest`, or its
+  `HangupHandlerRun`), such as the steps of a hang-up handler pushed with `CHANNEL(hangup_handler_push)`. So a caller
+  with a hang-up handler whose agent hangs up first is not left alone, while a caller whose dialplan carries on after
+  `Dial(…,g)` is, even when a hang-up handler runs later. A hang-up that begins after the call was left alone does not
+  undo the entry. Up to 2.11.x the call stayed `Connected` and ended on its last departure.
+- **At the leave of an unanswered queue visit.** A call that was connected before joins a queue, and the visit ends
+  with nobody answering (a timeout or another abandon, then the leave; or the exit key). Up to 2.11.x the call waited in
+  `Queued` until its caller's next report and then went back, silently, to the state it had before the visit
+  (`Connected`, or `Transferring` after a blind transfer into the queue); with no such report it stayed `Queued` to its
+  end. A caller that hangs up while it waits is not left alone at the leave: Asterisk reports its `HangupRequest`
+  before the abandon and the leave, and the call ends with that hang-up as a connected call waiting in a queue does.
+
+While left alone, an answer of the caller's channel, a hold, an end of hold or an entry into a bridge where nobody is
+moves no state and publishes nothing. A hold reported while left alone counts in `HoldTime`, and so lowers `TalkTime`.
+A return to `Connected` by a dial or a bridge names no member, so `CallSession.AgentId` and `AgentInterface` are `null`
+after it.
+The call leaves the state when:
+
+| Report | New state | Notification |
+|---|---|---|
+| A dial of the caller's that someone answers (`DialEnd` with `ANSWER`), or the caller's entry into a bridge where someone already is | `Connected` | one `CallConnectedEvent`, naming no queue and no agent, whose `WaitTime` runs from the moment the call was left alone; `ConnectedAt` stays the first connection's |
+| A queue join | `Queued` | one `CallQueuedEvent` |
+| The caller's channel hangs up with cause 16 | `Completed` | `CallEndedEvent` |
+| The caller's channel hangs up with any other cause, 0 included | `Failed` | `CallEndedEvent` |
+
+A reload that no longer finds the call ends it `Completed`. A store keeps a left-alone call as `Connected` plus a mark,
+so a process still on 2.11.x reads it as a connected call. A call that was never connected is never left alone.
+
+**Who is affected.** Code that switches over `CallSessionState` (add the new value, or a `default` branch), counts
+endings per state, reads a call's state after its agent hung up first or after a queue timeout, or expects a transferred
+call to stay `Transferring` after the queue it was sent to times out.
+
+**What to do.** Handle `LeftAlone` wherever you handle `Connected`: for most reports it is "connected, nobody with the
+caller". Subscribe to `CallLeftAloneEvent` to see the agent's side end while the caller is still in the dialplan.
+
+#### The entry after a bridge empties needs the `dialplan` class
+
+Asterisk sends `Newexten` only to an AMI user whose `read` includes `dialplan` and whose event filter lets it through.
+Without it, a call whose bridge empties stays `Connected` to its end, as in 2.11.x; the entry at an unanswered queue
+visit's leave needs only the queue reports and still happens. The
+[recommended filter of the troubleshooting guide](troubleshooting.md#the-cost-of-dialplan-and-a-filter-that-removes-it)
+drops every `Newexten` on purpose; a host that uses it as written never sees the first kind of entry.
+
+The engine tells you which applies, per server, from what arrives, without sending anything to the PBX:
+`ICallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReceptionInfo` whose `Reception` is
+`NotYetObserved` after each login and when another server is attached under the id, `Receiving` once a dialplan step
+arrives on that AMI session, and `NotReceiving` when a caller that arrived ringing on that session entered a bridge with
+no step before it. `PreviousSessionReception` keeps the last value an earlier session verified. A server's
+`NotReceiving` is logged at `Warning` (EventId 22, `DialplanStepsMissing`) once, and again only if steps had arrived in
+between: `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
+`Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. An `Events` or
+`Filter` action on the session does not hide a restriction. A server that carries only originated calls stays
+`NotYetObserved`, since the judgement needs a caller the engine saw arrive, and so does a server whose connection is
+not the SDK's `AmiConnection` (a wrapper of it included): its AMI sessions cannot be told apart. The method returns `null` for a
+server the engine was never attached to. On the interface it has a default body that returns `null`, so an
+implementation of your own that does not override it compiles unchanged and reports no reading; `CallSessionManager`
+implements it. `DialplanStepReceptionInfo` is set through its properties (`ServerId`, `Reception`, `ChangedAt`,
+`PreviousSessionReception`), not a positional constructor.
+
 ## Session stores
 
 ### A batch's later saves can start off the caller's context
@@ -1690,6 +1909,40 @@ when it ends a session.
 
 **What to do.** Move every process that saves to the same Redis to 2.12.0. Code that expected the `linkedid` lookup to
 return a session it knows has ended should read that session with `GetAsync` and its id.
+
+### A stored session that cannot be read is skipped by a list read and by the maintenance
+
+**What changed.** The Redis and Postgres stores read each record of a list on its own. `GetActiveAsync`, the Redis
+maintenance and the Postgres sweep skip a record they cannot read (one that is not valid JSON for this release, such
+as one written by a later release, one with no session id, LinkedID or server id, or one that holds a null
+participant, event or held channel, a participant without its unique id, channel or technology, a hold time too far
+from zero to add to or take off, or a number that is no call state of this release; in Redis also a session key that
+is empty or holds another type), log a Warning with its session id, and go on with the rest; up to 2.11.x one such
+record could fail the whole read, and a state number no release has was read as a call that nothing could end. A
+record that leaves out, or holds as null, its participants, events or metadata is read with none of them instead of
+failing. The Postgres sweep reads the expired rows in session-id order, page after page, past every row it read, ended
+or skipped; a page of rows it cannot read no longer stops it. A read of one session (`GetAsync`, either
+`GetByLinkedIdAsync`) still throws on a record it cannot read, and now also on one with no session id, LinkedID or
+server id, one with any of the unusable parts above, or one that holds a JSON `null` or an empty value, which up to
+2.11.x it returned as a call with that part missing or null, or as no call (or, in a lookup, skipped as another
+server's call).
+A key that does not exist is still no call.
+
+`DeleteAsync` of the Redis store removes a session whose record cannot be read, a key of another type included; up to
+2.11.x it threw on a record it could not parse and on a key of another type, and the session stayed. The session's
+entries in the LinkedID index go with it when the record still says its LinkedID. When it does not, they stay, and no
+lookup answers with them. An entry that names another session is never removed. The Postgres store's `DeleteAsync` goes
+by the row's key and never read the record.
+
+The stored record also gains optional members (what the call knew of its queue visit, its holds and its answers), each
+written only when it holds something. A 2.11.x process reads a 2.12.0 record, and the other way round.
+
+**Who is affected.** A host that reads the active list or runs the store's maintenance across a rolling upgrade or a
+rollback. Nothing reports a compiler error and no public symbol changes.
+
+**What to do.** Nothing. Watch for the Warning: a record skipped on every run is one no process of yours can read, and
+`DeleteAsync` with the session id it logs removes it. During a rolling upgrade, check first that no process of a later
+release wrote it.
 
 ### In Postgres, a batch save that fails throws the database's error
 

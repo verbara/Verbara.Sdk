@@ -153,6 +153,8 @@ public sealed partial class CallSessionManager
                     // The mark's attachment stamp is drawn apart, from a counter shared by every manager in the process,
                     // so an attach by a later manager over the same connection never repeats an earlier manager's stamp.
                     subscriptions.InitializeGeneration(++index.Generation, NextAttachStamp());
+                    // Before the attachment can deliver a step: the reading takes only those of the attachment it is for.
+                    RollDialplanStepReadingAtAttach(index, subscriptions);
                     subscriptions.Attach(this, serverId);
                     _serverSubs[serverId] = subscriptions;
                     subscriptions.MarkInstalled();

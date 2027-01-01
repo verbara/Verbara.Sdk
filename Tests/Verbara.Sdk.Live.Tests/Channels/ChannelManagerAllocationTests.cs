@@ -1,4 +1,5 @@
 using FluentAssertions;
+using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging.Abstractions;
 using Verbara.Sdk.Enums;
 using Verbara.Sdk.Live.Channels;
@@ -124,6 +125,88 @@ public sealed class ChannelManagerAllocationTests
         allocated.Should().BeLessThanOrEqualTo(
             (long)ObservedEventBound * Channels,
             "an observed change costs one queued entry and its drain, nothing captured per change");
+    }
+
+    [Fact]
+    public void OnHangupBegun_ShouldAllocateNothing_WhenTheChannelIsNotArmedOrNoOneListens()
+    {
+        var unheard = Preloaded();
+        var listened = Preloaded();
+        listened.HangupBegunNoticed += Count;
+
+        var allocated = Measure(() =>
+        {
+            foreach (var id in UniqueIds)
+            {
+                unheard.OnHangupBegun(id);
+                listened.OnHangupBegun(id);
+            }
+
+            foreach (var id in UnknownIds)
+                listened.OnHangupBegun(id);
+        });
+
+        using var scope = new AssertionScope();
+        allocated.Should().Be(0, "a hang-up that begins on a channel nobody armed is kept on the channel and queues nothing");
+        _observed.Should().Be(0);
+        listened.ArmDialplanStepNotice(UniqueIds[0]).Should().BeFalse("the listened table kept the fact on the channel");
+        unheard.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("with no one listening the report changed nothing");
+    }
+
+    [Fact]
+    public void OnHangupBegun_ShouldRaiseOneNoticeAndSpendTheArm_WhenTheChannelIsArmed()
+    {
+        var manager = Preloaded();
+        var noticed = new List<string>();
+        var stepped = new List<string>();
+        manager.HangupBegunNoticed += c => noticed.Add(c.UniqueId);
+        manager.DialplanStepNoticed += c => stepped.Add(c.UniqueId);
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("premise: the channel is armed");
+
+        manager.OnHangupBegun(UniqueIds[0]);
+        manager.OnHangupBegun(UniqueIds[0]);
+        manager.OnNewExten(UniqueIds[0], "on-hangup", "s", 1);
+
+        using var scope = new AssertionScope();
+        noticed.Should().Equal([UniqueIds[0]], "the first report spends the arm; the second finds none");
+        stepped.Should().BeEmpty("the arm was spent by the hang-up, so the step that follows is not handed on");
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeFalse("a channel whose hang-up began is never armed again");
+        manager.ArmDialplanStepNotice(UnknownIds[0]).Should().BeFalse("a channel the table does not hold is never armed");
+    }
+
+    [Fact]
+    public void HasHangupBegun_ShouldReadTheStickyFact_WhenAListenerKeepsItAndTheTableHoldsTheChannel()
+    {
+        var listened = Preloaded();
+        listened.HangupBegunNoticed += Count;
+        var unheard = Preloaded();
+
+        listened.OnHangupBegun(UniqueIds[0]);
+        unheard.OnHangupBegun(UniqueIds[0]);
+
+        using var scope = new AssertionScope();
+        listened.HasHangupBegun(UniqueIds[0]).Should().BeTrue("the listened table kept the fact on the channel");
+        listened.HasHangupBegun(UniqueIds[1]).Should().BeFalse("another channel's hang-up has not begun");
+        listened.HasHangupBegun(UnknownIds[0]).Should().BeFalse("a channel the table does not hold reads not begun");
+        unheard.HasHangupBegun(UniqueIds[0]).Should().BeFalse("with no one listening the report changed nothing");
+    }
+
+    [Fact]
+    public void DisarmDialplanStepNotice_ShouldWithdrawTheArm_WhenTheChannelIsArmed()
+    {
+        var manager = Preloaded();
+        var stepped = new List<string>();
+        manager.DialplanStepNoticed += c => stepped.Add(c.UniqueId);
+        manager.ArmDialplanStepNotice(UniqueIds[0]).Should().BeTrue("premise: the channel is armed");
+        manager.ArmDialplanStepNotice(UniqueIds[1]).Should().BeTrue("premise: the channel is armed");
+
+        manager.DisarmDialplanStepNotice(UniqueIds[0]);
+        manager.DisarmDialplanStepNotice(UnknownIds[0]);
+        manager.OnNewExten(UniqueIds[0], "ivr", "s", 1);
+        manager.OnNewExten(UniqueIds[1], "ivr", "s", 1);
+
+        stepped.Should().Equal([UniqueIds[1]],
+            "the withdrawn channel's step is not handed on, the other armed channel's is, and an unknown id changes nothing");
     }
 
     private void Count(AsteriskChannel channel) => _observed++;

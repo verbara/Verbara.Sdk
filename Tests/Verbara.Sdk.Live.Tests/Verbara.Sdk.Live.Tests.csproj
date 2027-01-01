@@ -5,6 +5,17 @@
     <!-- A refused Status seen from the session manager (CallSessionManagerRefusedStatusTests): the test drives the
          Live harness, whose clock seam is internal to Live, so it lives here rather than in Sessions.Tests. -->
     <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions\Verbara.Sdk.Sessions.csproj" />
+    <!-- The save points and restores driven through the session manager on the real stores (ManagerRealStoreTests,
+         Category=Integration): the manager runs over the Live harness, so the store fixtures are linked here. -->
+    <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions.Redis\Verbara.Sdk.Sessions.Redis.csproj" />
+    <ProjectReference Include="..\..\src\Verbara.Sdk.Sessions.Postgres\Verbara.Sdk.Sessions.Postgres.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Docker\TestDockerResources.cs" Link="Shared\Docker\TestDockerResources.cs" />
+    <Compile Include="..\Shared\Docker\TestDockerResources.Testcontainers.cs" Link="Shared\Docker\TestDockerResources.Testcontainers.cs" />
+    <Compile Include="..\Verbara.Sdk.Sessions.Redis.Tests\RedisFixture.cs" Link="Shared\Stores\RedisFixture.cs" />
+    <Compile Include="..\Verbara.Sdk.Sessions.Postgres.Tests\PostgresFixture.cs" Link="Shared\Stores\PostgresFixture.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +37,9 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Npgsql" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="coverlet.collector" />
   </ItemGroup>
@@ -43,7 +57,7 @@
     <None Include="..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\conference-relief-cause-*.raw"
           Link="Recordings\asterisk-ami\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- The captures the caller-cause ending is replayed from, through the real connection (Recordings/asterisk-ami/README.md). -->
-    <None Include="..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\overlapping-hold-and-caller-cause-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\originated-caller-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\caller-attended-transfer-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\dial-and-transfer-ids-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\renamed-caller-and-participant-asterisk-2*.raw"
+    <None Include="..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\overlapping-hold-and-caller-cause-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\originated-caller-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\caller-attended-transfer-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\dial-and-transfer-ids-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\renamed-caller-and-participant-asterisk-2*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\pbx-answer-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\left-alone-*.raw;..\Verbara.Sdk.Sessions.FunctionalTests\Recordings\asterisk-ami\visible-limit-*.raw"
           Link="Recordings\asterisk-ami\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -157,6 +157,53 @@ public sealed class CallSession
     public DateTimeOffset? ConnectedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>
+    /// When the PBX itself answered the call: the answer of the caller's own channel, observed while every dial that
+    /// named that channel had ended unanswered and no queue visit of it was open (an <c>Answer()</c>, an IVR, an
+    /// application that answers by itself, or the dialplan's answer after a dial or a queue visit nobody answered).
+    /// Recorded once and never moved. It is not a connection: it changes no state, publishes nothing and is not
+    /// <see cref="ConnectedAt"/>. A call only the PBX answered ends with no <see cref="ConnectedAt"/> and no
+    /// <see cref="TalkTime"/>, unless an event may have been lost before its ending: it then takes the answer as its
+    /// connected time, as before this property existed, and keeps this one. <see langword="null"/> when no such answer
+    /// was observed, and for a call the session engine did not see whole up to its caller's answer: one a state reload
+    /// or a restore found, one whose creating channel did not arrive ringing under an installed attachment, or one whose
+    /// AMI session may have lost an event, was reconnected or shaped by an <c>Events</c> or <c>Filter</c> action.
+    /// Kept in UTC, as the session engine's clock writes it: a value with another offset, such as one a restored record
+    /// carries, reads back as the same instant with a zero offset.
+    /// </summary>
+    public DateTimeOffset? PbxAnsweredAt
+    {
+        get => _episode is { } episode ? FromStoredInstant(episode.PbxAnsweredTicks) : null;
+        internal set
+        {
+            if (value is not null || _episode is not null)
+                Episode.PbxAnsweredTicks = ToStoredInstant(value);
+        }
+    }
+
+    /// <summary>
+    /// When the call last entered <see cref="CallSessionState.LeftAlone"/>, on the manager's clock: the instant its
+    /// latest <see cref="CallLeftAloneEvent"/> carries. The announcement of the connection that ends the stretch waits
+    /// from it. <see langword="null"/> until the call is first left alone. Kept in UTC, as <see cref="PbxAnsweredAt"/>.
+    /// Written only under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal DateTimeOffset? LeftAloneAt
+    {
+        get => _episode is { } episode ? FromStoredInstant(episode.LeftAloneTicks) : null;
+        set
+        {
+            if (value is not null || _episode is not null)
+                Episode.LeftAloneTicks = ToStoredInstant(value);
+        }
+    }
+
+    // An episode instant as the episode state keeps it: its UTC ticks plus one, so 0 is "none" and every instant,
+    // DateTimeOffset.MinValue included, has a value of its own. 8 bytes where a nullable DateTimeOffset takes 24.
+    private static long ToStoredInstant(DateTimeOffset? value) => value is { } instant ? instant.UtcTicks + 1 : 0;
+
+    private static DateTimeOffset? FromStoredInstant(long stored) =>
+        stored == 0 ? null : new DateTimeOffset(stored - 1, TimeSpan.Zero);
+
     // Computed
     public TimeSpan Duration => (CompletedAt ?? DateTimeOffset.UtcNow) - CreatedAt;
     public TimeSpan? WaitTime => ConnectedAt.HasValue ? ConnectedAt.Value - CreatedAt : null;
@@ -167,10 +214,12 @@ public sealed class CallSession
     /// <summary>
     /// How long the call has been on hold: every hold that has ended, plus the one still running, if any, up to now. The
     /// call is on hold while at least one of its channels is held, so time during which two of its channels are held
-    /// counts once: a hold runs from the first channel's hold to the end of hold of the last channel still held, or to the
-    /// call's ending, whichever comes first. Asterisk sends no end of hold for a call that ends while held, so the ending
-    /// stops every running hold at <see cref="CompletedAt"/>. Once the call has ended it is a fixed value, and so is
-    /// <see cref="TalkTime"/>; an end of hold reported after the ending adds nothing.
+    /// counts once: a hold runs from the first channel's hold until no channel is held any more, or to the call's ending,
+    /// whichever comes first. A channel stops being held at its own end of hold, or at its hang-up while the call goes on:
+    /// Asterisk sends no end of hold for a held channel that hangs up, so a transferer that held the call stops counting
+    /// when it hangs up after the transfer. The ending stops every running hold at <see cref="CompletedAt"/>. A hang-up does
+    /// not move the call's state. Once the call has ended it is a fixed value, and so is <see cref="TalkTime"/>; an end
+    /// of hold reported after the ending adds nothing.
     /// </summary>
     public TimeSpan HoldTime => _accumulatedHoldTime +
         (_holdStartedAt is { } startedAt ? HoldRunUntil(startedAt, CompletedAt ?? DateTimeOffset.UtcNow) : TimeSpan.Zero);
@@ -193,6 +242,7 @@ public sealed class CallSession
     private const byte HasDepartureCauseFlag = 16;
     private const byte ConnectedFlag = 32;
     private const byte HasCallerCauseFlag = 64;
+    private const byte StepPendingFlag = 128;
     private const byte DepartureProvenanceFlags = HasLastDepartureFlag | ReloadDepartureFlag | HasDepartureCauseFlag;
     private byte _endingFlags;
     /// <summary>The delivering or joined attachment's generation; internal and never persisted.</summary>
@@ -213,8 +263,9 @@ public sealed class CallSession
     // The state only a queue visit, a transfer or a hold writes: allocated by the first write of a value other than
     // its default, so a call that never queues, transfers or holds carries one null reference for all of it and its
     // arrival allocates nothing more. A read of an unallocated one is the default (null or false). A call that opens
-    // with the caller-cause proof allocates it at the open, as the derived ProvenEpisodeState that also holds the proof
-    // inline: one object for both, and nothing on a call opened without the proof. Read and written under SyncRoot.
+    // with the caller-cause proof allocates it at the open, as the derived ProvenEpisodeState that also keeps a reference
+    // to the proof, an object of its own that the calls opened on the same readings share; a call opened without the proof
+    // allocates neither. Read and written under SyncRoot.
     private EpisodeState? _episode;
 
     private class EpisodeState
@@ -226,16 +277,86 @@ public sealed class CallSession
         internal bool QueueVisitEndedUnanswered;
         internal bool AwaitingAnswerAfterUnansweredVisit;
         internal bool TransferringAfterUnansweredVisit;
+        // PbxAnsweredAt and LeftAloneAt, as ToStoredInstant keeps them.
+        internal long PbxAnsweredTicks;
+        internal long LeftAloneTicks;
     }
 
-    /// <summary>The episode state of a call opened with the caller-cause proof, which it holds inline.</summary>
+    /// <summary>
+    /// The episode state of a call opened with the caller-cause proof, which it may share with other calls, with the dials
+    /// its creating channel placed: the destination of the one open dial, the others still open (a list: a call has few
+    /// open at once), and whether any ended answered. An open destination is in one of the two places, once.
+    /// </summary>
     private sealed class ProvenEpisodeState : EpisodeState
     {
         internal Manager.CallerCauseProof? Proof;
+        internal string? OpenDial;
+        internal List<string>? MoreOpenDials;
+        internal bool DialAnswered;
+    }
+
+    /// <summary>
+    /// The episode state of a call whose creating channel arrived ringing on an AMI session the engine can name but that
+    /// was opened without the caller-cause proof (the session was shaped by an <c>Events</c> or <c>Filter</c> action): it
+    /// keeps that session for the visible-limit evidence only.
+    /// </summary>
+    private sealed class ArrivedEpisodeState : EpisodeState
+    {
+        internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivedOn;
+        internal long AttachmentStamp;
     }
 
     /// <summary>The episode state to write a value other than the default into, allocated on first use.</summary>
     private EpisodeState Episode => _episode ??= new();
+
+    /// <summary>
+    /// Whether the caller's own channel left a bridge it left empty while the call was connected or on hold, and the
+    /// engine waits for that channel's next own report: a dialplan step leaves the call alone, anything else of that
+    /// channel clears the mark. A bit of the call's flags, so marking it allocates nothing. Not persisted: a call restored
+    /// in the middle of that wait stays where it was. Read and written under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool AwaitsStepAfterEmptyLeave
+    {
+        get => (_endingFlags & StepPendingFlag) != 0;
+        set => _endingFlags = value ? (byte)(_endingFlags | StepPendingFlag) : (byte)(_endingFlags & ~StepPendingFlag);
+    }
+
+    /// <summary>
+    /// The AMI session the call's creating channel arrived ringing on, as the open recorded it (in the caller-cause proof,
+    /// or alone when the session was shaped by an <c>Events</c> or <c>Filter</c> action); <see langword="null"/> for a
+    /// call whose connection names no session, or whose proof was taken (an originate's dial, a moved caller), which
+    /// takes this too. The visible-limit evidence reads it: only a caller that arrived on the session being judged can
+    /// show that no dialplan step reached it. Read under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal Verbara.Sdk.Live.Server.SessionLossMark? ArrivalMark => _episode switch
+    {
+        ProvenEpisodeState proven => proven.Proof?.Mark,
+        ArrivedEpisodeState arrived => arrived.ArrivedOn,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The stamp of the attachment that saw the arrival <see cref="ArrivalMark"/> names; 0, which no attachment has, when
+    /// there is none. A step of the caller while its server was detached is one the engine never saw, so only the
+    /// attachment that saw the arrival can say that none came. Read under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal long ArrivalAttachmentStamp => _episode switch
+    {
+        ProvenEpisodeState proven => proven.Proof?.AttachmentStamp ?? 0,
+        ArrivedEpisodeState { ArrivedOn: not null } arrived => arrived.AttachmentStamp,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Records <paramref name="session"/> as the AMI session the creating channel arrived ringing on, seen by the attachment
+    /// <paramref name="attachmentStamp"/> names, for a call opened without the caller-cause proof. Called once, at the open,
+    /// before anything else writes the episode state.
+    /// </summary>
+    internal void RecordArrivalWithoutProof(Verbara.Sdk.Live.Server.SessionLossMark session, long attachmentStamp)
+    {
+        if (_episode is null)
+            _episode = new ArrivedEpisodeState { ArrivedOn = session, AttachmentStamp = attachmentStamp };
+    }
 
     internal bool Unverified
     {
@@ -253,7 +374,7 @@ public sealed class CallSession
     /// Whether <paramref name="id"/> is the caller's own channel: the one whose join opened the call's current queue
     /// visit (<see cref="QueueVisitCallerUniqueId"/>), and the call's first participant while it has had no visit.
     /// </summary>
-    private bool IsCaller(string id) => QueueVisitCallerUniqueId is { } visitCaller
+    internal bool IsCaller(string id) => QueueVisitCallerUniqueId is { } visitCaller
         ? string.Equals(visitCaller, id, StringComparison.Ordinal)
         : IsFirstParticipant(id);
 
@@ -336,13 +457,13 @@ public sealed class CallSession
 
     /// <summary>
     /// Marks the call as having been connected when its current state is one only a connection reaches (connected, on
-    /// hold, transferring or in a conference): the rule for a call this manager did not watch connect, restored from its
+    /// hold, transferring, in a conference or left alone): the rule for a call this manager did not watch connect, restored from its
     /// snapshot or registered reconstructed.
     /// </summary>
     internal void MarkConnectedWhenInAConnectedState()
     {
         if (State is CallSessionState.Connected or CallSessionState.OnHold or CallSessionState.Transferring
-            or CallSessionState.Conference)
+            or CallSessionState.Conference or CallSessionState.LeftAlone)
             MarkConnected();
     }
 
@@ -361,6 +482,16 @@ public sealed class CallSession
     internal void RecordCallerHangup(string uniqueId, HangupCause cause)
     {
         if (!IsCaller(uniqueId)) return;
+        _endingFlags |= HasCallerCauseFlag;
+        _callerHangupCause = (int)cause;
+    }
+
+    /// <summary>
+    /// Restores the caller's recorded hang-up cause from a stored record, whoever the caller was: the record kept it for
+    /// the caller it was recorded for. Called before the restored session is shared.
+    /// </summary>
+    internal void RestoreCallerHangup(HangupCause cause)
+    {
         _endingFlags |= HasCallerCauseFlag;
         _callerHangupCause = (int)cause;
     }
@@ -439,7 +570,8 @@ public sealed class CallSession
     /// and carried by that visit's <c>CallQueuedEvent</c>. The queue wait-time histogram records the
     /// visit's wait from it. It can be earlier than <see cref="CreatedAt"/> and <see cref="QueuedAt"/>,
     /// which say when this SDK learned of the call. <c>null</c> when the manager never saw the visit open,
-    /// as for a session restored from a snapshot. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// as for a session restored from a record written before it was stored. Written only under <see cref="SyncRoot"/>;
+    /// stored with the call's record.
     /// </summary>
     internal DateTimeOffset? QueueVisitStartedAt { get; set; }
 
@@ -465,7 +597,7 @@ public sealed class CallSession
     /// closes every visit with that leave, so a later report of the caller waiting in the same queue is a
     /// re-join, never the visit the manager holds. The manager reads it only to tell those apart when a
     /// reload's queue snapshot reports the caller, sets it at the leave, and clears it at each visit it
-    /// opens. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// opens. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitLeft { get; set; }
 
@@ -473,7 +605,7 @@ public sealed class CallSession
     /// Whether app_queue reported the current visit abandoned (a <c>QueueCallerAbandon</c> for <see cref="QueueName"/>)
     /// since the manager opened it. app_queue sends that report, just before the leave, for every visit it counts
     /// abandoned, and none for a caller that leaves by key. Set at the report, cleared at each visit the manager opens.
-    /// Written only under <see cref="SyncRoot"/>; not persisted.
+    /// Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitAbandonReported { get; set; }
 
@@ -495,7 +627,7 @@ public sealed class CallSession
     /// <summary>
     /// The Uniqueid of the caller channel whose join opened the current visit, and that channel's name, which is how a
     /// queue snapshot lists the caller. Set at each visit the manager opens. Written only under
-    /// <see cref="SyncRoot"/>; not persisted.
+    /// <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal string? QueueVisitCallerUniqueId { get; set; }
 
@@ -522,10 +654,55 @@ public sealed class CallSession
         {
             if (_episode is ProvenEpisodeState proven)
                 proven.Proof = value;
+            else if (value is null && _episode is ArrivedEpisodeState arrived)
+                arrived.ArrivedOn = null;
             else if (value is not null && _episode is null)
                 _episode = new ProvenEpisodeState { Proof = value };
         }
     }
+
+    /// <summary>
+    /// Records a dial the call's creating channel placed to <paramref name="destinationUniqueId"/>, open until the end of
+    /// the same pair; a begin repeated while the pair is open adds nothing. Kept only for a call opened with the
+    /// caller-cause proof, the only call whose answer can be read as the PBX's. Called under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal void RecordCallerDialBegan(string destinationUniqueId)
+    {
+        if (_episode is not ProvenEpisodeState proven)
+            return;
+        // Before the field is looked at: once the dial it held has ended, a repeated begin would fill it with a
+        // destination the list still holds, and one end would close only one of the two.
+        if (proven.MoreOpenDials is { } more && more.Contains(destinationUniqueId))
+            return;
+        if (proven.OpenDial is null)
+            proven.OpenDial = destinationUniqueId;
+        else if (!string.Equals(proven.OpenDial, destinationUniqueId, StringComparison.Ordinal))
+            (proven.MoreOpenDials ??= []).Add(destinationUniqueId);
+    }
+
+    /// <summary>
+    /// Records the end of a dial the call's creating channel placed to <paramref name="destinationUniqueId"/>: it closes
+    /// that pair's dial, and any later end of the same pair closes nothing more. An end <paramref name="answered"/> keeps
+    /// every later answer from being the PBX's. Called under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal void RecordCallerDialEnded(string destinationUniqueId, bool answered)
+    {
+        if (_episode is not ProvenEpisodeState proven)
+            return;
+        proven.DialAnswered |= answered;
+        if (string.Equals(proven.OpenDial, destinationUniqueId, StringComparison.Ordinal))
+            proven.OpenDial = null;
+        else
+            proven.MoreOpenDials?.Remove(destinationUniqueId);
+    }
+
+    /// <summary>
+    /// Whether no dial the call's creating channel placed is still open or ended answered, among those
+    /// <see cref="RecordCallerDialBegan"/> kept. Meaningful only for a call opened with the caller-cause proof: any
+    /// other call keeps no dials, so it reads <see langword="true"/>. Read under <see cref="SyncRoot"/>.
+    /// </summary>
+    internal bool CallerDialsEndedUnanswered => _episode is not ProvenEpisodeState proven
+        || (!proven.DialAnswered && proven.OpenDial is null && proven.MoreOpenDials is not { Count: > 0 });
 
     /// <summary>
     /// Records the channel whose join opens a new visit as the visit's caller. A caller's hang-up cause recorded for
@@ -547,7 +724,7 @@ public sealed class CallSession
     /// The state the call had before the first queue visit of a chain: set when a join moves the call into
     /// <see cref="CallSessionState.Queued"/> from another state, and kept by a join that finds it still queued (a second
     /// queue the dialplan runs right after an unanswered one). <see langword="null"/> for a call the manager never saw
-    /// join from another state. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// join from another state. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal CallSessionState? StateBeforeQueueVisit
     {
@@ -581,7 +758,7 @@ public sealed class CallSession
     /// the caller leaving (<c>QueueCallerLeave</c>), or reported the leave with no abandon and with a <c>Context</c>,
     /// <c>Exten</c> or <c>Priority</c> other than the join's (<see cref="QueueVisitJoinLocation"/>), which is how a caller
     /// leaves by the queue's exit key. Set at that leave, cleared at the return and at each visit the manager opens.
-    /// Written only under <see cref="SyncRoot"/>; not persisted.
+    /// Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool QueueVisitEndedUnanswered
     {
@@ -631,7 +808,7 @@ public sealed class CallSession
     /// (<see cref="IsUnansweredWaitingCallersOwnReport"/>): only someone else answering, or the caller entering a bridge
     /// where someone already is, does. Set by
     /// <see cref="TryReturnFromUnansweredVisit"/>, cleared by the call's next connection and at each visit the manager
-    /// opens. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// opens. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool AwaitingAnswerAfterUnansweredVisit
     {
@@ -659,7 +836,7 @@ public sealed class CallSession
     /// and nobody has answered it since: transferred, alone, and not yet with anyone. Until then its ending follows the
     /// cause of the channel that waited in the queue, as a connected call's that hangs up waiting in a queue does
     /// (<see cref="TryCompleteConnectedWhileWaiting"/>). Set by <see cref="TryReturnFromUnansweredVisit"/>, cleared by
-    /// the call's next connection. Written only under <see cref="SyncRoot"/>; not persisted.
+    /// the call's next connection. Written only under <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal bool TransferringAfterUnansweredVisit
     {
@@ -672,13 +849,14 @@ public sealed class CallSession
     }
 
     /// <summary>
-    /// Whether the call's ending is decided by the cause of the channel that waited in a queue: it was connected and
-    /// waits in <see cref="CallSessionState.Queued"/>, or it is back in <see cref="CallSessionState.Transferring"/> after
-    /// an unanswered visit and nobody has answered it since (<see cref="TransferringAfterUnansweredVisit"/>). Read under
-    /// <see cref="SyncRoot"/>.
+    /// Whether the call's ending is decided by its caller's own cause, the cause of the channel that waits: it was
+    /// connected and waits in <see cref="CallSessionState.Queued"/>, it is <see cref="CallSessionState.LeftAlone"/>, or
+    /// it is back in <see cref="CallSessionState.Transferring"/> after an unanswered visit and nobody has answered it
+    /// since (<see cref="TransferringAfterUnansweredVisit"/>, which only a record saved by an earlier release can still
+    /// carry). Read under <see cref="SyncRoot"/>.
     /// </summary>
     internal bool EndsOnWaitingCallersCause => HasBeenConnected
-        && (State == CallSessionState.Queued
+        && (State is CallSessionState.Queued or CallSessionState.LeftAlone
             || (State == CallSessionState.Transferring && TransferringAfterUnansweredVisit));
 
     /// <summary>
@@ -811,7 +989,7 @@ public sealed class CallSession
     /// When a leg of this call was observed answering while the session was still in its initial state
     /// (<see cref="CallSessionState.Created"/>): the dialplan answered it, and no dial or queue had reached
     /// it yet, or it is back there after a queue visit that ended unanswered. Only the first such answer is kept. It is a
-    /// record, not a state: nothing is published, counted or saved when it is taken, and it is not persisted. It is read
+    /// record, not a state: nothing is published or counted when it is taken, and it is stored with the call's record. It is read
     /// only at the call's ending (<see cref="TryCompleteAnsweredInInitialState"/>), which ignores it for a call that
     /// entered a queue. Written only under <see cref="SyncRoot"/>.
     /// </summary>
@@ -828,6 +1006,9 @@ public sealed class CallSession
 
         AnsweredInInitialStateAt ??= answeredAt;
     }
+
+    /// <summary>Restores the answer in the initial state from a stored record. Called before the restored session is shared.</summary>
+    internal void RestoreAnswerInInitialState(DateTimeOffset answeredAt) => AnsweredInInitialStateAt = answeredAt;
 
     /// <summary>
     /// Ends, as <see cref="CallSessionState.Completed"/>, a call that was answered while still in its
@@ -856,14 +1037,20 @@ public sealed class CallSession
     /// <see cref="CompletedAt"/> takes the current time unless it already holds one. Called under
     /// <see cref="SyncRoot"/>.
     /// </para>
+    /// <para>
+    /// With <paramref name="onlyThePbxAnswered"/> (the caller's answer was the PBX's and the proof that the engine saw the
+    /// call whole still holds at the ending), a call with a <see cref="PbxAnsweredAt"/> keeps no <see cref="ConnectedAt"/>.
+    /// </para>
     /// </summary>
-    internal bool TryCompleteAnsweredInInitialState()
+    internal bool TryCompleteAnsweredInInitialState(bool onlyThePbxAnswered = false)
     {
         if (State != CallSessionState.Created || QueuedAt is not null
             || AnsweredInInitialStateAt is not { } answeredAt)
             return false;
 
-        ConnectedAt ??= answeredAt;
+        // Only the PBX answered, and the engine saw the call whole up to this ending: no party took the call.
+        if (!onlyThePbxAnswered || PbxAnsweredAt is null)
+            ConnectedAt ??= answeredAt;
         State = CallSessionState.Completed;
         CompletedAt ??= DateTimeOffset.UtcNow;
         StopHoldAtTheEnding();
@@ -901,7 +1088,8 @@ public sealed class CallSession
     /// <summary>
     /// Ends a session read back from a store whose holder stopped keeping it alive, from what the record itself says,
     /// with the rule a completed state reload applies: a call that was <see cref="CallSessionState.Connected"/>,
-    /// <see cref="CallSessionState.OnHold"/> or <see cref="CallSessionState.Conference"/> ends
+    /// <see cref="CallSessionState.OnHold"/>, <see cref="CallSessionState.Conference"/> or
+    /// <see cref="CallSessionState.LeftAlone"/> ends
     /// <see cref="CallSessionState.Completed"/>; any other live state, or one the table does not let complete, ends
     /// <see cref="CallSessionState.Failed"/>. <see cref="HangupCause"/> is left as it is: no ending was observed. The
     /// metadata <c>cause</c> becomes <c>expired</c>. Returns <see langword="false"/> and changes nothing for a session
@@ -913,6 +1101,7 @@ public sealed class CallSession
             return false;
 
         var target = State is CallSessionState.Connected or CallSessionState.OnHold or CallSessionState.Conference
+                or CallSessionState.LeftAlone
             ? CallSessionState.Completed
             : CallSessionState.Failed;
         if (!TryTransition(target))
@@ -928,7 +1117,7 @@ public sealed class CallSession
     /// Starts the hold of channel <paramref name="channelUniqueId"/>. The call's hold clock starts only when no channel
     /// of the call is held: a second channel's hold joins the running one, which it neither restarts nor ends, so time
     /// during which several channels are held counts once. A hold of a channel not known (<see langword="null"/>) is
-    /// ended by any channel's end of hold, as is a running hold restored from a store. Called under
+    /// ended by any channel's end of hold, as is a running hold restored from a record that names no held channel. Called under
     /// <see cref="SyncRoot"/>.
     /// </summary>
     internal void StartHold(string? channelUniqueId = null)
@@ -936,6 +1125,7 @@ public sealed class CallSession
         if (_holdStartedAt is null)
         {
             _holdStartedAt = DateTimeOffset.UtcNow;
+            HoldEndedAtDeparture = false;
             HeldChannels = channelUniqueId is null ? null : [channelUniqueId];
         }
         else if (channelUniqueId is not null)
@@ -953,8 +1143,8 @@ public sealed class CallSession
     /// <summary>
     /// Ends the hold of channel <paramref name="uniqueId"/>, and returns whether that stopped the call's hold clock: it did
     /// when no other channel of the call is still held, or when the held channels are not known (a hold restored from a
-    /// store). The end of hold of a channel that is not held ends nothing and returns <see langword="false"/>. Called
-    /// under <see cref="SyncRoot"/>.
+    /// record that names none). The end of hold of a channel that is not held ends nothing and returns
+    /// <see langword="false"/>. Called under <see cref="SyncRoot"/>.
     /// </summary>
     internal bool EndHoldOf(string uniqueId)
     {
@@ -969,6 +1159,27 @@ public sealed class CallSession
         }
 
         EndHold();
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the hold of channel <paramref name="uniqueId"/> at <paramref name="departedAt"/>, the instant its departure
+    /// was recorded, and returns whether that stopped the call's hold clock: Asterisk sends no end of hold for a held
+    /// channel that hangs up, so its hold ends there while the call goes on. Only a channel the running hold names ends
+    /// anything: a hold whose channels are not known (one restored from a record that names none, or started by a
+    /// channel not known) is ended only by an end of hold or the ending. Called under <see cref="SyncRoot"/>, for a call
+    /// that has not ended.
+    /// </summary>
+    internal bool EndHoldOfDeparted(string uniqueId, DateTimeOffset departedAt)
+    {
+        if (_holdStartedAt is null || HeldChannels is not { } held || !held.Remove(uniqueId))
+            return false;
+
+        if (held.Count != 0)
+            return false;
+
+        EndHoldAt(departedAt);
+        HoldEndedAtDeparture = true;
         return true;
     }
 
@@ -998,7 +1209,8 @@ public sealed class CallSession
 
     /// <summary>
     /// The channels whose holds keep the call's hold clock running, or <see langword="null"/> when no hold is running or
-    /// they are not known (a session restored from a store). Written only under <see cref="SyncRoot"/>; not persisted.
+    /// they are not known (a session restored from a record written before they were stored). Written only under
+    /// <see cref="SyncRoot"/>; stored with the call's record.
     /// </summary>
     internal HashSet<string>? HeldChannels
     {
@@ -1010,12 +1222,26 @@ public sealed class CallSession
         }
     }
 
+    /// <summary>
+    /// Restores the channels of a running hold from a stored record, so that only their own ends of hold end it. Called
+    /// before the restored session is shared, after its hold start.
+    /// </summary>
+    internal void RestoreHeldChannels(IEnumerable<string> channels) => HeldChannels = [.. channels];
+
     /// <summary>Whether the call's hold clock is running. Read under <see cref="SyncRoot"/>.</summary>
     internal bool IsHoldRunning => _holdStartedAt.HasValue;
 
     /// <summary>
+    /// Whether the call's hold clock last stopped at a held channel's hang-up (<see cref="EndHoldOfDeparted"/>) rather
+    /// than at an end of hold: the call may still be on hold, and then only a held channel's end of hold resumes it, never
+    /// an end of hold from a channel that was not held. Cleared when a hold starts the clock again. Written only under
+    /// <see cref="SyncRoot"/>; stored with the call's record.
+    /// </summary>
+    internal bool HoldEndedAtDeparture { get; set; }
+
+    /// <summary>
     /// Whether channel <paramref name="uniqueId"/> holds the call's running hold clock: a hold is running and that channel
-    /// is one of its held channels, or they are not known (a session restored from a store). Read under
+    /// is one of its held channels, or they are not known (a session restored from a record that names none). Read under
     /// <see cref="SyncRoot"/>.
     /// </summary>
     internal bool IsHeldChannel(string uniqueId) => _holdStartedAt.HasValue

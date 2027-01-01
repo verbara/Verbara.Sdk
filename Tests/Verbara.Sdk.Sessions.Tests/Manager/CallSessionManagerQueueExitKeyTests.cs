@@ -80,7 +80,7 @@ public sealed class CallSessionManagerQueueExitKeyTests
     [InlineData("queue-exit", "500", "2")]
     [InlineData("from-trunk", "1", "2")]
     [InlineData("from-trunk", "500", "3")]
-    public async Task CallSession_ShouldReturnToItsStateBeforeTheVisit_WhenALeaveWithNoAbandonDiffersFromItsJoin(
+    public async Task CallSession_ShouldBeLeftAloneAtTheLeave_WhenALeaveWithNoAbandonDiffersFromItsJoin(
         string context, string exten, string priority)
     {
         await using var rig = await WrapUpRig.StartAsync(new FakeTimeProvider());
@@ -91,13 +91,13 @@ public sealed class CallSessionManagerQueueExitKeyTests
         rig.Deliver(Hold(Caller));
 
         using var scope = new AssertionScope();
-        afterLeave.Should().Be(CallSessionState.Queued,
-            "the call waits in queued until its caller's channel reports again after the key exit");
-        session.State.Should().Be(CallSessionState.OnHold,
-            "a change of any one of context, extension or priority is a key exit: the caller's hold returns the call "
-            + "to connected and is handled there");
-        rig.Events.OfType<CallHeldEvent>().Should().ContainSingle("the hold of a call back in connected is counted");
-        rig.Events.OfType<CallConnectedEvent>().Should().ContainSingle("the return is silent");
+        afterLeave.Should().Be(CallSessionState.LeftAlone,
+            "a change of any one of context, extension or priority is a key exit, and a call that was connected is "
+            + "left alone at it");
+        rig.Events.OfType<CallLeftAloneEvent>().Should().ContainSingle("the entry at the leave is announced once");
+        session.State.Should().Be(CallSessionState.LeftAlone, "the caller's hold while left alone moves nothing");
+        rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("a hold while left alone publishes nothing");
+        rig.Events.OfType<CallConnectedEvent>().Should().ContainSingle("only q-first's member connected the call");
     }
 
     [Fact]
@@ -172,21 +172,24 @@ public sealed class CallSessionManagerQueueExitKeyTests
         rig.Deliver(Hold(Caller));
 
         using var scope = new AssertionScope();
-        afterLeave.Should().Be(CallSessionState.Queued, "the leave itself never moves the call out of queued");
         if (reconnectsWhileQueued)
         {
             rig.Events.OfType<CallQueuedEvent>().Should().HaveCount(2,
                 "premise: the reload took the waiting caller for the visit held, not a new one");
-            session.State.Should().Be(CallSessionState.Queued,
+            afterLeave.Should().Be(CallSessionState.Queued,
                 "across a reconnect the caller may have left and re-joined from elsewhere unseen, and the reload "
                 + "keeps the held visit with the first join's location, so a leave that differs from it is not judged");
+            session.State.Should().Be(CallSessionState.Queued, "nothing ended the visit");
+            rig.Events.OfType<CallLeftAloneEvent>().Should().BeEmpty("the visit did not end unanswered");
             rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("the call did not return to connected");
         }
         else
         {
-            session.State.Should().Be(CallSessionState.OnHold,
-                "with no reconnect between the join and the leave, a differing location is the exit key");
-            rig.Events.OfType<CallHeldEvent>().Should().ContainSingle("the hold of a call back in connected is counted");
+            afterLeave.Should().Be(CallSessionState.LeftAlone,
+                "with no reconnect between the join and the leave, a differing location is the exit key, and the call "
+                + "is left alone at it");
+            session.State.Should().Be(CallSessionState.LeftAlone, "the caller's hold while left alone moves nothing");
+            rig.Events.OfType<CallHeldEvent>().Should().BeEmpty("a hold while left alone publishes nothing");
         }
     }
 

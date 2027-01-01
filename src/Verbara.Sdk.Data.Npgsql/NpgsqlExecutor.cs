@@ -8,6 +8,11 @@ namespace Verbara.Sdk.Data.Npgsql;
 /// to provide. Callers supply an explicit, reflection-free bind delegate
 /// and (for queries) a map delegate.
 /// </summary>
+/// <remarks>
+/// Each method disposes its command (and reader) in a <c>finally</c> with a configured <c>DisposeAsync</c>, not with
+/// <c>await using</c> over a <c>ConfigureAwait(false)</c> wrapper: the same order and the same context-free resumption,
+/// without the wrapper's field in every call's state machine.
+/// </remarks>
 public static class NpgsqlExecutor
 {
     /// <summary>
@@ -18,9 +23,15 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        try
+        {
+            bind(cmd.Parameters);
+            return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -39,10 +50,16 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        return result is null or DBNull ? default : (T)result;
+        try
+        {
+            bind(cmd.Parameters);
+            var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            return result is null or DBNull ? default : (T)result;
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -55,15 +72,27 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        await using var readerRelease = reader.ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return default;
-        var result = map(reader);
-        if (await reader.ReadAsync(ct).ConfigureAwait(false))
-            throw new InvalidOperationException("Sequence contains more than one element.");
-        return result;
+        try
+        {
+            bind(cmd.Parameters);
+            var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false)) return default;
+                var result = map(reader);
+                if (await reader.ReadAsync(ct).ConfigureAwait(false))
+                    throw new InvalidOperationException("Sequence contains more than one element.");
+                return result;
+            }
+            finally
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -74,13 +103,25 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        await using var readerRelease = reader.ConfigureAwait(false);
-        var results = new List<T>();
-        while (await reader.ReadAsync(ct).ConfigureAwait(false)) results.Add(map(reader));
-        return results;
+        try
+        {
+            bind(cmd.Parameters);
+            var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var results = new List<T>();
+                while (await reader.ReadAsync(ct).ConfigureAwait(false)) results.Add(map(reader));
+                return results;
+            }
+            finally
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -93,16 +134,28 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        await using var readerRelease = reader.ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-            throw new InvalidOperationException("Sequence contains no elements.");
-        var result = map(reader);
-        if (await reader.ReadAsync(ct).ConfigureAwait(false))
-            throw new InvalidOperationException("Sequence contains more than one element.");
-        return result;
+        try
+        {
+            bind(cmd.Parameters);
+            var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                    throw new InvalidOperationException("Sequence contains no elements.");
+                var result = map(reader);
+                if (await reader.ReadAsync(ct).ConfigureAwait(false))
+                    throw new InvalidOperationException("Sequence contains more than one element.");
+                return result;
+            }
+            finally
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -115,13 +168,25 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
         var cmd = dataSource.CreateCommand(sql);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        await using var readerRelease = reader.ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-            return default;
-        return map(reader);
+        try
+        {
+            bind(cmd.Parameters);
+            var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                    return default;
+                return map(reader);
+            }
+            finally
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -132,13 +197,18 @@ public static class NpgsqlExecutor
         Action<NpgsqlParameterCollection> bind, NpgsqlTransaction? transaction, CancellationToken ct)
     {
         var cmd = NewCommand(sql, connection, transaction);
-        await using var cmdRelease = cmd.ConfigureAwait(false);
-        bind(cmd.Parameters);
-        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        try
+        {
+            bind(cmd.Parameters);
+            return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            await cmd.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
-    // A factory, so static analysis sees the command handed to the caller, which disposes it through its
-    // ConfigureAwait(false) wrapper.
+    // A factory, so static analysis sees the command handed to the caller, which disposes it in its finally.
     private static NpgsqlCommand NewCommand(string sql, NpgsqlConnection connection, NpgsqlTransaction? transaction) =>
         new(sql, connection, transaction);
 }

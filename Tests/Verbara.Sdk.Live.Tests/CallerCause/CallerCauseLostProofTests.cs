@@ -412,7 +412,7 @@ public sealed class CallerCauseLostProofTests
     /// dispatch is released and the queued event delivered, beyond those it had dropped before (a rig's start-up burst may
     /// have filled the small buffer once already).
     /// </summary>
-    private static async Task<long> DropAsync(CallerCauseRig rig, (string, string)[] fields)
+    internal static async Task<long> DropAsync(CallerCauseRig rig, (string, string)[] fields)
     {
         var droppedBefore = rig.Run.Server.ReadCurrentEventLossEpoch().DroppedBefore;
         var type = fields.Any(f => f.Item1 == "Result") ? "AttendedTransfer" : "DialBegin";

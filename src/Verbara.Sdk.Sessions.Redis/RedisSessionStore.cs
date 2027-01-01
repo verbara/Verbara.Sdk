@@ -317,9 +317,50 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         JsonSerializer.Serialize(snapshot, SessionJsonContext.Default.CallSessionSnapshot);
 
     private static CallSessionSnapshot? Deserialize(RedisValue value) =>
-        value.IsNullOrEmpty
+        value.IsNull // an absent key; an empty value is a record that cannot be read
             ? null
-            : JsonSerializer.Deserialize(value.ToString(), SessionJsonContext.Default.CallSessionSnapshot);
+            : CallSessionSnapshot.ReadOne(value.ToString());
+
+    /// <summary>
+    /// One record of a list read or of the maintenance's reads, whose reads <see cref="SettleAsync"/> has settled:
+    /// <see langword="null"/> for a key that does not exist, and for a record that cannot be read (a key that holds no
+    /// string included), which is logged with its session id. A read of one session, and each candidate of a LinkedID
+    /// lookup, deserialize with <see cref="Deserialize"/> instead and fail on such a record.
+    /// </summary>
+    private async ValueTask<CallSessionSnapshot?> ReadOneOfManyAsync(Task<RedisValue> read, string sessionId)
+    {
+        if (read.Exception is { } wrongType)
+        {
+            LogUnreadableRecord(MaintenanceLogger, wrongType.InnerException, sessionId);
+            return null;
+        }
+
+        var value = await read.ConfigureAwait(false);
+        if (value.IsNull) return null;
+        if (CallSessionSnapshot.TryReadOneOfMany(value.ToString(), out var snapshot, out var error)) return snapshot;
+        LogUnreadableRecord(MaintenanceLogger, error, sessionId);
+        return null;
+    }
+
+    /// <summary>
+    /// Waits for the reads of several records. A key that holds something other than a string fails its own read only:
+    /// <see cref="ReadOneOfManyAsync"/> skips it. Any other failure is of the server or the connection, and is thrown.
+    /// </summary>
+    private static async ValueTask SettleAsync(Task<RedisValue>[] reads, CancellationToken ct)
+    {
+        try
+        {
+            await Task.WhenAll(reads).WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (RedisServerException) when (Array.TrueForAll(reads, static r => r.IsCompletedSuccessfully || IsWrongType(r)))
+        {
+            // Every read ended, and the ones that failed are logged where their records are read.
+        }
+    }
+
+    private static bool IsWrongType(Task read) =>
+        read.Exception?.InnerException is RedisServerException error
+        && error.Message.StartsWith("WRONGTYPE", StringComparison.Ordinal);
 
     /// <inheritdoc />
     public override async ValueTask SaveAsync(CallSession session, CancellationToken ct)
@@ -523,25 +564,42 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         }
 
         batch.Execute();
-        var values = await Task.WhenAll(getTasks).WaitAsync(ct).ConfigureAwait(false);
+        await SettleAsync(getTasks, ct).ConfigureAwait(false);
 
-        sessions.AddRange(values
-            .Select(Deserialize)
-            .OfType<CallSessionSnapshot>()
-            .Select(static snapshot => snapshot.ToSession()));
+        // Each record on its own: one that cannot be read (a later release's shape, a record with no key or with a part
+        // no call can be rebuilt from) is skipped and its key logged, and the rest of the list is returned.
+        for (var i = 0; i < getTasks.Length; i++)
+        {
+            if (await ReadOneOfManyAsync(getTasks[i], memberIds[i].ToString()).ConfigureAwait(false) is { } snapshot)
+                sessions.Add(snapshot.ToSession());
+        }
 
         return sessions;
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Removes a session whose record cannot be read too, a key that holds something other than a string included. Its
+    /// entries in the LinkedID index are found through the LinkedID its record holds, and only those that name this session
+    /// are removed; when the record does not say its LinkedID they stay, and no lookup counts them, since the session they
+    /// name is gone.
+    /// </remarks>
     public override async ValueTask DeleteAsync(string sessionId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var db = GetDatabase();
 
-        // Read session first to get linkedId
-        var value = await db.StringGetAsync(SessionKey(sessionId)).ConfigureAwait(false);
-        var snapshot = Deserialize(value);
+        // Read the record first, for the two keys its index entries are found by.
+        var read = db.StringGetAsync(SessionKey(sessionId));
+        await SettleAsync([read], ct).ConfigureAwait(false);
+        var (linkedId, serverId) = IsWrongType(read)
+            ? default
+            : CallSessionSnapshot.ReadIndexKeys((byte[]?)await read.ConfigureAwait(false));
+        // Only this server's entry; a record that does not say its server has the one that names this session, whichever
+        // server's it is.
+        var servers = serverId is not null ? [serverId]
+            : linkedId is not null ? await ServersNamingAsync(db, linkedId, sessionId, ct).ConfigureAwait(false)
+            : [];
 
         ct.ThrowIfCancellationRequested();
 
@@ -555,15 +613,25 @@ public sealed partial class RedisSessionStore : SessionStoreBase
 
         batch.Execute();
 
-        if (snapshot is not null)
+        if (linkedId is not null)
         {
-            // Only this server's entry, and only while it still names this session; scripts never go in a batch.
-            tasks.Add(DeleteIndexEntryAsync(db, LinkedIndexKey(snapshot.LinkedId), snapshot.ServerId, sessionId));
+            // Each entry only while it still names this session; scripts never go in a batch.
+            foreach (var server in servers)
+                tasks.Add(DeleteIndexEntryAsync(db, LinkedIndexKey(linkedId), server, sessionId));
             tasks.Add(db.ScriptEvaluateAsync(
-                LegacyLinkedIndexScript, [LegacyLinkedIndexKey(snapshot.LinkedId)], ["delete", sessionId]));
+                LegacyLinkedIndexScript, [LegacyLinkedIndexKey(linkedId)], ["delete", sessionId]));
         }
 
         await Task.WhenAll(tasks).WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The servers whose entry in the LinkedID index of <paramref name="linkedId"/> names the given session.</summary>
+    private async ValueTask<string[]> ServersNamingAsync(IDatabase db, string linkedId, string sessionId, CancellationToken ct)
+    {
+        var entries = await db.HashGetAllAsync(LinkedIndexKey(linkedId)).WaitAsync(ct).ConfigureAwait(false);
+        return [.. entries
+            .Where(e => string.Equals(IndexedSessionId(e.Value), sessionId, StringComparison.Ordinal))
+            .Select(static e => e.Name.ToString())];
     }
 
     /// <inheritdoc />
@@ -767,15 +835,20 @@ public sealed partial class RedisSessionStore : SessionStoreBase
         }
 
         batch.Execute();
-        var values = await Task.WhenAll(reads).WaitAsync(ct).ConfigureAwait(false);
+        await SettleAsync(reads, ct).ConfigureAwait(false);
 
         var indexTtl = IndexTtl(ttl);
         var expiries = new List<Task<bool>>();
         batch = db.CreateBatch();
         var deadlined = 0L;
-        foreach (var snapshot in values.Select(Deserialize).OfType<CallSessionSnapshot>().Where(static s => !IsTerminal(s.State)))
+        for (var i = 0; i < reads.Length; i++)
         {
-            expiries.Add(batch.KeyExpireAsync(SessionKey(snapshot.SessionId), ttl));
+            var sessionId = undated[i].ToString();
+            if (await ReadOneOfManyAsync(reads[i], sessionId).ConfigureAwait(false) is not { } snapshot
+                || IsTerminal(snapshot.State))
+                continue;
+            // The key that was read, whatever session id its record names.
+            expiries.Add(batch.KeyExpireAsync(SessionKey(sessionId), ttl));
             expiries.Add(batch.KeyExpireAsync(LinkedIndexKey(snapshot.LinkedId), indexTtl));
             deadlined++;
         }
@@ -789,4 +862,8 @@ public sealed partial class RedisSessionStore : SessionStoreBase
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
         Message = "Session store cleanup: {Removed} active-set entries whose session had expired were removed, and {Deadlined} live records written without an expiry were given one.")]
     private static partial void LogPurged(ILogger logger, long removed, long deadlined);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning,
+        Message = "Session store skipped the stored record of session {SessionId}: it could not be read. The rest of the list was read.")]
+    private static partial void LogUnreadableRecord(ILogger logger, Exception? exception, string sessionId);
 }

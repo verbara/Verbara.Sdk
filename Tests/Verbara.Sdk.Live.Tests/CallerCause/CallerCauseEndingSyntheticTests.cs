@@ -124,6 +124,20 @@ public sealed class CallerCauseEndingSyntheticTests
     }
 
     [Fact]
+    public async Task Ending_ShouldFollowTheLastDeparture_WhenAnOriginatesDialNamesALegThatJoinedTheCall()
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ConnectedCallAsync(rig);
+        await rig.SendAsync("DialBegin", ("DestChannel", Chan(Agent)), ("DestUniqueid", Agent),
+            ("DestLinkedid", Caller), ("DialString", "x@loop"));
+
+        await EndAsync(rig, Caller, Agent, callerCause: 16, agentCause: 21);
+
+        rig.EndingOf(Caller).Should().Be((CallSessionState.Failed, HangupCause.CallRejected),
+            "a dial naming no dialing channel and a leg of the call marks the call originated");
+    }
+
+    [Fact]
     public async Task Ending_ShouldFollowTheLastDeparture_WhenTheServerRunsOverAWrapperOfTheConnection()
     {
         await using var rig = await CallerCauseRig.StartAsync(wrapped: true);

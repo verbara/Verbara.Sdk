@@ -18,6 +18,14 @@ public sealed class CallSessionManagerLookupTests
     private const string SharedLegId = "shared-leg";
     private const string SharedBridgeId = "shared-bridge";
 
+    [Fact]
+    public async Task GetDialplanStepReception_ShouldReturnNull_WhenTheImplementationDoesNotOverrideIt()
+    {
+        await using ICallSessionManager legacy = new LegacyManager(known: null);
+
+        legacy.GetDialplanStepReception(ServerA).Should().BeNull("the interface's default reports no reading");
+    }
+
     [Theory]
     [InlineData("linked")]
     [InlineData("channel")]

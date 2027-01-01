@@ -110,7 +110,8 @@ public sealed class BridgeManagerExtendedTests
         BridgeTransferInfo? fired = null;
         _sut.TransferOccurred += info => fired = info;
 
-        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1");
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1",
+            destinationBridgeId: null);
 
         fired.Should().Be(new BridgeTransferInfo("bridge-1", "Attended", null, "bridge-2", "Bridge", "Success")
         {
@@ -122,6 +123,34 @@ public sealed class BridgeManagerExtendedTests
         string[] positional = [bridgeId, transferType, targetChannel ?? "-", secondBridgeId ?? "-", destType ?? "-", result ?? "-"];
         positional.Should().Equal(["bridge-1", "Attended", "-", "bridge-2", "Bridge", "Success"],
             "the positional shape is unchanged");
+    }
+
+    [Fact]
+    public void OnAttendedTransfer_ShouldCarryTheDestinationBridge_WhenItIsGiven()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1", "bridge-1");
+
+        fired.Should().Be(new BridgeTransferInfo("bridge-1", "Attended", null, "bridge-2", "Bridge", "Success")
+        {
+            TransfererUniqueId = "agent.1",
+            SecondTransfererUniqueId = "agent.2",
+            TransfereeUniqueId = "caller.1",
+            DestinationBridgeId = "bridge-1",
+        });
+    }
+
+    [Fact]
+    public void OnAttendedTransfer_ShouldCarryNoDestinationBridge_WhenTheEntryTakesNone()
+    {
+        BridgeTransferInfo? fired = null;
+        _sut.TransferOccurred += info => fired = info;
+
+        _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success");
+
+        fired!.DestinationBridgeId.Should().BeNull("the entry that takes no ids passes none");
     }
 
     [Fact]
@@ -169,7 +198,7 @@ public sealed class BridgeManagerExtendedTests
             for (var i = 0; i < 100; i++)
             {
                 _sut.OnBlindTransfer("bridge-1", "PJSIP/200-00000001", "300", "default", "agent.1", "caller.1");
-                _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1");
+                _sut.OnAttendedTransfer("bridge-1", "bridge-2", "Bridge", "Success", "agent.1", "agent.2", "caller.1", "bridge-1");
             }
         }
     }
