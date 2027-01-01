@@ -86,6 +86,9 @@ internal sealed class AudioSocketSession : IAudioStream
     /// </summary>
     internal Task<bool> Identified => _identified.Task;
 
+    /// <summary>The read pump's task; null until <see cref="Start"/>. Read by tests (via InternalsVisibleTo).</summary>
+    internal Task? ReadPump => _readPumpTask;
+
     /// <param name="stream">The connection's stream, read until it ends.</param>
     /// <param name="format">The audio format the connection carries.</param>
     /// <param name="logger">
@@ -221,7 +224,16 @@ internal sealed class AudioSocketSession : IAudioStream
                         case AudioFrameType.Error:
                             // Error and then Disconnected, in this one step: the disposal publishes the
                             // ending only when no one has, so a Disconnected left to it would be lost.
-                            AudioStreamMetrics.ErrorFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            try
+                            {
+                                AudioStreamMetrics.ErrorFrames.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                            }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                // A host's metric listener failed: the measurement is lost, and the ending still reads as
+                                // an error. Past this, the read's own end would publish a plain disconnect.
+                            }
+
                             RetireUnservedClock();
                             _state.TryEnd(error: true);
                             _audioInChannel.Writer.TryComplete();
@@ -261,7 +273,14 @@ internal sealed class AudioSocketSession : IAudioStream
             if (endsLive && failure is not null && Volatile.Read(ref _disposed) == 0)
             {
                 AudioSocketSessionLog.TransportFailed(_logger, failure, ChannelId);
-                AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                try
+                {
+                    AudioStreamMetrics.TransportFailures.Add(1, AudioStreamMetrics.AudioSocketTransport);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // A host's metric listener failed: the measurement is lost, and the ending below still runs.
+                }
             }
 
             _audioInChannel.Writer.TryComplete();

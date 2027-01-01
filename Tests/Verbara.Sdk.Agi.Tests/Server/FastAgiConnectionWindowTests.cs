@@ -7,6 +7,7 @@ using Verbara.Sdk.Agi.Mapping;
 using Verbara.Sdk.Agi.Server;
 using Verbara.Sdk.Agi.Tests.TestSupport;
 using Verbara.Sdk.Tests.Shared.Sockets;
+using Verbara.Sdk.Tests.Shared.Timing;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -324,6 +325,41 @@ public sealed class FastAgiConnectionWindowTests
                     entry => entry.EventName == "AcceptLoopFailed",
                     "no accept failed");
                 server.IsRunning.Should().BeTrue("one connection failing is not the server failing");
+            }
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
+    }
+
+    // ------------------------------------------- a connection whose timeout cannot be armed
+
+    [Fact]
+    public async Task HandleConnectionAsync_ShouldCloseTheConnectionAndReportItOnce_WhenTheConnectionTimeoutCannotBeArmed()
+    {
+        // Arrange — no timer takes a TimeSpan this long, so arming the connection's timeout throws, after the stream was
+        // obtained and before the request is read
+        using var counters = new AgiCounters();
+        var logger = new CapturingLogger();
+        var script = new RecordingScript();
+        var server = new FastAgiServer(0, script, logger) { ConnectionTimeout = TimeSpan.MaxValue };
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            // Act
+            using var peer = await AgiScriptPeer.ConnectAsync(server.BoundPort, TestContext.Current.CancellationToken);
+            var closed = await BoundedWait.EndsWithinAsync(peer.Closed, SignalTimeout);
+
+            // Assert
+            using (new AssertionScope())
+            {
+                closed.Should().BeTrue("a connection the server cannot serve is closed, not left open");
+                logger.Entries.Where(entry => entry.EventName == "ConnectionError").Should().ContainSingle(
+                        "the failure is that connection's, reported once; the server logged [{0}]", logger.Describe())
+                    .Which.ExceptionType.Should().Be(nameof(ArgumentOutOfRangeException));
+                script.Runs.Should().Be(0);
+                counters.Failed.Should().Be(0, "no script ran, so none failed");
             }
         }
         finally

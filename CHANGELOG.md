@@ -672,6 +672,23 @@ says what each third-party work contributes, its copyright notices and its full 
 smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
 and the SDK's own licence is still MIT.
 
+### Fixed: a host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server (#840)
+
+A log provider that threw while a failed accept was being reported ended the accept loop for good: the server took no
+connection again and still read as running. It affected `FastAgiServer`, the ARI `AudioSocketServer`,
+`WebSocketAudioServer` and `AriOutboundListener`, and the Voice AI `AudioSocketServer`, all also in 2.11.0. What the logger
+throws now costs that log line only, and the start, stop and disposal of these servers no longer rethrow it.
+
+A metric listener that throws now loses only that measurement on the counts of refused connections, unserved and closed
+streams, transport failures, AudioSocket error frames, observer and subscriber failures, and the outcome and duration of
+an AGI script. Such a listener used to keep a script's exception out of the log, report a completed script as a connection
+error, or close a call that another `OnSessionStarted` subscriber was serving. On the count of an accepted AGI or Voice AI
+connection, of an opened stream, or of frames and bytes, it can still end that one connection, never the server.
+
+Also: an AGI connection is always closed, a `ConnectionTimeout` longer than a timer accepts closes each connection with an
+error instead of leaving it open, and a null logger throws `ArgumentNullException` at construction. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-host-logger-or-metric-listener-that-throws-no-longer-stops-an-agi-ari-or-audiosocket-server).
+
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
 Stopping `AudioSocketServer` (`Verbara.Sdk.VoiceAi.AudioSocket`) could log `AcceptError` at Error for a normal
@@ -906,6 +923,31 @@ had opened but the NATS client had not taken yet. The client then finished the h
 and only closed it afterwards. Now a socket that arrives after the stop gave up on the connect is closed before the
 client reads from it, and one that arrived earlier is closed as part of giving up. NATS.Client.Core 3.4.1 still has the
 gap, so the fix applies to it too. No public API changes.
+
+### Fixed: a stopping NATS bridge sends the events it holds, or reports how many it gave up (#839)
+
+When its host stopped, `NatsBridge` dropped the events still waiting for the broker, with no log line and no count. With the
+broker up it could also close its connection before the last events were written, after counting them as published. The stop
+now sends what the bridge holds while it is connected and asks the broker to confirm, for at most two seconds and never past
+the host's shutdown token. If the broker is away, it does not wait. In 2 000 stops against a real broker, the bridge without
+the fix lost 56 events it had counted as published; with it, none.
+
+What a host can notice:
+
+- Events a stop gives up are added to `asterisk.push.nats.events.failed`, and one Warning (event id 13) gives their number.
+  An alert on that counter can now fire when a host stops during a broker outage: those events were lost before too,
+  uncounted. The number can be 0 when only the broker's confirmation is missing.
+- A stop can take up to two seconds longer when the broker is connected but does not answer.
+- A stopped bridge can be started again, on a new connection. A second start used to reuse the closed connection, and every
+  event failed.
+- An event lost to an `OutOfMemoryException` is still counted at once, but the bridge no longer logs or swallows the
+  exception: it reaches `TaskScheduler.UnobservedTaskException`.
+- A metric listener that throws no longer makes one event count as both published and failed, and a stop that lands while
+  the bridge is subscribing no longer logs a failure.
+
+`asterisk.push.nats.events.published` counts events handed to the NATS client, not events the broker received; its
+description now says so. An event published while the host stops is normally neither sent nor counted. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-stopping-nats-bridge-sends-or-reports-the-events-it-holds).
 
 ### Fixed: a queue listing read before `QueueManager.Clear` does not bring the queues back (#684)
 
