@@ -177,7 +177,7 @@ must answer each `GET FULL VARIABLE "N"` with `200 result=1 (N)`. Measured on As
 about 0.018 ms more per read on loopback, and about 0.5 µs and 520 bytes more per read in the SDK. See
 [the migration guide](docs/guides/migration-2.12.0.md#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one).
 
-### Added: AGI `ReceiveTextAsync` and `SpeechRecognizeAsync` (#PRNUM)
+### Added: AGI `ReceiveTextAsync` and `SpeechRecognizeAsync` (#841)
 
 `IAgiChannel` and `AgiChannel` (`Verbara.Sdk`, `Verbara.Sdk.Agi`) gain `ReceiveTextAsync(timeout, cancellationToken)`, which
 returns the whole text, `""` for an empty one and `null` when none came or the channel hung up, and
@@ -187,7 +187,7 @@ waits without limit for speech. Both interface members have a default implementa
 so an `IAgiChannel` of your own still compiles. Asterisk sends at most 4095 bytes of speech results and cuts the rest with no
 error (measured on 22.12.0, 23.6.0 and 24.0.0).
 
-### Changed — BREAKING: AGI digits, text and speech reads send a second command, and a cancelled one is handled (#PRNUM)
+### Changed — BREAKING: AGI digits, text and speech reads send a second command, and a cancelled one is handled (#841)
 
 A `GET DATA`, `RECEIVE TEXT` or `SPEECH RECOGNIZE` reply can hold line feeds, and up to 2.11.x the line after the first was
 read as the next command's reply. `GetDataAsync`, `ReceiveTextAsync`, `SpeechRecognizeAsync`, and `GetDataCommand`,
