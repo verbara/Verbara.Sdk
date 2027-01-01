@@ -22,4 +22,9 @@
     <PackageReference Include="System.Reactive" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Compiled into each package whose servers write to the host's logger: they share no package that could hold it. -->
+    <Compile Include="..\Shared\Logging\GuardedHostLogger.cs" Link="Internal\GuardedHostLogger.cs" />
+  </ItemGroup>
+
 </Project>

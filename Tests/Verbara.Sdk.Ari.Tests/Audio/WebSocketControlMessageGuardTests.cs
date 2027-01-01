@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Verbara.Sdk.Ari.Audio;
 using Verbara.Sdk.Ari.Tests.TestSupport;
 using Verbara.Sdk.TestInfrastructure.Wire;
+using Verbara.Sdk.Tests.Shared.Metrics;
 
 namespace Verbara.Sdk.Ari.Tests.Audio;
 
@@ -262,6 +263,60 @@ public sealed class WebSocketControlMessageGuardTests
             faults.Total.Should().Be(1, "the failure on the completion is counted once, before its line");
             logger.Thrown.Should().Be(1, "the logger was asked for the report, and failed on it");
         }
+    }
+
+    /// <summary>
+    /// A subscriber throws on the completion, and a host's metric listener throws on the count of it: the disposal still
+    /// returns normally and releases the connection, the later subscriber is completed, and the Warning is written.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_ShouldCompleteTheLaterSubscriber_WhenACompletionSubscriberAndAMeterListenerThrow()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnMeasurement(MeterName, SubscriberFaults);
+        using var bound = new CancellationTokenSource(SignalTimeout);
+        await using var connection = await GuardedConnection.OpenAsync(bound.Token);
+        using var throwing = connection.Session.ControlMessages.Subscribe(Observer.Create<ChanWebSocketControlMessage>(
+            _ => { },
+            () => throw new InvalidOperationException("consumer fault on completion")));
+        var completed = false;
+        using var later = connection.Session.ControlMessages.Subscribe(Observer.Create<ChanWebSocketControlMessage>(
+            _ => { },
+            () => completed = true));
+
+        // Act
+        var disposal = await Record.ExceptionAsync(() => connection.Session.DisposeAsync().AsTask().WaitAsync(bound.Token));
+        var released = await EndsWithinAsync(connection.Peer.Ended, ReleaseWait);
+
+        // Assert
+        using (new AssertionScope())
+        {
+            disposal.Should().BeNull("nothing the metric listener throws stops the disposal");
+            released.Should().BeTrue("the disposal releases the connection");
+            completed.Should().BeTrue("the later subscriber is told the messages are over");
+            listener.Hits.Should().Be(1);
+            connection.Logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning, "the Warning is still written");
+        }
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ShouldNotCatchOutOfMemory_WhenAMeterListenerThrowsItOnASubscribersFailure()
+    {
+        // Arrange
+        using var listener = ThrowingMeterListener.OnMeasurement(
+            MeterName, SubscriberFaults, failure: ThrowingMeterListener.OutOfMemory);
+        using var bound = new CancellationTokenSource(SignalTimeout);
+        await using var connection = await GuardedConnection.OpenAsync(bound.Token);
+        using var throwing = connection.Session.ControlMessages.Subscribe(Observer.Create<ChanWebSocketControlMessage>(
+            _ => { },
+            () => throw new InvalidOperationException("consumer fault on completion")));
+
+        // Act
+        var disposal = await Record.ExceptionAsync(() => connection.Session.DisposeAsync().AsTask().WaitAsync(bound.Token));
+
+        // Assert
+        disposal.Should().BeOfType<OutOfMemoryException>();
+        listener.Hits.Should().Be(1);
     }
 
     /// <summary>The length of the next frame the session reads, or -1 when the read ends without one.</summary>

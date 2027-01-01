@@ -34,4 +34,23 @@ internal static class BoundedWait
 
         return first;
     }
+
+    /// <summary>
+    /// Whether <paramref name="task"/> ends within <paramref name="bound"/>, so a test can assert on a signal that never
+    /// comes instead of ending on a <see cref="TimeoutException"/>. A task that fails rethrows its own failure.
+    /// </summary>
+    public static async Task<bool> EndsWithinAsync(Task task, TimeSpan bound)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+
+        try
+        {
+            await task.WaitAsync(bound).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException) when (!task.IsFaulted)
+        {
+            return task.IsCompletedSuccessfully;
+        }
+    }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using Verbara.Sdk;
@@ -6,6 +7,7 @@ using Verbara.Sdk.Agi.Diagnostics;
 using Verbara.Sdk.Agi.Mapping;
 using Verbara.Sdk.Ami.Transport;
 using Verbara.Sdk.Enums;
+using Verbara.Sdk.Shared.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace Verbara.Sdk.Agi.Server;
@@ -53,7 +55,7 @@ public sealed class FastAgiServer : IAgiServer
     internal static readonly TimeSpan MaxAcceptBackoff = TimeSpan.FromSeconds(5);
 
     private readonly IMappingStrategy _mappingStrategy;
-    private readonly ILogger<FastAgiServer> _logger;
+    private readonly GuardedHostLogger _logger;
     private readonly TimeProvider _timeProvider;
     private TcpListener? _listener;
     private readonly Lock _ctsLock = new();
@@ -100,7 +102,7 @@ public sealed class FastAgiServer : IAgiServer
     {
         Port = port;
         _mappingStrategy = mappingStrategy;
-        _logger = logger;
+        _logger = new GuardedHostLogger(logger);
         _timeProvider = timeProvider;
     }
 
@@ -236,10 +238,15 @@ public sealed class FastAgiServer : IAgiServer
         // reported once as this connection's error. Each can throw for this one connection: a socket
         // that rejects the option throws SocketException, one already closed throws
         // ObjectDisposedException, and one that is not connected throws InvalidOperationException
-        // from GetStream(). Outside this catch, that last failure would escape the task the accept
-        // loop discards, where nothing observes it, and leave the socket open. No script ran, so it is
-        // not counted in agi.scripts.failed, and a connection that never got a stream is not counted
-        // in agi.connections.accepted. The catch is filtered to what these statements throw.
+        // from GetStream(). So can a host's metric listener, on the accepted count. The catch covers
+        // every failure but out-of-memory, because one that got past it would escape the task the
+        // accept loop discards, where nothing observes it. No script ran, so it is not counted in
+        // agi.scripts.failed, and a connection that never got a stream is not counted in
+        // agi.connections.accepted.
+        //
+        // The handler owns the socket from here on: whatever ends it, the connection is closed.
+        using var owned = client;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         NetworkStream stream;
         try
         {
@@ -247,23 +254,19 @@ public sealed class FastAgiServer : IAgiServer
             var endpoint = client.Client.RemoteEndPoint?.ToString();
             FastAgiServerLog.ConnectionAccepted(_logger, endpoint);
             stream = client.GetStream();
+            AgiMetrics.ConnectionsAccepted.Add(1);
+
+            // A ConnectionTimeout no timer can be armed for fails here, as this connection's error.
+            if (ConnectionTimeout > TimeSpan.Zero)
+                timeoutCts.CancelAfter(ConnectionTimeout);
         }
-        catch (Exception ex) when (ex is SocketException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             FastAgiServerLog.ConnectionError(_logger, ex);
-            client.Dispose();
             return;
         }
 
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (ConnectionTimeout > TimeSpan.Zero)
-        {
-            timeoutCts.CancelAfter(ConnectionTimeout);
-        }
-
         var connectionCt = timeoutCts.Token;
-
-        AgiMetrics.ConnectionsAccepted.Add(1);
 
         var conn = PipelineSocketConnection.FromStream(stream);
         await using var _ = conn.ConfigureAwait(false);
@@ -300,7 +303,7 @@ public sealed class FastAgiServer : IAgiServer
             var script = _mappingStrategy.Resolve(request);
             if (script is null)
             {
-                AgiMetrics.ScriptsNotFound.Add(1);
+                CountScript(AgiMetrics.ScriptsNotFound);
                 FastAgiServerLog.NoScriptMapped(_logger, request.Script);
                 AgiActivitySource.SetResult(activity, AgiScriptResult.NotFound);
                 return;
@@ -310,12 +313,12 @@ public sealed class FastAgiServer : IAgiServer
             var channel = new AgiChannel(writer, reader, _logger);
             await script.ExecuteAsync(channel, request, connectionCt).ConfigureAwait(false);
 
-            AgiMetrics.ScriptsExecuted.Add(1);
+            CountScript(AgiMetrics.ScriptsExecuted);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Completed);
         }
         catch (AgiHangupException)
         {
-            AgiMetrics.Hangups.Add(1);
+            CountScript(AgiMetrics.Hangups);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Hangup);
         }
         catch (OperationCanceledException)
@@ -324,14 +327,46 @@ public sealed class FastAgiServer : IAgiServer
         }
         catch (Exception ex)
         {
-            AgiMetrics.ScriptsFailed.Add(1);
+            CountScript(AgiMetrics.ScriptsFailed);
             FastAgiServerLog.ConnectionError(_logger, ex);
             AgiActivitySource.SetResult(activity, AgiScriptResult.Failed, ex.Message);
         }
         finally
         {
-            AgiMetrics.ScriptDurationMs.Record(Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            RecordScriptDuration(sw);
             activity?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Counts what became of one request's script. A host's metric listener that throws loses the measurement and nothing
+    /// else: a script's own failure is still logged, and a script that ran is not reported as a connection error.
+    /// </summary>
+    private static void CountScript(Counter<long> outcome)
+    {
+        try
+        {
+            outcome.Add(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
+        }
+    }
+
+    /// <summary>
+    /// Records how long a request was served, since <paramref name="started"/>. A host's metric listener that throws loses
+    /// the measurement: the script's span still ends.
+    /// </summary>
+    private static void RecordScriptDuration(long started)
+    {
+        try
+        {
+            AgiMetrics.ScriptDurationMs.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The listener's own failure.
         }
     }
 

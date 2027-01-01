@@ -38,4 +38,10 @@
     <Using Include="Verbara.Sdk.Tests.Shared.Timing.OneShotTimeProvider" Alias="FakeTimeProvider" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\Logging\FailingHostLog.cs" Link="Shared\Logging\FailingHostLog.cs" />
+    <Compile Include="..\Shared\Metrics\ThrowingMeterListener.cs" Link="Shared\Metrics\ThrowingMeterListener.cs" />
+    <Compile Include="..\Shared\Sockets\AcceptScript.cs" Link="Shared\Sockets\AcceptScript.cs" />
+  </ItemGroup>
+
 </Project>

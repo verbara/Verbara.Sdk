@@ -100,18 +100,26 @@ public sealed class AriOutboundConnection : IAsyncDisposable
     /// <c>OnError</c> loses only that call: the other observers still receive the event or the end of the stream, the
     /// connection stays open and goes on reading, and an observer subscribed directly stays subscribed. Each failure
     /// is counted on <c>ari.outbound.subscriber_faults</c> (tag <c>surface=events</c>) and then logged once at
-    /// Warning with the exception; a logger that throws on that line is ignored. A subscription composed through an
-    /// Rx operator (<c>Where</c>, <c>Select</c>, …) is ended by that operator on its first failure, which is reported
-    /// the same way. Only what throws on the delivering thread is caught, and <see cref="OutOfMemoryException"/> is
-    /// not.
+    /// Warning with the exception; a metric listener that throws on that count, or a logger that throws on that line,
+    /// is ignored. A subscription composed through an Rx operator (<c>Where</c>, <c>Select</c>, …) is ended by that
+    /// operator on its first failure, which is reported the same way. Only what throws on the delivering thread is
+    /// caught, and <see cref="OutOfMemoryException"/> is not.
     /// </remarks>
     public IObservable<AriEvent> Events => _events;
 
-    // The report of an observer's failure: counted first, then logged, and whatever the logger throws is dropped, so
-    // the read pump goes on and the next observer is still told.
+    // The report of an observer's failure: counted first, then logged, and whatever a metric listener or the logger
+    // throws is dropped, so the read pump goes on and the next observer is still told.
     private void ReportObserverFault(Exception failure, string notification, AriEvent? value)
     {
-        AriMetrics.OutboundSubscriberFaults.Add(1, new KeyValuePair<string, object?>("surface", "events"));
+        try
+        {
+            AriMetrics.OutboundSubscriberFaults.Add(1, new KeyValuePair<string, object?>("surface", "events"));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A host's metric listener failed: the measurement is lost, and the line below is still written.
+        }
+
         try
         {
             AriOutboundListenerLog.EventsObserverFault(
@@ -119,7 +127,7 @@ public sealed class AriOutboundConnection : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // The fault is already counted; a failing log provider is the host's, and it stops nothing here.
+            // The line is lost; a failing log provider is the host's, and it stops nothing here.
         }
     }
 
