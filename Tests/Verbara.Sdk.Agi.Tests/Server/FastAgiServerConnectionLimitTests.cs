@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.Extensions.Logging;
@@ -204,12 +206,13 @@ public sealed class FastAgiServerConnectionLimitTests
         var logger = new FailingHostLog(HostLoggerFailure.None);
         using var script = new LimitedScript(static () => new InvalidOperationException("the script's callback"));
         await using var server = new ServerUnderTest(script, logger);
+        var handled = server.FirstConnectionHandledAsync();
         using var peer = await server.StartWithAScriptRunningAsync();
         server.Clock.TimersCreated.TryRead(out var timer).Should().BeTrue("control: the connection has a limit");
 
         // Act
         script.LetGo();
-        var closed = await BoundedWait.EndsWithinAsync(peer.Closed, SignalTimeout);
+        var ended = await BoundedWait.EndsWithinAsync(handled, SignalTimeout);
         var released = timer!.DueAt is null;
         var escaped = Record.Exception(timer.Fire);
         UnobservedServerFaults.CollectDiscardedTasks();
@@ -217,7 +220,7 @@ public sealed class FastAgiServerConnectionLimitTests
         // Assert
         using (new AssertionScope())
         {
-            closed.Should().BeTrue();
+            ended.Should().BeTrue();
             timer.DueTime.Should().Be(Limit);
             released.Should().BeTrue("a connection that ended leaves no timer behind");
             escaped.Should().BeNull("what leaves a timer's callback ends the process");
@@ -362,6 +365,25 @@ public sealed class FastAgiServerConnectionLimitTests
         {
             await Server.StartAsync(TestContext.Current.CancellationToken);
             return await ConnectAsync();
+        }
+
+        /// <summary>
+        /// Ends when the handler of the first connection releases its client, the last thing it does. The peer sees the
+        /// connection closed before that, while the handler still holds its time limit. Called before the start.
+        /// </summary>
+        public Task FirstConnectionHandledAsync()
+        {
+            var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            TcpListener? listener = null;
+            Server.CreateListener = port => listener = new TcpListener(IPAddress.Loopback, port);
+            Server.AcceptOverride = async ct =>
+            {
+                var client = new ReleaseSignallingClient(await listener!.AcceptSocketAsync(ct));
+                _ = client.Released.ContinueWith(
+                    _ => handled.TrySetResult(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                return client;
+            };
+            return handled.Task;
         }
 
         /// <summary>Connects, and returns once this connection's script has registered its callbacks.</summary>
