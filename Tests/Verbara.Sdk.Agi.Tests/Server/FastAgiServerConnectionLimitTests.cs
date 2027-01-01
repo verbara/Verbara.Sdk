@@ -356,7 +356,7 @@ public sealed class FastAgiServerConnectionLimitTests
         private ITimer? _held;
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            _held = System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _held = System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); // thread-allow: RUNTIME-DISPATCH — stands in for the system's clock, in a child process
 
         public void LetTheTimerRunOut() => _held!.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
     }
