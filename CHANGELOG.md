@@ -907,7 +907,7 @@ and only closed it afterwards. Now a socket that arrives after the stop gave up 
 client reads from it, and one that arrived earlier is closed as part of giving up. NATS.Client.Core 3.4.1 still has the
 gap, so the fix applies to it too. No public API changes.
 
-### Fixed: a stopping NATS bridge sends the events it holds, or reports how many it gave up (#PRNUM)
+### Fixed: a stopping NATS bridge sends the events it holds, or reports how many it gave up (#839)
 
 When its host stopped, `NatsBridge` dropped the events still waiting for the broker, with no log line and no count. With the
 broker up it could also close its connection before the last events were written, after counting them as published. The stop
