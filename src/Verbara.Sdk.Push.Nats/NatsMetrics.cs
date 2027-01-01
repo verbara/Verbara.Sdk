@@ -24,10 +24,10 @@ internal sealed class NatsMetrics : IDisposable
         _meter = new Meter(MeterName, "1.0.0");
         EventsPublished = _meter.CreateCounter<long>(
             "asterisk.push.nats.events.published", EventsUnit,
-            "Push events successfully republished to NATS.");
+            "Push events handed to the NATS client for sending. Not a receipt: an event in flight when the connection breaks is counted here and can be lost.");
         EventsFailed = _meter.CreateCounter<long>(
             "asterisk.push.nats.events.failed", EventsUnit,
-            "Push events that failed to publish to NATS (serialize or network error).");
+            "Push events not known to have been handed to the NATS client: not serialized, refused by the client, or still waiting when the bridge stopped.");
         EventsReceived = _meter.CreateCounter<long>(
             "asterisk.push.nats.events.received", EventsUnit,
             "NATS messages successfully decoded and delivered to the local Push bus.");

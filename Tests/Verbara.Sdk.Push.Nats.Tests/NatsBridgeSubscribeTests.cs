@@ -196,7 +196,7 @@ public class NatsBridgeSubscribeTests
             logger.Messages.Where(IsSubscribingEntry).Should().ContainSingle(
                 "the bridge's own consume loop logged that it was subscribing, so the filter below is live");
 
-            var consume = async () => await bridge.ConsumeFromNatsAsync(filter, subOpts, new CancellationToken(canceled: true));
+            var consume = async () => await bridge.ConsumeFromNatsAsync(subscriber, filter, subOpts, new CancellationToken(canceled: true));
 
             using (new AssertionScope())
             {
