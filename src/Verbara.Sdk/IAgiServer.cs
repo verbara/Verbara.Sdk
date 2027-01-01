@@ -30,7 +30,8 @@ public interface IAgiServer : IAsyncDisposable
     /// it starts goes on running, and <see cref="State"/> can read <see cref="AgiServerState.Listening"/> when the stop returns.
     /// The stop runs the callbacks that scripts registered on their cancellation token. One that throws does not make the stop
     /// throw: the server stops, and the failure is logged. Only an <see cref="OutOfMemoryException"/> reaches the caller, inside
-    /// an <see cref="AggregateException"/>, once the server has stopped.
+    /// an <see cref="AggregateException"/>, once the server has stopped. An <c>async</c> callback that throws after its first
+    /// <c>await</c> is not covered: .NET raises that exception on the thread pool, where it ends the process.
     /// </summary>
     ValueTask StopAsync(CancellationToken cancellationToken = default);
 }

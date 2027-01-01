@@ -88,7 +88,8 @@ public sealed class FastAgiServer : IAgiServer
     /// <summary>
     /// Maximum time allowed for a single AGI connection/script execution. Default: 5 minutes. Zero or a negative value sets no
     /// limit. When it runs out, the token the script was given is cancelled, and what the callbacks registered on it throw is
-    /// logged at Error.
+    /// logged at Error. That does not cover an <c>async</c> callback that throws after its first <c>await</c>, which ends the
+    /// process.
     /// </summary>
     public TimeSpan ConnectionTimeout { get; set; } = TimeSpan.FromMinutes(5);
 

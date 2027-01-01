@@ -1160,6 +1160,9 @@ throw `AggregateException`, before the server had finished stopping: `State` sta
 `[AGI] A script's cancellation callback failed while the server was stopping`. An `OutOfMemoryException` from a callback
 still reaches the caller inside an `AggregateException`, once the server has stopped.
 
+**What it does not cover.** An `async` callback that throws after its first `await`: .NET raises that exception on the thread
+pool, where it still ends the process. Catch it inside the callback.
+
 **Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw.
 Nothing reports a compiler error.
 
@@ -1174,6 +1177,9 @@ cancelled at the same moment, that connection ends as usual, the server goes on 
 connection's callbacks are logged in one Error line:
 `[AGI] A script's cancellation callback failed when its connection's time limit ran out`. An `OutOfMemoryException` from a
 callback is logged in that line too: unlike a stop, a time limit has no caller to throw it to.
+
+**What it does not cover.** An `async` callback that throws after its first `await`: .NET raises that exception on the thread
+pool, where it still ends the process. Catch it inside the callback.
 
 **Who is affected.** Hosts with a script that calls `Register` on its `CancellationToken` with a callback that can throw,
 and that can last as long as `ConnectionTimeout`. Nothing reports a compiler error.
