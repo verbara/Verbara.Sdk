@@ -55,8 +55,16 @@ public interface IAgiScript
 /// <c>200 result=1 (a</c> and then <c>b)</c>). The rest of that value is still on the connection, ahead of every later
 /// reply. <c>AgiChannel.SendCommandAsync</c>, which reads one line per reply, then throws <c>AgiException</c> instead of
 /// returning the cut value, and throws it again, with nothing sent, for every later command on that channel. End the
-/// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/> and
-/// <see cref="DatabaseGetAsync"/> read such a value whole instead: see <see cref="GetVariableAsync"/>.
+/// script so the server closes the connection. <see cref="GetVariableAsync"/>, <see cref="GetFullVariableAsync"/>,
+/// <see cref="DatabaseGetAsync"/>, <see cref="ReceiveTextAsync"/> and <see cref="SpeechRecognizeAsync"/> read such a reply
+/// whole instead: see <see cref="GetVariableAsync"/>. So does <c>AgiChannel.SendCommandAsync</c> given a
+/// <c>SpeechRecognizeCommand</c>, a <c>ReceiveTextCommand</c> or a <c>GetDataCommand</c>.
+/// </para>
+/// <para>
+/// The call after a cancelled <see cref="GetDataAsync"/>, whichever method it is, first gets the channel back in step, as
+/// that method describes. So, besides what each method lists, that call can throw
+/// <c>AgiHangupException</c> when the connection ends meanwhile, or <c>AgiException</c> when Asterisk does not confirm in
+/// time, with its own command not sent. Cancelled meanwhile, it may have sent a fence, or two, and nothing else.
 /// </para>
 /// </remarks>
 public interface IAgiChannel
@@ -104,13 +112,15 @@ public interface IAgiChannel
     /// command's reply.
     /// </para>
     /// <para>
-    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing and
-    /// leaves the channel in step. Cancelling once it has been handed over, its flush included, or the connection closing
-    /// or failing before the echo arrives, leaves the channel out of step: the rest of the reply may still be on the
-    /// connection, so every later command throws <c>AgiException</c> with nothing sent, and the script should end. Up to
-    /// 2.11.x a read cancelled while it waited for its reply left the channel usable, and the next command read that
-    /// reply as its own. When the connection closes or fails (a reset) after the value's last line and a <c>HANGUP</c>
-    /// notice, <c>AgiHangupException</c> is thrown, carrying the failure, when there was one, as its inner exception.
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing of it and
+    /// leaves the channel in step, except in the call after a cancelled <see cref="GetDataAsync"/>: that call gets the channel
+    /// back in step first, so by then it may have sent a fence, or two, and the next call starts again. Cancelling once it has
+    /// been handed over, its flush included, or the connection closing or failing before the echo arrives, leaves the channel
+    /// out of step: the rest of the reply may still be on the connection, so every later command throws
+    /// <c>AgiException</c> with nothing sent, and the script should end. Up to 2.11.x a read cancelled while it waited
+    /// for its reply left the channel usable, and the next command read that reply as its own. When the connection
+    /// closes or fails (a reset) after the value's last line and a <c>HANGUP</c> notice, <c>AgiHangupException</c> is
+    /// thrown, carrying the failure, when there was one, as its inner exception.
     /// </para>
     /// <para>
     /// Known limits, measured on Asterisk 22, 23 and 24:
@@ -146,8 +156,8 @@ public interface IAgiChannel
     /// value comes back as CR LF).
     /// </description></item>
     /// <item><description>
-    /// <c>AgiChannel.SendCommandAsync</c> sends no fence: a <c>GET VARIABLE</c> sent through it reads one line, with the
-    /// limits described there.
+    /// <c>AgiChannel.SendCommandAsync</c> sends no fence for a value command: a <c>GET VARIABLE</c> sent through it, as
+    /// text or as a command object, reads one line, with the limits described there.
     /// </description></item>
     /// </list>
     /// </remarks>
@@ -290,6 +300,36 @@ public interface IAgiChannel
     /// Up to 2.11.x this method returned <c>ValueTask&lt;string&gt;</c>, the text after <c>result=</c>, so a timeout read
     /// like typed digits and an error read as <c>"-1"</c>.
     /// </para>
+    /// <para>
+    /// Asterisk sends the digits back unescaped, so a line feed among them splits the reply. <c>AgiChannel</c> fences the
+    /// read, as <see cref="GetVariableAsync"/> describes: it sends <c>GET DATA</c> and, once its reply line has been read,
+    /// <c>GET FULL VARIABLE "N"</c>, and reads up to the echo. A <c>HANGUP</c> notice between the two is recorded; any other
+    /// text there means the reply was split, and <c>AgiException</c> is thrown with the channel in step. A reply that is
+    /// not a <c>200</c> is answered without the fence. Up to 2.11.x a read sent one command, and the rest of a split reply
+    /// was read as the next command's reply.
+    /// </para>
+    /// <para>
+    /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing of it.
+    /// After that the read throws at once and nothing tells Asterisk to stop: its <c>GET DATA</c>, the prompt and the wait
+    /// for keys, goes on until the next command arrives or the read ends by itself. So the next call on the channel that
+    /// sends a command, whatever it is, first sends a fence of its own, drops every line up to its echo, and only then
+    /// sends its command. It waits up to 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if
+    /// it has not read the echo by then, that call and every later one throw <c>AgiException</c> and their commands are not
+    /// sent. If the connection closes or fails instead, that call throws <c>AgiHangupException</c> and every later one
+    /// <c>AgiException</c>. That call's own token ends its wait sooner, and the call after it starts again.
+    /// </para>
+    /// <para>
+    /// The keys the caller typed before the cancel are lost. A later read may return those typed after it, which was not
+    /// measured. To bound the wait and keep the keys, use <paramref name="timeout"/> instead. This holds for FastAGI, where
+    /// it was measured, on Asterisk 22.12.0, 23.6.0 and 24.0.0, that a command arriving during the read ends it with no
+    /// reply and loses its keys. The echo always came in time there, so the <c>AgiException</c> after 5 seconds is covered
+    /// by unit tests only. Nothing is promised for a channel over another transport. Up to 2.11.x the next command was sent
+    /// at once, and could read as its own the reply of a read that had just ended.
+    /// </para>
+    /// <para>
+    /// The connection closing or failing during the read itself, before the echo arrives, leaves the channel out of step, as
+    /// for <see cref="GetVariableAsync"/>: every later command throws <c>AgiException</c> with nothing sent.
+    /// </para>
     /// </remarks>
     /// <exception cref="System.ArgumentException">
     /// <paramref name="file"/> contains a line break (CR or LF), which would split the command into
@@ -298,6 +338,124 @@ public interface IAgiChannel
     /// line feed) is longer than 8191 bytes, the longest line Asterisk reads as one command.
     /// </exception>
     ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Send RECEIVE TEXT: wait for a text on the channel and return it whole, or <see langword="null"/> when none came.
+    /// </summary>
+    /// <param name="timeout">
+    /// How long Asterisk is told to wait, sent in whole milliseconds, the command's unit, rounded up: 1.5 ms sends
+    /// <c>2</c>. <see cref="TimeSpan.Zero"/> sends <c>0</c>, with which Asterisk does not wait: it replies that no text came
+    /// at once. The value sent is all that is promised: Asterisk ends the wait, and no minimum elapsed wait is promised.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the read. A cancel that lands once the command has been handed to the connection leaves the channel out of
+    /// step, as <see cref="GetVariableAsync"/> describes; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// </param>
+    /// <returns>
+    /// The text, its line feeds and carriage returns kept: everything between <c>200 result=1 (</c> and the last <c>)</c>
+    /// of the reply. An empty string for an empty text. <see langword="null"/> when Asterisk replied
+    /// <c>200 result=-1</c>, which it sends both when the timeout ran out and when the channel hung up; after a hang-up
+    /// <see cref="HangupNoticeReceived"/> is <see langword="true"/>.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Asterisk sends the text back unescaped, so a line feed in it splits the reply. <c>AgiChannel</c> fences the read, as
+    /// <see cref="GetVariableAsync"/> describes: it sends <c>RECEIVE TEXT</c>, then <c>GET FULL VARIABLE "N"</c>, and reads
+    /// up to the echo, with the same handling of a <c>HANGUP</c> notice, a cut reply, a cancellation and a closed
+    /// connection. A reply that is not a <c>200</c> is answered without the fence and throws <c>AgiException</c>
+    /// (<c>AgiHangupException</c> for a <c>511</c>), and so does a <c>200</c> of another form. The exceptions name the
+    /// command and the reason, not the text.
+    /// </para>
+    /// <para>
+    /// Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0 over PJSIP, a SIP <c>MESSAGE</c> that reached the channel during the
+    /// wait was not returned: the reply was <c>200 result=-1</c>.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentOutOfRangeException">
+    /// <paramref name="timeout"/> is negative, or longer than <see cref="int.MaxValue"/> milliseconds. Nothing is sent.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<string?> ReceiveTextAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "ReceiveTextAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
+
+    /// <summary>
+    /// Send SPEECH RECOGNIZE: play <paramref name="prompt"/>, listen for speech or a key, and return how the read ended
+    /// with the text of Asterisk's reply, whole.
+    /// </summary>
+    /// <param name="prompt">
+    /// The sound file to play, sent in double quotes with every <c>\</c> written as <c>\\</c> and every <c>"</c> as
+    /// <c>\"</c>. Pass the name itself, without quotes or escapes of your own.
+    /// </param>
+    /// <param name="timeout">
+    /// <para>
+    /// How long Asterisk is told to wait, sent in whole seconds, the command's unit, rounded up: 2.5 s sends <c>3</c>.
+    /// <see cref="TimeSpan.Zero"/> sends <c>0</c>, with which Asterisk waits with no time limit. The value sent is all that
+    /// is promised: Asterisk ends the wait, and no minimum elapsed wait is promised.
+    /// </para>
+    /// <para>
+    /// The time-out reply can come up to about a second before or after the whole-second value sent, counted from the
+    /// prompt's end. That is on top of the rounding: the value sent, not the <see cref="TimeSpan"/> given, is what the
+    /// second is counted from. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0, a sent value of <c>4</c> ended between
+    /// about 3.7 and 4.7 seconds after the prompt's nominal end. The early side follows from Asterisk counting whole
+    /// seconds of the clock; the late side was measured, not explained.
+    /// </para>
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the read. A cancel that lands once the command has been handed to the connection leaves the channel out of
+    /// step, as <see cref="GetVariableAsync"/> describes; to bound the wait and go on, use <paramref name="timeout"/>.
+    /// </param>
+    /// <returns>
+    /// The outcome (<see cref="AgiSpeechResult.Outcome"/>) and the text that follows it in the reply
+    /// (<see cref="AgiSpeechResult.Fields"/>), line feeds kept and not split into fields. With no <c>SPEECH CREATE</c>
+    /// before the read the outcome is <see cref="AgiSpeechOutcome.NotAttempted"/>, not an exception.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Asterisk sends the engine's text and grammar back unescaped, so a line feed in them splits the reply.
+    /// <c>AgiChannel</c> fences the read, as <see cref="GetVariableAsync"/> describes: it sends <c>SPEECH RECOGNIZE</c>,
+    /// then <c>GET FULL VARIABLE "N"</c>, and reads up to the echo. For <see cref="AgiSpeechOutcome.Speech"/> every line
+    /// before the echo is part of <see cref="AgiSpeechResult.Fields"/>; the other outcomes are one line, and any other line
+    /// after it throws <c>AgiException</c>, with the channel in step, as an echo that arrives inside a line does.
+    /// A cancellation and a closed connection are handled as in <see cref="GetVariableAsync"/>.
+    /// </para>
+    /// <para>
+    /// A line that is exactly <c>HANGUP</c>, right before the echo, is read as Asterisk's notice that the channel hung up: it
+    /// is recorded in <see cref="HangupNoticeReceived"/> and is not in <see cref="AgiSpeechResult.Fields"/>. That is so also
+    /// when the engine wrote it, as the last line of a grammar: on the connection the two are the same bytes.
+    /// </para>
+    /// <para>
+    /// A reply that is not a <c>200</c> is answered without the fence and throws <c>AgiException</c>
+    /// (<c>AgiHangupException</c> for a <c>511</c>), and so does a <c>200</c> in none of the command's forms. The exceptions
+    /// name the command and the reason, not the reply.
+    /// </para>
+    /// <para>
+    /// The command's offset argument is not sent. <c>SpeechRecognizeCommand.Offset</c>, through
+    /// <c>AgiChannel.SendCommandAsync</c>, sends it, with the same fence.
+    /// </para>
+    /// <para>
+    /// The default implementation throws <see cref="NotSupportedException"/> naming this method and sends nothing; the
+    /// SDK's <c>AgiChannel</c> implements it. It is a default member so an implementation that does not declare it still
+    /// compiles.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException"><paramref name="prompt"/> is <see langword="null"/>. Nothing is sent.</exception>
+    /// <exception cref="System.ArgumentException">
+    /// <paramref name="prompt"/> contains a line break (CR or LF) or a NUL character, or the command line (UTF-8, with the
+    /// line feed, measured after quoting and escaping) is longer than 8191 bytes. Nothing is sent.
+    /// </exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">
+    /// <paramref name="timeout"/> is negative, or longer than <see cref="int.MaxValue"/> seconds. Nothing is sent.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The implementation does not override this default member.</exception>
+    ValueTask<AgiSpeechResult> SpeechRecognizeAsync(string prompt, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "SpeechRecognizeAsync is not implemented by this IAgiChannel; the SDK's AgiChannel implements it.");
 
     /// <summary>
     /// Send DATABASE GET and return the value stored under <paramref name="family"/> and <paramref name="key"/> in
@@ -390,6 +548,10 @@ public interface IAgiChannel
     /// <c>EXEC</c> runs its application, while a command that needs a live channel (for example <c>CHANNEL STATUS</c>
     /// or <c>STREAM FILE</c>) is refused with status <c>511</c>, which <c>AgiChannel</c> throws as
     /// <c>AgiHangupException</c>.
+    /// </para>
+    /// <para>
+    /// This also turns <see langword="true"/> when a <c>511</c> is dropped by the call after a cancelled
+    /// <see cref="GetDataAsync"/>: that refusal answers the cancelled read, so it is not thrown, and it says the same.
     /// </para>
     /// <para>
     /// The default implementation returns <see langword="false"/>, for an implementation that does not read the

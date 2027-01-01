@@ -25,6 +25,7 @@ each one reaches and what to do. The [CHANGELOG](../../CHANGELOG.md) has the ful
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Asterisk's `HANGUP` notice is no longer read as a reply](#asterisks-hangup-notice-is-no-longer-read-as-a-reply) | new member, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`StreamFileAsync` returns `'\0'` when no key stopped the file](#streamfileasync-returns-0-when-no-key-stopped-the-file) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`GetDataAsync` returns the digits and whether the read timed out](#getdataasync-returns-the-digits-and-whether-the-read-timed-out) | return type, new exception, behaviour, BREAKING |
+| `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Digits, text and speech reads are fenced, and text and speech have methods of their own](#digits-text-and-speech-reads-are-fenced-and-text-and-speech-have-methods-of-their-own) | wire, new members, new exception, behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi`, `Verbara.Sdk.Activities` | [`GetVariableAsync` returns `null` for a variable with no value](#getvariableasync-returns-null-for-a-variable-with-no-value) | nullable return, behaviour, BREAKING (nullable warnings only) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [`SetVariableAsync` quotes and escapes the name and value for you](#setvariableasync-quotes-and-escapes-the-name-and-value-for-you) | behaviour, BREAKING (no compiler error) |
 | `Verbara.Sdk`, `Verbara.Sdk.Agi` | [Every AGI command sends your text quoted and escaped](#every-agi-command-sends-your-text-quoted-and-escaped) | behaviour, BREAKING (no compiler error) |
@@ -738,7 +739,7 @@ line feed that ends the reply's last line is dropped as part of the line ending;
 including one before a line feed inside the value (`a`, CR LF, `b` comes back as `a`, CR LF, `b`). Asterisk ends its
 lines with a line feed alone. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
 
-Raw `SendCommandAsync` is not fenced. A `200` reply whose value in parentheses does not end on its line throws
+Raw `SendCommandAsync` does not fence a value command. A `200` reply whose value in parentheses does not end on its line throws
 `AgiException`, and the channel is then out of step: every later call throws `AgiException` with nothing sent. A
 value whose first line ends in `)` still looks like a whole reply there.
 
@@ -746,14 +747,14 @@ value whose first line ends in `)` still looks like a whole reply there.
 
 - Scripts that read values through the three methods: nothing to change; a value with line feeds arrives whole.
 - Scripts that send `GET VARIABLE`, `GET FULL VARIABLE` or `DATABASE GET` through `SendCommandAsync`: move them to
-  the typed methods.
+  `GetVariableAsync`, `GetFullVariableAsync` or `DatabaseGetAsync`.
 - Tests that answer the SDK with a scripted or recorded FastAGI peer: each value read sends one more command, and
   the peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received.
 - Code that cancels a value read: a cancel after the command was handed to the connection, or a connection that
   closes during the read, leaves the channel out of step, as a cut reply does. In 2.11.x the next command was sent.
 - No signature changes, so nothing reports at compile time.
 
-**What to do.** Read values with the typed methods. In a scripted peer, echo each fence. A script that cancels a value
+**What to do.** Read values with those three methods. In a scripted peer, echo each fence. A script that cancels a value
 read should end the session. Where `SendCommandAsync` must be used for a value command, catch `AgiException` and end
 the script.
 
@@ -876,6 +877,84 @@ An `IAgiChannel` of your own changes its signature to
 `ValueTask<AgiDigitsResult> GetDataAsync(string file, int timeout = 0, int maxDigits = 0, CancellationToken cancellationToken = default)`.
 It may also implement `DatabaseGetAsync`, a default interface member: leaving it out still compiles, and the default
 throws `NotSupportedException`.
+
+### Digits, text and speech reads are fenced, and text and speech have methods of their own
+
+**What changed.** Asterisk does not escape what it puts in the replies to `GET DATA`, `RECEIVE TEXT` and
+`SPEECH RECOGNIZE`, so a line feed in a received text, in a speech engine's result or among the digits splits the reply,
+and up to 2.11.x the next command read the rest as its own reply. That a `GET DATA` reply splits was measured with an IAX2
+peer that sent a line feed as a key, on Asterisk 22.12.0, 23.6.0 and 24.0.0. In 2.12.0 these reads send the same second
+command as the
+[value reads](#value-reads-return-a-value-holding-line-feeds-whole-raw-sendcommandasync-still-stops-on-one),
+`GET FULL VARIABLE "N"` with a new random N, and read up to Asterisk's echo `200 result=1 (N)`:
+
+| Call | 2.11.x | 2.12.0 |
+|---|---|---|
+| `GetDataAsync` | one command | two commands; digits split by a line feed throw `AgiException`, and the channel stays in step |
+| `ReceiveTextAsync(timeout)` | did not exist | returns the text whole, `""` for an empty text and `null` when no text came |
+| `SpeechRecognizeAsync(prompt, timeout)` | did not exist | returns an `AgiSpeechResult`: `Outcome` says how the read ended, `Fields` is the rest of the reply, whole |
+| `SendCommandAsync` with a `GetDataCommand`, `ReceiveTextCommand` or `SpeechRecognizeCommand` | one command; the first line only | two commands; every line of the reply is in `AgiReply.RawLine`, joined by line feeds |
+| `SendCommandAsync` with the same command as a string | one command; the first line only | not fenced: one command and the first line only, as in 2.11.x, except that a `RECEIVE TEXT` reply whose first line has no `)` after its `(` (a text with a line feed) throws `AgiException` and stops the channel |
+
+Both new methods take a `TimeSpan` and send it in the unit of their command, rounded up: whole seconds for
+`SPEECH RECOGNIZE`, milliseconds for `RECEIVE TEXT`. `TimeSpan.Zero` waits with no time limit in the first and returns at
+once in the second. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
+
+**Who is affected.**
+
+- Tests that answer the SDK with a scripted or recorded FastAGI peer: each of these reads sends one more command, and the
+  peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received. A peer that does not
+  answer it leaves the read waiting. After a cancelled digits read, the first command of the next call is a fence too,
+  and it must be echoed the same way.
+- Code that cancels a digits read (`GetDataAsync`, or a `GetDataCommand` through `SendCommandAsync`): the cancel returns
+  at once and sends nothing to Asterisk, whose read, its prompt included, goes on until the next command arrives or it
+  ends by itself. The next call, whatever it is, first sends a fence and drops every line up to its echo. It waits up to
+  250 ms for the echo and then, with a second fence, up to 5 seconds; if it has not read the echo by then, that call and
+  every later one throw `AgiException`. Keys typed before the cancel are lost. A later read may return keys typed after
+  it; that was not measured. In 2.11.x the next command was sent at once: when it arrived during the wait it read its
+  own reply, and when it arrived just after the read had ended by itself it could read that read's reply. Measured over
+  FastAGI on the three versions above: a command that arrives during the read ends it with no reply and loses the keys
+  already typed, and after a cancelled `GetDataAsync` the next `GetVariableAsync` or `GetDataAsync` read its own reply.
+  The echo always came in time there, so the `AgiException` after 5 seconds is covered by unit tests only. Other
+  transports were not measured.
+- Code that cancels a text or speech read (`ReceiveTextAsync`, `SpeechRecognizeAsync`, or a `ReceiveTextCommand` or
+  `SpeechRecognizeCommand` through `SendCommandAsync`): a cancel after the command was handed to the connection leaves the
+  channel out of step, also while the command still waits for the caller. Every later call then throws `AgiException` with
+  nothing sent. In 2.11.x, with those two command classes, the next command was sent and read the reply of the cancelled
+  one.
+- Code that cancels one of the three commands sent as a string: unchanged. The next command is sent with no fence, and it
+  can read the reply of the cancelled one.
+- A connection that closes during one of these reads leaves the channel out of step: every later call throws
+  `AgiException` with nothing sent.
+- Code that sends one of the three command classes: `RawLine` can now hold line feeds, and so can `Extra` (the text of
+  `RECEIVE TEXT`) and `Result` (the digits of `GET DATA`).
+- An `IAgiChannel` of your own compiles unchanged: `ReceiveTextAsync` and `SpeechRecognizeAsync` are default interface
+  members that throw `NotSupportedException` until you implement them.
+- No signature changes, so nothing reports at compile time.
+
+**What to do.** In a scripted peer, echo each fence. Let the command's own timeout end a read instead of cancelling it.
+End the session after you cancel a text or speech read; after a cancelled digits read you can go on. Replace a
+`RECEIVE TEXT` or `SPEECH RECOGNIZE` sent through `SendCommandAsync` with the new method; keep `SpeechRecognizeCommand` where you need its `Offset`. `ReceiveTextAsync` does not receive every kind of
+text: measured on the same three versions over PJSIP, a SIP `MESSAGE` that reached the channel during the wait was not
+returned, and Asterisk replied `200 result=-1`, which the method returns as `null`. Before (2.11.x):
+
+<!-- skip-doc-snippet -->
+```csharp
+var reply = await channel.SendCommandAsync(new ReceiveTextCommand { Timeout = 5000 }, cancellationToken);
+var text = reply.Extra; // the text up to its first `)` or line feed
+```
+
+After:
+
+<!-- skip-doc-snippet -->
+```csharp
+var text = await channel.ReceiveTextAsync(TimeSpan.FromSeconds(5), cancellationToken);
+if (text is null) return; // no text came, or the caller hung up
+```
+
+For speech, test `Outcome` before you read `Fields`. `AgiSpeechOutcome.NotAttempted` means that Asterisk did not try,
+because no `SPEECH CREATE` came before the read or the channel's read format could not be set: repeating the read does not
+help. `Fields` is not split into its fields, because Asterisk does not escape a `"` in the engine's text.
 
 ### `GetVariableAsync` returns `null` for a variable with no value
 

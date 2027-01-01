@@ -400,6 +400,35 @@ public sealed class FastAgiServerTests : IAsyncLifetime
         seen.Should().BeOfType<AgiHangupException>("the value and a HANGUP notice were read before the reset");
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task HandleConnection_ShouldEndTheNextCallAsAHangup_WhenAsteriskResetsTheConnectionAfterACancelledDigitsRead()
+    {
+        // A real socket: the script cancels a digits read and reads a variable; the far end reads that call's fence and
+        // resets the connection (linger 0) instead of echoing it. Whether the transport reports a failure or a clean end
+        // is not asserted.
+        var ct = TestContext.Current.CancellationToken;
+        var thrown = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancelRead = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var strategy = Substitute.For<IMappingStrategy>();
+        strategy.Resolve(Arg.Any<AgiRequest>()).Returns(new CancelledDigitsScript(thrown, cancelRead.Token));
+        _sut = new FastAgiServer(0, strategy, NullLogger<FastAgiServer>.Instance);
+        await _sut.StartAsync(ct);
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, _sut.BoundPort, ct);
+        var stream = client.GetStream();
+        using var lines = new StreamReader(stream, System.Text.Encoding.UTF8, false, 1024, leaveOpen: true);
+        await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(AgiRequestHeaders), ct);
+        (await lines.ReadLineAsync(ct).AsTask().WaitAsync(SignalTimeout, ct)).Should().Be("GET DATA \"beep\"");
+        await cancelRead.CancelAsync();
+        (await lines.ReadLineAsync(ct).AsTask().WaitAsync(SignalTimeout, ct)).Should().StartWith("GET FULL VARIABLE \"", "the next call sends a fence first");
+        client.Client.LingerState = new LingerOption(true, 0);
+        client.Client.Close();
+
+        var seen = await thrown.Task.WaitAsync(SignalTimeout, ct);
+        seen.Should().BeOfType<AgiHangupException>();
+    }
+
     // ------------------------------------------------------------------------------------ helpers
 
     /// <summary>
@@ -492,6 +521,33 @@ public sealed class FastAgiServerTests : IAsyncLifetime
             try
             {
                 await channel.GetFullVariableAsync("${V}", cancellationToken: cancellationToken);
+                thrown.TrySetResult(null);
+            }
+            catch (Exception ex)
+            {
+                thrown.TrySetResult(ex);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>A script whose digits read is cancelled, then reads a variable and reports what that read threw.</summary>
+    private sealed class CancelledDigitsScript(TaskCompletionSource<Exception?> thrown, CancellationToken readToken) : IAgiScript
+    {
+        public async ValueTask ExecuteAsync(IAgiChannel channel, IAgiRequest request, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await channel.GetDataAsync("beep", cancellationToken: readToken);
+            }
+            catch (OperationCanceledException) when (readToken.IsCancellationRequested)
+            {
+                // What this script does: it gives up on the digits and goes on.
+            }
+
+            try
+            {
+                await channel.GetVariableAsync("CELLMARK", cancellationToken);
                 thrown.TrySetResult(null);
             }
             catch (Exception ex)

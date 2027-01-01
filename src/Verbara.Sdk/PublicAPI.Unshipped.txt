@@ -3,6 +3,8 @@ Verbara.Sdk.IAgiChannel.GetFullVariableAsync(string! expression, string? channel
 *REMOVED*Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Verbara.Sdk.IAgiChannel.GetDataAsync(string! file, int timeout = 0, int maxDigits = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AgiDigitsResult!>
 Verbara.Sdk.IAgiChannel.DatabaseGetAsync(string! family, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.IAgiChannel.ReceiveTextAsync(System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Verbara.Sdk.IAgiChannel.SpeechRecognizeAsync(string! prompt, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Verbara.Sdk.AgiSpeechResult!>
 Verbara.Sdk.AgiDigitsResult
 Verbara.Sdk.AgiDigitsResult.<Clone>$() -> Verbara.Sdk.AgiDigitsResult!
 Verbara.Sdk.AgiDigitsResult.AgiDigitsResult(string! Digits, bool TimedOut) -> void
@@ -17,6 +19,25 @@ override Verbara.Sdk.AgiDigitsResult.GetHashCode() -> int
 override Verbara.Sdk.AgiDigitsResult.ToString() -> string!
 static Verbara.Sdk.AgiDigitsResult.operator !=(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool
 static Verbara.Sdk.AgiDigitsResult.operator ==(Verbara.Sdk.AgiDigitsResult? left, Verbara.Sdk.AgiDigitsResult? right) -> bool
+Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechOutcome.Speech = 0 -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechOutcome.Digit = 1 -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechOutcome.Timeout = 2 -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechOutcome.Hangup = 3 -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechOutcome.NotAttempted = 4 -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechResult
+Verbara.Sdk.AgiSpeechResult.<Clone>$() -> Verbara.Sdk.AgiSpeechResult!
+Verbara.Sdk.AgiSpeechResult.AgiSpeechResult() -> void
+Verbara.Sdk.AgiSpeechResult.Equals(Verbara.Sdk.AgiSpeechResult? other) -> bool
+Verbara.Sdk.AgiSpeechResult.Fields.get -> string!
+Verbara.Sdk.AgiSpeechResult.Fields.init -> void
+Verbara.Sdk.AgiSpeechResult.Outcome.get -> Verbara.Sdk.AgiSpeechOutcome
+Verbara.Sdk.AgiSpeechResult.Outcome.init -> void
+override Verbara.Sdk.AgiSpeechResult.Equals(object? obj) -> bool
+override Verbara.Sdk.AgiSpeechResult.GetHashCode() -> int
+override Verbara.Sdk.AgiSpeechResult.ToString() -> string!
+static Verbara.Sdk.AgiSpeechResult.operator !=(Verbara.Sdk.AgiSpeechResult? left, Verbara.Sdk.AgiSpeechResult? right) -> bool
+static Verbara.Sdk.AgiSpeechResult.operator ==(Verbara.Sdk.AgiSpeechResult? left, Verbara.Sdk.AgiSpeechResult? right) -> bool
 Verbara.Sdk.AmiConnectionSnapshot
 Verbara.Sdk.AmiConnectionSnapshot.AmiConnectionSnapshot() -> void
 Verbara.Sdk.AmiConnectionSnapshot.AmiConnectionSnapshot(Verbara.Sdk.Enums.AmiConnectionState state, long? sessionNumber) -> void

@@ -197,17 +197,19 @@ public sealed class AgiChannelUnclosedValueTests
         (await replay.SentCommandsAsync()).Should().Equal(["GET VARIABLE V"]);
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public async Task GetDataAsync_ShouldThrowAgiException_WhenItsParenthesisedFieldDoesNotClose()
     {
-        // Written for the test, not captured: the rule is the reply's, not GET VARIABLE's, so a cut GET DATA reply
-        // throws as well.
+        // Written for the test, not captured: a fenced read reads to the echo, so a cut GET DATA reply is refused as one
+        // that carries no digits, and leaves nothing on the connection for the next command.
         var ct = TestContext.Current.CancellationToken;
-        var replay = await AgiExecCapture.OverRepliesAsync("200 result=12 (timeout\n", ct);
+        var replay = await AgiExecCapture.OverRepliesAsync(
+            $"200 result=12 (timeout\n{AgiExecCapture.Fence}\n200 result=1 (alive)\n{AgiExecCapture.Fence}\n", ct);
 
         var act = async () => await replay.Channel.GetDataAsync("beep", cancellationToken: ct);
 
-        (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("does not end on its line");
+        (await act.Should().ThrowExactlyAsync<AgiException>()).Which.Message.Should().Contain("carries no digits");
+        (await replay.Channel.GetVariableAsync("CELLMARK", ct)).Should().Be("alive", "the channel is in step");
     }
 
     /// <summary>

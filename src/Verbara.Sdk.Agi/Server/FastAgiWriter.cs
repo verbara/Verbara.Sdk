@@ -58,6 +58,32 @@ public sealed class FastAgiWriter
     /// </summary>
     internal void BufferCommand(string command, CancellationToken ct)
     {
+        ThrowIfLineBreakOrNul(command);
+
+        // Checked before any byte is advanced: a flush that sees the token cancelled commits nothing, and the bytes it
+        // leaves behind would go out with the next command.
+        ct.ThrowIfCancellationRequested();
+
+        var bytes = LineBytes(command);
+        var span = _writer.GetSpan(bytes);
+
+        var written = Encoding.UTF8.GetBytes(command, span);
+        span[written] = (byte)'\n';
+
+        _writer.Advance(written + 1);
+    }
+
+    /// <summary>
+    /// Checks <paramref name="command"/> as <see cref="BufferCommand"/> does, with its exceptions, and hands nothing over.
+    /// </summary>
+    internal static void CheckCommand(string command)
+    {
+        ThrowIfLineBreakOrNul(command);
+        _ = LineBytes(command);
+    }
+
+    private static void ThrowIfLineBreakOrNul(string command)
+    {
         // The NUL check is a second pass over the command and is all this guard costs: the length check reuses the
         // byte count the write needs anyway. One IndexOfAny('\r', '\n', '\0') pass instead was measured no cheaper on
         // a 1 KiB command and slower on an 8 KiB one, so the CR/LF and NUL searches stay separate.
@@ -65,21 +91,15 @@ public sealed class FastAgiWriter
             ThrowLineBreakInCommand(nameof(command));
         if (command.AsSpan().Contains('\0'))
             ThrowNulInCommand(nameof(command));
+    }
 
-        // Checked before any byte is advanced: a flush that sees the token cancelled commits nothing, and the bytes it
-        // leaves behind would go out with the next command.
-        ct.ThrowIfCancellationRequested();
-
+    /// <summary>The bytes of <paramref name="command"/>'s line in UTF-8, its line feed included; throws when Asterisk would not read them as one command.</summary>
+    private static int LineBytes(string command)
+    {
         var bytes = Encoding.UTF8.GetByteCount(command) + 1; // +1 for \n
         if (bytes > MaxLineBytes)
             ThrowCommandTooLong(nameof(command), bytes);
-
-        var span = _writer.GetSpan(bytes);
-
-        var written = Encoding.UTF8.GetBytes(command, span);
-        span[written] = (byte)'\n';
-
-        _writer.Advance(written + 1);
+        return bytes;
     }
 
     /// <summary>Flushes the lines <see cref="BufferCommand"/> handed over.</summary>

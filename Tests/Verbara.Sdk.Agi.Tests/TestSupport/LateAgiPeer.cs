@@ -33,13 +33,14 @@ internal sealed class LateAgiPeer : IAsyncDisposable
     /// its default scheduling: one told to ignore contexts would hide the writer's own await.
     /// </param>
     /// <param name="holdsAnswers">Whether the peer answers nothing until <see cref="AnswerLate"/>.</param>
-    public LateAgiPeer(Func<string, string> reply, bool behind = false, bool holdsAnswers = false)
+    /// <param name="time">The channel's clock; the system's when <see langword="null"/>.</param>
+    public LateAgiPeer(Func<string, string> reply, bool behind = false, bool holdsAnswers = false, TimeProvider? time = null)
     {
         _reply = reply;
         _commands = behind ? new Pipe(new PipeOptions(pauseWriterThreshold: 2, resumeWriterThreshold: 1)) : new Pipe();
         if (!holdsAnswers)
             _answers.TrySetResult();
-        Channel = new AgiChannel(new FastAgiWriter(_commands.Writer), new FastAgiReader(_replies.Reader));
+        Channel = new AgiChannel(new FastAgiWriter(_commands.Writer), new FastAgiReader(_replies.Reader)) { TimeProvider = time ?? TimeProvider.System };
         _served = Task.Run(ServeAsync);
     }
 
