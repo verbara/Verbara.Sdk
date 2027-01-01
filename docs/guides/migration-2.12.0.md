@@ -1832,6 +1832,12 @@ originate whose far end answered also adds a `sessions.talk_time` sample, and co
 `HangupCause == HangupCause.NotDefined`: an application that fails can leave its channel with cause 0 as well, and the
 hang-up alone does not tell it from one that returned. A dialplan that ends in `Hangup()` reports cause 16.
 
+**If you run a voice bot over `AudioSocket()`**, check those calls. Asterisk gives up on an `AudioSocket()` that sees no audio
+in either direction for 2 seconds: a silent caller (a muted phone, silence suppression) and a bot that sends nothing. The
+application fails, the dialplan does not go on, and the channel hangs up with cause 0 (on Asterisk 22.12.0, 23.6.0 and 24.0.0).
+Such a call counted as `Failed` up to 2.11.x and now counts as `Completed`, so an alert on `sessions.failed` no longer sees it. Alert
+on `Completed` with `NotDefined` instead, or on Asterisk's own log line, `Reached timeout after 2000 ms of no activity`.
+
 ### A call whose other party leaves is left alone
 
 **What changed.** The new state `CallSessionState.LeftAlone` (value 11, after `TimedOut`, so no other value moves) and
