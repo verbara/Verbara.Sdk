@@ -19,7 +19,7 @@ namespace Verbara.Sdk.Agi.Tests.Server;
 /// </summary>
 /// <remarks>
 /// The clock is fake, and it runs a timer's callback on the thread that moves it, so what would have ended the process is what
-/// <see cref="ManualTimeProvider.Advance"/> throws. The first test uses the real clock, in a process of its own.
+/// <see cref="ManualTimeProvider.Advance"/> throws. The first test uses a real timer, in a process of its own.
 /// </remarks>
 public sealed class FastAgiServerConnectionLimitTests
 {
@@ -332,18 +332,33 @@ public sealed class FastAgiServerConnectionLimitTests
     {
         using var script = new LimitedScript(static () => new InvalidOperationException("the script's callback"));
         var logger = new AloneLog(Enum.Parse<OnTheLine>(scenario));
-        await using var server = new FastAgiServer(0, script, logger) { ConnectionTimeout = TimeSpan.FromMilliseconds(100) };
+        var clock = new HeldTimeProvider();
+        await using var server = new FastAgiServer(0, script, logger, clock) { ConnectionTimeout = Limit };
         await server.StartAsync();
         using var peer = await AgiScriptPeer.ConnectAsync(server.BoundPort, CancellationToken.None);
+
+        // A limit that ran out before the script registered its callback would run it inside the script, not on the timer.
+        var ran = await script.EnteredAsync(SignalTimeout);
+        clock.LetTheTimerRunOut();
         await logger.Asked.WaitAsync(SignalTimeout);
         await peer.Closed.WaitAsync(SignalTimeout);
 
         server.ConnectionTimeout = TimeSpan.Zero;
-        var ran = await script.EnteredAsync(SignalTimeout);
         using var next = await AgiScriptPeer.ConnectAsync(server.BoundPort, CancellationToken.None);
         ran &= await script.EnteredAsync(SignalTimeout);
         script.LetGo();
         return ran ? WentOn : "a script did not run";
+    }
+
+    /// <summary>The system's timers, one of them held until it is told to run out, so its callback runs on a real timer's thread.</summary>
+    private sealed class HeldTimeProvider : TimeProvider
+    {
+        private ITimer? _held;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            _held = System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+        public void LetTheTimerRunOut() => _held!.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>A started server on a fake clock. Its disposal ends it whatever the test found.</summary>
