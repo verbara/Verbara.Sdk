@@ -310,20 +310,21 @@ public interface IAgiChannel
     /// </para>
     /// <para>
     /// Cancelling <paramref name="cancellationToken"/> before the command is handed to the connection sends nothing of it.
-    /// After that the read throws at once, but Asterisk does not stop: it goes on playing the file and waiting for keys until the
-    /// next command arrives or the read ends by itself. So the next call on the channel that sends a command, whatever it is,
-    /// first sends a fence of its own, drops every line up to its echo, and only then sends its command. It waits up to
-    /// 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if it has not read the echo by then, that
-    /// call and every later one throw <c>AgiException</c> and their commands are not sent. If the connection closes or fails instead,
-    /// that call throws <c>AgiHangupException</c> and every later one <c>AgiException</c>. That call's own token ends its wait
-    /// sooner, and the call after it starts again.
+    /// After that the read throws at once and nothing tells Asterisk to stop: its <c>GET DATA</c>, the prompt and the wait
+    /// for keys, goes on until the next command arrives or the read ends by itself. So the next call on the channel that
+    /// sends a command, whatever it is, first sends a fence of its own, drops every line up to its echo, and only then
+    /// sends its command. It waits up to 250 milliseconds for the echo and then, with a second fence, up to 5 seconds; if
+    /// it has not read the echo by then, that call and every later one throw <c>AgiException</c> and their commands are not
+    /// sent. If the connection closes or fails instead, that call throws <c>AgiHangupException</c> and every later one
+    /// <c>AgiException</c>. That call's own token ends its wait sooner, and the call after it starts again.
     /// </para>
     /// <para>
-    /// The keys the caller typed before the cancel are lost, and those typed after it can be returned by a later read. To
-    /// bound the wait and keep the keys, use <paramref name="timeout"/> instead. This holds for FastAGI, where it was
-    /// measured, on Asterisk 22.12.0, 23.6.0 and 24.0.0, that a command arriving during the read ends it with no reply and
-    /// loses its keys; nothing is promised for a channel over another transport. Up to 2.11.x the next command was sent at
-    /// once, and could read as its own the reply of a read that had just ended.
+    /// The keys the caller typed before the cancel are lost. A later read may return those typed after it, which was not
+    /// measured. To bound the wait and keep the keys, use <paramref name="timeout"/> instead. This holds for FastAGI, where
+    /// it was measured, on Asterisk 22.12.0, 23.6.0 and 24.0.0, that a command arriving during the read ends it with no
+    /// reply and loses its keys. The echo always came in time there, so the <c>AgiException</c> after 5 seconds is covered
+    /// by unit tests only. Nothing is promised for a channel over another transport. Up to 2.11.x the next command was sent
+    /// at once, and could read as its own the reply of a read that had just ended.
     /// </para>
     /// <para>
     /// The connection closing or failing during the read itself, before the echo arrives, leaves the channel out of step, as

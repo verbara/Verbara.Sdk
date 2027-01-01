@@ -904,14 +904,17 @@ once in the second. Measured on Asterisk 22.12.0, 23.6.0 and 24.0.0.
   peer must answer `GET FULL VARIABLE "N"` with `200 result=1 (N)`, echoing the N it received. A peer that does not
   answer it leaves the read waiting. After a cancelled digits read, the first command of the next call is a fence too,
   and it must be echoed the same way.
-- Code that cancels a digits read (`GetDataAsync`, or a `GetDataCommand` through `SendCommandAsync`): the cancel returns at
-  once, and the prompt goes on until the next command arrives or the read ends by itself. The next call, whatever it is,
-  first sends a fence and drops every line up to its echo. It waits up to 250 ms for the echo and then, with a second
-  fence, up to 5 seconds; if it has not read the echo by then, that call and every later one throw `AgiException`. Keys
-  typed before the cancel are lost, and keys typed after it can be returned by a later read. In 2.11.x the next command was sent at
-  once: when it arrived during the wait it read its own reply, and when it arrived just after the read had ended by itself
-  it could read that read's reply. Measured over FastAGI on the three versions above: a command that arrives during the
-  read ends it with no reply and loses the keys already typed. Other transports were not measured.
+- Code that cancels a digits read (`GetDataAsync`, or a `GetDataCommand` through `SendCommandAsync`): the cancel returns
+  at once and sends nothing to Asterisk, whose read, its prompt included, goes on until the next command arrives or it
+  ends by itself. The next call, whatever it is, first sends a fence and drops every line up to its echo. It waits up to
+  250 ms for the echo and then, with a second fence, up to 5 seconds; if it has not read the echo by then, that call and
+  every later one throw `AgiException`. Keys typed before the cancel are lost. A later read may return keys typed after
+  it; that was not measured. In 2.11.x the next command was sent at once: when it arrived during the wait it read its
+  own reply, and when it arrived just after the read had ended by itself it could read that read's reply. Measured over
+  FastAGI on the three versions above: a command that arrives during the read ends it with no reply and loses the keys
+  already typed, and after a cancelled `GetDataAsync` the next `GetVariableAsync` or `GetDataAsync` read its own reply.
+  The echo always came in time there, so the `AgiException` after 5 seconds is covered by unit tests only. Other
+  transports were not measured.
 - Code that cancels a text or speech read (`ReceiveTextAsync`, `SpeechRecognizeAsync`, or a `ReceiveTextCommand` or
   `SpeechRecognizeCommand` through `SendCommandAsync`): a cancel after the command was handed to the connection leaves the
   channel out of step, also while the command still waits for the caller. Every later call then throws `AgiException` with
