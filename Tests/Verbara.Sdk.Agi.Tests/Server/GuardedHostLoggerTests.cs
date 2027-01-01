@@ -76,6 +76,24 @@ public sealed class GuardedHostLoggerTests
     }
 
     [Fact]
+    public void Log_ShouldLoseTheLineOnly_WhenAProviderRunsOutOfMemoryAndTheLoggingLibraryWrapsIt()
+    {
+        // Arrange
+#pragma warning disable CA2201, MA0012 // What a provider that runs out of memory leaves of itself by the time it gets here.
+        var failure = new AggregateException(new OutOfMemoryException());
+#pragma warning restore CA2201, MA0012
+        var host = new HostLogger { Failure = failure };
+        var sut = new GuardedHostLogger(host);
+
+        // Act
+        var write = () => sut.Log(LogLevel.Error, default, "state", null, static (state, _) => state);
+
+        // Assert
+        write.Should().NotThrow();
+        host.Calls.Should().Be(1, "the host's logger was asked for the line");
+    }
+
+    [Fact]
     public void EveryCall_ShouldReachTheHostsLoggerUnchanged_WhenItDoesNotThrow()
     {
         // Arrange

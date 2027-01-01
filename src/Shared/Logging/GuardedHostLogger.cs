@@ -9,7 +9,9 @@ namespace Verbara.Sdk.Shared.Logging;
 /// <remarks>
 /// It stands in the logger's place, so no line a server writes, or that a session or channel it hands the logger to
 /// writes, can be left unguarded. A lost line is not reported: there is nowhere left to report it.
-/// <see cref="OutOfMemoryException"/> is not caught. The file is compiled into each package whose servers use it.
+/// An <see cref="OutOfMemoryException"/> thrown as such is not caught. One raised inside a log provider arrives wrapped by the
+/// logging library in an <see cref="AggregateException"/>, and costs the line. The file is compiled into each package whose
+/// servers use it.
 /// </remarks>
 internal sealed class GuardedHostLogger : ILogger
 {
