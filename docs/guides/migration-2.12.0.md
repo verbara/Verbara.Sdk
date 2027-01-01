@@ -1586,7 +1586,8 @@ names, since each release publishes only one of them.
 **What changed.** When Asterisk reports a successful attended transfer (`AttendedTransfer` with `Result: Success` and
 `DestType: Bridge`) whose destination bridge already holds two or more of the call's channels, the call goes back to
 `Connected` at the transfer itself: one `CallTransferredEvent`, then one `CallConnectedEvent` with the same timestamp
-and a `WaitTime` of zero. The destination is already in the bridge when Asterisk reports the transfer, and nothing
+and a `WaitTime` of zero. That connection names no member, so `CallSession.AgentId` and `AgentInterface` are `null`
+after it. The destination is already in the bridge when Asterisk reports the transfer, and nothing
 after the report announces a connection, so up to 2.11.x the call stayed `Transferring` for the rest of its life and
 ended `Failed`, with the hang-up cause it read (normally 16). In 2.12.0 it ends as a connected call does: `Completed`
 when its legs clear normally. The return to connected is a connection, not a resume, and raises no
@@ -1744,6 +1745,8 @@ dialplan with nobody else. A call enters it in two ways, each announced by one `
 
 While left alone, an answer of the caller's channel, a hold, an end of hold or an entry into a bridge where nobody is
 moves no state and publishes nothing. A hold reported while left alone counts in `HoldTime`, and so lowers `TalkTime`.
+A return to `Connected` by a dial or a bridge names no member, so `CallSession.AgentId` and `AgentInterface` are `null`
+after it.
 The call leaves the state when:
 
 | Report | New state | Notification |
@@ -1775,8 +1778,9 @@ The engine tells you which applies, per server, from what arrives, without sendi
 `ICallSessionManager.GetDialplanStepReception(serverId)` returns a `DialplanStepReceptionInfo` whose `Reception` is
 `NotYetObserved` after each login and when another server is attached under the id, `Receiving` once a dialplan step
 arrives on that AMI session, and `NotReceiving` when a caller that arrived ringing on that session entered a bridge with
-no step before it. `PreviousSessionReception` keeps the last value an earlier session verified. The first
-`NotReceiving` of a server is logged once at `Warning` (EventId 22, `DialplanStepsMissing`): `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
+no step before it. `PreviousSessionReception` keeps the last value an earlier session verified. A server's
+`NotReceiving` is logged at `Warning` (EventId 22, `DialplanStepsMissing`) once, and again only if steps had arrived in
+between: `No dialplan steps arrive from server {ServerId}: …`; a later step logs once at
 `Information` (EventId 23, `DialplanStepsArrive`). A reconnect that finds the same again logs nothing. An `Events` or
 `Filter` action on the session does not hide a restriction. A server that carries only originated calls stays
 `NotYetObserved`, since the judgement needs a caller the engine saw arrive, and so does a server whose connection is

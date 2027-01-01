@@ -1214,8 +1214,9 @@ value or a `default`. A store keeps the call as `Connected` plus a mark, so a 2.
 The left-alone state after a bridge empties needs the `Newexten` events, which Asterisk sends only to an AMI user with
 the `dialplan` read class and a filter that lets them through. `GetDialplanStepReception(serverId)` returns a
 `DialplanStepReceptionInfo` whose `Reception` is `NotYetObserved`, `Receiving` or `NotReceiving`, judged from what
-arrives and without sending anything to the PBX, or `null` for a server the engine was never attached to. The first
-`NotReceiving` of a server is logged once at `Warning` (EventId 22, `DialplanStepsMissing`), and a later step once at
+arrives and without sending anything to the PBX, or `null` for a server the engine was never attached to. A server's
+`NotReceiving` is logged at `Warning` (EventId 22, `DialplanStepsMissing`) once, and again only if steps had arrived in
+between; a later step is logged once at
 `Information` (EventId 23, `DialplanStepsArrive`). The interface member has a default body that returns `null`, so an
 implementation of your own keeps compiling. See
 [the migration guide](docs/guides/migration-2.12.0.md#the-entry-after-a-bridge-empties-needs-the-dialplan-class).
@@ -1246,8 +1247,9 @@ See
 sweep skip a record they cannot read, log its session id at `Warning` (EventId 2) and go on; up to 2.11.x one such record
 could fail the whole read. A read of one session (`GetAsync`, either `GetByLinkedIdAsync`) still throws on it, and now
 also refuses records 2.11.x returned incomplete, such as one with a null participant. The Redis `DeleteAsync` now removes
-a session whose record cannot be read. These checks add 805 to 897 bytes per record read against 2.11.0 (4.6 to 6.2 %)
-and at most 2.3 % more time. See
+a session whose record cannot be read. These checks add 805 to 897 bytes per record read against 2.11.0 (4.6 to 6.2 %).
+Reading the active calls took about 2 % more time from Postgres and 3 to 5 % more from Redis; reading one session showed no
+measurable difference from Redis and 0.5 % from Postgres. See
 [the migration guide](docs/guides/migration-2.12.0.md#a-stored-session-that-cannot-be-read-is-skipped-by-a-list-read-and-by-the-maintenance).
 
 ### Fixed: a call's saves reach Postgres in the order they were made (#829)
