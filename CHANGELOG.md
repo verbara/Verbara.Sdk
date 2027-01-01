@@ -672,6 +672,23 @@ says what each third-party work contributes, its copyright notices and its full 
 smart-turn v3.2 (CPU) model (BSD 2-Clause License) that `Verbara.Sdk.VoiceAi.TurnDetection` embeds. No code changes,
 and the SDK's own licence is still MIT.
 
+### Fixed: a host logger or metric listener that throws no longer stops an AGI, ARI or AudioSocket server (#PRNUM)
+
+A log provider that threw while a failed accept was being reported ended the accept loop for good: the server took no
+connection again and still read as running. It affected `FastAgiServer`, the ARI `AudioSocketServer`,
+`WebSocketAudioServer` and `AriOutboundListener`, and the Voice AI `AudioSocketServer`, all also in 2.11.0. What the logger
+throws now costs that log line only, and the start, stop and disposal of these servers no longer rethrow it.
+
+A metric listener that throws now loses only that measurement on the counts of refused connections, unserved and closed
+streams, transport failures, AudioSocket error frames, observer and subscriber failures, and the outcome and duration of
+an AGI script. Such a listener used to keep a script's exception out of the log, report a completed script as a connection
+error, or close a call that another `OnSessionStarted` subscriber was serving. On the count of an accepted AGI or Voice AI
+connection, of an opened stream, or of frames and bytes, it can still end that one connection, never the server.
+
+Also: an AGI connection is always closed, a `ConnectionTimeout` longer than a timer accepts closes each connection with an
+error instead of leaving it open, and a null logger throws `ArgumentNullException` at construction. See
+[the migration guide](docs/guides/migration-2.12.0.md#a-host-logger-or-metric-listener-that-throws-no-longer-stops-an-agi-ari-or-audiosocket-server).
+
 ### Fixed: stopping an AudioSocket server no longer logs an accept error (#719)
 
 Stopping `AudioSocketServer` (`Verbara.Sdk.VoiceAi.AudioSocket`) could log `AcceptError` at Error for a normal
