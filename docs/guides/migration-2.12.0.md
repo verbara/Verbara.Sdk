@@ -1816,7 +1816,8 @@ that no dial or queue reached now ends `Completed` on cause 0, as it already did
 | A call nobody answered | `Failed` | `Failed` |
 
 The third column of the second row holds when the SDK followed the call from its start to its end. If it lost an event,
-reconnected or restored the call from a store, `ConnectedAt` is the answer, with a `TalkTime`, as on cause 16.
+reconnected or restored the call from a store, `ConnectedAt` is the answer, with a `TalkTime`, as on cause 16. A call restored
+from a record that 2.11.x or earlier saved holds no answer, and still ends `Failed` on cause 0.
 
 The cause that decides is the one of the call's last channel. `HangupCause` is still `NotDefined`: the SDK does not turn
 it into `NormalClearing`. Any other cause of that channel still ends the call `Failed`, and so does cause 0 on a call that
@@ -1833,8 +1834,8 @@ originate whose far end answered also adds a `sessions.talk_time` sample, and co
 hang-up alone does not tell it from one that returned. A dialplan that ends in `Hangup()` reports cause 16.
 
 **If you run a voice bot over `AudioSocket()`**, check those calls. Asterisk gives up on an `AudioSocket()` that sees no audio
-in either direction for 2 seconds: a silent caller (a muted phone, silence suppression) and a bot that sends nothing. The
-application fails, the dialplan does not go on, and the channel hangs up with cause 0 (on Asterisk 22.12.0, 23.6.0 and 24.0.0).
+in either direction for 2 seconds: a caller whose phone sends no audio packets (silence suppression, a call on hold) and a
+bot that sends nothing. The application fails, the dialplan does not go on, and the channel hangs up with cause 0 (on Asterisk 22.12.0, 23.6.0 and 24.0.0).
 Such a call counted as `Failed` up to 2.11.x and now counts as `Completed`, so an alert on `sessions.failed` no longer sees it. Alert
 on `Completed` with `NotDefined` instead, or on Asterisk's own log line, `Reached timeout after 2000 ms of no activity`.
 
