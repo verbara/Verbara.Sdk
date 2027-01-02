@@ -1254,6 +1254,18 @@ applies only when the engine saw the call whole up to that answer; any other cal
 `PbxAnsweredAt` for "the PBX picked up" and `ConnectedAt` for "a person answered". See
 [the migration guide](docs/guides/migration-2.12.0.md#a-call-only-the-pbx-answered-is-not-connected).
 
+### Changed — BREAKING: an answered call whose hang-up reports no cause ends completed (#845)
+
+`Verbara.Sdk.Sessions`: a call answered while still in its initial state (an IVR, an announcement, a voice bot, an originate
+whose far end answers) that no dial or queue reached now ends `Completed` when its last channel hangs up with cause 0, "not
+defined", as it already did on cause 16. Asterisk reports 0 on some ordinary endings: the application of an originate that
+returns, an AMI `Hangup` with no `Cause` on a channel in no bridge. Up to 2.11.x such a call ended `Failed`. `HangupCause` stays
+`NotDefined`, any other cause still ends the call `Failed`, and so does cause 0 on a call that was dialed, queued, left alone or
+connected. Failed counts drop and completed counts rise by the same number. An application that fails, such as an
+`AudioSocket()` with no audio for 2 seconds, can also leave cause 0: to keep seeing those calls, read the ones that ended
+`Completed` with `HangupCause.NotDefined`. See
+[the migration guide](docs/guides/migration-2.12.0.md#an-answered-call-whose-hang-up-reports-no-cause-ends-completed).
+
 ### Added — BREAKING: `CallSessionState.LeftAlone` and `CallLeftAloneEvent` (#829)
 
 `Verbara.Sdk.Sessions`: a connected call whose caller goes on in the dialplan with nobody else is now `LeftAlone` (value

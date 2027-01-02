@@ -118,6 +118,14 @@ public sealed class CallSession
     /// transfer replaced included, carries the cause of its last departing channel, as in earlier releases.
     /// </para>
     /// <para>
+    /// A call answered while still in its initial state that no dial or queue reached (an IVR, an announcement, an
+    /// originate whose far end answers) ends on the cause of its last departing channel:
+    /// <see cref="CallSessionState.Completed"/> on normal clearing and on a cause of 0, which Asterisk sends on some
+    /// ordinary endings, and <see cref="CallSessionState.Failed"/> on any other cause. The cause stays as Asterisk sent
+    /// it: a completed call that carries <see cref="Enums.HangupCause.NotDefined"/> is one whose hang-up reported no
+    /// cause; an application that failed can leave its channel that way too.
+    /// </para>
+    /// <para>
     /// An Asterisk-side setting that withholds call events from the SDK's AMI session (an <c>eventfilter</c> in
     /// <c>manager.conf</c>, a narrowed read class, or any other mechanism with the same effect) changes what the SDK
     /// reports, this cause included, and is outside what it can guarantee.
@@ -1013,7 +1021,8 @@ public sealed class CallSession
     /// <summary>
     /// Ends, as <see cref="CallSessionState.Completed"/>, a call that was answered while still in its
     /// initial state and is over without anything having moved it out of that state. Returns <c>true</c>
-    /// if it did; otherwise it changes nothing and returns <c>false</c>.
+    /// if it did; otherwise it changes nothing and returns <c>false</c>. The caller has already read the ending: a
+    /// hang-up with normal clearing or with a cause of 0 (not defined), or a reload that proved the channels gone.
     /// <para>
     /// This is not a transition and deliberately does not go through <see cref="TryTransition"/>.
     /// <see cref="CallSessionStateTransitions"/> lets <see cref="CallSessionState.Created"/> end only as

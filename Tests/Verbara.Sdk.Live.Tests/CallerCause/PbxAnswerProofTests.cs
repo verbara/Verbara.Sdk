@@ -76,8 +76,11 @@ public sealed class PbxAnswerProofTests
 
     // --- Seen whole ---
 
-    [Fact]
-    public async Task Ending_ShouldCarryThePbxAnswerAndNoConnectedTime_WhenTheCallWasSeenWholeAndThePbxHangsItUp()
+    [Theory]
+    [InlineData(16, HangupCause.NormalClearing)]
+    [InlineData(0, HangupCause.NotDefined)]
+    public async Task Ending_ShouldCarryThePbxAnswerAndNoConnectedTime_WhenTheCallWasSeenWholeAndThePbxHangsItUp(int sent,
+        HangupCause expected)
     {
         await using var rig = await CallerCauseRig.StartAsync();
         await ArriveAsync(rig, Caller);
@@ -85,7 +88,7 @@ public sealed class PbxAnswerProofTests
         var live = Live(rig);
         var answered = (live.State, live.PbxAnsweredAt);
 
-        await HangupAsync(rig, Caller, 16);
+        await HangupAsync(rig, Caller, sent);
 
         var call = rig.Ended(Caller);
         var ended = rig.Events.OfType<CallEndedEvent>().Single(e => e.SessionId == call.SessionId);
@@ -93,7 +96,7 @@ public sealed class PbxAnswerProofTests
         answered.State.Should().Be(CallSessionState.Created, "the PBX's answer moves no state");
         answered.PbxAnsweredAt.Should().NotBeNull("the call was seen whole up to its caller's answer");
         call.State.Should().Be(CallSessionState.Completed);
-        call.HangupCause.Should().Be(HangupCause.NormalClearing);
+        call.HangupCause.Should().Be(expected, "the cause is the one Asterisk sent");
         call.PbxAnsweredAt.Should().Be(call.AnsweredInInitialStateAt);
         call.ConnectedAt.Should().BeNull("only the PBX answered");
         ended.TalkTime.Should().BeNull("the call-ended event carries no talk time");
@@ -318,6 +321,33 @@ public sealed class PbxAnswerProofTests
         ShouldEndWithTheBackFill(call, "the previous release's ending");
     }
 
+    [Theory]
+    [InlineData(16, HangupCause.NormalClearing)]
+    [InlineData(0, HangupCause.NotDefined)]
+    public async Task Ending_ShouldKeepThePbxAnswerAndBackFillIt_WhenTheConnectionReconnectsAfterThePbxsAnswer(int sent,
+        HangupCause expected)
+    {
+        var second = new BootingAsterisk { BootedAtLogin = true, StatusChannels = [Listed(Caller, 6)] };
+        await using var rig = await CallerCauseRig.StartAsync(second: second);
+        await ArriveAsync(rig, Caller);
+        await AnswerAsync(rig);
+        var answered = Live(rig).PbxAnsweredAt;
+
+        rig.Peer.CloseSession();
+        rig.Run.ReleaseSecondPeer();
+        await rig.Run.Reconnected.WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        await rig.Run.ServerLog.Logged("[LIVE] State loaded", 2).WaitAsync(CallerCauseRig.Bound, TestContext.Current.CancellationToken);
+        rig.Peer = second;
+        await HangupAsync(rig, Caller, sent);
+
+        var call = rig.Ended(Caller);
+        using var scope = new AssertionScope();
+        answered.Should().NotBeNull("premise: the call was seen whole up to its caller's answer");
+        call.PbxAnsweredAt.Should().Be(answered, "the answer was read before the connection went down");
+        call.HangupCause.Should().Be(expected, "the cause is the one Asterisk sent");
+        ShouldEndWithTheBackFill(call, "a dial that connected the call may have been lost while the connection was down");
+    }
+
     [Fact]
     public async Task Answer_ShouldConnectTheCall_WhenAReloadAdmitsARingingOriginateAndItsFarEndAnswers()
     {
@@ -534,8 +564,11 @@ public sealed class PbxAnswerProofTests
 
     // --- The proof at the ending ---
 
-    [Fact]
-    public async Task Ending_ShouldKeepThePbxAnswerAndBackFillIt_WhenAnEventIsLostAfterThePbxsAnswer()
+    [Theory]
+    [InlineData(16, HangupCause.NormalClearing)]
+    [InlineData(0, HangupCause.NotDefined)]
+    public async Task Ending_ShouldKeepThePbxAnswerAndBackFillIt_WhenAnEventIsLostAfterThePbxsAnswer(int sent,
+        HangupCause expected)
     {
         await using var rig = await CallerCauseRig.StartAsync(eventPumpCapacity: Capacity);
         await ArriveAsync(rig, Caller);
@@ -543,18 +576,22 @@ public sealed class PbxAnswerProofTests
         var answered = Live(rig).PbxAnsweredAt;
 
         var dropped = await DropAsync(rig, "UserEvent", [("Privilege", "user,all"), ("UserEvent", "lost")]);
-        await HangupAsync(rig, Caller, 16);
+        await HangupAsync(rig, Caller, sent);
 
         var call = rig.Ended(Caller);
         using var scope = new AssertionScope();
         answered.Should().NotBeNull("premise: the answer was read as the PBX's");
         dropped.Should().Be(1, "premise: the full buffer refused one event, and the connection stayed up");
+        call.HangupCause.Should().Be(expected);
         call.PbxAnsweredAt.Should().Be(answered, "the PBX answer time is kept");
         ShouldEndWithTheBackFill(call, "a lost dial or queue answer could have reached the call after the PBX's answer");
     }
 
-    [Fact]
-    public async Task Ending_ShouldBackFillTheAnswer_WhenTheSameCallIsRestoredAfterThePbxsAnswer()
+    [Theory]
+    [InlineData(16, HangupCause.NormalClearing)]
+    [InlineData(0, HangupCause.NotDefined)]
+    public async Task Ending_ShouldBackFillTheAnswer_WhenTheSameCallIsRestoredAfterThePbxsAnswer(int sent,
+        HangupCause expected)
     {
         var store = new StoredRecordSavePointTests.SerializingStore();
         CallSession restored;
@@ -572,14 +609,102 @@ public sealed class PbxAnswerProofTests
         after.Attach();
         await after.FenceAsync();
         var held = after.Manager.GetByChannelId(CallerCauseRig.ServerId, Caller);
-        await HangupAsync(after, Caller, 16);
+        await HangupAsync(after, Caller, sent);
 
         var call = after.Ended(Caller);
         using var scope = new AssertionScope();
         held.Should().BeSameAs(restored, "premise: the restored call holds the caller's channel");
         call.Should().BeSameAs(restored, "premise: the restored call is the one that ends");
+        call.HangupCause.Should().Be(expected);
         call.PbxAnsweredAt.Should().NotBeNull("a restored call keeps its PBX answer time");
         ShouldEndWithTheBackFill(call, "a restored call carries no proof, so it ends on the previous release's rule");
+    }
+
+    [Fact]
+    public async Task Ending_ShouldBeFailedWithCause0_WhenTheRestoredRecordHoldsNoAnswer()
+    {
+        // What a record written by 2.11 or earlier holds for a call its dialplan answered: neither answer time.
+        var store = new StoredRecordSavePointTests.SerializingStore();
+        CallSession restored;
+        await using (var rig = await CallerCauseRig.StartAsync(store: store))
+        {
+            await ArriveAsync(rig, Caller);
+            restored = (await store.GetAsync(Live(rig).SessionId, CancellationToken.None))!;
+        }
+
+        await using var after = await CallerCauseRig.StartAsync(attach: false);
+        await ArriveAsync(after, Caller);
+        after.Manager.RegisterReconstructedSession(restored).Should().BeTrue();
+        after.Attach();
+        await after.FenceAsync();
+        await HangupAsync(after, Caller, 0);
+
+        var call = after.Ended(Caller);
+        using var scope = new AssertionScope();
+        call.Should().BeSameAs(restored, "premise: the restored call is the one that ends");
+        call.State.Should().Be(CallSessionState.Failed, "no answer is on record, so nothing says that the call took place");
+        call.HangupCause.Should().Be(HangupCause.NotDefined);
+        call.ConnectedAt.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ending_ShouldBeFailedWithCause0_WhenThePbxAnsweredCallWasQueuedAndNeverConnected(bool backInItsInitialState)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await AnswerAsync(rig);
+        await JoinAsync(rig);
+        if (backInItsInitialState)
+        {
+            await rig.SendAsync("QueueCallerAbandon", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller),
+                ("Queue", "q1"), ("Position", "1"), ("OriginalPosition", "1"), ("HoldTime", "3"));
+            await LeaveAsync(rig);
+            await rig.SendAsync("Hold", ("Channel", Chan(Caller)), ("Uniqueid", Caller), ("Linkedid", Caller));
+        }
+        var before = Live(rig).State;
+
+        await HangupAsync(rig, Caller, 0);
+
+        var call = rig.Ended(Caller);
+        using var scope = new AssertionScope();
+        before.Should().Be(backInItsInitialState ? CallSessionState.Created : CallSessionState.Queued, "premise");
+        call.PbxAnsweredAt.Should().NotBeNull("premise: the dialplan answered it before it queued it");
+        call.State.Should().Be(CallSessionState.Failed, "a call abandoned in a queue is not completed by a cause of 0");
+        call.HangupCause.Should().Be(HangupCause.NotDefined);
+        call.ConnectedAt.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ending_ShouldBeFailedWithCause0AndKeepItsConnectedTime_WhenAConnectedCallsDecidingCauseIs0(bool waitingInAQueue)
+    {
+        await using var rig = await CallerCauseRig.StartAsync();
+        await ArriveAsync(rig, Caller);
+        await ConnectAsync(rig, Caller, Agent);
+        var connectedAt = Live(rig).ConnectedAt;
+        if (waitingInAQueue)
+        {
+            await LeaveBridgeAsync(rig, Caller, Agent);
+            await HangupAsync(rig, Agent, 16, Caller);
+            await LeaveBridgeAsync(rig, Caller, Caller);
+            await JoinAsync(rig);
+            Live(rig).State.Should().Be(CallSessionState.Queued, "premise");
+            await HangupAsync(rig, Caller, 0);
+        }
+        else
+        {
+            await EndAsync(rig, Caller, Agent, callerCause: 0, agentCause: 0);
+        }
+
+        var call = rig.Ended(Caller);
+        using var scope = new AssertionScope();
+        connectedAt.Should().NotBeNull("premise: the agent answered");
+        call.State.Should().Be(CallSessionState.Failed, "the rule for a cause of 0 reaches only a call still in its initial state");
+        call.HangupCause.Should().Be(HangupCause.NotDefined);
+        call.ConnectedAt.Should().Be(connectedAt);
     }
 
     // --- A dial with no caller channel ---

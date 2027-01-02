@@ -341,13 +341,16 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
 
     /// <summary>
     /// The dialplan answered the leg in front of the SDK and nothing dialed or queued it, so the call is still
-    /// in its initial state. It hangs up at normal clearing after <c>Status</c> was sent; Asterisk's answer was
-    /// written before that and still lists the leg. The observed hangup ends the call, completed, once; the
-    /// stale snapshot brings no leg back, and the next reload, which no longer lists it, changes nothing. The
-    /// test waits for the ending itself, under a bound.
+    /// in its initial state. It hangs up, at normal clearing or with no cause, after <c>Status</c> was sent;
+    /// Asterisk's answer was written before that and still lists the leg. The observed hangup ends the call,
+    /// completed, once; the stale snapshot brings no leg back, and the next reload, which no longer lists it,
+    /// changes nothing. The test waits for the ending itself, under a bound.
     /// </summary>
-    [Fact]
-    public async Task Reconnect_ShouldKeepTheObservedCompletedEnding_WhenAnAnsweredCallInItsInitialStateHungUpWhileTheSnapshotListingItWasRead()
+    [Theory]
+    [InlineData(HangupCause.NormalClearing)]
+    [InlineData(HangupCause.NotDefined)]
+    public async Task Reconnect_ShouldKeepTheObservedCompletedEnding_WhenAnAnsweredCallInItsInitialStateHungUpWhileTheSnapshotListingItWasRead(
+        HangupCause cause)
     {
         const string ivrUid = "ivr-001";
         const string ivrName = "PJSIP/trunk-ivr";
@@ -366,7 +369,7 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
         });
 
         await WhenTheConnectionReconnectsWhile(
-            () => _server.Channels.OnHangup(ivrUid, HangupCause.NormalClearing),
+            () => _server.Channels.OnHangup(ivrUid, cause),
             Leg(ivrUid, ivrName, ivrLinkedId));
         await ending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var afterTheReload = Outcome(call);
@@ -376,10 +379,10 @@ public sealed class ReloadAdmissionWindowTests : IAsyncLifetime
         new { AfterTheReload = afterTheReload, AfterTheNextReload = Outcome(call) }.Should().BeEquivalentTo(
             new
             {
-                AfterTheReload = new CallOutcome(CallSessionState.Completed, HangupCause.NormalClearing, Marker: null, Participants: 1, Endings: 1),
-                AfterTheNextReload = new CallOutcome(CallSessionState.Completed, HangupCause.NormalClearing, Marker: null, Participants: 1, Endings: 1),
+                AfterTheReload = new CallOutcome(CallSessionState.Completed, cause, Marker: null, Participants: 1, Endings: 1),
+                AfterTheNextReload = new CallOutcome(CallSessionState.Completed, cause, Marker: null, Participants: 1, Endings: 1),
             },
-            "the SDK observed the answer and the normal hangup, so the call ends completed with that cause and no reload "
+            "the SDK observed the answer and the hangup, so the call ends completed with that cause and no reload "
             + "marker, once, holding its one leg; the stale snapshot brings no leg back, and the next reload leaves the "
             + $"ended call as it is. Measured: {Describe()}");
     }

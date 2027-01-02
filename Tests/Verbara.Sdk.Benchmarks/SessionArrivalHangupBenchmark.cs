@@ -27,6 +27,13 @@ namespace Verbara.Sdk.Benchmarks;
 /// so every notification reads its server's loss mark the way a notification raised outside an event's delivery does.
 /// </para>
 /// <para>
+/// The <c>AnsweredHangup</c> rows end calls answered in their initial state, with hang-up cause 16 and with cause 0. In the
+/// <c>BackFilled</c> pair the leg arrives already up and then reports its answer, over a connection that is not the SDK's,
+/// so a completed call takes the observed answer as its connected time; in the <c>PbxOnly</c> pair it arrives ringing and
+/// then answers, over the SDK's <see cref="AmiConnection"/>, so a completed call has no connected time.
+/// <see cref="SessionAnsweredHangupControl"/> checks, untimed, how each row's calls end.
+/// </para>
+/// <para>
 /// Every iteration starts from a fresh manager and fresh servers, so the indexes and the ended-call queue do not grow
 /// across iterations; the hangup iteration first opens the calls it then ends. One operation is one call. The store
 /// keeps nothing, so the figures are the manager's and Live's own work, not a store's. Not part of the CI baseline: a
@@ -39,7 +46,7 @@ namespace Verbara.Sdk.Benchmarks;
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 30, invocationCount: 1)]
 public class SessionArrivalHangupBenchmark
 {
-    private const int CallsPerIteration = 50_000;
+    internal const int CallsPerIteration = 50_000;
 
     private string[] _uniqueIds = null!;
     private string[] _channelNames = null!;
@@ -49,6 +56,8 @@ public class SessionArrivalHangupBenchmark
 
     [Params(1, 4)]
     public int Servers { get; set; }
+
+    internal CallSessionManager Manager => _manager;
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -82,6 +91,12 @@ public class SessionArrivalHangupBenchmark
         ArriveAll();
     }
 
+    [IterationSetup(Targets = [nameof(AnsweredHangup_BackFilled_Cause16), nameof(AnsweredHangup_BackFilled_Cause0)])]
+    public void SetupAnsweredBackFilled() => BuildAnswered(overAmiConnection: false, ChannelState.Up);
+
+    [IterationSetup(Targets = [nameof(AnsweredHangup_PbxOnly_Cause16), nameof(AnsweredHangup_PbxOnly_Cause0)])]
+    public void SetupAnsweredPbxOnly() => BuildAnswered(overAmiConnection: true, ChannelState.Ring);
+
     [IterationCleanup]
     public void Cleanup()
     {
@@ -105,17 +120,37 @@ public class SessionArrivalHangupBenchmark
     [Benchmark(OperationsPerInvoke = CallsPerIteration)]
     public void Hangup_AmiConnection() => HangupAll();
 
-    private void HangupAll()
+    [Benchmark(OperationsPerInvoke = CallsPerIteration)]
+    public void AnsweredHangup_BackFilled_Cause16() => HangupAll();
+
+    [Benchmark(OperationsPerInvoke = CallsPerIteration)]
+    public void AnsweredHangup_BackFilled_Cause0() => HangupAll(HangupCause.NotDefined);
+
+    [Benchmark(OperationsPerInvoke = CallsPerIteration)]
+    public void AnsweredHangup_PbxOnly_Cause16() => HangupAll();
+
+    [Benchmark(OperationsPerInvoke = CallsPerIteration)]
+    public void AnsweredHangup_PbxOnly_Cause0() => HangupAll(HangupCause.NotDefined);
+
+    private void HangupAll(HangupCause cause = HangupCause.NormalClearing)
     {
         for (var i = 0; i < CallsPerIteration; i++)
-            _servers[i % _servers.Length].Channels.OnHangup(_uniqueIds[i]);
+            _servers[i % _servers.Length].Channels.OnHangup(_uniqueIds[i], cause);
     }
 
-    private void ArriveAll()
+    private void BuildAnswered(bool overAmiConnection, ChannelState arrival)
+    {
+        Build(overAmiConnection);
+        ArriveAll(arrival);
+        for (var i = 0; i < CallsPerIteration; i++)
+            _servers[i % _servers.Length].Channels.OnNewState(_uniqueIds[i], ChannelState.Up);
+    }
+
+    private void ArriveAll(ChannelState state = ChannelState.Up)
     {
         for (var i = 0; i < CallsPerIteration; i++)
         {
-            _servers[i % _servers.Length].Channels.OnNewChannel(_uniqueIds[i], _channelNames[i], ChannelState.Up,
+            _servers[i % _servers.Length].Channels.OnNewChannel(_uniqueIds[i], _channelNames[i], state,
                 context: "from-trunk", linkedId: _uniqueIds[i]);
         }
     }

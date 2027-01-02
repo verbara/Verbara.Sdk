@@ -1405,11 +1405,14 @@ public sealed partial class CallSessionManager : ICallSessionManager, IQueueVisi
                 : CallSessionState.Failed;
 
             // Try the natural progression if needed. A call still in its initial state ends
-            // failed, unless the SDK observed its answer and it hung up normally: then the
-            // dialplan answered it, no dial or queue reached it, and it is a completed call.
+            // failed, unless the SDK observed its answer and it hung up with normal clearing or
+            // with a cause of 0: then the dialplan answered it, no dial or queue reached it, and
+            // it is a completed call. Asterisk sends 0 (not defined) on some ordinary endings, so
+            // here it decides nothing and the call's own history does, as when a reload proves the
+            // call gone. The cause is kept as sent, never read as normal clearing.
             if (session.State == CallSessionState.Created)
             {
-                if (targetState != CallSessionState.Completed
+                if (observedCause is not (HangupCause.NormalClearing or HangupCause.NotDefined)
                     || !session.TryCompleteAnsweredInInitialState(OnlyThePbxAnswered(session, attachment)))
                     session.TryTransition(CallSessionState.Failed);
             }
