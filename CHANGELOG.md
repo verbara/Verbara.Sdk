@@ -1254,7 +1254,7 @@ applies only when the engine saw the call whole up to that answer; any other cal
 `PbxAnsweredAt` for "the PBX picked up" and `ConnectedAt` for "a person answered". See
 [the migration guide](docs/guides/migration-2.12.0.md#a-call-only-the-pbx-answered-is-not-connected).
 
-### Changed — BREAKING: an answered call whose hang-up reports no cause ends completed (#PRNUM)
+### Changed — BREAKING: an answered call whose hang-up reports no cause ends completed (#845)
 
 `Verbara.Sdk.Sessions`: a call answered while still in its initial state (an IVR, an announcement, a voice bot, an originate
 whose far end answers) that no dial or queue reached now ends `Completed` when its last channel hangs up with cause 0, "not
